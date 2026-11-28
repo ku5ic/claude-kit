@@ -137,6 +137,7 @@ func TestKitRepo(t *testing.T) {
 		}
 		for _, tc := range []struct{ manifest, body, skill string }{
 			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (8.1.4.1)\n", "rails-patterns"},
+			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    sinatra (4.2.2)\n", "sinatra-patterns"},
 		} {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, tc.manifest), []byte(tc.body), 0o600); err != nil {

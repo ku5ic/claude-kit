@@ -51,6 +51,7 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 | `go-patterns`               | Errors, context, goroutines, interfaces, recent release features, tests                                            | `.go`, `go.mod`                                             |
 | `ruby-patterns`             | Keyword arguments, pattern matching, Data and Struct, frozen strings, 3.4 and 4.0 upgrades, unsafe deserialization | `.rb`, `Gemfile`, `*.gemspec`                               |
 | `rails-patterns`            | `params.expect`, Active Record queries and callbacks, migrations, Zeitwerk, the Security guide                     | a Rails app                                                 |
+| `sinatra-patterns`          | Classic and modular apps, routes, filters, settings, sessions, `Rack::Protection`, host authorization              | a Sinatra app                                               |
 | `claude-code-mods-patterns` | Hooks and `next`, `ui.render` drawing, `$.state`, guards, plugin tests                                             | a plugin's hooks module, `hooks.json`, `mods/`              |
 | `bash-patterns`             | Safety flags, quoting, traps, ShellCheck                                                                           | `.sh`, `.bash`, `.zsh`, a shebang script, a Makefile recipe |
 | `docker-patterns`           | Dockerfiles, multi-stage builds, Compose, networking, volumes                                                      | a Dockerfile, a Compose file, `.dockerignore`               |
