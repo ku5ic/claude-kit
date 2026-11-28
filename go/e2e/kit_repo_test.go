@@ -175,6 +175,27 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("Rust test-file globs name integration tests, not sources", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, test := range map[string]bool{
+			"tests/integration.rs":        true,
+			"crates/core/tests/parse.rs":  true,
+			"src/lib.rs":                  false,
+			"src/contests/score.rs":       false,
+			"crates/core/src/tests_ui.rs": false,
+		} {
+			if weaken.IsTest(cfg.WeakenedChecks, path) != test {
+				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
+			}
+			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
+				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
+			}
+		}
+	})
+
 	t.Run("a .h header loads both the C and the C++ pack", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {

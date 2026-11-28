@@ -549,6 +549,34 @@ func TestGuardBash(t *testing.T) {
 			r.Has(t, c.has)
 		})
 	}
+	// Cargo, with the shipped crates lookup's command swapped for a stub
+	// that knows only serde.
+	for _, c := range []struct {
+		name, cmd string
+		status    int
+		has       string
+	}{
+		{"pm: cargo add of a known crate asks", `cargo add serde`, 0, "adds a dependency"},
+		{"pm: cargo add of a crate crates.io doesn't know blocks", `cargo add made-up-crate`, 2, "made-up-crate isn't on its registry"},
+		{"pm: cargo add from a git source isn't looked up", `cargo add made-up-crate --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+		{"pm: cargo add's features value isn't a crate", `cargo add serde -F derive`, 0, "adds a dependency"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			dir := guardBashRepo(k, t.TempDir(), "rs")
+			testutil.Write(k.t, filepath.Join(dir, "Cargo.toml"), "[package]\nname = \"app\"\n")
+			testutil.Touch(k.t, filepath.Join(dir, "Cargo.lock"))
+			stub := filepath.Join(k.t.TempDir(), "cargo")
+			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), "case \"$*\" in *\" serde\"*) exit 0;; esac; echo 'error: could not find `'\"$2\"'` in registry'; exit 101")
+			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    crates:\n      cmd: ["+strconv.Quote(stub)+", info, \"{pkg}\"]\n")
+			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
+				`{"managers":[{"dir":".","cites":"Cargo.lock","manager":"cargo","add_verbs":["cargo add"]}]}`)
+			r := guardIn(k, dir, c.cmd)
+			r.Want(t, c.status)
+			r.Has(t, c.has)
+		})
+	}
 	// Composer, with the shipped packagist lookup's command swapped for a
 	// stub that knows only laravel/framework.
 	for _, c := range []struct {

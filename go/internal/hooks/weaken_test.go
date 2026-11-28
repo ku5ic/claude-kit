@@ -240,6 +240,18 @@ func TestGuardWeaken(t *testing.T) {
 		{"a cppcheck-suppress asks", "src/foo.c",
 			"int f(void);\n",
 			"int f(void);\n", "// cppcheck-suppress memleak\nint f(void);\n", "suppression"},
+		{"a Rust #[ignore] asks", "tests/parse.rs",
+			"#[test]\nfn parses() {}\n",
+			"#[test]\n", "#[test]\n#[ignore = \"flaky\"]\n", "skip"},
+		{"a deleted Rust assert_eq! asks", "tests/parse.rs",
+			"#[test]\nfn parses() {\n    assert_eq!(parse(\"1\"), 1);\n}\n",
+			"    assert_eq!(parse(\"1\"), 1);\n", "", "1 fewer assertion line"},
+		{"a Rust #[allow] asks", "src/lib.rs",
+			"fn f() {}\n",
+			"fn f() {}\n", "#[allow(clippy::needless_return)]\nfn f() {}\n", "suppression"},
+		{"a crate-level Rust #![expect] asks", "src/lib.rs",
+			"fn f() {}\n",
+			"fn f() {}\n", "#![expect(dead_code, reason = \"wip\")]\nfn f() {}\n", "suppression"},
 		{"a file-level ktlint suppression asks", "src/main/kotlin/Foo.kt",
 			"package foo\n",
 			"package foo\n", "@file:Suppress(\"ktlint:standard:no-wildcard-imports\")\npackage foo\n", "suppression"},
@@ -287,6 +299,15 @@ func TestGuardWeaken(t *testing.T) {
 		k.run("guard-dispatch", edit(path,
 			"TEST(Add, One) { EXPECT_EQ(Add(1), 2); }\nTEST(Add, Two) { EXPECT_EQ(Add(2), 3); }\n",
 			"TEST_P(AddTest, Adds) { EXPECT_EQ(Add(GetParam().n), GetParam().want); }\nINSTANTIATE_TEST_SUITE_P(Rows, AddTest, testing::Values(Row{1, 2}, Row{2, 3}));\n")).Empty(t)
+	})
+	t.Run("rstest cases fold their assertions", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "tests/add.rs")
+		testutil.Write(t, path, "#[test]\nfn one() { assert_eq!(add(1), 2); }\n#[test]\nfn two() { assert_eq!(add(2), 3); }\n")
+		k.run("guard-dispatch", edit(path,
+			"#[test]\nfn one() { assert_eq!(add(1), 2); }\n#[test]\nfn two() { assert_eq!(add(2), 3); }\n",
+			"#[rstest]\n#[case(1, 2)]\n#[case(2, 3)]\nfn adds(#[case] n: i32, #[case] want: i32) { assert_eq!(add(n), want); }\n")).Empty(t)
 	})
 	t.Run("an ordinary edit goes through quietly", func(t *testing.T) {
 		t.Parallel()

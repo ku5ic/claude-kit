@@ -22,7 +22,7 @@ skill_file_map:
       "*_test.cc", "*_unittest.cc", "*.tests.cpp", "test_*.c"]
     skills: [test-patterns]
   - on: path
-    globs: ["*.Tests/*.cs"]
+    globs: ["*.Tests/*.cs", "tests/*.rs", "*/tests/*.rs"]
     skills: [test-patterns]
   - on: basename
     globs: ["*.tsx"]
@@ -60,6 +60,9 @@ skill_file_map:
   - on: basename
     globs: ["*.php", "composer.json"]
     skills: [php-patterns]
+  - on: basename
+    globs: ["*.rs", "Cargo.toml"]
+    skills: [rust-patterns]
   - on: basename
     globs: ["*.c", "*.h"]
     skills: [c-patterns]
@@ -106,7 +109,8 @@ skill_file_map:
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
 # whose deps a subproject's package.json, Python manifests, Gemfile.lock,
 # pom.xml, Gradle build files and version catalog, .csproj files,
-# packages.config, vcpkg.json, a conanfile, or composer.json declares suggests its skills. Python names match normalized (PEP 503).
+# packages.config, vcpkg.json, a conanfile, composer.json, or Cargo.toml and
+# Cargo.lock declare suggests its skills. Python names match normalized (PEP 503).
 # The stack report lists the deps it finds.
 dependency_skills:
   - deps: [typescript]
@@ -181,6 +185,7 @@ skill_triggers:
   kotlin-patterns: "before any edit to a .kt or .kts file"
   csharp-patterns: "before any edit to a .cs or .csproj file"
   php-patterns: "before any edit to a .php file or composer.json"
+  rust-patterns: "before any edit to a .rs file or Cargo.toml"
   laravel-patterns: "before writing or changing any model, controller, route, Blade view, job, or config file in a Laravel app"
   c-patterns: "before any edit to a .c or .h file"
   cpp-patterns: "before any edit to a C++ source file or a .h header"

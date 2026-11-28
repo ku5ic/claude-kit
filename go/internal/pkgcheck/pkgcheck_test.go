@@ -344,6 +344,46 @@ esac`)
 	})
 }
 
+// The shipped crates.io lookup, its command swapped for a stub that prints
+// what cargo info prints for a crate no registry has.
+func TestShippedCratesLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crates, ok := shipped.PackageLookups.Ecosystems["crates"]
+	if !ok || len(crates.Cmd) == 0 {
+		t.Fatal("kit.yml has no crates lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "cargo")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), "case \"$*\" in\n"+
+		"  *\" serde\"*) echo \"serde #serde #serialization\"; exit 0;;\n"+
+		"  *) echo 'error: could not find `'\"$2\"'` in registry `https://github.com/rust-lang/crates.io-index`'; exit 101;;\n"+
+		"esac")
+	crates.Cmd = append([]string{stub}, crates.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"crates": crates}}
+	for operand, want := range map[string]bool{
+		"serde":         false,
+		"serde@1.0":     false,
+		"made-up-crate": true,
+		"9lives":        false, // a crates.io name starts with a letter
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("cargo", operand); got != want {
+			t.Errorf("Missing(cargo, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a project with its own registry or source replacement is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, ".cargo", "config.toml"), "[source.crates-io]\nreplace-with = \"vendored\"\n")
+		if NewLookups(c, root, root).Missing("cargo", "made-up-crate") {
+			t.Error("a crate was looked up on crates.io with a source replacement in .cargo/config.toml")
+		}
+	})
+}
+
 // A package the registry found is remembered per manager for a day: a
 // second command adding it runs no lookup. A miss is asked again.
 func TestAFoundPackageIsCachedAndAMissIsNot(t *testing.T) {

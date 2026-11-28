@@ -124,6 +124,34 @@ func TestPHPDepsAreComposerPackagesNotPlatformEntries(t *testing.T) {
 	}
 }
 
+func TestRustDepsFromCargoTomlAndLock(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Put(t, dir, "Cargo.toml", `[package]
+name = "app"
+
+[dependencies]
+serde = "1"
+web = { git = "https://example.com/web.git", package = "axum" }
+
+[dev-dependencies]
+rstest = "0.29"
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(unix)'.dependencies]
+nix = "0.29"
+
+[workspace.dependencies]
+tokio = "1"
+`)
+	testutil.Put(t, dir, "Cargo.lock", "version = 4\n\n[[package]]\nname = \"serde_derive\"\nversion = \"1.0.0\"\n")
+	want := Deps{"serde": true, "web": true, "axum": true, "rstest": true, "cc": true, "nix": true, "tokio": true, "serde_derive": true}
+	if got := RustDeps(dir); !maps.Equal(got, want) {
+		t.Errorf("RustDeps = %v, want %v", got, want)
+	}
+}
+
 func TestVcpkgAndConanDeps(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Put(t, dir, "vcpkg.json", `{"dependencies": ["fmt", {"name": "boost-asio", "features": ["ssl"]}]}`)

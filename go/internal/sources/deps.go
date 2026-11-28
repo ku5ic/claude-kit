@@ -72,7 +72,7 @@ var Languages = []Language{
 		Workspaces: []Members{{"go.work", goWorkUse, RegexLines}},
 	},
 	{
-		Name: "rust", Manifests: []string{"Cargo.toml"}, Bins: []string{"cargo", "rustc", "rustfmt"},
+		Name: "rust", Manifests: []string{"Cargo.toml"}, Bins: []string{"cargo", "rustc", "rustfmt"}, Deps: RustDeps,
 		Workspaces: []Members{{"Cargo.toml", ".workspace.members", TOMLArray}},
 	},
 	{Name: "ruby", Manifests: []string{"Gemfile"}, Bins: []string{"ruby", "bundle"}, Deps: RubyDeps, Declares: rubyDeclares},
@@ -352,6 +352,49 @@ func GradleDeps(dir string) Deps {
 		if group, rest, ok := strings.Cut(module, ":"); ok && group != "" {
 			artifact, _, _ := strings.Cut(rest, ":")
 			deps[group+":"+artifact] = true
+		}
+	}
+	return deps
+}
+
+// RustDeps are the crates Cargo.toml's dependency tables name, by key and
+// by a renamed entry's package, target tables and the workspace's
+// included, and every package Cargo.lock holds.
+func RustDeps(dir string) Deps {
+	manifest := readTOMLTable(filepath.Join(dir, "Cargo.toml"))
+	scopes := []map[string]any{manifest}
+	targets, _ := manifest["target"].(map[string]any)
+	for _, target := range targets {
+		if scope, ok := target.(map[string]any); ok {
+			scopes = append(scopes, scope)
+		}
+	}
+	kinds := []string{"dependencies", "dev-dependencies", "build-dependencies"}
+	tables := make([]any, 0, 1+len(kinds)*len(scopes))
+	tables = append(tables, GetPath(manifest, "workspace.dependencies"))
+	for _, scope := range scopes {
+		for _, kind := range kinds {
+			tables = append(tables, scope[kind])
+		}
+	}
+	deps := Deps{}
+	for _, table := range tables {
+		entries, _ := table.(map[string]any)
+		for name, spec := range entries {
+			deps[name] = true
+			if detail, ok := spec.(map[string]any); ok {
+				if pkg, _ := detail["package"].(string); pkg != "" {
+					deps[pkg] = true
+				}
+			}
+		}
+	}
+	lock, _ := readTOMLTable(filepath.Join(dir, "Cargo.lock"))["package"].([]any)
+	for _, pkg := range lock {
+		if entry, ok := pkg.(map[string]any); ok {
+			if name, _ := entry["name"].(string); name != "" {
+				deps[name] = true
+			}
 		}
 	}
 	return deps
