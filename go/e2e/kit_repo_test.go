@@ -262,6 +262,7 @@ func TestKitRepo(t *testing.T) {
 			{"build.gradle.kts", "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-webmvc\")\n}\n", "spring-boot-patterns"},
 			{"Api.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n</Project>\n", "aspnet-core-patterns"},
 			{"composer.json", `{"require": {"php": "^8.4", "laravel/framework": "^12.0"}}`, "laravel-patterns"},
+			{"package.json", `{"dependencies": {"express": "^5.1.0"}}`, "express-patterns"},
 			{"Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" /></ItemGroup></Project>\n", "aspnet-core-patterns"},
 		} {
 			dir := t.TempDir()
