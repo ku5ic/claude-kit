@@ -1,6 +1,6 @@
 # git mechanics that skew a history
 
-- A history across a rename follows git-patterns' Reading history.
+- A history across a rename follows git-patterns' `reference/history.md`.
 - `--no-merges` drops merge commits. Without it, merges count as commits.
 - `--numstat` prints `-` for both counts of a binary file. Skip those before ranking.
 - `-S<string>` finds commits that change how many times a string occurs, so a line edited in place is missed. `-G<regex>` matches any added or removed line.
