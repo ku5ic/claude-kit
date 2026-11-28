@@ -17,9 +17,10 @@ import (
 
 // approved reports whether the user approved these commits: the current
 // prompt asks for a commit, or an assistant reply before it showed every
-// subject, so the user answered the messages.
+// subject, so the user answered the messages. A commit with no subject of
+// its own (--no-edit) passes only on a request.
 func approved(path, shell string, subjects []string) bool {
-	if path == "" || slices.Contains(subjects, "") {
+	if path == "" {
 		return false
 	}
 	// The current prompt sits in the transcript's tail; parsing the whole
@@ -93,7 +94,7 @@ func approvedInFile(data []byte, subjects []string, shell string, picks bool) bo
 		return true
 	}
 	text := earlier.String()
-	return !slices.ContainsFunc(subjects, func(s string) bool { return !shown(text, s) })
+	return !slices.ContainsFunc(subjects, func(s string) bool { return s == "" || !shown(text, s) })
 }
 
 // bareYes is a prompt that only says yes.

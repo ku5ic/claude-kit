@@ -226,6 +226,16 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 	k.transcript = filepath.Join(t.TempDir(), "quoted.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"), testutil.AssistantText("Commit as `fix: say \"hi\"`?"), testutil.UserPrompt("go"))
 	k.commit("", `git commit -m 'fix: say "hi"'`).Empty(t)
+	// A commit with no message of its own goes through on a request, and
+	// asks without one.
+	k.transcript = filepath.Join(t.TempDir(), "noedit.jsonl")
+	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix then commit."))
+	k.commit("", `git commit --amend --no-edit`).Empty(t)
+	k.transcript = filepath.Join(t.TempDir(), "noedit-unasked.jsonl")
+	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
+	if r := k.commit("", `git commit --amend --no-edit`); !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
+		t.Errorf("an unasked --no-edit commit didn't ask:\n%s", r.Output)
+	}
 	commit(testutil.UserPrompt("fix it"), testutil.AssistantText("The message:\n\n```text\nfix: add sums\n```\n\nCommit it?"), testutil.UserPrompt("go")).Empty(t)
 	for _, item := range []string{"1. fix: add sums", "2) fix: add sums", "+ fix: add sums", "> 1. **fix: add sums**"} {
 		if r := commit(testutil.UserPrompt("fix it"), testutil.AssistantText("Proposed:\n\n"+item+"\n\nCommit it?"), testutil.UserPrompt("go")); r.Output != "" {
