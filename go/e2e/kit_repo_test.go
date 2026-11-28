@@ -15,6 +15,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
+	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
@@ -125,6 +126,27 @@ func TestKitRepo(t *testing.T) {
 			}
 			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
 				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
+			}
+		}
+	})
+
+	t.Run("a framework's declared dependency suggests its skill", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ manifest, body, skill string }{
+			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (8.1.4.1)\n", "rails-patterns"},
+		} {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, tc.manifest), []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			declared := sources.Declared(dir)
+			if !slices.ContainsFunc(cfg.DependencySkills, func(r config.DependencyRule) bool {
+				return slices.Contains(r.Skills, tc.skill) && slices.ContainsFunc(r.Deps, declared.Has)
+			}) {
+				t.Errorf("%s declaring %q suggests no %s", tc.manifest, tc.body, tc.skill)
 			}
 		}
 	})

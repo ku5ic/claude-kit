@@ -109,6 +109,8 @@ dependency_skills:
     skills: [drf-patterns]
   - deps: [fastapi]
     skills: [fastapi-patterns]
+  - deps: [rails]
+    skills: [rails-patterns]
 
 # Action-conditioned trigger phrases for every skill skill_file_map and
 # dependency_skills suggest.
@@ -132,6 +134,7 @@ skill_triggers:
   engineering-fundamentals: "before planning a change, and before the first edit to any source file"
   python-patterns: "before any edit to a .py file or pyproject.toml"
   ruby-patterns: "before any edit to a .rb file, Gemfile, or gemspec"
+  rails-patterns: "before writing or changing any file in a Rails app"
   django-patterns: "before writing or changing any file in a Django app"
   drf-patterns: "before writing or changing any Django REST Framework serializer, viewset, or API view"
   fastapi-patterns: "before writing or changing any FastAPI route, dependency, or Pydantic model"
