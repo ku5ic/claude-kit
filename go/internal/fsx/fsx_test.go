@@ -3,6 +3,7 @@ package fsx
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -29,6 +30,34 @@ func TestFindUpStopsAtStop(t *testing.T) {
 	}
 	if got := FindUp(filepath.Join(dir, "repo/sub"), dir, "marker"); got != filepath.Join(dir, "marker") {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestAPatternNameMatchesFilesInTheDirectory(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	put(t, filepath.Join(dir, "[x]/App.csproj"))
+	put(t, filepath.Join(dir, "[x]/Lib.csproj"))
+	put(t, filepath.Join(dir, "[x]/sub/y"))
+	if err := os.Mkdir(filepath.Join(dir, "[x]/Dir.csproj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	proj := filepath.Join(dir, "[x]")
+	want := []string{filepath.Join(proj, "App.csproj"), filepath.Join(proj, "Lib.csproj")}
+	if got := FilesIn(proj, "*.csproj"); !slices.Equal(got, want) {
+		t.Errorf("FilesIn(*.csproj) = %v, want %v", got, want)
+	}
+	if got := FilesIn(proj, "App.csproj"); !slices.Equal(got, want[:1]) {
+		t.Errorf("FilesIn(App.csproj) = %v, want %v", got, want[:1])
+	}
+	if got := FilesIn(proj, "*.sln"); len(got) != 0 {
+		t.Errorf("FilesIn(*.sln) = %v, want none", got)
+	}
+	if got := FindUp(filepath.Join(proj, "sub"), dir, "*.csproj"); got != want[0] {
+		t.Errorf("FindUp(*.csproj) = %q, want %q", got, want[0])
 	}
 }
 

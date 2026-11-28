@@ -48,7 +48,7 @@ func languageLine(cfg *config.Config, root string, subs []string, lang sources.L
 	var locs, deps []string
 	for _, sub := range subs {
 		dir := filepath.Join(root, sub)
-		if !slices.ContainsFunc(lang.Manifests, func(m string) bool { return fsx.IsFile(filepath.Join(dir, m)) }) {
+		if !slices.ContainsFunc(lang.Manifests, func(m string) bool { return len(fsx.FilesIn(dir, m)) > 0 }) {
 			continue
 		}
 		locs = append(locs, sub)

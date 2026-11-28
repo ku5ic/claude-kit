@@ -63,7 +63,9 @@ func refresh(paths config.Paths, cfg *config.Config, root, file string) bool {
 	newest := configTime(paths)
 	for _, lang := range sources.Languages {
 		for _, name := range lang.Manifests {
-			newest = max(newest, mtime(filepath.Join(root, name)))
+			for _, path := range fsx.FilesIn(root, name) {
+				newest = max(newest, mtime(path))
+			}
 		}
 	}
 

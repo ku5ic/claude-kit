@@ -36,7 +36,7 @@ func Root(cwd string) (root string, anchored bool) {
 	dir := cwd
 	for depth := 0; dir != "/" && depth < 3; depth++ {
 		for _, name := range anchors {
-			if fsx.IsFile(filepath.Join(dir, name)) {
+			if len(fsx.FilesIn(dir, name)) > 0 {
 				return dir, true
 			}
 		}

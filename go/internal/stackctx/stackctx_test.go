@@ -147,6 +147,24 @@ func TestAGapFillReadRebuildsTheStackReportAtMostDaily(t *testing.T) {
 	}
 }
 
+func TestAProjectFileNewerThanTheStackReportRebuildsIt(t *testing.T) {
+	t.Parallel()
+	root := fsx.PhysicalPath(t.TempDir())
+	testutil.Put(t, root, "go.mod", "module x\n")
+	paths := config.Paths{ClaudeDir: t.TempDir()}
+	cfg := testutil.KitConfig(t)
+	file := filepath.Join(t.TempDir(), "stack.txt")
+	refresh(paths, cfg, root, file)
+	testutil.Age(t, time.Hour, file, filepath.Join(root, "go.mod"))
+	if refresh(paths, cfg, root, file) {
+		t.Fatal("a report as new as go.mod was rebuilt")
+	}
+	testutil.Put(t, root, "Api.csproj", "<Project />\n")
+	if !refresh(paths, cfg, root, file) {
+		t.Error("a report older than Api.csproj wasn't rebuilt")
+	}
+}
+
 // A kit.d/ file edited or removed makes the config newer than a stack
 // cache built before it.
 func TestConfigTimeFollowsKitD(t *testing.T) {

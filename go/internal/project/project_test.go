@@ -48,6 +48,17 @@ func TestSubprojectsRespectMaxDepth(t *testing.T) {
 	}
 }
 
+func TestSubprojectsFindProjectFilesByPattern(t *testing.T) {
+	dir := tmp(t)
+	testutil.Git(t, dir, "init", "-q", "-b", "main")
+	testutil.Put(t, dir, "App.slnx", "")
+	testutil.Put(t, dir, "src/Api/Api.csproj", "<Project />\n")
+	testutil.Git(t, dir, "add", "-A")
+	if got := strings.Join(Subprojects(dir), "\n"); got != ".\nsrc/Api" {
+		t.Errorf("got %q", got)
+	}
+}
+
 func TestSubprojectsGoWorkAndCargoMembers(t *testing.T) {
 	dir := tmp(t)
 	testutil.Git(t, dir, "init", "-q", "-b", "main")

@@ -45,6 +45,8 @@ func TestGuardEdit(t *testing.T) {
 		{"block: Cargo.lock", "/tmp/Cargo.lock", 2},
 		{"block: gradle.lockfile", "/tmp/gradle.lockfile", 2},
 		{"block: buildscript-gradle.lockfile", "/tmp/buildscript-gradle.lockfile", 2},
+		{"block: packages.lock.json", "/tmp/Api/packages.lock.json", 2},
+		{"block: a per-project packages.Api.lock.json", "/tmp/src/packages.Api.lock.json", 2},
 		{"block: poetry.lock", "/tmp/poetry.lock", 2},
 		{"block: uv.lock", "/tmp/uv.lock", 2},
 		{"block: edit inside .git/", "/tmp/repo/.git/HEAD", 2},

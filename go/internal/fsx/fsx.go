@@ -51,6 +51,27 @@ func Append(path string, data []byte) error {
 }
 
 // IsFile is true for an existing regular file.
+func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
+
+// FilesIn is each regular file in dir that name names, sorted. A name
+// holding *, ?, or [ is a filepath.Match pattern, such as *.csproj.
+func FilesIn(dir, name string) []string {
+	if !isPattern(name) {
+		if path := filepath.Join(dir, name); IsFile(path) {
+			return []string{path}
+		}
+		return nil
+	}
+	entries, _ := os.ReadDir(dir)
+	var out []string
+	for _, e := range entries {
+		if ok, _ := filepath.Match(name, e.Name()); ok && IsFile(filepath.Join(dir, e.Name())) {
+			out = append(out, filepath.Join(dir, e.Name()))
+		}
+	}
+	return out
+}
+
 func IsFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
@@ -126,10 +147,16 @@ func Abs(dir, path string) string {
 
 // FindUp returns the first dir/name for each dir from start up to and
 // including stop, never above it; "" when none exists. A start outside stop
-// is checked on its own.
+// is checked on its own. A pattern name matches files as FilesIn does.
 func FindUp(start, stop string, names ...string) string {
 	for dir := range Up(start, stop) {
 		for _, name := range names {
+			if isPattern(name) {
+				if matches := FilesIn(dir, name); len(matches) > 0 {
+					return matches[0]
+				}
+				continue
+			}
 			candidate := filepath.Join(dir, name)
 			if _, err := os.Lstat(candidate); err == nil {
 				return candidate

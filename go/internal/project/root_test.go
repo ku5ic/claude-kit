@@ -233,6 +233,15 @@ func TestRoot(t *testing.T) {
 			anchored: true,
 		},
 		{
+			name: "outside a repo, a .csproj one level up",
+			setup: func(t *testing.T, dir string) (string, string) {
+				testutil.Put(t, dir, "proj/Api.csproj", "")
+				testutil.Put(t, dir, "proj/a/.keep", "")
+				return filepath.Join(dir, "proj/a"), filepath.Join(dir, "proj")
+			},
+			anchored: true,
+		},
+		{
 			name: "outside a repo with no manifest, the cwd itself",
 			setup: func(t *testing.T, dir string) (string, string) {
 				testutil.Put(t, dir, "plain/a/b/.keep", "")

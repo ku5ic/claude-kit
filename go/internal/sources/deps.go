@@ -15,7 +15,8 @@ import (
 // Language is everything the kit knows about one language, so adding one is
 // adding a row. A directory holding any of Manifests uses it; Manifests[0],
 // or every one of them with EachAnchors, anchors a project or subproject and
-// states the toolchain binaries Bins.
+// states the toolchain binaries Bins. A manifest name may be a pattern, as
+// *.csproj is, matched as fsx.FilesIn matches it.
 // Deps are the dependencies the manifests declare, Declares the manifest
 // in a directory that declares a tool by its binary name, and Workspaces
 // where a root manifest lists workspace members. Nil or empty: none.
@@ -81,6 +82,7 @@ var Languages = []Language{
 		Name: "gradle", Manifests: []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
 		Bins: []string{"gradle"}, Deps: GradleDeps, EachAnchors: true,
 	},
+	{Name: "csharp", Manifests: []string{"*.csproj"}, Bins: []string{"dotnet", "msbuild"}, Deps: CSharpDeps},
 }
 
 // Anchors are the languages' anchor manifests, sorted: a directory holding
@@ -166,7 +168,7 @@ func (deps Deps) Has(name string) bool { return deps[name] || deps[PyName(name)]
 // runner's: something there states how it is built and checked.
 func HasManifest(dir string) bool {
 	for _, anchor := range Anchors() {
-		if fsx.IsFile(filepath.Join(dir, anchor)) {
+		if len(fsx.FilesIn(dir, anchor)) > 0 {
 			return true
 		}
 	}
@@ -346,6 +348,34 @@ func GradleDeps(dir string) Deps {
 		if group, rest, ok := strings.Cut(module, ":"); ok && group != "" {
 			artifact, _, _ := strings.Cut(rest, ":")
 			deps[group+":"+artifact] = true
+		}
+	}
+	return deps
+}
+
+// CSharpDeps are the PackageReference includes of each .csproj in dir and
+// the package ids of its packages.config.
+func CSharpDeps(dir string) Deps {
+	type include struct {
+		Name string `xml:"Include,attr"`
+	}
+	deps := Deps{}
+	for _, project := range fsx.FilesIn(dir, "*.csproj") {
+		for _, ref := range Decode[struct {
+			Refs []include `xml:"ItemGroup>PackageReference"`
+		}](project, xml.Unmarshal).Refs {
+			if ref.Name != "" {
+				deps[ref.Name] = true
+			}
+		}
+	}
+	for _, pkg := range Decode[struct {
+		Packages []struct {
+			ID string `xml:"id,attr"`
+		} `xml:"package"`
+	}](filepath.Join(dir, "packages.config"), xml.Unmarshal).Packages {
+		if pkg.ID != "" {
+			deps[pkg.ID] = true
 		}
 	}
 	return deps

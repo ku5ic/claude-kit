@@ -87,6 +87,39 @@ func TestGradleDepsFromBuildScriptsAndTheVersionCatalog(t *testing.T) {
 	}
 }
 
+func TestCSharpDepsFromProjectFilesAndPackagesConfig(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Put(t, dir, "Api.csproj", `<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="7.0.0" />
+    <PackageReference Include="Serilog" />
+  </ItemGroup>
+</Project>
+`)
+	testutil.Put(t, dir, "Worker.csproj", `<Project><ItemGroup><PackageReference Include="Polly" /></ItemGroup></Project>`)
+	testutil.Put(t, dir, "packages.config", `<packages><package id="NLog" version="4.3.10" targetFramework="net46" /></packages>`)
+	deps := CSharpDeps(dir)
+	for _, want := range []string{"Swashbuckle.AspNetCore", "Serilog", "Polly", "NLog"} {
+		if !deps[want] {
+			t.Errorf("deps = %v: want %s", deps, want)
+		}
+	}
+	if len(deps) != 4 {
+		t.Errorf("deps = %v, want 4", deps)
+	}
+}
+
+func TestAProjectFileByPatternAnchorsAProject(t *testing.T) {
+	dir := t.TempDir()
+	if HasManifest(dir) {
+		t.Fatal("an empty dir holds a manifest")
+	}
+	testutil.Put(t, dir, "Api.csproj", "<Project />\n")
+	if !HasManifest(dir) {
+		t.Error("a dir holding Api.csproj holds no manifest")
+	}
+}
+
 func TestEveryGradleBuildFileAnchorsAProject(t *testing.T) {
 	anchors := Anchors()
 	for _, want := range []string{"pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "go.mod"} {

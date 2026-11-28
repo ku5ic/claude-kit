@@ -447,6 +447,14 @@ func TestCommandNeverFetches(t *testing.T) {
 	}
 }
 
+func TestAProjectFileStatesDotnetsToolchain(t *testing.T) {
+	e := setup(t)
+	dotnet := e.exe(filepath.Join(e.path, "dotnet"))
+	e.wantSkip(e.bin(e.repo, "dotnet"), "only on PATH")
+	testutil.Put(t, e.repo, "Api.csproj", "<Project />\n")
+	e.wantRuns(e.bin(filepath.Join(e.repo, "app"), "dotnet"), dotnet, Toolchain)
+}
+
 func TestAKotlinDSLBuildStatesGradlesToolchain(t *testing.T) {
 	e := setup(t)
 	gradle := e.exe(filepath.Join(e.path, "gradle"))

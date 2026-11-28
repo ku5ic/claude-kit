@@ -20,6 +20,9 @@ skill_file_map:
     globs: ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go", "*_spec.rb", "*_test.rb", "test_*.rb", "test.sh", "test_*.sh", "*_test.sh", "*.bats",
       "Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "Test[A-Z]*.kt", "*Test.kt", "*Tests.kt", "*TestCase.kt", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua"]
     skills: [test-patterns]
+  - on: path
+    globs: ["*.Tests/*.cs"]
+    skills: [test-patterns]
   - on: basename
     globs: ["*.tsx"]
     skills: [typescript-patterns, react-patterns]
@@ -50,6 +53,9 @@ skill_file_map:
   - on: basename
     globs: ["*.kt", "*.kts"]
     skills: [kotlin-patterns]
+  - on: basename
+    globs: ["*.cs", "*.csproj"]
+    skills: [csharp-patterns]
   - on: basename
     globs: ["*.sh", "*.bash", "*.zsh"]
     skills: [bash-patterns]
@@ -89,8 +95,8 @@ skill_file_map:
 
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
 # whose deps a subproject's package.json, Python manifests, Gemfile.lock,
-# pom.xml, or Gradle build files and version catalog
-# declares suggests its skills. Python names match normalized (PEP 503).
+# pom.xml, Gradle build files and version catalog, .csproj files, or
+# packages.config declares suggests its skills. Python names match normalized (PEP 503).
 # The stack report lists the deps it finds.
 dependency_skills:
   - deps: [typescript]
@@ -159,6 +165,7 @@ skill_triggers:
   sql-patterns: "before any edit to a .sql file"
   java-patterns: "before any edit to a .java file, pom.xml, or build.gradle"
   kotlin-patterns: "before any edit to a .kt or .kts file"
+  csharp-patterns: "before any edit to a .cs or .csproj file"
   spring-boot-patterns: "before writing or changing any bean, controller, configuration, or properties file in a Spring Boot app"
   django-patterns: "before writing or changing any file in a Django app"
   drf-patterns: "before writing or changing any Django REST Framework serializer, viewset, or API view"

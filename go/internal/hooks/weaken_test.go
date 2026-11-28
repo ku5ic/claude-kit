@@ -153,6 +153,51 @@ func TestGuardWeaken(t *testing.T) {
 		{"a Kotlin @Suppress asks", "src/main/kotlin/Foo.kt",
 			"fun f() = 1\n",
 			"fun f() = 1\n", "@Suppress(\"MagicNumber\")\nfun f() = 1\n", "suppression"},
+		{"an xUnit Skip asks", "Api.Tests/FooShould.cs",
+			"public class FooShould {\n  [Fact]\n  public void X() {}\n}\n",
+			"  [Fact]\n", "  [Fact(Skip = \"flaky\")]\n", "skip"},
+		{"an xUnit v3 Assert.Skip asks", "Api.Tests/FooShould.cs",
+			"public class FooShould {\n  [Fact]\n  public void X() {\n  }\n}\n",
+			"  public void X() {\n", "  public void X() {\n    Assert.Skip(\"later\");\n", "skip"},
+		{"an NUnit Ignore beside Test asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {}\n}\n",
+			"  [Test]\n", "  [Test, Ignore(\"flaky\")]\n", "skip"},
+		{"an NUnit Explicit asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {}\n}\n",
+			"  [Test]\n", "  [Explicit]\n  [Test]\n", "skip"},
+		{"an NUnit Assert.Inconclusive asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {\n  }\n}\n",
+			"  public void X() {\n", "  public void X() {\n    Assert.Inconclusive();\n", "skip"},
+		{"an MSTest DataRow IgnoreMessage asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [DataRow(1)]\n  public void X(int n) {}\n}\n",
+			"  [DataRow(1)]\n", "  [DataRow(1, IgnoreMessage = \"flaky\")]\n", "skip"},
+		{"a deleted xUnit Assert.Equal asks", "Api.Tests/FooShould.cs",
+			"public class FooShould {\n  [Fact]\n  public void X() {\n    Assert.Equal(1, got);\n  }\n}\n",
+			"    Assert.Equal(1, got);\n", "", "1 fewer assertion line"},
+		{"a deleted NUnit ClassicAssert asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {\n    ClassicAssert.AreEqual(1, got);\n  }\n}\n",
+			"    ClassicAssert.AreEqual(1, got);\n", "", "1 fewer assertion line"},
+		{"a deleted AwesomeAssertions Should asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {\n    got.Should().Be(1);\n  }\n}\n",
+			"    got.Should().Be(1);\n", "", "1 fewer assertion line"},
+		{"a deleted Shouldly ShouldBe asks", "Api.Tests/FooTests.cs",
+			"public class FooTests {\n  [Test]\n  public void X() {\n    got.ShouldBe(1);\n  }\n}\n",
+			"    got.ShouldBe(1);\n", "", "1 fewer assertion line"},
+		{"a C# pragma warning disable asks", "src/Api/Foo.cs",
+			"class Foo {}\n",
+			"class Foo {}\n", "#pragma warning disable CA2200\nclass Foo {}\n", "suppression"},
+		{"a C# SuppressMessage asks", "src/Api/Foo.cs",
+			"class Foo {}\n",
+			"class Foo {}\n", "[SuppressMessage(\"Usage\", \"CA2200\")]\nclass Foo {}\n", "suppression"},
+		{"a ReSharper disable comment asks", "src/Api/Foo.cs",
+			"class Foo {}\n",
+			"class Foo {}\n", "// ReSharper disable once UnusedMember.Global\nclass Foo {}\n", "suppression"},
+		{"a NoWarn in a project file asks", "src/Api/Api.csproj",
+			"<Project>\n  <PropertyGroup>\n  </PropertyGroup>\n</Project>\n",
+			"  <PropertyGroup>\n", "  <PropertyGroup>\n    <NoWarn>$(NoWarn);CS0028</NoWarn>\n", "suppression"},
+		{"an editorconfig severity none asks", "src/.editorconfig",
+			"[*.cs]\n",
+			"[*.cs]\n", "[*.cs]\ndotnet_diagnostic.CA2200.severity = none\n", "suppression"},
 		{"a file-level ktlint suppression asks", "src/main/kotlin/Foo.kt",
 			"package foo\n",
 			"package foo\n", "@file:Suppress(\"ktlint:standard:no-wildcard-imports\")\npackage foo\n", "suppression"},
@@ -182,6 +227,15 @@ func TestGuardWeaken(t *testing.T) {
 		k.run("guard-dispatch", edit(path,
 			"  test(\"1\") { add(1) shouldBe 2 }\n  test(\"2\") { add(2) shouldBe 3 }\n",
 			"  withData(1 to 2, 2 to 3) { (n, want) ->\n    add(n) shouldBe want\n  }\n")).Empty(t)
+	})
+	t.Run("xUnit InlineData folds its assertions", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "Api.Tests/AddShould.cs")
+		testutil.Write(t, path, "public class AddShould {\n  [Fact] public void One() { Assert.Equal(2, Add(1)); }\n  [Fact] public void Two() { Assert.Equal(3, Add(2)); }\n}\n")
+		k.run("guard-dispatch", edit(path,
+			"  [Fact] public void One() { Assert.Equal(2, Add(1)); }\n  [Fact] public void Two() { Assert.Equal(3, Add(2)); }\n",
+			"  [Theory]\n  [InlineData(1, 2)]\n  [InlineData(2, 3)]\n  public void Adds(int n, int want) { Assert.Equal(want, Add(n)); }\n")).Empty(t)
 	})
 	t.Run("an ordinary edit goes through quietly", func(t *testing.T) {
 		t.Parallel()
