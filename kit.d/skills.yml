@@ -148,6 +148,8 @@ dependency_skills:
     skills: [spring-boot-patterns]
   - deps: [Microsoft.NET.Sdk.Web, Microsoft.AspNetCore.App, Microsoft.AspNetCore.OpenApi]
     skills: [aspnet-core-patterns]
+  - deps: [laravel/framework]
+    skills: [laravel-patterns]
 
 # Action-conditioned trigger phrases for every skill skill_file_map and
 # dependency_skills suggest.
@@ -179,6 +181,7 @@ skill_triggers:
   kotlin-patterns: "before any edit to a .kt or .kts file"
   csharp-patterns: "before any edit to a .cs or .csproj file"
   php-patterns: "before any edit to a .php file or composer.json"
+  laravel-patterns: "before writing or changing any model, controller, route, Blade view, job, or config file in a Laravel app"
   c-patterns: "before any edit to a .c or .h file"
   cpp-patterns: "before any edit to a C++ source file or a .h header"
   aspnet-core-patterns: "before writing or changing any endpoint, controller, middleware, or Program.cs in an ASP.NET Core app"
