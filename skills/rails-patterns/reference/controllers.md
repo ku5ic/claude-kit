@@ -16,7 +16,7 @@
 ## CSRF
 
 - New apps get `protect_from_forgery with: :exception` through `default_protect_from_forgery`. Keep `csrf_meta_tags` in the layout, which Turbo reads.
-- Skip the check only for an action that serves JavaScript to a `<script>` tag. An XSS hole defeats CSRF protection anyway.
+- Skip the check only for an action that serves JavaScript to a `script` tag. An XSS hole defeats CSRF protection anyway.
 
 ## Sessions and login
 
