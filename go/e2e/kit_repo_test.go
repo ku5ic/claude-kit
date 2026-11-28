@@ -174,6 +174,8 @@ func TestKitRepo(t *testing.T) {
 			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (8.1.4.1)\n", "rails-patterns"},
 			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    sinatra (4.2.2)\n", "sinatra-patterns"},
 			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    grape (4.1.0)\n", "grape-patterns"},
+			{"pom.xml", "<project><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId></parent></project>", "spring-boot-patterns"},
+			{"build.gradle.kts", "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-webmvc\")\n}\n", "spring-boot-patterns"},
 		} {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, tc.manifest), []byte(tc.body), 0o600); err != nil {
