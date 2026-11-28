@@ -53,17 +53,19 @@ weakened_checks:
   skip: ["*.md", "*.mdx", "*.txt", "*.rst", "*/testdata/*", "*/fixtures/*", "*/kit.yml", "*/kit.d/*", "*/claude-kit.local.yml"]
   test_files: ["*_test.go", "*.test.[jt]s", "*.test.[jt]sx", "*.spec.[jt]s", "*.spec.[jt]sx", "*/test_*.py", "*_test.py",
     "*/conftest.py", "*/tests/*", "*/__tests__/*",
-    "*/Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua"]
+    "*/Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua",
+    "*_spec.rb", "*_test.rb", "*/test_*.rb"]
   skips: ['\bt\.Skip(Now|f)?\(', '\b(it|test|describe|context)\.(skip|only|todo)\(', '(?:^|[^.\w$])x(it|test|describe)\(',
     '(?:^|[^.\w$])f(it|describe)\(', '@pytest\.mark\.(skip|skipif|xfail)\b', '\bpytest\.skip\(', '@unittest\.skip',
-    '^\s*@(Disabled\w*|Ignore)\b', '\bmarkTest(Skipped|Incomplete)\(', '^\s*@(module)?tag\s+:skip\b', '\bskip:\s*(true|[''"])',
-    '(?:^|[^.\w$])pending\(']
+    '^\s*@(Disabled\w*|Ignore)\b', '\bmarkTest(Skipped|Incomplete)\(', '^\s*@(module)?tag\s+:skip\b', '\b(skip|focus|pending):\s*(true|[''"])',
+    '(?:^|[^.\w$])pending\(', '^\s*[xf](it|describe|context|example|specify)\b', '^\s*(skip|pending|focus)(\s+[''"]|\s*$)',
+    ':(skip|focus|pending)\s*=>']
   suppressions: ['//\s*nolint\b', 'eslint-disable', '@ts-(ignore|nocheck|expect-error)\b', '#\s*type:\s*ignore\b',
     '#\s*noqa\b', '#\s*pyright:\s*ignore\b', '#\s*pylint:\s*disable', '#\s*shellcheck\s+disable=', 'biome-ignore',
-    '//\s*lint:ignore\b']
+    '//\s*lint:ignore\b', '#\s*(rubocop|standard):(disable|todo)\b']
   assertions: ['\bt\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(', '\b(assert|require)\.[A-Z]\w*\(', '\bexpect\(',
     '\bassert(\.\w+)?\(', '^\s*assert\b', '\bself\.assert\w+\(', '\bpytest\.raises\(',
-    '\bassert[A-Z]\w*\(']
+    '\bassert[A-Z]\w*\(', '\b(assert|refute)_\w+', '\bis_expected\b', '\bexpect\s*\{', '\.(must|wont)_\w+', '\.should(_not)?\b']
   table_loops: ['^\s*for\s.*\brange\b', '\b(it|test|describe)\.each\b', '\.forEach\(', '^\s*for\s*\(\s*(const|let)\b.*\bof\b',
     '@pytest\.mark\.parametrize\b', '^\s*for\s+\w.*\bin\b', '\bself\.subTest\(', '^\s*@ParameterizedTest\b']
   snapshots: ["*.snap", "*/__snapshots__/*"]
@@ -103,6 +105,15 @@ package_lookups:
       missing: 'no matching versions|not found|410 Gone'
       parents: true
       private_cmd: [go, env, GOPRIVATE, GONOPROXY]
+    rubygems:
+      managers: [bundle]
+      name: '^[A-Za-z0-9][\w.-]*$'
+      cmd: [gem, specification, --remote, "{pkg}", name]
+      missing: '\bNo gem matching\b'
+      private:
+        Gemfile: '^\s*source\s+\S+\s+do\b'
+      value_flags: [--group, -g, --version, -v, --source, --git, --branch]
+      registry_flags: [--source, --git]
 
 # MCP tools, by the verbs in the tool part of mcp__<server>__<tool>, split
 # on _, -, and case. A write verb means the tool sends text out of the

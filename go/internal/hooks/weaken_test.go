@@ -66,8 +66,8 @@ func TestGuardWeaken(t *testing.T) {
 		r.Has(t, `"permissionDecision":"ask"`, "1 fewer assertion line")
 	})
 	// JUnit and PHPUnit name their assertions assertX and skip with an
-	// annotation or a markTest call, none of which the Go, JS, or Python
-	// forms match.
+	// annotation or a markTest call, and RSpec and Minitest call theirs
+	// without parentheses, none of which the Go, JS, or Python forms match.
 	for _, tc := range []struct{ name, file, body, old, repl, want string }{
 		{"a deleted JUnit assertion asks", "src/test/java/FooTest.java",
 			"class FooTest {\n  @Test\n  void t() {\n    assertEquals(1, got);\n  }\n}\n",
@@ -96,6 +96,33 @@ func TestGuardWeaken(t *testing.T) {
 		{"a PHPUnit markTestSkipped asks", "tests/FooTest.php",
 			"<?php\nclass FooTest {\n  public function testX() {\n  }\n}\n",
 			"  public function testX() {\n", "  public function testX() {\n    $this->markTestSkipped('flaky');\n", "skip"},
+		{"an RSpec xit asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it \"x\" do\n  end\nend\n",
+			"  it \"x\" do\n", "  xit \"x\" do\n", "skip"},
+		{"an RSpec fdescribe asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it \"x\" do\n  end\nend\n",
+			"describe Foo do\n", "fdescribe Foo do\n", "skip"},
+		{"RSpec focus metadata asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it \"x\" do\n  end\nend\n",
+			"  it \"x\" do\n", "  it \"x\", focus: true do\n", "skip"},
+		{"RSpec hash-rocket skip metadata asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it \"x\" do\n  end\nend\n",
+			"  it \"x\" do\n", "  it \"x\", :skip => true do\n", "skip"},
+		{"an RSpec pending without parentheses asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it \"x\" do\n  end\nend\n",
+			"  it \"x\" do\n", "  it \"x\" do\n    pending \"not built\"\n", "skip"},
+		{"a Minitest skip asks", "test/foo_test.rb",
+			"class FooTest < Minitest::Test\n  def test_x\n  end\nend\n",
+			"  def test_x\n", "  def test_x\n    skip \"later\"\n", "skip"},
+		{"a deleted Minitest assertion asks", "test/foo_test.rb",
+			"class FooTest < Minitest::Test\n  def test_x\n    assert_equal 1, got\n  end\nend\n",
+			"    assert_equal 1, got\n", "", "1 fewer assertion line"},
+		{"a deleted RSpec is_expected asks", "spec/foo_spec.rb",
+			"describe Foo do\n  it { is_expected.to be_valid }\nend\n",
+			"  it { is_expected.to be_valid }\n", "", "1 fewer assertion line"},
+		{"a RuboCop disable asks", "lib/foo.rb",
+			"x = 1\n",
+			"x = 1\n", "x = 1 # rubocop:disable Style/Foo\n", "suppression"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

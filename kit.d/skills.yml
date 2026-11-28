@@ -17,7 +17,7 @@ skill_file_map:
       "*.c", "*.h", "*.cc", "*.cpp", "*.cxx", "*.hpp", "*.hh", "*.hxx"]
     skills: [engineering-fundamentals]
   - on: basename
-    globs: ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go", "*_spec.rb", "test.sh", "test_*.sh", "*_test.sh", "*.bats",
+    globs: ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go", "*_spec.rb", "*_test.rb", "test_*.rb", "test.sh", "test_*.sh", "*_test.sh", "*.bats",
       "Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua"]
     skills: [test-patterns]
   - on: basename
@@ -38,6 +38,9 @@ skill_file_map:
   - on: basename
     globs: ["*.py"]
     skills: [python-patterns]
+  - on: basename
+    globs: ["*.rb", "Gemfile", "*.gemspec"]
+    skills: [ruby-patterns]
   - on: basename
     globs: ["*.sh", "*.bash", "*.zsh"]
     skills: [bash-patterns]
@@ -128,6 +131,7 @@ skill_triggers:
   test-patterns: "before writing or changing any test, test helper, or fixture, in any language"
   engineering-fundamentals: "before planning a change, and before the first edit to any source file"
   python-patterns: "before any edit to a .py file or pyproject.toml"
+  ruby-patterns: "before any edit to a .rb file, Gemfile, or gemspec"
   django-patterns: "before writing or changing any file in a Django app"
   drf-patterns: "before writing or changing any Django REST Framework serializer, viewset, or API view"
   fastapi-patterns: "before writing or changing any FastAPI route, dependency, or Pydantic model"

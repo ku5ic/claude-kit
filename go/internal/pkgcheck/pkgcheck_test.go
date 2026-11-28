@@ -261,6 +261,48 @@ func TestLookupsMissing(t *testing.T) {
 	})
 }
 
+// The shipped RubyGems lookup, its command swapped for a stub that prints
+// what gem specification --remote prints for a gem that exists and one
+// that doesn't.
+func TestShippedRubyGemsLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gems, ok := shipped.PackageLookups.Ecosystems["rubygems"]
+	if !ok || len(gems.Cmd) == 0 {
+		t.Fatal("kit.yml has no rubygems lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "gem")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), `case "$*" in
+  *" rails "*|*" net-http-digest_auth "*) echo "--- rails"; exit 0;;
+  *) echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1;;
+esac`)
+	gems.Cmd = append([]string{stub}, gems.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"rubygems": gems}}
+	for operand, want := range map[string]bool{
+		"rails":                  false,
+		"net-http-digest_auth":   false,
+		"made_up_gem":            true,
+		"./vendor/gems/local":    false, // a path, not a name
+		"https://acme.dev/x.git": false,
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("bundle", operand); got != want {
+			t.Errorf("Missing(bundle, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a gem a Gemfile source block sends elsewhere is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, "Gemfile"), "source \"https://rubygems.org\"\n\nsource \"https://gems.acme.dev\" do\n  gem \"acme-ui\"\nend\n")
+		if NewLookups(c, root, root).Missing("bundle", "made_up_gem") {
+			t.Error("a gem was looked up on rubygems.org with a private source in the Gemfile")
+		}
+	})
+}
+
 // A package the registry found is remembered per manager for a day: a
 // second command adding it runs no lookup. A miss is asked again.
 func TestAFoundPackageIsCachedAndAMissIsNot(t *testing.T) {

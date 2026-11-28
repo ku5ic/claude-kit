@@ -521,6 +521,34 @@ func TestGuardBash(t *testing.T) {
 			}
 		})
 	}
+	// Bundler, with the shipped rubygems lookup's command swapped for a stub
+	// that knows only rails.
+	for _, c := range []struct {
+		name, cmd string
+		status    int
+		has       string
+	}{
+		{"pm: bundle add of a known gem asks", `bundle add rails`, 0, "adds a dependency"},
+		{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
+		{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+		{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			dir := guardBashRepo(k, t.TempDir(), "rb")
+			testutil.Write(k.t, filepath.Join(dir, "Gemfile"), "source \"https://rubygems.org\"\ngem \"rails\"\n")
+			testutil.Touch(k.t, filepath.Join(dir, "Gemfile.lock"))
+			stub := filepath.Join(k.t.TempDir(), "gem")
+			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), `case "$*" in *" rails "*) exit 0;; esac; echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1`)
+			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    rubygems:\n      cmd: ["+strconv.Quote(stub)+", specification, --remote, \"{pkg}\", name]\n")
+			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
+				`{"managers":[{"dir":".","cites":"Gemfile.lock","manager":"bundle","add_verbs":["bundle add"]}]}`)
+			r := guardIn(k, dir, c.cmd)
+			r.Want(t, c.status)
+			r.Has(t, c.has)
+		})
+	}
 	t.Run("pm: a cold cache says nothing", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
