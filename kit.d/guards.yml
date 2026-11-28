@@ -126,6 +126,14 @@ package_lookups:
         Gemfile: '^\s*source\s+\S+\s+do\b'
       value_flags: [--group, -g, --version, -v, --source, --git, --branch]
       registry_flags: [--source, --git]
+    packagist:
+      managers: [composer]
+      name: '^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$'
+      cmd: [composer, show, --available, "{pkg}"]
+      missing: '\bPackage "[^"]+" not found\b'
+      private:
+        composer.json: '"repositories"\s*:'
+      value_flags: [-d, --working-dir, --prefer-install, --audit-format, --ignore-platform-req, --apcu-autoloader-prefix]
 
 # MCP tools, by the verbs in the tool part of mcp__<server>__<tool>, split
 # on _, -, and case. A write verb means the tool sends text out of the

@@ -303,6 +303,47 @@ esac`)
 	})
 }
 
+// The shipped Packagist lookup, its command swapped for a stub that prints
+// what composer show --available prints for a package it can't find.
+func TestShippedPackagistLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagist, ok := shipped.PackageLookups.Ecosystems["packagist"]
+	if !ok || len(packagist.Cmd) == 0 {
+		t.Fatal("kit.yml has no packagist lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "composer")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), `case "$*" in
+  *" laravel/framework"*) echo "name     : laravel/framework"; exit 0;;
+  *) echo "In ShowCommand.php line 1:"; echo "  Package \"$3\" not found."; exit 1;;
+esac`)
+	packagist.Cmd = append([]string{stub}, packagist.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"packagist": packagist}}
+	for operand, want := range map[string]bool{
+		"laravel/framework":    false,
+		"made-up/package":      true,
+		"made-up/package:^2.0": false, // a constraint makes it no plain name
+		"ext-json":             false, // a platform package, never on Packagist
+		"Made-Up/Package":      false, // Composer names are lowercase
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("composer", operand); got != want {
+			t.Errorf("Missing(composer, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a composer.json with its own repositories is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, "composer.json"), `{"repositories": [{"type": "vcs", "url": "git@github.com:acme/ui.git"}]}`)
+		if NewLookups(c, root, root).Missing("composer", "made-up/package") {
+			t.Error("a package was looked up on Packagist with a private repository in composer.json")
+		}
+	})
+}
+
 // A package the registry found is remembered per manager for a day: a
 // second command adding it runs no lookup. A miss is asked again.
 func TestAFoundPackageIsCachedAndAMissIsNot(t *testing.T) {

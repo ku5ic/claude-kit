@@ -112,6 +112,18 @@ func TestCSharpDepsFromProjectFilesAndPackagesConfig(t *testing.T) {
 	}
 }
 
+func TestPHPDepsAreComposerPackagesNotPlatformEntries(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Put(t, dir, "composer.json", `{
+  "require": {"php": "^8.4", "ext-json": "*", "lib-curl": "*", "php-64bit": "*", "laravel/framework": "^12.0"},
+  "require-dev": {"phpunit/phpunit": "^12.0"}
+}`)
+	want := Deps{"laravel/framework": true, "phpunit/phpunit": true}
+	if got := PHPDeps(dir); !maps.Equal(got, want) {
+		t.Errorf("PHPDeps = %v, want %v", got, want)
+	}
+}
+
 func TestVcpkgAndConanDeps(t *testing.T) {
 	dir := t.TempDir()
 	testutil.Put(t, dir, "vcpkg.json", `{"dependencies": ["fmt", {"name": "boost-asio", "features": ["ssl"]}]}`)

@@ -76,7 +76,7 @@ var Languages = []Language{
 		Workspaces: []Members{{"Cargo.toml", ".workspace.members", TOMLArray}},
 	},
 	{Name: "ruby", Manifests: []string{"Gemfile"}, Bins: []string{"ruby", "bundle"}, Deps: RubyDeps, Declares: rubyDeclares},
-	{Name: "php", Manifests: []string{"composer.json"}, Bins: []string{"php", "composer"}},
+	{Name: "php", Manifests: []string{"composer.json"}, Bins: []string{"php", "composer"}, Deps: PHPDeps},
 	{Name: "java", Manifests: []string{"pom.xml"}, Bins: []string{"java", "javac", "mvn"}, Deps: MavenDeps},
 	{
 		Name: "gradle", Manifests: []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
@@ -352,6 +352,23 @@ func GradleDeps(dir string) Deps {
 		if group, rest, ok := strings.Cut(module, ":"); ok && group != "" {
 			artifact, _, _ := strings.Cut(rest, ":")
 			deps[group+":"+artifact] = true
+		}
+	}
+	return deps
+}
+
+// PHPDeps are composer.json's require and require-dev packages, without
+// the platform entries (php, php-64bit, ext-*, lib-*), which name no
+// package.
+func PHPDeps(dir string) Deps {
+	manifest, _ := readJSON(filepath.Join(dir, "composer.json")).(map[string]any)
+	deps := Deps{}
+	for _, field := range []string{"require", "require-dev"} {
+		required, _ := manifest[field].(map[string]any)
+		for name := range required {
+			if strings.Contains(name, "/") {
+				deps[name] = true
+			}
 		}
 	}
 	return deps

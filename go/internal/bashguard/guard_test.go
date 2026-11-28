@@ -549,6 +549,33 @@ func TestGuardBash(t *testing.T) {
 			r.Has(t, c.has)
 		})
 	}
+	// Composer, with the shipped packagist lookup's command swapped for a
+	// stub that knows only laravel/framework.
+	for _, c := range []struct {
+		name, cmd string
+		status    int
+		has       string
+	}{
+		{"pm: composer require of a known package asks", `composer require laravel/framework`, 0, "adds a dependency"},
+		{"pm: composer require of a package Packagist doesn't know blocks", `composer require made-up/package`, 2, "made-up/package isn't on its registry"},
+		{"pm: composer require's working-dir value isn't a package", `composer require -d app laravel/framework`, 0, "adds a dependency"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			dir := guardBashRepo(k, t.TempDir(), "php")
+			testutil.Write(k.t, filepath.Join(dir, "composer.json"), `{"require": {"laravel/framework": "^12.0"}}`)
+			testutil.Touch(k.t, filepath.Join(dir, "composer.lock"))
+			stub := filepath.Join(k.t.TempDir(), "composer")
+			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), `case "$*" in *" laravel/framework"*) exit 0;; esac; echo "Package \"$3\" not found."; exit 1`)
+			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    packagist:\n      cmd: ["+strconv.Quote(stub)+", show, --available, \"{pkg}\"]\n")
+			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
+				`{"managers":[{"dir":".","cites":"composer.lock","manager":"composer","add_verbs":["composer require"]}]}`)
+			r := guardIn(k, dir, c.cmd)
+			r.Want(t, c.status)
+			r.Has(t, c.has)
+		})
+	}
 	t.Run("pm: a cold cache says nothing", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
