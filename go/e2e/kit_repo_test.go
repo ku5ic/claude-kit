@@ -196,6 +196,16 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("a .svelte component loads svelte-patterns", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stackctx.FileMapSkills(cfg.SkillFileMap, "src/lib/Counter.svelte"); !slices.Contains(got, "svelte-patterns") {
+			t.Errorf("Counter.svelte loads %v, want svelte-patterns among them", got)
+		}
+	})
+
 	t.Run("a .h header loads both the C and the C++ pack", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
@@ -265,6 +275,7 @@ func TestKitRepo(t *testing.T) {
 			{"package.json", `{"dependencies": {"express": "^5.1.0"}}`, "express-patterns"},
 			{"package.json", `{"devDependencies": {"@angular/build": "^22.0.0", "@angular/cli": "^22.0.0"}}`, "angular-patterns"},
 			{"pyproject.toml", "[project]\nname = \"app\"\ndependencies = [\"Flask>=3.1\"]\n", "flask-patterns"},
+			{"package.json", `{"devDependencies": {"svelte": "^5.40.0"}}`, "svelte-patterns"},
 			{"Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" /></ItemGroup></Project>\n", "aspnet-core-patterns"},
 		} {
 			dir := t.TempDir()
