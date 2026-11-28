@@ -36,6 +36,7 @@ var (
 	python = syntax{line: []string{"#"}, quotes: `"'`, doc: true}
 	markup = syntax{line: []string{"//"}, block: [][2]string{{"<!--", "-->"}, {"/*", "*/"}}, quotes: "\"'`", multi: "`"}
 	lua    = syntax{line: []string{"--"}, quotes: `"'`, longBrackets: true}
+	sql    = syntax{line: []string{"--"}, block: [][2]string{{"/*", "*/"}}, quotes: "\"'`"}
 
 	byExt = map[string]syntax{
 		".go": cLike, ".js": cLike, ".jsx": cLike, ".mjs": cLike, ".cjs": cLike, ".ts": cLike, ".tsx": cLike,
@@ -45,6 +46,7 @@ var (
 		".dart": cLike, ".php": cLike, ".scss": cLike, ".less": cLike,
 		".css": css,
 		".lua": lua,
+		".sql": sql,
 		".py":  python, ".pyi": python,
 		".rb": hash, ".sh": hash, ".bash": hash, ".zsh": hash, ".yml": hash, ".yaml": hash, ".toml": hash,
 		".tf": hash, ".tfvars": hash, ".r": hash, ".pl": hash, ".ex": hash, ".exs": hash, ".nix": hash,

@@ -63,6 +63,11 @@ func TestComments(t *testing.T) {
 		), []string{"2:copula"}},
 		{"jsx comment", "a.tsx", `return <div>{/* serves as the root */}</div>`, []string{"1:copula"}},
 		{"html comment", "a.html", "<!-- I hope this helps -->", []string{"1:hope-helps"}},
+		{"sql line and block comments, not strings or identifiers", "a.sql", lines(
+			"-- I hope this helps",
+			`SELECT '-- I hope this helps' AS "-- I hope this helps";`,
+			"SELECT 1 /* stands as a marker */ + 1;",
+		), []string{"1:hope-helps", "3:copula"}},
 		{"python string closing at a line start isn't a docstring", "a.py", lines(
 			`s = """`,
 			`# serves as the heading`,

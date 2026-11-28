@@ -130,6 +130,19 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("a .sql file loads engineering-fundamentals and sql-patterns", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := stackctx.FileMapSkills(cfg.SkillFileMap, "db/migrate/001_init.sql")
+		for _, want := range []string{"engineering-fundamentals", "sql-patterns"} {
+			if !slices.Contains(got, want) {
+				t.Errorf("skill_file_map: a .sql file loads %v, missing %s", got, want)
+			}
+		}
+	})
+
 	t.Run("a framework's declared dependency suggests its skill", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
