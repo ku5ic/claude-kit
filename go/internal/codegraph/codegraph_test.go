@@ -26,8 +26,8 @@ func fixtureRepo(t *testing.T) string {
 		t.Fatal(err)
 	}
 	err := filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
-		if real, ok := strings.CutSuffix(p, ".fixture"); ok && err == nil {
-			return os.Rename(p, real)
+		if resolved, ok := strings.CutSuffix(p, ".fixture"); ok && err == nil {
+			return os.Rename(p, resolved)
 		}
 		return err
 	})

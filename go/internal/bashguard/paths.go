@@ -111,7 +111,7 @@ func (st *state) onDisk(p string, followLast bool) bool {
 	if root == filepath.Clean(p) && !followLast {
 		return true
 	}
-	real, err := filepath.EvalSymlinks(root)
+	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		// No root, so nothing under it to follow.
 		return true
@@ -119,7 +119,7 @@ func (st *state) onDisk(p string, followLast bool) bool {
 	if followLast || strings.HasSuffix(p, "/") {
 		p = fsx.PhysicalPath(filepath.Clean(p))
 	}
-	return fsx.Within(real, fsx.ResolvedParent(filepath.Clean(p)))
+	return fsx.Within(resolved, fsx.ResolvedParent(filepath.Clean(p)))
 }
 
 // kitScratchSub matches a path that starts with a kit scratch-dir call,

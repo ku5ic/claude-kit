@@ -88,11 +88,11 @@ func ResolvePaths(exe string) (Paths, error) {
 // must read the checkout: a hook's process has CLAUDE_PLUGIN_ROOT set to the
 // installed plugin.
 func ResolveCheckout(exe string) (Paths, error) {
-	real, err := filepath.EvalSymlinks(exe)
+	resolved, err := filepath.EvalSymlinks(exe)
 	if err != nil {
 		return Paths{}, fmt.Errorf("resolve kit root from %s: %w", exe, err)
 	}
-	return pathsAt(filepath.Dir(filepath.Dir(real)))
+	return pathsAt(filepath.Dir(filepath.Dir(resolved)))
 }
 
 func pathsAt(root string) (Paths, error) {

@@ -8,9 +8,10 @@ linters:
   # skills/engineering-fundamentals/reference/metric-thresholds.md owns;
   # go/e2e TestLintMatchesTheThresholds keeps them equal.
   # unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam,
-  # gocritic, perfsprint, and modernize: each ran clean, or nearly, when
-  # enabled; they keep it that way.
-  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize]
+  # gocritic, perfsprint, modernize, and predeclared: each ran clean, or
+  # nearly, when enabled; they keep it that way. nilerr stays off: hooks
+  # fail open, so returning nil on an error is the design.
+  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize, predeclared]
   settings:
     gocritic:
       disabled-checks:

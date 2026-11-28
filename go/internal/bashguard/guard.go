@@ -191,8 +191,8 @@ func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
 // physically when it exists, so it compares equal to git's toplevel.
 func resolveDir(home, base, dir string) string {
 	dir = fsx.Abs(base, guard.ExpandHome(home, dir))
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		return real
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
 	}
 	return dir
 }

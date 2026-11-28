@@ -76,14 +76,14 @@ func names(path string, tool []string) bool {
 // formula or cask whose Cellar or Caskroom it links into (brew 'ripgrep'
 // installs rg, cask 'claude-code@latest' installs claude).
 func toolNames(name, path string) []string {
-	real, err := filepath.EvalSymlinks(path)
+	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
 		return []string{name}
 	}
 	for _, prefix := range brewPrefixes() {
 		for _, room := range []string{"Cellar", "Caskroom"} {
-			if dir := filepath.Join(prefix, room); prefix != "" && fsx.Within(dir, real) {
-				pkg, _, _ := strings.Cut(fsx.Rel(dir, real), string(filepath.Separator))
+			if dir := filepath.Join(prefix, room); prefix != "" && fsx.Within(dir, resolved) {
+				pkg, _, _ := strings.Cut(fsx.Rel(dir, resolved), string(filepath.Separator))
 				return []string{name, pkg}
 			}
 		}
@@ -116,9 +116,9 @@ func underManager(path, home string) bool {
 	for _, prefix := range brewPrefixes() {
 		add(prefix, "Cellar", "Caskroom")
 	}
-	real, _ := filepath.EvalSymlinks(path)
+	resolved, _ := filepath.EvalSymlinks(path)
 	return slices.ContainsFunc(dirs, func(d string) bool {
-		return fsx.Within(d, path) || real != "" && fsx.Within(d, real)
+		return fsx.Within(d, path) || resolved != "" && fsx.Within(d, resolved)
 	})
 }
 

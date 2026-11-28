@@ -244,10 +244,10 @@ func TestABrewfileFormulaRunsFromHomebrew(t *testing.T) {
 	prefix := filepath.Join(filepath.Dir(e.repo), "brew")
 	t.Setenv("HOMEBREW_PREFIX", prefix)
 	testutil.Put(t, e.repo, "Brewfile", "brew 'shellcheck'  # shell lint\n")
-	real := e.exe(filepath.Join(prefix, "Cellar/shellcheck/0.11.0/bin/shellcheck"))
+	resolved := e.exe(filepath.Join(prefix, "Cellar/shellcheck/0.11.0/bin/shellcheck"))
 	link := filepath.Join(prefix, "bin/shellcheck")
 	testutil.Put(t, filepath.Dir(link), ".keep", "")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(resolved, link); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", filepath.Dir(link)+":"+e.path)
@@ -262,10 +262,10 @@ func TestABrewfileCaskPinsTheBinaryItLinks(t *testing.T) {
 			e := setup(t)
 			prefix := filepath.Join(filepath.Dir(e.repo), "brew")
 			t.Setenv("HOMEBREW_PREFIX", prefix)
-			real := e.exe(filepath.Join(prefix, "Caskroom/claude-code@latest/2.1.296/claude"))
+			resolved := e.exe(filepath.Join(prefix, "Caskroom/claude-code@latest/2.1.296/claude"))
 			link := filepath.Join(prefix, "bin/claude")
 			testutil.Put(t, filepath.Dir(link), ".keep", "")
-			if err := os.Symlink(real, link); err != nil {
+			if err := os.Symlink(resolved, link); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("PATH", filepath.Dir(link)+":"+e.path)
@@ -291,10 +291,10 @@ func TestABrewfileFormulaPinsABinaryNamedOtherwise(t *testing.T) {
 	prefix := filepath.Join(filepath.Dir(e.repo), "brew")
 	t.Setenv("HOMEBREW_PREFIX", prefix)
 	testutil.Put(t, e.repo, "Brewfile", "brew 'ripgrep'\n")
-	real := e.exe(filepath.Join(prefix, "Cellar/ripgrep/14.1.1/bin/rg"))
+	resolved := e.exe(filepath.Join(prefix, "Cellar/ripgrep/14.1.1/bin/rg"))
 	link := filepath.Join(prefix, "bin/rg")
 	testutil.Put(t, filepath.Dir(link), ".keep", "")
-	if err := os.Symlink(real, link); err != nil {
+	if err := os.Symlink(resolved, link); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", filepath.Dir(link)+":"+e.path)
@@ -306,14 +306,14 @@ func TestAUserPinCountsForEveryProject(t *testing.T) {
 	e := setup(t)
 	prefix := filepath.Join(filepath.Dir(e.repo), "brew")
 	t.Setenv("HOMEBREW_PREFIX", prefix)
-	real := e.exe(filepath.Join(prefix, "Cellar/jq/1.8.1/bin/jq"))
-	t.Setenv("PATH", filepath.Dir(real)+":"+e.path)
+	resolved := e.exe(filepath.Join(prefix, "Cellar/jq/1.8.1/bin/jq"))
+	t.Setenv("PATH", filepath.Dir(resolved)+":"+e.path)
 	e.wantSkip(e.bin(e.repo, "jq"), "only on PATH")
 
 	dotfiles := filepath.Join(filepath.Dir(e.repo), "dotfiles")
 	testutil.Put(t, dotfiles, "Brewfile", "brew 'jq'  # JSON\n")
 	e.userPins = []string{filepath.Join(dotfiles, "Brewfile")}
-	e.wantRuns(e.bin(e.repo, "jq"), real, Pinned)
+	e.wantRuns(e.bin(e.repo, "jq"), resolved, Pinned)
 }
 
 // A user pin only allows: a formula named like a binary PATH finds outside

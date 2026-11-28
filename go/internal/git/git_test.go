@@ -307,12 +307,12 @@ func TestBlobsReadsSeveralInOneCall(t *testing.T) {
 // test's assertions would go uncounted.
 func TestBlobsReadsEachWhenTheBatchFails(t *testing.T) {
 	dir := repo(t)
-	real, err := exec.LookPath("git")
+	resolved, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	script := "#!/bin/sh\ncase \"$*\" in *--batch*) exit 1;; esac\nexec " + real + " \"$@\"\n"
+	script := "#!/bin/sh\ncase \"$*\" in *--batch*) exit 1;; esac\nexec " + resolved + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -326,13 +326,13 @@ func TestBlobsReadsEachWhenTheBatchFails(t *testing.T) {
 // cut short, falls back to one read per spec from that spec on.
 func TestBlobsReadsEachPastABrokenBatch(t *testing.T) {
 	dir := repo(t)
-	real, err := exec.LookPath("git")
+	resolved, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name, out := range map[string]string{"bad header": `garbage\n`, "bad size": `0000 blob x\n`, "short body": `0000 blob 100\nshort`} {
 		bin := t.TempDir()
-		script := "#!/bin/sh\ncase \"$*\" in *--batch*) printf '" + out + "'; exit 0;; esac\nexec " + real + " \"$@\"\n"
+		script := "#!/bin/sh\ncase \"$*\" in *--batch*) printf '" + out + "'; exit 0;; esac\nexec " + resolved + " \"$@\"\n"
 		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 			t.Fatal(err)
 		}

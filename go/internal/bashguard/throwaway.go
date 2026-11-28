@@ -358,8 +358,8 @@ func lands(h *hook.Hook, segs []Segment, calls []commit, c commit) bool {
 	if err != nil {
 		return false
 	}
-	if real, err := filepath.EvalSymlinks(gitDir); err == nil {
-		gitDir = real
+	if resolved, err := filepath.EvalSymlinks(gitDir); err == nil {
+		gitDir = resolved
 	}
 	return h.Paths.IsScratch(gitDir) && runsNothing(c.repo)
 }

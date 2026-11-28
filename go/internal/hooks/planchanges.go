@@ -136,13 +136,13 @@ func lastAnswer(h *hook.Hook) (int, bool) {
 
 // planReason is PlanChanges' deny: what changed, the diff, what to do, and
 // last the plan's path, which closes Claude's message too.
-func planReason(h *hook.Hook, changes []string, old, new string) string {
+func planReason(h *hook.Hook, changes []string, was, now string) string {
 	lines := []string{"the plan changed since the user last saw it"}
 	if len(changes) > sheetLimit-1 {
 		changes = append(changes[:sheetLimit-2], layout.KV("more", fmt.Sprintf("%d sections, in the diff", len(changes)-(sheetLimit-2))))
 	}
 	lines = append(lines, changes...)
-	if diff := planDiff(h, old, new); diff != "" {
+	if diff := planDiff(h, was, now); diff != "" {
 		lines = append(lines, layout.KV("diff", diff))
 	}
 	return strings.Join(append(lines,
@@ -174,16 +174,16 @@ func planSections(text string) []planSection {
 	return sections
 }
 
-// sectionChanges is one line per section that differs between old and
-// new, in new's order with removed sections last: what happened to it and
+// sectionChanges is one line per section that differs between was and
+// now, in now's order with removed sections last: what happened to it and
 // its lines added and removed.
-func sectionChanges(old, new string) []string {
+func sectionChanges(was, now string) []string {
 	before := map[string][]string{}
-	for _, s := range planSections(old) {
+	for _, s := range planSections(was) {
 		before[s.heading] = append(before[s.heading], s.lines...)
 	}
 	var out, seen []string
-	for _, s := range planSections(new) {
+	for _, s := range planSections(now) {
 		seen = append(seen, s.heading)
 		prev, had := before[s.heading]
 		add, del := lineDelta(prev, s.lines)
@@ -194,7 +194,7 @@ func sectionChanges(old, new string) []string {
 			out = append(out, layout.KV("changed", fmt.Sprintf("%s  +%d -%d", s.heading, add, del)))
 		}
 	}
-	for _, s := range planSections(old) {
+	for _, s := range planSections(was) {
 		if !slices.Contains(seen, s.heading) && (s.heading != "(top)" || len(s.lines) > 0) {
 			out = append(out, layout.KV("removed", fmt.Sprintf("%s  -%d", s.heading, len(s.lines)+1)))
 			seen = append(seen, s.heading)
@@ -203,14 +203,14 @@ func sectionChanges(old, new string) []string {
 	return out
 }
 
-// lineDelta counts the lines new has that old doesn't, and the reverse,
+// lineDelta counts the lines now has that was doesn't, and the reverse,
 // each line matched once.
-func lineDelta(old, new []string) (add, del int) {
+func lineDelta(was, now []string) (add, del int) {
 	count := map[string]int{}
-	for _, l := range old {
+	for _, l := range was {
 		count[l]++
 	}
-	for _, l := range new {
+	for _, l := range now {
 		if count[l] > 0 {
 			count[l]--
 			continue
@@ -223,15 +223,15 @@ func lineDelta(old, new []string) (add, del int) {
 	return add, del
 }
 
-// planDiff writes the full diff from old to new to scratch and returns its
+// planDiff writes the full diff from was to now to scratch and returns its
 // path, "" when it can't.
-func planDiff(h *hook.Hook, old, new string) string {
+func planDiff(h *hook.Hook, was, now string) string {
 	dir, err := project.ScratchDir(h.Paths, h.Payload.Cwd(), !h.DryRun)
 	if err != nil || h.DryRun {
 		return ""
 	}
 	before, after := filepath.Join(dir, "kit-plan-before.md"), filepath.Join(dir, "kit-plan-after.md")
-	if fsx.WriteAtomic(before, []byte(old), 0o600) != nil || fsx.WriteAtomic(after, []byte(new), 0o600) != nil {
+	if fsx.WriteAtomic(before, []byte(was), 0o600) != nil || fsx.WriteAtomic(after, []byte(now), 0o600) != nil {
 		return ""
 	}
 	// git diff --no-index exits 1 when the files differ; its output is the diff.

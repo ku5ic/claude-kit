@@ -330,9 +330,9 @@ func validScratchDir(dir, home string) bool {
 	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !strings.HasPrefix(dir, home+"/") || filepath.Base(dir) != "scratch" {
 		return false
 	}
-	real, err := filepath.EvalSymlinks(dir)
+	resolved, err := filepath.EvalSymlinks(dir)
 	realHome, homeErr := filepath.EvalSymlinks(home)
-	if err != nil || homeErr != nil || !strings.HasPrefix(real, realHome+"/") {
+	if err != nil || homeErr != nil || !strings.HasPrefix(resolved, realHome+"/") {
 		return false
 	}
 	info, err := os.Lstat(dir)

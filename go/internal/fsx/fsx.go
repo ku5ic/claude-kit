@@ -94,8 +94,8 @@ func PhysicalPath(path string) string {
 func ResolvedParent(path string) string {
 	dir := filepath.Dir(path)
 	for d := dir; ; d = filepath.Dir(d) {
-		if real, err := filepath.EvalSymlinks(d); err == nil {
-			return filepath.Join(real, Rel(d, dir), filepath.Base(path))
+		if resolved, err := filepath.EvalSymlinks(d); err == nil {
+			return filepath.Join(resolved, Rel(d, dir), filepath.Base(path))
 		}
 		if d == filepath.Dir(d) {
 			return path
