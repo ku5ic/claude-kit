@@ -30,7 +30,7 @@ Git, side effects, plans, and when to ask.
 
 - A mutating command (`rm`, `git commit`, an install) gets its own Bash call.
 - A pipe carries one operation (`cmd | grep`, `git log | head`). Sequential checks go in separate calls.
-- A command for another directory takes a path argument (`git -C <dir>`), never `cd <dir> &&`.
+- A command for another directory takes a path argument (`git -C <dir>`), never `cd <dir> &&`. A tool with no such flag runs in a subshell, `(cd <dir> && cmd)`, so the next call still starts at the project root.
 - No `2>&1`. The Bash tool merges stderr.
 
 ## 3. Skills and plans
