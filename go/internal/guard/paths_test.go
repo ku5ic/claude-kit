@@ -240,7 +240,7 @@ func TestSensitiveExclusionSkipsAnyCase(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []string
-	for _, line := range strings.Fields(string(out)) {
+	for line := range strings.FieldsSeq(string(out)) {
 		got = append(got, filepath.Base(line))
 	}
 	if !slices.Equal(got, []string{"ok.txt"}) {

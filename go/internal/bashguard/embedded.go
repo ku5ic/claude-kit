@@ -301,10 +301,12 @@ func envSplitString(words []Word) (string, bool) {
 			case envStop:
 				return "", false
 			case envFound:
+				var full strings.Builder
+				full.WriteString(cmd)
 				for _, w := range words[at+1:] {
-					cmd += " " + w.Raw
+					full.WriteString(" " + w.Raw)
 				}
-				return cmd, true
+				return full.String(), true
 			}
 			j = at
 		}

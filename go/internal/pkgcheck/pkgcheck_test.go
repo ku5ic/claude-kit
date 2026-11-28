@@ -133,12 +133,13 @@ func registry(t *testing.T, exists ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "lookup")
-	script := `case "$1" in`
+	var script strings.Builder
+	script.WriteString(`case "$1" in`)
 	for _, e := range exists {
-		script += fmt.Sprintf("\n  %q) echo found; exit 0;;", e)
+		fmt.Fprintf(&script, "\n  %q) echo found; exit 0;;", e)
 	}
-	script += "\n  offline*) echo 'getaddrinfo ENOTFOUND registry'; exit 1;;\n  slow*) sleep 5; exit 0;;\n  *) echo 'npm error code E404'; echo 'no matching versions'; exit 1;;\nesac"
-	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), script)
+	script.WriteString("\n  offline*) echo 'getaddrinfo ENOTFOUND registry'; exit 1;;\n  slow*) sleep 5; exit 0;;\n  *) echo 'npm error code E404'; echo 'no matching versions'; exit 1;;\nesac")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), script.String())
 	return []string{stub, "{pkg}"}
 }
 

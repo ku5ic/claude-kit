@@ -112,7 +112,7 @@ func normalize(s string) string {
 // script, and -c runs its string.
 var shells = func() map[string]bool {
 	m := map[string]bool{}
-	for _, name := range strings.Fields("sh bash rbash zsh dash ash hush ksh mksh yash") {
+	for name := range strings.FieldsSeq("sh bash rbash zsh dash ash hush ksh mksh yash") {
 		m[name] = true
 	}
 	return m

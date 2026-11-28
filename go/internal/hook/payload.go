@@ -3,6 +3,7 @@ package hook
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -25,7 +26,7 @@ func ParsePayload(raw []byte) *Payload {
 	if err := json.Unmarshal(raw, &p.data); err != nil {
 		p.Err = fmt.Errorf("payload: %w", err)
 	} else if p.data == nil {
-		p.Err = fmt.Errorf("payload: not a JSON object")
+		p.Err = errors.New("payload: not a JSON object")
 	}
 	return p
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -147,7 +148,7 @@ func parseRunChecksArgs(args []string) (runChecksArgs, error) {
 				}
 			}
 			if len(a.only) == 0 {
-				return a, fmt.Errorf("--only needs at least one subproject")
+				return a, errors.New("--only needs at least one subproject")
 			}
 			return a, nil
 		default:

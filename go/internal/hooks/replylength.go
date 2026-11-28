@@ -205,7 +205,7 @@ func countWords(text string, all bool) int {
 			continue
 		}
 		words := 0
-		for _, f := range strings.Fields(l.Text) {
+		for f := range strings.FieldsSeq(l.Text) {
 			if strings.IndexFunc(f, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
 				words++
 			}

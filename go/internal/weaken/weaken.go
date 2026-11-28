@@ -93,7 +93,7 @@ func Check(c config.WeakenedChecks, path, before, after string) Result {
 // for line: a line moved or kept counts once against its old copy.
 func added(before string, after []string) []int {
 	old := map[string]int{}
-	for _, l := range strings.Split(before, "\n") {
+	for l := range strings.SplitSeq(before, "\n") {
 		old[strings.TrimSpace(l)]++
 	}
 	var out []int
@@ -142,7 +142,7 @@ func matches(res []*regexp.Regexp, line string) bool {
 
 func count(res []*regexp.Regexp, text string) int {
 	n := 0
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if matches(res, line) {
 			n++
 		}

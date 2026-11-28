@@ -1,6 +1,7 @@
 package slop
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -97,7 +98,7 @@ func parseArgs(args []string) (surface string, paths []string, err error) {
 		switch a := args[i]; {
 		case a == "--surface":
 			if i+1 == len(args) {
-				return "", nil, fmt.Errorf("--surface needs a value")
+				return "", nil, errors.New("--surface needs a value")
 			}
 			i++
 			surface, explicit = args[i], true
@@ -111,11 +112,11 @@ func parseArgs(args []string) (surface string, paths []string, err error) {
 	}
 	switch {
 	case len(paths) == 0:
-		return "", nil, fmt.Errorf("no file")
+		return "", nil, errors.New("no file")
 	case !slices.Contains(config.SlopSurfaces, surface):
 		return "", nil, fmt.Errorf("%q is no surface", surface)
 	case slices.Contains(paths, "-") && !explicit:
-		return "", nil, fmt.Errorf("stdin needs --surface")
+		return "", nil, errors.New("stdin needs --surface")
 	}
 	return surface, paths, nil
 }

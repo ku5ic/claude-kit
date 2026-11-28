@@ -307,7 +307,7 @@ func SkillsEnforced(cfg *config.Config) bool {
 func FileMapSkills(rules []config.SkillFileRule, path string) []string {
 	var out []string
 	for _, rule := range rules {
-		target := ""
+		var target string
 		switch rule.On {
 		case "basename":
 			target = filepath.Base(path)

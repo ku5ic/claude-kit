@@ -366,7 +366,7 @@ ls "$d/running" | wc -l >>"$d/widths"; sleep 0.3; rm "$d/running/$$"`)
 		t.Fatalf("%d of %d classified", len(r.Verdicts), len(entries))
 	}
 	widest := 0
-	for _, w := range strings.Fields(testutil.Read(t, filepath.Join(f.dir, "widths"))) {
+	for w := range strings.FieldsSeq(testutil.Read(t, filepath.Join(f.dir, "widths"))) {
 		n, _ := strconv.Atoi(w)
 		widest = max(widest, n)
 	}

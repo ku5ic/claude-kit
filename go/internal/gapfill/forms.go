@@ -1,6 +1,7 @@
 package gapfill
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -38,7 +39,7 @@ func (f forms) checkForm(role, form string, bodies []string, placeholders ...str
 func (f forms) proposal(p Proposal) (Proposal, []string, error) {
 	words := strings.Fields(p.Command)
 	if len(words) == 0 {
-		return p, nil, fmt.Errorf("no command")
+		return p, nil, errors.New("no command")
 	}
 	if err := f.checkCommand(p.Role, p.Kind, words, proposalRoles, false); err != nil {
 		return p, nil, err
@@ -46,7 +47,7 @@ func (f forms) proposal(p Proposal) (Proposal, []string, error) {
 	switch {
 	// Model output: a second command, a redirect, or eval could hide in it.
 	case !shellcalls.Single(p.Command):
-		return p, nil, fmt.Errorf("not one plain command")
+		return p, nil, errors.New("not one plain command")
 	case p.Evidence == "" || !f.isFile(p.Evidence):
 		return p, nil, fmt.Errorf("no evidence file %q", p.Evidence)
 	}

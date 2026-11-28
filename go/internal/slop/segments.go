@@ -112,7 +112,7 @@ func Reads(path string) bool {
 func addedLines(before string, after []string) map[int]bool {
 	count := map[string]int{}
 	if before != "" {
-		for _, l := range strings.Split(before, "\n") {
+		for l := range strings.SplitSeq(before, "\n") {
 			count[strings.TrimRight(l, "\r")]++
 		}
 	}

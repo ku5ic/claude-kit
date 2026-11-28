@@ -1,9 +1,9 @@
 package kitlog
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -12,7 +12,7 @@ import (
 
 // line is a log line about as long as a hook writes.
 func line(n int) []byte {
-	return Line("ts", "2026-01-01T00:00:00Z", "hook", "guard-bash", "event", "block", "n", fmt.Sprint(n))
+	return Line("ts", "2026-01-01T00:00:00Z", "hook", "guard-bash", "event", "block", "n", strconv.Itoa(n))
 }
 
 func lines(t *testing.T, path string) []string {

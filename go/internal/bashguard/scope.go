@@ -49,7 +49,7 @@ func (c *collector) openSubshell() {
 func (c *collector) closeSubshell() {
 	top := len(c.exitTraps) - 1
 	c.conditional++
-	for i := 0; i < len(c.exitTraps[top]); i++ {
+	for i := range len(c.exitTraps[top]) {
 		c.parse(c.exitTraps[top][i], c.depth+1)
 	}
 	c.conditional--

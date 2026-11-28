@@ -34,7 +34,7 @@ var (
 // for Go. nil for any other file, under a skipDirs or testdata directory,
 // or with no manifest to check against.
 func Undeclared(skipDirs []string, path, before, after string) []string {
-	for _, dir := range strings.Split(filepath.ToSlash(filepath.Dir(path)), "/") {
+	for dir := range strings.SplitSeq(filepath.ToSlash(filepath.Dir(path)), "/") {
 		if dir == "testdata" || slices.Contains(skipDirs, dir) {
 			return nil
 		}
@@ -92,7 +92,7 @@ func directives(path string) map[string][]string {
 		return out
 	}
 	block := ""
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line, _, _ = strings.Cut(line, "//")
 		f := strings.Fields(line)
 		switch {

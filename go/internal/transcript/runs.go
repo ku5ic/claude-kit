@@ -120,14 +120,16 @@ func (r *Run) finish(b Block) bool {
 // Agent call call, "" when e has none for it. Each notice in e is read on
 // its own, since one entry can carry several.
 func noticeStatus(e Entry, call string) string {
-	text := e.Notice + e.Text
+	var all strings.Builder
+	all.WriteString(e.Notice + e.Text)
 	for _, b := range e.Blocks {
-		text += b.Text
+		all.WriteString(b.Text)
 	}
+	text := all.String()
 	if !strings.Contains(text, "<tool-use-id>"+call+"</") {
 		return ""
 	}
-	for _, notice := range strings.Split(text, "<task-notification>") {
+	for notice := range strings.SplitSeq(text, "<task-notification>") {
 		if n := ParseNotice(notice); n.ToolUseID == call {
 			return n.Status
 		}

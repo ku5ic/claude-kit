@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -225,9 +226,7 @@ var envelope = testutil.Envelope
 // verdict is one entry's answer: its key, and the fields v sets.
 func verdict(e sources.Entry, v map[string]any) map[string]any {
 	a := map[string]any{"id": gapfill.Key(e), "mutates": false}
-	for key, val := range v {
-		a[key] = val
-	}
+	maps.Copy(a, v)
 	return a
 }
 

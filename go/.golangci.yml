@@ -7,8 +7,16 @@ linters:
   # funlen, cyclop, and revive hold the size, branch, and nesting numbers
   # skills/engineering-fundamentals/reference/metric-thresholds.md owns;
   # go/e2e TestLintMatchesTheThresholds keeps them equal.
-  enable: [dupl, errorlint, funlen, cyclop, revive]
+  # unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam,
+  # gocritic, perfsprint, and modernize: each ran clean, or nearly, when
+  # enabled; they keep it that way.
+  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize]
   settings:
+    gocritic:
+      disabled-checks:
+        # strings.HasPrefix("--target-directory", name) reads a GNU long
+        # option's prefix; the reversed order is the point.
+        - argOrder
     dupl:
       threshold: 32
     errcheck:
@@ -45,6 +53,14 @@ linters:
       # A test's length is its cases.
       - path: _test\.go
         linters: [funlen, cyclop, revive]
+      # A test helper names its input at each call, even when every call
+      # passes the same one.
+      - path: _test\.go
+        linters: [unparam]
+      # Re-raising a signal ends the process; the deferred cleanup has
+      # nothing left to clean.
+      - path: internal/proc/proc\.go
+        text: exitAfterDefer
 
 issues:
   max-issues-per-linter: 0
