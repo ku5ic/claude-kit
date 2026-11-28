@@ -31,7 +31,7 @@ func longestReference(words []string) (*Reference, int) {
 	bestLen := 0
 	for i, r := range Grammar.References {
 		n := len(strings.Fields(r.Words))
-		if n > bestLen && hasPrefix(words, strings.Fields(r.Words)) {
+		if n > bestLen && HasPrefix(words, strings.Fields(r.Words)) {
 			best, bestLen = &Grammar.References[i], n
 		}
 	}

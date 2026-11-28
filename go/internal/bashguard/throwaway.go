@@ -106,16 +106,19 @@ type pinnedGit struct {
 	homeKnown, freshHome bool
 }
 
+// newState is the state for checking cmd, parsed as segs, run from cwd.
+func newState(h *hook.Hook, cmd string, segs []Segment, cwd string) *state {
+	st := &state{dirs: dirs{home: h.Home, cwd: cwd}, h: h}
+	st.begin(cmd, segs)
+	return st
+}
+
 // pinnedCalls is cmd's pinnedGit, cmd parsed as segs.
 func pinnedCalls(h *hook.Hook, cmd string, segs []Segment) pinnedGit {
-	st := &state{dirs: dirs{home: h.Home, cwd: h.Payload.Cwd()}, h: h}
-	st.begin(cmd, segs)
-	next, tilde := 0, false
+	st := newState(h, cmd, segs, h.Payload.Cwd())
+	tilde := false
 	calls := gitCalls(segs, h.Home, h.Payload.Cwd(), false, func(at int, words []Word) []Word {
-		for ; next < at; next++ {
-			st.track(next, segs[next])
-		}
-		st.at = at
+		st.reach(at)
 		tilde = tilde || slices.ContainsFunc(words, func(w Word) bool { return strings.HasPrefix(w.Raw, "~") })
 		return tildeHome(st.pinWords(words), st.pinnedHome())
 	})
@@ -239,17 +242,12 @@ func writesFile(r Redir) bool {
 // must be, and outside any .git dir, its links resolved: such a write
 // can't change what a throwaway commit's git reads or runs.
 func scratchWrites(h *hook.Hook, cmd string, segs []Segment) bool {
-	st := &state{dirs: dirs{home: h.Home, cwd: h.Payload.Cwd()}, h: h}
-	st.begin(cmd, segs)
-	next, at := 0, 0
-	for w := range walkPinned(segs, h.Home, h.Payload.Cwd(), func(i int, words []Word) []Word {
-		for ; next < i; next++ {
-			st.track(next, segs[next])
-		}
-		at = i
+	st := newState(h, cmd, segs, h.Payload.Cwd())
+	for w := range walkPinned(segs, h.Home, h.Payload.Cwd(), func(at int, words []Word) []Word {
+		st.reach(at)
 		return words
 	}) {
-		st.at, st.cwd, st.lost = at, w.cwd, !w.sure
+		st.cwd, st.lost = w.cwd, !w.sure
 		var targets []Word
 		for _, r := range w.call.Redirs {
 			if writesFile(r) {
@@ -434,12 +432,8 @@ func freshTemp(h *hook.Hook, segs []Segment, c commit, init int) bool {
 	if m == nil || m[4] != "" {
 		return false
 	}
-	st := &state{dirs: dirs{home: h.Home, cwd: c.cwd}, h: h}
-	st.begin(h.Payload.String(hook.KeyInputCommand), segs)
-	for i, seg := range segs[:init] {
-		st.track(i, seg)
-	}
-	st.at = init
+	st := newState(h, h.Payload.String(hook.KeyInputCommand), segs, c.cwd)
+	st.reach(init)
 	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, false)
 }
 

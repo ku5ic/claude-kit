@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 )
 
@@ -181,7 +182,7 @@ func (t target) npmMatch(fs fileSpec) (label string, ok, decided bool) {
 		}
 		return "alias-match", endsInPath(t.id, rest) || endsInPath(t.stem, rest), true
 	}
-	if fs.kind == rooted && slices.ContainsFunc(t.workspace, func(dir string) bool { return fs.path == dir || strings.HasPrefix(fs.path, dir+"/") }) {
+	if fs.kind == rooted && slices.ContainsFunc(t.workspace, func(dir string) bool { return fsx.Within(dir, fs.path) }) {
 		return "workspace-match", true, true
 	}
 	return "", false, false

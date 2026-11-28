@@ -209,9 +209,9 @@ func (c commit) commits(cmd string) bool {
 }
 
 // commitCalls parses cmd, run from cwd, for its commitsIn.
-func commitCalls(cmd, home, cwd, shell string) []commit {
+func commitCalls(cmd, cwd, shell string) []commit {
 	segs, unparsed := parseAll(cmd, shell)
-	return commitsIn(segs, unparsed, home, cwd)
+	return commitsIn(segs, unparsed, "", cwd)
 }
 
 // commitsIn is every git commit call in segs, run from cwd; with none,

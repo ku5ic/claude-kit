@@ -271,12 +271,8 @@ type layer struct {
 // preset is the one /config picks, else the overlay's. A file that's missing
 // adds nothing, and one that can't be read is a warning.
 func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
-	var warnings []Warning
-	overlay, err := readNode(p.Overlay)
-	switch {
-	case err == nil:
-		warnings = validate(p.Overlay)
-	case !errors.Is(err, os.ErrNotExist):
+	overlay, warnings, err := readNode(p.Overlay)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		warnings = append(warnings, Warning{p.Overlay, fmt.Errorf("ignored: %w", err)})
 	}
 	options, optionWarnings := pluginOptions(p, base)
@@ -305,10 +301,10 @@ func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
 // presetLayer is the preset called name, which the file from picked.
 func presetLayer(p Paths, from, name string) ([]layer, []Warning) {
 	path := p.presetFile(name)
-	preset, err := readNode(path)
+	preset, warnings, err := readNode(path)
 	switch {
 	case err == nil:
-		return []layer{{path, preset}}, validate(path)
+		return []layer{{path, preset}}, warnings
 	case path == "" || errors.Is(err, os.ErrNotExist):
 		return nil, []Warning{{from, fmt.Errorf("preset: no preset %q under %s", name, filepath.Join(p.Root, "presets"))}}
 	default:
@@ -450,35 +446,32 @@ func applyDefaults(cfg *Config) {
 	}
 }
 
-// readNode returns the top-level mapping of a YAML file.
-func readNode(path string) (*yaml.Node, error) {
+// readNode returns the top-level mapping of a YAML file, and what
+// validate warns of in it.
+func readNode(path string) (*yaml.Node, []Warning, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if len(doc.Content) == 0 {
-		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, nil
+		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, validate(path, data), nil
 	}
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("parse %s: top level is not a mapping", path)
+		return nil, nil, fmt.Errorf("parse %s: top level is not a mapping", path)
 	}
-	return root, nil
+	return root, validate(path, data), nil
 }
 
-func validate(path string) []Warning {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
+func validate(path string, data []byte) []Warning {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var cfg Config
-	err = dec.Decode(&cfg)
+	err := dec.Decode(&cfg)
 	var typeErr *yaml.TypeError
 	switch {
 	case err == nil, errors.Is(err, io.EOF): // io.EOF: empty or only comments

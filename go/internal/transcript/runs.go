@@ -124,6 +124,9 @@ func noticeStatus(e Entry, call string) string {
 	for _, b := range e.Blocks {
 		text += b.Text
 	}
+	if !strings.Contains(text, "<tool-use-id>"+call+"</") {
+		return ""
+	}
 	for _, notice := range strings.Split(text, "<task-notification>") {
 		if n := ParseNotice(notice); n.ToolUseID == call {
 			return n.Status

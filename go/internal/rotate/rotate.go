@@ -30,10 +30,10 @@ import (
 // Registry entries must sit under home.
 func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.Writer) int {
 	r := newRotator(paths, dryRun, stdout, stderr)
-	r.home(paths.ScratchHome(), n)
+	r.pruneScratch(paths.ScratchHome(), n)
 	for _, d := range cache.Dirs {
 		if dir := filepath.Join(paths.CacheDir(), d.Name); fsx.IsDir(dir) {
-			files, _, _ := r.prune(dir, d.Days, nil)
+			files, _, _ := r.prune(dir, d.Days)
 			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, len(files), d.What, d.Days, dir)
 		}
 	}
@@ -49,11 +49,11 @@ func newRotator(paths config.Paths, dryRun bool, stdout, stderr io.Writer) *rota
 	return r
 }
 
-// home prunes the scratch home's files older than n days, and the folders
-// that leaves empty.
-func (r *rotator) home(scratch string, n int) {
+// pruneScratch prunes the files in scratch, the scratch home or a project
+// scratch dir, older than n days, and the folders that leaves empty.
+func (r *rotator) pruneScratch(scratch string, n int) {
 	if fsx.IsDir(scratch) {
-		files, checkouts, folders := r.prune(scratch, n, nil)
+		files, checkouts, folders := r.prune(scratch, n)
 		r.emptyFolders(folders, n, slices.Concat(files, checkouts))
 		fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(files), n, scratch)
 	}
@@ -80,7 +80,7 @@ func Daily(paths config.Paths, home string, now time.Time) {
 	_ = os.MkdirAll(paths.CacheDir(), 0o755)
 	_ = os.WriteFile(stamp, []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o644)
 	r := newRotator(paths, false, io.Discard, io.Discard)
-	r.home(paths.ScratchHome(), DefaultDays)
+	r.pruneScratch(paths.ScratchHome(), DefaultDays)
 	r.registry(context.Background(), paths.ScratchRegistry(), home, DefaultDays)
 }
 
@@ -116,9 +116,7 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 			fmt.Fprintf(r.stderr, "scratch-rotate: REFUSING registry entry %s (not a plain scratch/ dir under $HOME)\n", dir)
 			keep = append(keep, dir)
 		default:
-			files, checkouts, folders := r.prune(dir, n, nil)
-			r.emptyFolders(folders, n, slices.Concat(files, checkouts))
-			fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(files), n, dir)
+			r.pruneScratch(dir, n)
 			keep = append(keep, dir)
 		}
 	}
@@ -178,21 +176,20 @@ type folder struct {
 	mod  time.Time
 }
 
-// prune deletes the regular files and symlinks under dir matching keep
-// (every one when nil) whose modification is more than days whole days
-// old, records each in the rotate log, and returns them with the folders
-// under dir, parents before children. It never deletes part of a nested
-// git checkout, which would corrupt it: with keep nil, removeCheckout
-// takes one whole once its newest entry is past checkoutDays, and it's
-// returned in checkouts, not files.
-func (r *rotator) prune(dir string, days int, keep func(string) bool) (files, checkouts []string, folders []folder) {
+// prune deletes the regular files and symlinks under dir whose
+// modification is more than days whole days old, records each in the
+// rotate log, and returns them with the folders under dir, parents before
+// children. It never deletes part of a nested git checkout, which would
+// corrupt it: removeCheckout takes one whole once its newest entry is past
+// checkoutDays, and it's returned in checkouts, not files.
+func (r *rotator) prune(dir string, days int) (files, checkouts []string, folders []folder) {
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == dir {
 			return nil
 		}
 		if d.IsDir() {
 			if isCheckout(path) {
-				if keep == nil && r.removeCheckout(path, checkoutDays(dir, path, days)) {
+				if r.removeCheckout(path, checkoutDays(dir, path, days)) {
 					checkouts = append(checkouts, path)
 				}
 				return filepath.SkipDir
@@ -202,7 +199,7 @@ func (r *rotator) prune(dir string, days int, keep func(string) bool) (files, ch
 			}
 			return nil
 		}
-		if r.pruneFile(path, d, days, keep) {
+		if r.pruneFile(path, d, days) {
 			files = append(files, path)
 		}
 		return nil
@@ -211,11 +208,11 @@ func (r *rotator) prune(dir string, days int, keep func(string) bool) (files, ch
 	return files, checkouts, folders
 }
 
-// pruneFile deletes the regular file or symlink at path when keep matches
-// it and it is more than days whole days old, and reports whether it went
-// (would go, on a dry run).
-func (r *rotator) pruneFile(path string, d fs.DirEntry, days int, keep func(string) bool) bool {
-	if !d.Type().IsRegular() && d.Type()&fs.ModeSymlink == 0 || (keep != nil && !keep(d.Name())) {
+// pruneFile deletes the regular file or symlink at path when it is more
+// than days whole days old, and reports whether it went (would go, on a
+// dry run).
+func (r *rotator) pruneFile(path string, d fs.DirEntry, days int) bool {
+	if !d.Type().IsRegular() && d.Type()&fs.ModeSymlink == 0 {
 		return false
 	}
 	info, err := d.Info()

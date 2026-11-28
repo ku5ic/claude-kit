@@ -33,16 +33,15 @@ func CheckSize(h *hook.Hook) error {
 	if earlierDeny(h) {
 		return nil
 	}
-	if p.String(hook.KeyHookEventName) == "SubagentStop" {
-		return sizeStop(h, cfg.SizeBudgets.Report)
+	switch {
+	case p.String(hook.KeyHookEventName) == "SubagentStop":
+		return reportSize(h, p.String(hook.KeyLastAssistantMessage), "send the shorter report", cfg.SizeBudgets.Report)
+	case p.String(hook.KeyToolName) == "SubagentHandback":
+		return reportSize(h, p.String(hook.KeyInputMessage), "hand back the shorter report", cfg.SizeBudgets.Report)
 	}
 	t, ok := sizeTargetOf(h, cfg)
 	switch {
 	case !ok:
-	case t.handback:
-		if n := countWords(t.text, false); t.budget > 0 && n > allowance(h, t.budget) && t.marker != "" && !wasSentBack(t.marker) && markSentBack(h, t.marker, t.text, "size") {
-			h.Deny(sizeMessage(t.where, n, allowance(h, t.budget), t.then), "size")
-		}
 	case t.document && sentBackBefore(t.marker):
 	default:
 		sizeOnce(h, t.text, t.where, t.then, t.budget, t.marker)
@@ -50,21 +49,17 @@ func CheckSize(h *hook.Hook) error {
 	return nil
 }
 
-// sizeStop blocks a subagent's stop when its report runs over budget,
-// once per agent, by the stop or the hand-back. A marker, not
+// reportSize sends a subagent's report text back when it runs over
+// budget, once per agent, by the stop or the hand-back. A marker, not
 // stop_hook_active: another check may have blocked the first stop.
-func sizeStop(h *hook.Hook, budget int) error {
-	p := h.Payload
-	m := handbackMarker(h, cache.Size)
-	report := p.String(hook.KeyLastAssistantMessage)
-	if m == "" && p.Bool(hook.KeyStopHookActive) || m != "" && wasSentBack(m) {
-		return nil
-	}
-	n := countWords(report, false)
-	if budget <= 0 || n <= allowance(h, budget) || m != "" && !markSentBack(h, m, report, "size") {
-		return nil
-	}
-	return h.Block(sizeMessage("your report", n, allowance(h, budget), "send the shorter report"), "size")
+func reportSize(h *hook.Hook, text, then string, budget int) error {
+	once := func(marker, _ string) bool { return !wasSentBack(marker) }
+	return returnReport(h, handbackMarker(h, cache.Size), text, "size", once, func() string {
+		if n, limit := countWords(text, false), allowance(h, budget); budget > 0 && n > limit {
+			return sizeMessage("your report", n, limit, then)
+		}
+		return ""
+	})
 }
 
 // sizeTarget is a deliverable CheckSize measures: its text, how the
@@ -74,7 +69,7 @@ func sizeStop(h *hook.Hook, budget int) error {
 type sizeTarget struct {
 	text, where, then, marker string
 	budget                    int
-	document, handback        bool
+	document                  bool
 }
 
 // sizeTargetOf is the deliverable the PreToolUse call sends, if CheckSize
@@ -83,9 +78,6 @@ func sizeTargetOf(h *hook.Hook, cfg *config.Config) (sizeTarget, bool) {
 	p, b := h.Payload, cfg.SizeBudgets
 	tool := p.String(hook.KeyToolName)
 	switch {
-	case tool == "SubagentHandback":
-		return sizeTarget{text: p.String(hook.KeyInputMessage), where: "your report", then: "hand back the shorter report", budget: b.Report,
-			marker: handbackMarker(h, cache.Size), handback: true}, true
 	case tool == "ExitPlanMode":
 		plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
 		return sizeTarget{text: p.String(hook.KeyInputPlan), where: "the plan " + plan, then: "call ExitPlanMode again", budget: b.Plan,

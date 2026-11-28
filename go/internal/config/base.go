@@ -28,11 +28,11 @@ func readBase(p Paths) (*yaml.Node, []layer, []Warning, error) {
 	var warnings []Warning
 	owner := map[string]string{}
 	for _, path := range p.BaseFiles() {
-		node, err := readNode(path)
+		node, nodeWarnings, err := readNode(path)
 		if err != nil {
 			return nil, nil, warnings, err
 		}
-		warnings = append(warnings, validate(path)...)
+		warnings = append(warnings, nodeWarnings...)
 		for i := 0; i+1 < len(node.Content); i += 2 {
 			key := node.Content[i].Value
 			if first, ok := owner[key]; ok {

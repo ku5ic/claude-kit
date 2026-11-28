@@ -343,7 +343,7 @@ func parse(body string) (*syntax.File, error) {
 // space-separated words) that words start with.
 func matchPrefix(words, prefixes []string) (int, bool) {
 	for _, p := range prefixes {
-		if f := strings.Fields(p); hasPrefix(words, f) {
+		if f := strings.Fields(p); HasPrefix(words, f) {
 			return len(f), true
 		}
 	}
@@ -354,7 +354,8 @@ func isNumber(w string) bool {
 	return w != "" && strings.Trim(w, "0123456789") == ""
 }
 
-func hasPrefix(words, prefix []string) bool {
+// HasPrefix is whether words starts with prefix, a non-empty one.
+func HasPrefix(words, prefix []string) bool {
 	return len(prefix) > 0 && len(words) >= len(prefix) && slices.Equal(words[:len(prefix)], prefix)
 }
 

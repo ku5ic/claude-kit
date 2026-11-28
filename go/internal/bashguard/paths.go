@@ -87,7 +87,7 @@ func (st *state) scratchPath(p string) (string, bool) {
 		return dir + rest, err == nil && !strings.ContainsAny(rest, "$`")
 	}
 	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
-		if st.cwd != "" && (p == pwd || strings.HasPrefix(p, pwd+"/")) {
+		if st.cwd != "" && fsx.Within(pwd, p) {
 			if st.lost {
 				return "", false
 			}
@@ -149,7 +149,7 @@ func (st *state) kitScratchDir(p string) (runsIn, rest string, ok bool) {
 	if kit == "kit" {
 		return runsIn, rest, true
 	}
-	path := guard.ExpandHome(st.pinnedHome(), st.expandPins(kit))
+	path := st.expand(kit)
 	if !filepath.IsAbs(path) {
 		if cd == "" && !st.placed(kit) {
 			return "", "", false
@@ -169,7 +169,7 @@ func unquote(p string) string {
 // the command pinned to an absolute path, joined to the segment's cwd when
 // relative.
 func (st *state) abs(p string) string {
-	p = guard.ExpandHome(st.pinnedHome(), st.expandPins(p))
+	p = st.expand(p)
 	if !strings.HasPrefix(p, "/") {
 		p = st.cwd + "/" + p
 	}
@@ -179,7 +179,13 @@ func (st *state) abs(p string) string {
 // placed is true when p, as abs reads it, lands where abs puts it: it's
 // absolute, or the shell surely runs in the tracked cwd.
 func (st *state) placed(p string) bool {
-	return !st.lost || strings.HasPrefix(guard.ExpandHome(st.pinnedHome(), st.expandPins(p)), "/")
+	return !st.lost || strings.HasPrefix(st.expand(p), "/")
+}
+
+// expand is p with its pinned variables, then ~ and $HOME, expanded, ~ by a
+// HOME the command pinned to an absolute path.
+func (st *state) expand(p string) string {
+	return guard.ExpandHome(st.pinnedHome(), st.expandPins(p))
 }
 
 // askKitSwitch asks, and is true, when a word (quoted, ~- or

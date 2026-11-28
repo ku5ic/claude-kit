@@ -171,7 +171,7 @@ func pickedCommit(entries []transcript.Entry, shell string) bool {
 
 // isCommit is whether cmd runs git commit, as CheckCommit reads it.
 func isCommit(cmd, shell string) bool {
-	return commitLine.MatchString(cmd) && commitCalls(cmd, "", "", shell)[0].commits(cmd)
+	return commitLine.MatchString(cmd) && commitCalls(cmd, "", shell)[0].commits(cmd)
 }
 
 // question is an AskUserQuestion's options and whether the user may pick

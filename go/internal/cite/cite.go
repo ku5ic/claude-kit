@@ -40,7 +40,7 @@ func namesRevision(text string) bool {
 // next citation or the sentence's end, by a commit it points at.
 func matches(text string) [][]string {
 	var out [][]string
-	subs, at := citation.FindAllStringSubmatch(text, -1), citation.FindAllStringIndex(text, -1)
+	at := citation.FindAllStringSubmatchIndex(text, -1)
 	for i, m := range at {
 		end := len(text)
 		if i+1 < len(at) {
@@ -54,7 +54,19 @@ func matches(text string) [][]string {
 			after = after[:j]
 		}
 		if !namesRevision(after) {
-			out = append(out, subs[i])
+			out = append(out, groups(text, m))
+		}
+	}
+	return out
+}
+
+// groups is the match m indexes in text, "" for a group that didn't take
+// part, as FindAllStringSubmatch gives it.
+func groups(text string, m []int) []string {
+	out := make([]string, len(m)/2)
+	for g := range out {
+		if m[2*g] >= 0 {
+			out[g] = text[m[2*g]:m[2*g+1]]
 		}
 	}
 	return out
@@ -69,6 +81,7 @@ func Broken(root, text string) []Problem {
 	var out []Problem
 	seen := map[string]bool{}
 	lines := map[string]int{}
+	resolve := resolver(root, false)
 	for _, m := range matches(text) {
 		cite := m[1] + ":" + m[2]
 		if m[3] != "" {
@@ -78,7 +91,7 @@ func Broken(root, text string) []Problem {
 			continue
 		}
 		seen[cite] = true
-		path, ok := inRoot(root, m[1], false)
+		path, ok := resolve(m[1])
 		if !ok {
 			continue
 		}
@@ -92,6 +105,24 @@ func Broken(root, text string) []Problem {
 		}
 	}
 	return out
+}
+
+// resolver is inRoot for root, asked once per cited path: a shortened one
+// costs a git call.
+func resolver(root string, anyFirst bool) func(cited string) (string, bool) {
+	type resolved struct {
+		path string
+		ok   bool
+	}
+	seen := map[string]resolved{}
+	return func(cited string) (string, bool) {
+		r, known := seen[cited]
+		if !known {
+			r.path, r.ok = inRoot(root, cited, anyFirst)
+			seen[cited] = r
+		}
+		return r.path, r.ok
+	}
 }
 
 // inRoot is the file a cited path names under root, and whether the
@@ -161,8 +192,9 @@ func check(n int, line, end string) string {
 // here too, except a shortened path whose first segment isn't at root.
 func Files(root, text string) []string {
 	var out []string
+	resolve := resolver(root, true)
 	for _, m := range matches(text) {
-		if path, ok := inRoot(root, m[1], true); ok && !slices.Contains(out, path) {
+		if path, ok := resolve(m[1]); ok && !slices.Contains(out, path) {
 			out = append(out, path)
 		}
 	}

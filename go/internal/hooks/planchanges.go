@@ -18,6 +18,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/project"
+	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
 // replaces matches a plan's line naming the plan file it replaces.
@@ -89,11 +90,7 @@ func savePlanFile(h *hook.Hook, file, data string) {
 
 // readHeld is the held plan in file, zero when there is none.
 func readHeld(file string) heldPlan {
-	var held heldPlan
-	if data, err := os.ReadFile(file); err != nil || json.Unmarshal(data, &held) != nil {
-		return heldPlan{}
-	}
-	return held
+	return sources.Decode[heldPlan](file, json.Unmarshal)
 }
 
 // lastShown is the plan text the user last saw, from file, or on a first

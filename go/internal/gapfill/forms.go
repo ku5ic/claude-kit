@@ -92,7 +92,7 @@ func (f forms) form(form string, bodies []string, placeholders ...string) string
 // unprefixed is words without a verified run prefix in front.
 func (f forms) unprefixed(words []string) []string {
 	for _, p := range f.prefixes {
-		if prefix := strings.Fields(p); len(prefix) > 0 && len(words) > len(prefix) && slices.Equal(words[:len(prefix)], prefix) {
+		if prefix := strings.Fields(p); shellcalls.HasPrefix(words, prefix) && len(words) > len(prefix) {
 			return words[len(prefix):]
 		}
 	}
@@ -104,11 +104,15 @@ func (f forms) unprefixed(words []string) []string {
 func (f forms) sameWords(form, source []string) bool {
 	i := 0
 	for _, w := range form {
+		run := 0
+		if placeholder(w) {
+			run = f.pathRun(w, source[i:])
+		}
 		switch {
 		case i < len(source) && w == source[i]:
 			i++
-		case placeholder(w) && f.pathRun(w, source[i:]) > 0:
-			i += f.pathRun(w, source[i:])
+		case run > 0:
+			i += run
 		case strings.HasPrefix(w, "-") || placeholder(w):
 		default:
 			return false

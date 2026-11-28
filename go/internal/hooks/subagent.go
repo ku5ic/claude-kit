@@ -91,6 +91,27 @@ func handbackMarker(h *hook.Hook, kind string) string {
 	return h.Paths.SessionFile(kind, h.Payload.SessionID(), agent, "handback")
 }
 
+// returnReport sends an agent's report text back with the message problem
+// gives, "" for none: it blocks a SubagentStop and denies a hand-back.
+// again is whether a report marker has recorded is checked again. A
+// hand-back needs a marker; a stop without one goes back once, by
+// stop_hook_active.
+func returnReport(h *hook.Hook, marker, text, rule string, again func(marker, text string) bool, problem func() string) error {
+	stop := h.Payload.String(hook.KeyHookEventName) == "SubagentStop"
+	if marker == "" && (!stop || h.Payload.Bool(hook.KeyStopHookActive)) || marker != "" && !again(marker, text) {
+		return nil
+	}
+	msg := problem()
+	if msg == "" || marker != "" && !markSentBack(h, marker, text, rule) {
+		return nil
+	}
+	if stop {
+		return h.Block(msg, rule)
+	}
+	h.Deny(msg, rule)
+	return nil
+}
+
 // maxSendBacks is how many times a cheap check (slop, size, citations)
 // sends one agent's report back before it lets the report through: a
 // revision is checked again, and the cap ends a loop.

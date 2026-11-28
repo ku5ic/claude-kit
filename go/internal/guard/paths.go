@@ -17,7 +17,6 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
-	"github.com/ku5ic/claude-kit/go/internal/git"
 )
 
 // ExpandHome turns a leading ~, $HOME, or ${HOME} into home.
@@ -321,8 +320,8 @@ func kitSwitch(paths config.Paths, p string, norm func(string) string) string {
 // or in one under that dir, doesn't turn it into a checkout.
 func checkout(paths config.Paths) bool {
 	root := fsx.PhysicalPath(paths.Root)
-	top := git.Toplevel(paths.Root)
-	return top != "" && fsx.PhysicalPath(top) == root && (paths.ClaudeDir == "" || !fsx.Within(fsx.PhysicalPath(paths.ClaudeDir), root))
+	dotGit := filepath.Join(root, ".git")
+	return (fsx.IsDir(dotGit) || fsx.IsFile(dotGit)) && (paths.ClaudeDir == "" || !fsx.Within(fsx.PhysicalPath(paths.ClaudeDir), root))
 }
 
 // KitSwitchAsk is the prompt for a write to what, as KitSwitch names it.

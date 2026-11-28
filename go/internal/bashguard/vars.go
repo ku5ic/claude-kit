@@ -29,6 +29,8 @@ type shellVars struct {
 	// chained is true for a sure value set on the right of && (track).
 	chained map[string]bool
 	at      int
+	// reached is the first segment reach hasn't tracked.
+	reached int
 	// exported is every name an export in the command names.
 	exported map[string]bool
 	// cmd is the whole command, as the Bash call gives it.
@@ -40,6 +42,17 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.cmd = cmd
 	st.vars, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
+	st.reached = 0
+}
+
+// reach tracks every segment before at that reach hasn't, and makes at the
+// segment being checked: a walk that skips segments still sees what each
+// one before it assigned.
+func (st *shellVars) reach(at int) {
+	for ; st.reached < at; st.reached++ {
+		st.track(st.reached, st.segs[st.reached])
+	}
+	st.at = at
 }
 
 // track records what seg, the i-th segment, assigns, once it's checked. An

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"mvdan.cc/sh/v3/syntax"
 )
@@ -42,8 +43,27 @@ type parsed struct {
 	runsCode bool // a zsh expansion that runs a command, see zshRunsCode
 }
 
+// lastParse is the latest parseFull: bash-dispatch's steps each parse the
+// same command. Callers only read the segments, so one copy serves all.
+var lastParse struct {
+	sync.Mutex
+	src, shell string
+	set        bool
+	result     parsed
+}
+
 // parseFull is parseAll with its causes apart.
 func parseFull(src, shell string) parsed {
+	lastParse.Lock()
+	defer lastParse.Unlock()
+	if !lastParse.set || lastParse.src != src || lastParse.shell != shell {
+		lastParse.src, lastParse.shell, lastParse.set, lastParse.result = src, shell, true, parseSource(src, shell)
+	}
+	return lastParse.result
+}
+
+// parseSource parses src, as shell reads it.
+func parseSource(src, shell string) parsed {
 	c := &collector{lang: shellLang(shell)}
 	c.parse(src, 0)
 	// A trap's action runs when the trap fires, after the command at the
