@@ -165,6 +165,8 @@ dependency_skills:
     skills: [angular-patterns]
   - deps: [svelte]
     skills: [svelte-patterns]
+  - deps: ["@nestjs/core", "@nestjs/cli"]
+    skills: [nestjs-patterns]
 
 # Action-conditioned trigger phrases for every skill skill_file_map and
 # dependency_skills suggest.
@@ -201,6 +203,7 @@ skill_triggers:
   angular-patterns: "before writing or changing any Angular component, template, service, or angular.json"
   flask-patterns: "before writing or changing any Flask view, blueprint, template, or config"
   svelte-patterns: "before any edit to a .svelte file or a .svelte.js or .svelte.ts module"
+  nestjs-patterns: "before writing or changing any NestJS module, controller, provider, guard, pipe, or DTO"
   laravel-patterns: "before writing or changing any model, controller, route, Blade view, job, or config file in a Laravel app"
   c-patterns: "before any edit to a .c or .h file"
   cpp-patterns: "before any edit to a C++ source file or a .h header"

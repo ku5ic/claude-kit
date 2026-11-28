@@ -276,6 +276,7 @@ func TestKitRepo(t *testing.T) {
 			{"package.json", `{"devDependencies": {"@angular/build": "^22.0.0", "@angular/cli": "^22.0.0"}}`, "angular-patterns"},
 			{"pyproject.toml", "[project]\nname = \"app\"\ndependencies = [\"Flask>=3.1\"]\n", "flask-patterns"},
 			{"package.json", `{"devDependencies": {"svelte": "^5.40.0"}}`, "svelte-patterns"},
+			{"package.json", `{"dependencies": {"@nestjs/core": "^11.0.0", "@nestjs/common": "^11.0.0"}}`, "nestjs-patterns"},
 			{"Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" /></ItemGroup></Project>\n", "aspnet-core-patterns"},
 		} {
 			dir := t.TempDir()
