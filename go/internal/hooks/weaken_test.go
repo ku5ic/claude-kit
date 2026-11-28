@@ -123,6 +123,39 @@ func TestGuardWeaken(t *testing.T) {
 		{"a RuboCop disable asks", "lib/foo.rb",
 			"x = 1\n",
 			"x = 1\n", "x = 1 # rubocop:disable Style/Foo\n", "suppression"},
+		{"a Kotest xshould asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : ShouldSpec({\n  should(\"x\") {\n  }\n})\n",
+			"  should(\"x\") {\n", "  xshould(\"x\") {\n", "skip"},
+		{"a Kotest xgiven asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : BehaviorSpec({\n  given(\"x\") {\n  }\n})\n",
+			"  given(\"x\") {\n", "  xgiven(\"x\") {\n", "skip"},
+		{"a Kotest bang prefix asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : FreeSpec({\n  \"x\" {\n  }\n})\n",
+			"  \"x\" {\n", "  \"!x\" {\n", "skip"},
+		{"a Kotest focus prefix asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : FunSpec({\n  test(\"x\") {\n  }\n})\n",
+			"  test(\"x\") {\n", "  test(\"f: x\") {\n", "skip"},
+		{"a Kotest enabled = false asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : StringSpec({\n  \"x\" {\n  }\n})\n",
+			"  \"x\" {\n", "  \"x\".config(enabled = false) {\n", "skip"},
+		{"a Kotest @Ignored spec asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : FunSpec({\n})\n",
+			"class FooTest : FunSpec({\n", "@Ignored\nclass FooTest : FunSpec({\n", "skip"},
+		{"a deleted Kotest shouldBe asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest : FunSpec({\n  test(\"x\") {\n    got shouldBe 1\n  }\n})\n",
+			"    got shouldBe 1\n", "", "1 fewer assertion line"},
+		{"a deleted assertFailsWith asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest {\n  @Test\n  fun t() {\n    assertFailsWith<IllegalStateException> { run() }\n  }\n}\n",
+			"    assertFailsWith<IllegalStateException> { run() }\n", "", "1 fewer assertion line"},
+		{"a deleted MockK verify asks", "src/test/kotlin/FooTest.kt",
+			"class FooTest {\n  @Test\n  fun t() {\n    verify(exactly = 1) { repo.save(any()) }\n  }\n}\n",
+			"    verify(exactly = 1) { repo.save(any()) }\n", "", "1 fewer assertion line"},
+		{"a Kotlin @Suppress asks", "src/main/kotlin/Foo.kt",
+			"fun f() = 1\n",
+			"fun f() = 1\n", "@Suppress(\"MagicNumber\")\nfun f() = 1\n", "suppression"},
+		{"a file-level ktlint suppression asks", "src/main/kotlin/Foo.kt",
+			"package foo\n",
+			"package foo\n", "@file:Suppress(\"ktlint:standard:no-wildcard-imports\")\npackage foo\n", "suppression"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -134,6 +167,22 @@ func TestGuardWeaken(t *testing.T) {
 			r.Has(t, `"permissionDecision":"ask"`, tc.want)
 		})
 	}
+	t.Run("a Kotlin string starting with ! outside a test name goes through quietly", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/test/kotlin/FooTest.kt")
+		testutil.Write(t, path, "class FooTest {\n  @Test\n  fun t() {\n  }\n}\n")
+		k.run("guard-dispatch", edit(path, "  fun t() {\n", "  fun t() {\n    assertEquals(\"!\", bang())\n")).Empty(t)
+	})
+	t.Run("Kotest withData folds its assertions", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/test/kotlin/FooTest.kt")
+		testutil.Write(t, path, "class FooTest : FunSpec({\n  test(\"1\") { add(1) shouldBe 2 }\n  test(\"2\") { add(2) shouldBe 3 }\n})\n")
+		k.run("guard-dispatch", edit(path,
+			"  test(\"1\") { add(1) shouldBe 2 }\n  test(\"2\") { add(2) shouldBe 3 }\n",
+			"  withData(1 to 2, 2 to 3) { (n, want) ->\n    add(n) shouldBe want\n  }\n")).Empty(t)
+	})
 	t.Run("an ordinary edit goes through quietly", func(t *testing.T) {
 		t.Parallel()
 		k, path := setup(t)
