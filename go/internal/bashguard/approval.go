@@ -317,6 +317,11 @@ var (
 	nounTail = nameSet("hook", "hooks", "message", "messages", "msg", "history", "log", "logs", "id", "hash", "sha", "range",
 		"count", "graph", "time", "date", "author", "title", "body", "subject", "style", "format", "convention", "conventions", "rules")
 	gitHash = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
+	// stepOrder alone before "commit" and an object orders the user's
+	// steps, "First commit the changes", where it would be a nounLead.
+	stepOrder = nameSet("first", "next", "last")
+	// objectLead after "commit" opens what it commits: "commit the changes".
+	objectLead = nameSet("the", "it", "this", "that", "these", "those", "them", "everything", "all", "both", "my", "your", "our")
 	// askWord opens a question about committing, not a request for one:
 	// "how to commit", "when do I commit".
 	askWord = nameSet("how", "when", "where", "why", "whether", "what")
@@ -374,6 +379,9 @@ func commitNoun(before, after string) bool {
 	prev := strings.FieldsFunc(strings.ToLower(before), notWordRune)
 	next := strings.FieldsFunc(strings.ToLower(after), notWordRune)
 	n := len(prev)
+	if ordersSteps(prev, next) {
+		return false
+	}
 	switch {
 	// "make a commit", "create the commit": a noun, but asked for.
 	case n > 1 && nounLead[prev[n-1]] && makeVerb[prev[n-2]]:
@@ -383,6 +391,12 @@ func commitNoun(before, after string) bool {
 		return true
 	}
 	return len(next) > 0 && (nounTail[next[0]] || gitHash.MatchString(next[0]))
+}
+
+// ordersSteps is whether the words around "commit" order the user's
+// steps: "First commit the changes".
+func ordersSteps(prev, next []string) bool {
+	return len(prev) == 1 && stepOrder[prev[0]] && len(next) > 0 && objectLead[next[0]]
 }
 
 // notWordRune splits a clause into words, dropping punctuation.

@@ -822,6 +822,23 @@ func TestAsksForCommitReadsANameBeforeTheCommit(t *testing.T) {
 	}
 }
 
+// "First" opening a clause orders the steps; before a commit with no
+// object it still names one.
+func TestAsksForCommitReadsAnOrderingAdverb(t *testing.T) {
+	for prompt, want := range map[string]bool{
+		"Okay, do it. First commit the changes.": true,
+		"First commit it, then push":             true,
+		"Next commit everything":                 true,
+		"First commit was wrong":                 false,
+		"review the first commit":                false,
+		"the next commit should split it":        false,
+	} {
+		if got := asksForCommit(prompt); got != want {
+			t.Errorf("asksForCommit(%q) = %v, want %v", prompt, got, want)
+		}
+	}
+}
+
 // commitMsgBudget stays inside bash-dispatch's hooks.json timeout, which
 // gitleaks shares.
 func TestCommitMsgBudgetFitsBashDispatch(t *testing.T) {
