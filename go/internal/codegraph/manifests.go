@@ -63,7 +63,7 @@ var localPrefixes = []string{"workspace:", "file:", "link:", "portal:"}
 // entries: those live in this repo.
 func registryNames(deps any) []string {
 	entries, _ := deps.(map[string]any)
-	var names []string
+	names := make([]string, 0, len(entries))
 	for name, spec := range entries {
 		switch s := spec.(type) {
 		case map[string]any:
@@ -107,20 +107,15 @@ func readManifest(name, file string) (string, []string, error) {
 // npmNames is package.json's registry dependencies, every kind.
 func npmNames(file string) ([]string, error) {
 	m, err := sources.DecodeErr[map[string]any](file, json.Unmarshal)
-	var names []string
-	for _, field := range []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"} {
-		names = append(names, registryNames(m[field])...)
-	}
-	return names, err
+	return slices.Concat(registryNames(m["dependencies"]), registryNames(m["devDependencies"]),
+		registryNames(m["peerDependencies"]), registryNames(m["optionalDependencies"])), err
 }
 
 // cargoNames is Cargo.toml's registry dependencies, the workspace's too.
 func cargoNames(file string) ([]string, error) {
 	m, err := sources.DecodeErr[map[string]any](file, toml.Unmarshal)
-	var names []string
-	for _, t := range []any{m["dependencies"], m["dev-dependencies"], m["build-dependencies"], sources.GetPath(m, "workspace.dependencies")} {
-		names = append(names, registryNames(t)...)
-	}
+	names := slices.Concat(registryNames(m["dependencies"]), registryNames(m["dev-dependencies"]),
+		registryNames(m["build-dependencies"]), registryNames(sources.GetPath(m, "workspace.dependencies")))
 	return names, err
 }
 
@@ -163,8 +158,9 @@ func requirementNames(file string) ([]string, error) {
 // can't be read.
 func submatches(file string, re *regexp.Regexp) []string {
 	data, _ := os.ReadFile(file)
-	var out []string
-	for _, m := range re.FindAllStringSubmatch(string(data), -1) {
+	matches := re.FindAllStringSubmatch(string(data), -1)
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
 		out = append(out, m[1])
 	}
 	return out

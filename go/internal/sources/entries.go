@@ -66,11 +66,7 @@ func Entries(cfg *config.Config, root string, dirs []string) []Entry {
 // HookEntries are what root's git-hook managers run: pre-commit,
 // lint-staged, lefthook, husky, and commitlint.
 func HookEntries(root string) []Entry {
-	var out []Entry
-	for _, read := range []func(string) []Entry{preCommitEntries, lintStagedEntries, lefthookEntries, huskyEntries, commitlintEntries} {
-		out = append(out, read(root)...)
-	}
-	return out
+	return slices.Concat(preCommitEntries(root), lintStagedEntries(root), lefthookEntries(root), huskyEntries(root), commitlintEntries(root))
 }
 
 // taskEntries are the tasks of each task runner with a manifest in dir.

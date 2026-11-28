@@ -14,7 +14,7 @@ func (c *command) blockDownload(tool, target, flag string) error {
 }
 
 func (c *command) redirectTargets() []string {
-	var out []string
+	out := make([]string, 0, len(c.redirs))
 	for _, r := range c.redirs {
 		out = append(out, r.Target.Value)
 	}

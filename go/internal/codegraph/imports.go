@@ -110,8 +110,9 @@ func Ecosystem(file string) string { return ecosystems[path.Ext(file)] }
 
 // JSSpecs is every literal module specifier src imports, in order.
 func JSSpecs(src string) []string {
-	var out []string
-	for _, m := range jsImport.FindAllStringSubmatch(src, -1) {
+	matches := jsImport.FindAllStringSubmatch(src, -1)
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
 		out = append(out, m[1])
 	}
 	return out

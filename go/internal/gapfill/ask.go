@@ -54,7 +54,7 @@ func (r request) MarshalJSON() ([]byte, error) {
 		PassFiles bool     `json:"pass_files,omitempty"`
 	}
 	encode := func(es []sources.Entry) []entry {
-		out := []entry{}
+		out := make([]entry, 0, len(es))
 		for _, e := range es {
 			out = append(out, entry{Key(e), e.Source, e.File, e.Name, e.Dir, e.Stage, e.Command(), e.Files, e.PassFiles})
 		}

@@ -397,7 +397,8 @@ func writeLines(path string, lines []string) error {
 // Project scratch folders sit in their repos, so they're listed for the
 // user to delete, never removed; --yes drops the registry that names them.
 func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
-	owned := []string{paths.ScratchRegistry(), registryLock(paths.ScratchRegistry()), rotateLog(paths), paths.ConfigCache(), dailyStamp(paths), paths.ScratchHome()}
+	owned := slices.Grow([]string{paths.ScratchRegistry(), registryLock(paths.ScratchRegistry()), rotateLog(paths), paths.ConfigCache(), dailyStamp(paths), paths.ScratchHome()},
+		len(kitlog.Logs)+len(cache.Dirs))
 	for _, name := range kitlog.Logs {
 		owned = append(owned, paths.LogFile(name))
 	}

@@ -8,10 +8,10 @@ linters:
   # skills/engineering-fundamentals/reference/metric-thresholds.md owns;
   # go/e2e TestLintMatchesTheThresholds keeps them equal.
   # unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam,
-  # gocritic, perfsprint, modernize, and predeclared: each ran clean, or
-  # nearly, when enabled; they keep it that way. nilerr stays off: hooks
-  # fail open, so returning nil on an error is the design.
-  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize, predeclared]
+  # gocritic, perfsprint, modernize, predeclared, and prealloc: each ran
+  # clean, or nearly, when enabled; they keep it that way. nilerr stays off:
+  # hooks fail open, so returning nil on an error is the design.
+  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize, predeclared, prealloc]
   settings:
     gocritic:
       disabled-checks:
@@ -55,9 +55,9 @@ linters:
       - path: _test\.go
         linters: [funlen, cyclop, revive]
       # A test helper names its input at each call, even when every call
-      # passes the same one.
+      # passes the same one, and a test's slices are too small to size.
       - path: _test\.go
-        linters: [unparam]
+        linters: [unparam, prealloc]
       # Re-raising a signal ends the process; the deferred cleanup has
       # nothing left to clean.
       - path: internal/proc/proc\.go

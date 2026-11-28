@@ -47,8 +47,10 @@ func memo(m *sync.Map, root string, of func(string) []string) []string {
 }
 
 func subprojectsOf(root string) []string {
-	var found, pathspecs []string
-	for _, name := range sources.Anchors() {
+	var found []string
+	anchors := sources.Anchors()
+	pathspecs := make([]string, 0, len(anchors))
+	for _, name := range anchors {
 		pathspecs = append(pathspecs, ":(glob)**/"+name)
 	}
 	paths, _ := git.Lines(root, append([]string{"ls-files", "--"}, pathspecs...)...)

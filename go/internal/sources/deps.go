@@ -68,7 +68,7 @@ var Languages = []Language{
 // Anchors are the languages' anchor manifests, sorted: a directory holding
 // one is a project root, or a subproject below one.
 func Anchors() []string {
-	var anchors []string
+	anchors := make([]string, 0, len(Languages))
 	for _, l := range Languages {
 		anchors = append(anchors, l.Manifests[0])
 	}

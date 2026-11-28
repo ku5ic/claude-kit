@@ -36,9 +36,9 @@ var nonWord = regexp.MustCompile(`[^A-Za-z0-9]+`)
 // login action, a deny-listed name), and steps when they use an action, a
 // non-sh shell, secrets, or a CI expression.
 func ciEntries(cfg *config.Config, root string) []Entry {
-	var steps []Entry
 	workflows, _ := filepath.Glob(filepath.Join(root, githubWorkflows))
 	sort.Strings(workflows)
+	steps := make([]Entry, 0, len(workflows))
 	for _, file := range workflows {
 		steps = append(steps, githubSteps(cfg, root, file)...)
 	}

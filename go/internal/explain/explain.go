@@ -103,9 +103,9 @@ func verdict(w io.Writer, name string, err error, h *hook.Hook) {
 func bash(paths config.Paths, cfg *config.Config, cwd, home, shell, command string, w io.Writer) int {
 	fmt.Fprintln(w, "parsed (inner substitutions first, as they run):")
 	for i, seg := range bashguard.Segments(command, shell) {
-		var calls []string
+		calls := make([]string, 0, len(seg.Calls))
 		for _, c := range seg.Calls {
-			var words []string
+			words := make([]string, 0, len(c.Words)+len(c.Redirs))
 			for _, word := range c.Words {
 				words = append(words, fmt.Sprintf("%q", word.Value))
 			}

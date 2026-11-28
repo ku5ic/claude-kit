@@ -177,7 +177,7 @@ func withoutQuotedHeredocs(cmd string) string {
 
 // rcRedirect matches a > or >> into a shell rc file under home.
 func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
-	var alts []string
+	alts := make([]string, 0, len(cfg.RCFiles))
 	for _, rc := range cfg.RCFiles {
 		alts = append(alts, regexp.QuoteMeta(strings.TrimPrefix(rc, "~/")))
 	}

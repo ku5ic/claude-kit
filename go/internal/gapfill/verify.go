@@ -26,7 +26,7 @@ import (
 func verify(cfg *config.Config, root string, entries []sources.Entry, s store, failure string) Result {
 	r := Result{Verdicts: map[string]Verdict{}, Skipped: map[string]string{}, Failure: failure}
 	r.Managers, r.Dropped = managers(cfg, root, s.Managers)
-	var prefixes []string
+	prefixes := make([]string, 0, len(r.Managers))
 	for _, m := range r.Managers {
 		prefixes = append(prefixes, m.RunPrefix)
 	}
@@ -155,7 +155,7 @@ func coverage(entries []sources.Entry, verdicts map[string]Verdict) []string {
 			claims[key] = v.CoveredBy
 		}
 	}
-	var dropped []string
+	dropped := make([]string, 0, len(claims))
 	for _, key := range slices.Sorted(maps.Keys(claims)) {
 		v, e := verdicts[key], byKey[key]
 		coverer, verified := verdicts[v.CoveredBy]

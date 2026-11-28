@@ -56,7 +56,7 @@ func cmdCompletion(args []string, stdout, stderr io.Writer) int {
 }
 
 func bashCompletion() string {
-	var names []string
+	names := make([]string, 0, len(kitcmd.Commands))
 	for _, c := range kitcmd.Commands {
 		names = append(names, c.Name)
 	}

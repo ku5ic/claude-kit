@@ -69,7 +69,8 @@ func viewCandidates(entries []sources.Entry, files []string, dirs []lockDir) []s
 	for _, e := range entries {
 		candidates = append(candidates, e.File)
 	}
-	evidenceDirs := []string{"."}
+	evidenceDirs := make([]string, 0, 1+len(dirs))
+	evidenceDirs = append(evidenceDirs, ".")
 	for _, d := range dirs {
 		evidenceDirs = append(evidenceDirs, d.Dir)
 	}
@@ -103,7 +104,8 @@ func readContents(cfg *config.Config, root string, candidates []string) map[stri
 // viewKey is the view's cache key: the prompt version, the entries, the
 // contents, and the lockfile directories.
 func viewKey(entries []sources.Entry, contents map[string]string, dirs []lockDir) string {
-	keys := []string{promptVersion}
+	keys := make([]string, 0, 1+len(entries))
+	keys = append(keys, promptVersion)
 	for _, e := range entries {
 		keys = append(keys, Key(e))
 	}

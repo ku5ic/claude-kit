@@ -187,7 +187,7 @@ func ledger(h *hook.Hook, source, model, where string, flagged []string, text st
 // savePending keeps the claims the hook's own run sent back, beside its
 // once-only marker, for ledgerPending to score against the next version.
 func savePending(h *hook.Hook, marker string, u []claims.Unsupported) {
-	var flagged []string
+	flagged := make([]string, 0, len(u))
 	for _, c := range u {
 		flagged = append(flagged, c.Claim)
 	}
