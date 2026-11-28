@@ -109,89 +109,64 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("Kotlin test-file globs name Surefire's test classes, not production files that start with Test", func(t *testing.T) {
+	t.Run("each stack's test-file globs name its test files, not sources", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for path, test := range map[string]bool{
-			"src/test/kotlin/com/acme/TestStrings.kt":      true,
-			"src/test/kotlin/com/acme/StringsTest.kt":      true,
-			"src/test/kotlin/com/acme/StringsTests.kt":     true,
-			"src/commonTest/kotlin/com/acme/IoTestCase.kt": true,
-			"src/main/kotlin/com/acme/Testimonial.kt":      false,
-			"build.gradle.kts":                             false,
+		notCode := func(path string) bool { return !weaken.IsCode(cfg.WeakenedChecks, path) }
+		isTest := func(path string) bool { return weaken.IsTest(cfg.WeakenedChecks, path) }
+		for _, stack := range []struct {
+			name   string
+			isTest func(string) bool
+			paths  map[string]bool
+		}{
+			{"Kotlin: Surefire's test classes, not production files that start with Test", notCode, map[string]bool{
+				"src/test/kotlin/com/acme/TestStrings.kt":      true,
+				"src/test/kotlin/com/acme/StringsTest.kt":      true,
+				"src/test/kotlin/com/acme/StringsTests.kt":     true,
+				"src/commonTest/kotlin/com/acme/IoTestCase.kt": true,
+				"src/main/kotlin/com/acme/Testimonial.kt":      false,
+				"build.gradle.kts":                             false,
+			}},
+			{"C#: files in a .Tests project, not a project named for tests", isTest, map[string]bool{
+				"PrimeService.Tests/PrimeService_IsPrimeShould.cs": true,
+				"tests/PrimeService.Tests/Services/UnitTest1.cs":   true,
+				"src/PrimeService/PrimeService.cs":                 false,
+				"src/TestsRunner/Program.cs":                       false,
+				"PrimeService.Tests/PrimeService.Tests.csproj":     false,
+			}},
+			{"C and C++: GoogleTest, Catch2, and Ceedling files, not sources", isTest, map[string]bool{
+				"src/hello_test.cc":              true,
+				"samples/sample1_unittest.cc":    true,
+				"tests/SelfTest/Misc.tests.cpp":  true,
+				"test/test_some_functionality.c": true,
+				"src/contest.c":                  false,
+				"src/latest.cc":                  false,
+				"include/test_utils.h":           false,
+			}},
+			{"Rust: integration tests, not sources", isTest, map[string]bool{
+				"tests/integration.rs":        true,
+				"crates/core/tests/parse.rs":  true,
+				"src/lib.rs":                  false,
+				"src/contests/score.rs":       false,
+				"crates/core/src/tests_ui.rs": false,
+			}},
+			{"Ruby: RSpec and Minitest files, not lib files ending in test", notCode, map[string]bool{
+				"spec/models/user_spec.rb": true,
+				"test/models/user_test.rb": true,
+				"test/test_user.rb":        true,
+				"lib/contest.rb":           false,
+				"lib/testing.rb":           false,
+			}},
 		} {
-			if weaken.IsCode(cfg.WeakenedChecks, path) == test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
-			}
-		}
-	})
-
-	t.Run("C# test-file globs name files in a .Tests project, not a project named for tests", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"PrimeService.Tests/PrimeService_IsPrimeShould.cs": true,
-			"tests/PrimeService.Tests/Services/UnitTest1.cs":   true,
-			"src/PrimeService/PrimeService.cs":                 false,
-			"src/TestsRunner/Program.cs":                       false,
-			"PrimeService.Tests/PrimeService.Tests.csproj":     false,
-		} {
-			if weaken.IsTest(cfg.WeakenedChecks, path) != test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
-			}
-		}
-	})
-
-	t.Run("C and C++ test-file globs name GoogleTest, Catch2, and Ceedling files, not sources", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"src/hello_test.cc":              true,
-			"samples/sample1_unittest.cc":    true,
-			"tests/SelfTest/Misc.tests.cpp":  true,
-			"test/test_some_functionality.c": true,
-			"src/contest.c":                  false,
-			"src/latest.cc":                  false,
-			"include/test_utils.h":           false,
-		} {
-			if weaken.IsTest(cfg.WeakenedChecks, path) != test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
-			}
-		}
-	})
-
-	t.Run("Rust test-file globs name integration tests, not sources", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"tests/integration.rs":        true,
-			"crates/core/tests/parse.rs":  true,
-			"src/lib.rs":                  false,
-			"src/contests/score.rs":       false,
-			"crates/core/src/tests_ui.rs": false,
-		} {
-			if weaken.IsTest(cfg.WeakenedChecks, path) != test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
+			for path, test := range stack.paths {
+				if stack.isTest(path) != test {
+					t.Errorf("%s: weakened_checks: %s is a test file = %v, want %v", stack.name, path, !test, test)
+				}
+				if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
+					t.Errorf("%s: skill_file_map: %s loads test-patterns = %v, want %v", stack.name, path, !test, test)
+				}
 			}
 		}
 	})
@@ -221,27 +196,6 @@ func TestKitRepo(t *testing.T) {
 				if slices.Contains(got, pack) != slices.Contains(want, pack) {
 					t.Errorf("%s loads %v, want %v among them", path, got, want)
 				}
-			}
-		}
-	})
-
-	t.Run("Ruby test-file globs name RSpec and Minitest files, not lib files ending in test", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"spec/models/user_spec.rb": true,
-			"test/models/user_test.rb": true,
-			"test/test_user.rb":        true,
-			"lib/contest.rb":           false,
-			"lib/testing.rb":           false,
-		} {
-			if weaken.IsCode(cfg.WeakenedChecks, path) == test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
 			}
 		}
 	})

@@ -521,88 +521,73 @@ func TestGuardBash(t *testing.T) {
 			}
 		})
 	}
-	// Bundler, with the shipped rubygems lookup's command swapped for a stub
-	// that knows only rails.
-	for _, c := range []struct {
+	// Bundler, Cargo, and Composer, each with its shipped lookup's command
+	// swapped for a stub that knows one package.
+	type lookupCase struct {
 		name, cmd string
 		status    int
 		has       string
-	}{
-		{"pm: bundle add of a known gem asks", `bundle add rails`, 0, "adds a dependency"},
-		{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
-		{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
-		{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			k := newSandbox(t)
-			dir := guardBashRepo(k, t.TempDir(), "rb")
-			testutil.Write(k.t, filepath.Join(dir, "Gemfile"), "source \"https://rubygems.org\"\ngem \"rails\"\n")
-			testutil.Touch(k.t, filepath.Join(dir, "Gemfile.lock"))
-			stub := filepath.Join(k.t.TempDir(), "gem")
-			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), `case "$*" in *" rails "*) exit 0;; esac; echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1`)
-			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    rubygems:\n      cmd: ["+strconv.Quote(stub)+", specification, --remote, \"{pkg}\", name]\n")
-			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
-				`{"managers":[{"dir":".","cites":"Gemfile.lock","manager":"bundle","add_verbs":["bundle add"]}]}`)
-			r := guardIn(k, dir, c.cmd)
-			r.Want(t, c.status)
-			r.Has(t, c.has)
-		})
 	}
-	// Cargo, with the shipped crates lookup's command swapped for a stub
-	// that knows only serde.
-	for _, c := range []struct {
-		name, cmd string
-		status    int
-		has       string
+	for _, eco := range []struct {
+		ext, manifest, manifestText, lockfile string
+		tool, script                          string
+		ecosystem, lookupArgs                 string
+		manager, addVerb                      string
+		cases                                 []lookupCase
 	}{
-		{"pm: cargo add of a known crate asks", `cargo add serde`, 0, "adds a dependency"},
-		{"pm: cargo add of a crate crates.io doesn't know blocks", `cargo add made-up-crate`, 2, "made-up-crate isn't on its registry"},
-		{"pm: cargo add from a git source isn't looked up", `cargo add made-up-crate --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
-		{"pm: cargo add's features value isn't a crate", `cargo add serde -F derive`, 0, "adds a dependency"},
+		{
+			"rb", "Gemfile", "source \"https://rubygems.org\"\ngem \"rails\"\n", "Gemfile.lock",
+			"gem", `case "$*" in *" rails "*) exit 0;; esac; echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1`,
+			"rubygems", `specification, --remote, "{pkg}", name`,
+			"bundle", "bundle add",
+			[]lookupCase{
+				{"pm: bundle add of a known gem asks", `bundle add rails`, 0, "adds a dependency"},
+				{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
+				{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+				{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"rs", "Cargo.toml", "[package]\nname = \"app\"\n", "Cargo.lock",
+			"cargo", "case \"$*\" in *\" serde\"*) exit 0;; esac; echo 'error: could not find `'\"$2\"'` in registry'; exit 101",
+			"crates", `info, "{pkg}"`,
+			"cargo", "cargo add",
+			[]lookupCase{
+				{"pm: cargo add of a known crate asks", `cargo add serde`, 0, "adds a dependency"},
+				{"pm: cargo add of a crate crates.io doesn't know blocks", `cargo add made-up-crate`, 2, "made-up-crate isn't on its registry"},
+				{"pm: cargo add from a git source isn't looked up", `cargo add made-up-crate --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+				{"pm: cargo add's features value isn't a crate", `cargo add serde -F derive`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"php", "composer.json", `{"require": {"laravel/framework": "^12.0"}}`, "composer.lock",
+			"composer", `case "$*" in *" laravel/framework"*) exit 0;; esac; echo "Package \"$3\" not found."; exit 1`,
+			"packagist", `show, --available, "{pkg}"`,
+			"composer", "composer require",
+			[]lookupCase{
+				{"pm: composer require of a known package asks", `composer require laravel/framework`, 0, "adds a dependency"},
+				{"pm: composer require of a package Packagist doesn't know blocks", `composer require made-up/package`, 2, "made-up/package isn't on its registry"},
+				{"pm: composer require's working-dir value isn't a package", `composer require -d app laravel/framework`, 0, "adds a dependency"},
+			},
+		},
 	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			k := newSandbox(t)
-			dir := guardBashRepo(k, t.TempDir(), "rs")
-			testutil.Write(k.t, filepath.Join(dir, "Cargo.toml"), "[package]\nname = \"app\"\n")
-			testutil.Touch(k.t, filepath.Join(dir, "Cargo.lock"))
-			stub := filepath.Join(k.t.TempDir(), "cargo")
-			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), "case \"$*\" in *\" serde\"*) exit 0;; esac; echo 'error: could not find `'\"$2\"'` in registry'; exit 101")
-			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    crates:\n      cmd: ["+strconv.Quote(stub)+", info, \"{pkg}\"]\n")
-			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
-				`{"managers":[{"dir":".","cites":"Cargo.lock","manager":"cargo","add_verbs":["cargo add"]}]}`)
-			r := guardIn(k, dir, c.cmd)
-			r.Want(t, c.status)
-			r.Has(t, c.has)
-		})
-	}
-	// Composer, with the shipped packagist lookup's command swapped for a
-	// stub that knows only laravel/framework.
-	for _, c := range []struct {
-		name, cmd string
-		status    int
-		has       string
-	}{
-		{"pm: composer require of a known package asks", `composer require laravel/framework`, 0, "adds a dependency"},
-		{"pm: composer require of a package Packagist doesn't know blocks", `composer require made-up/package`, 2, "made-up/package isn't on its registry"},
-		{"pm: composer require's working-dir value isn't a package", `composer require -d app laravel/framework`, 0, "adds a dependency"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			k := newSandbox(t)
-			dir := guardBashRepo(k, t.TempDir(), "php")
-			testutil.Write(k.t, filepath.Join(dir, "composer.json"), `{"require": {"laravel/framework": "^12.0"}}`)
-			testutil.Touch(k.t, filepath.Join(dir, "composer.lock"))
-			stub := filepath.Join(k.t.TempDir(), "composer")
-			testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), `case "$*" in *" laravel/framework"*) exit 0;; esac; echo "Package \"$3\" not found."; exit 1`)
-			testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    packagist:\n      cmd: ["+strconv.Quote(stub)+", show, --available, \"{pkg}\"]\n")
-			testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
-				`{"managers":[{"dir":".","cites":"composer.lock","manager":"composer","add_verbs":["composer require"]}]}`)
-			r := guardIn(k, dir, c.cmd)
-			r.Want(t, c.status)
-			r.Has(t, c.has)
-		})
+		for _, c := range eco.cases {
+			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
+				k := newSandbox(t)
+				dir := guardBashRepo(k, t.TempDir(), eco.ext)
+				testutil.Write(k.t, filepath.Join(dir, eco.manifest), eco.manifestText)
+				testutil.Touch(k.t, filepath.Join(dir, eco.lockfile))
+				stub := filepath.Join(k.t.TempDir(), eco.tool)
+				testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), eco.script)
+				testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    "+eco.ecosystem+":\n      cmd: ["+strconv.Quote(stub)+", "+eco.lookupArgs+"]\n")
+				testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
+					`{"managers":[{"dir":".","cites":"`+eco.lockfile+`","manager":"`+eco.manager+`","add_verbs":["`+eco.addVerb+`"]}]}`)
+				r := guardIn(k, dir, c.cmd)
+				r.Want(t, c.status)
+				r.Has(t, c.has)
+			})
+		}
 	}
 	t.Run("pm: a cold cache says nothing", func(t *testing.T) {
 		t.Parallel()

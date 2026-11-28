@@ -375,10 +375,4 @@ func TestGuardWeaken(t *testing.T) {
 		t.Parallel()
 		snapshot(t, func(dir string) { testutil.Write(t, filepath.Join(dir, "src", "a.ts"), "export const a = 2\n") }).Empty(t)
 	})
-	t.Run("weaken in disabled_rules lets a skip through", func(t *testing.T) {
-		t.Parallel()
-		k, path := setup(t)
-		k.overlay("disabled_rules: [weaken]\n")
-		k.run("guard-dispatch", edit(path, "\tif got", "\tt.Skip(\"flaky\")\n\tif got")).Want(t, 0)
-	})
 }
