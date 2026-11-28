@@ -82,6 +82,10 @@ var Languages = []Language{
 		Name: "gradle", Manifests: []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
 		Bins: []string{"gradle"}, Deps: GradleDeps, EachAnchors: true,
 	},
+	{Name: "cmake", Manifests: []string{"CMakeLists.txt"}, Bins: []string{"cmake", "ctest"}},
+	{Name: "meson", Manifests: []string{"meson.build"}, Bins: []string{"meson", "ninja"}},
+	{Name: "vcpkg", Manifests: []string{"vcpkg.json"}, Bins: []string{"vcpkg"}, Deps: VcpkgDeps},
+	{Name: "conan", Manifests: []string{"conanfile.txt", "conanfile.py"}, Bins: []string{"conan"}, Deps: ConanDeps, EachAnchors: true},
 	{Name: "csharp", Manifests: []string{"*.csproj"}, Bins: []string{"dotnet", "msbuild"}, Deps: CSharpDeps},
 }
 
@@ -350,6 +354,52 @@ func GradleDeps(dir string) Deps {
 			deps[group+":"+artifact] = true
 		}
 	}
+	return deps
+}
+
+// VcpkgDeps are vcpkg.json's dependencies, each a name or an object
+// naming one.
+func VcpkgDeps(dir string) Deps {
+	manifest, _ := readJSON(filepath.Join(dir, "vcpkg.json")).(map[string]any)
+	list, _ := manifest["dependencies"].([]any)
+	deps := Deps{}
+	for _, dep := range list {
+		name, _ := dep.(string)
+		if object, ok := dep.(map[string]any); ok {
+			name, _ = object["name"].(string)
+		}
+		if name != "" {
+			deps[name] = true
+		}
+	}
+	return deps
+}
+
+// conanReference is a quoted name/version reference in a conanfile.py.
+var conanReference = regexp.MustCompile(`["']([\w.+-]+)/[^"']+["']`)
+
+// ConanDeps are the package names conanfile.txt's [requires] lines and
+// conanfile.py's requires attribute and self.requires calls name.
+func ConanDeps(dir string) Deps {
+	deps := Deps{}
+	section := ""
+	EachLine(filepath.Join(dir, "conanfile.txt"), func(line string) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			section = line
+			return
+		}
+		if name, _, ok := strings.Cut(line, "/"); ok && section == "[requires]" && name != "" {
+			deps[name] = true
+		}
+	})
+	EachLine(filepath.Join(dir, "conanfile.py"), func(line string) {
+		if strings.Contains(line, "requires") {
+			for _, m := range conanReference.FindAllStringSubmatch(line, -1) {
+				deps[m[1]] = true
+			}
+		}
+	})
 	return deps
 }
 

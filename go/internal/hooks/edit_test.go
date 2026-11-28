@@ -46,6 +46,7 @@ func TestGuardEdit(t *testing.T) {
 		{"block: gradle.lockfile", "/tmp/gradle.lockfile", 2},
 		{"block: buildscript-gradle.lockfile", "/tmp/buildscript-gradle.lockfile", 2},
 		{"block: packages.lock.json", "/tmp/Api/packages.lock.json", 2},
+		{"block: conan.lock", "/tmp/app/conan.lock", 2},
 		{"block: a per-project packages.Api.lock.json", "/tmp/src/packages.Api.lock.json", 2},
 		{"block: poetry.lock", "/tmp/poetry.lock", 2},
 		{"block: uv.lock", "/tmp/uv.lock", 2},

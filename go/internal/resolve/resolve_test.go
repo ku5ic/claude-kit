@@ -447,6 +447,14 @@ func TestCommandNeverFetches(t *testing.T) {
 	}
 }
 
+func TestACMakeBuildStatesCMakesToolchain(t *testing.T) {
+	e := setup(t)
+	cmake := e.exe(filepath.Join(e.path, "cmake"))
+	e.wantSkip(e.bin(e.repo, "cmake"), "only on PATH")
+	testutil.Put(t, e.repo, "CMakeLists.txt", "project(app)\n")
+	e.wantRuns(e.bin(filepath.Join(e.repo, "src"), "cmake"), cmake, Toolchain)
+}
+
 func TestAProjectFileStatesDotnetsToolchain(t *testing.T) {
 	e := setup(t)
 	dotnet := e.exe(filepath.Join(e.path, "dotnet"))

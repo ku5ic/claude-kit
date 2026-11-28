@@ -198,6 +198,48 @@ func TestGuardWeaken(t *testing.T) {
 		{"an editorconfig severity none asks", "src/.editorconfig",
 			"[*.cs]\n",
 			"[*.cs]\n", "[*.cs]\ndotnet_diagnostic.CA2200.severity = none\n", "suppression"},
+		{"a GoogleTest GTEST_SKIP asks", "src/foo_test.cc",
+			"TEST(Foo, Bar) {\n}\n",
+			"TEST(Foo, Bar) {\n", "TEST(Foo, Bar) {\n  GTEST_SKIP() << \"flaky\";\n", "skip"},
+		{"a GoogleTest DISABLED_ prefix asks", "src/foo_test.cc",
+			"TEST(Foo, Bar) {\n}\n",
+			"TEST(Foo, Bar) {\n", "TEST(Foo, DISABLED_Bar) {\n", "skip"},
+		{"a Catch2 hidden tag asks", "tests/Foo.tests.cpp",
+			"TEST_CASE(\"foo\", \"[foo]\") {\n}\n",
+			"TEST_CASE(\"foo\", \"[foo]\") {\n", "TEST_CASE(\"foo\", \"[.][foo]\") {\n", "skip"},
+		{"a Catch2 mayfail tag asks", "tests/Foo.tests.cpp",
+			"TEST_CASE(\"foo\", \"[foo]\") {\n}\n",
+			"TEST_CASE(\"foo\", \"[foo]\") {\n", "TEST_CASE(\"foo\", \"[foo][!mayfail]\") {\n", "skip"},
+		{"a Catch2 SKIP asks", "tests/Foo.tests.cpp",
+			"TEST_CASE(\"foo\") {\n}\n",
+			"TEST_CASE(\"foo\") {\n", "TEST_CASE(\"foo\") {\n  SKIP(\"later\");\n", "skip"},
+		{"a Unity TEST_IGNORE asks", "test/test_foo.c",
+			"void test_foo(void) {\n}\n",
+			"void test_foo(void) {\n", "void test_foo(void) {\n  TEST_IGNORE();\n", "skip"},
+		{"a cmocka skip asks", "test/test_foo.c",
+			"static void foo(void **state) {\n}\n",
+			"static void foo(void **state) {\n", "static void foo(void **state) {\n  skip();\n", "skip"},
+		{"a deleted GoogleTest EXPECT_EQ asks", "src/foo_test.cc",
+			"TEST(Foo, Bar) {\n  EXPECT_EQ(Factorial(0), 1);\n}\n",
+			"  EXPECT_EQ(Factorial(0), 1);\n", "", "1 fewer assertion line"},
+		{"a deleted Catch2 REQUIRE asks", "tests/Foo.tests.cpp",
+			"TEST_CASE(\"foo\") {\n  REQUIRE(f() == 1);\n}\n",
+			"  REQUIRE(f() == 1);\n", "", "1 fewer assertion line"},
+		{"a deleted Unity assertion asks", "test/test_foo.c",
+			"void test_foo(void) {\n  TEST_ASSERT_EQUAL_INT(1, f());\n}\n",
+			"  TEST_ASSERT_EQUAL_INT(1, f());\n", "", "1 fewer assertion line"},
+		{"a clang-tidy NOLINTNEXTLINE asks", "src/foo.cpp",
+			"int f();\n",
+			"int f();\n", "// NOLINTNEXTLINE(readability-*)\nint f();\n", "suppression"},
+		{"a GCC diagnostic ignored asks", "src/foo.c",
+			"int f(void);\n",
+			"int f(void);\n", "#pragma GCC diagnostic ignored \"-Wformat\"\nint f(void);\n", "suppression"},
+		{"an MSVC warning disable asks", "src/foo.cpp",
+			"int f();\n",
+			"int f();\n", "#pragma warning(disable : 4507)\nint f();\n", "suppression"},
+		{"a cppcheck-suppress asks", "src/foo.c",
+			"int f(void);\n",
+			"int f(void);\n", "// cppcheck-suppress memleak\nint f(void);\n", "suppression"},
 		{"a file-level ktlint suppression asks", "src/main/kotlin/Foo.kt",
 			"package foo\n",
 			"package foo\n", "@file:Suppress(\"ktlint:standard:no-wildcard-imports\")\npackage foo\n", "suppression"},
@@ -236,6 +278,15 @@ func TestGuardWeaken(t *testing.T) {
 		k.run("guard-dispatch", edit(path,
 			"  [Fact] public void One() { Assert.Equal(2, Add(1)); }\n  [Fact] public void Two() { Assert.Equal(3, Add(2)); }\n",
 			"  [Theory]\n  [InlineData(1, 2)]\n  [InlineData(2, 3)]\n  public void Adds(int n, int want) { Assert.Equal(want, Add(n)); }\n")).Empty(t)
+	})
+	t.Run("GoogleTest TEST_P folds its assertions", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/add_test.cc")
+		testutil.Write(t, path, "TEST(Add, One) { EXPECT_EQ(Add(1), 2); }\nTEST(Add, Two) { EXPECT_EQ(Add(2), 3); }\n")
+		k.run("guard-dispatch", edit(path,
+			"TEST(Add, One) { EXPECT_EQ(Add(1), 2); }\nTEST(Add, Two) { EXPECT_EQ(Add(2), 3); }\n",
+			"TEST_P(AddTest, Adds) { EXPECT_EQ(Add(GetParam().n), GetParam().want); }\nINSTANTIATE_TEST_SUITE_P(Rows, AddTest, testing::Values(Row{1, 2}, Row{2, 3}));\n")).Empty(t)
 	})
 	t.Run("an ordinary edit goes through quietly", func(t *testing.T) {
 		t.Parallel()

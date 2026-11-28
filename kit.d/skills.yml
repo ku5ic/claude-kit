@@ -18,7 +18,8 @@ skill_file_map:
     skills: [engineering-fundamentals]
   - on: basename
     globs: ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go", "*_spec.rb", "*_test.rb", "test_*.rb", "test.sh", "test_*.sh", "*_test.sh", "*.bats",
-      "Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "Test[A-Z]*.kt", "*Test.kt", "*Tests.kt", "*TestCase.kt", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua"]
+      "Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "Test[A-Z]*.kt", "*Test.kt", "*Tests.kt", "*TestCase.kt", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua",
+      "*_test.cc", "*_unittest.cc", "*.tests.cpp", "test_*.c"]
     skills: [test-patterns]
   - on: path
     globs: ["*.Tests/*.cs"]
@@ -56,6 +57,12 @@ skill_file_map:
   - on: basename
     globs: ["*.cs", "*.csproj"]
     skills: [csharp-patterns]
+  - on: basename
+    globs: ["*.c", "*.h"]
+    skills: [c-patterns]
+  - on: basename
+    globs: ["*.h", "*.cc", "*.cpp", "*.cxx", "*.c++", "*.hpp", "*.hh", "*.hxx", "*.ixx", "*.cppm"]
+    skills: [cpp-patterns]
   - on: basename
     globs: ["*.sh", "*.bash", "*.zsh"]
     skills: [bash-patterns]
@@ -95,8 +102,8 @@ skill_file_map:
 
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
 # whose deps a subproject's package.json, Python manifests, Gemfile.lock,
-# pom.xml, Gradle build files and version catalog, .csproj files, or
-# packages.config declares suggests its skills. Python names match normalized (PEP 503).
+# pom.xml, Gradle build files and version catalog, .csproj files,
+# packages.config, vcpkg.json, or a conanfile declares suggests its skills. Python names match normalized (PEP 503).
 # The stack report lists the deps it finds.
 dependency_skills:
   - deps: [typescript]
@@ -168,6 +175,8 @@ skill_triggers:
   java-patterns: "before any edit to a .java file, pom.xml, or build.gradle"
   kotlin-patterns: "before any edit to a .kt or .kts file"
   csharp-patterns: "before any edit to a .cs or .csproj file"
+  c-patterns: "before any edit to a .c or .h file"
+  cpp-patterns: "before any edit to a C++ source file or a .h header"
   aspnet-core-patterns: "before writing or changing any endpoint, controller, middleware, or Program.cs in an ASP.NET Core app"
   spring-boot-patterns: "before writing or changing any bean, controller, configuration, or properties file in a Spring Boot app"
   django-patterns: "before writing or changing any file in a Django app"

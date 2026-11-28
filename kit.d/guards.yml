@@ -55,27 +55,31 @@ weakened_checks:
     "*/conftest.py", "*/tests/*", "*/__tests__/*",
     "*/Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua",
     "*_spec.rb", "*_test.rb", "*/test_*.rb", "*/Test[A-Z]*.kt", "*Test.kt", "*Tests.kt", "*TestCase.kt",
-    "*.Tests/*.cs"]
+    "*.Tests/*.cs", "*_test.cc", "*_unittest.cc", "*.tests.cpp", "*/test_*.c"]
   skips: ['\bt\.Skip(Now|f)?\(', '\b(it|test|describe|context)\.(skip|only|todo)\(', '(?:^|[^.\w$])x(it|test|describe|context|should|given|when|then|feature|scenario|expect)\(',
     '(?:^|[^.\w$])f(it|describe)\(', '@pytest\.mark\.(skip|skipif|xfail)\b', '\bpytest\.skip\(', '@unittest\.skip',
     '^\s*@(Disabled\w*|Ignored?)\b', '\bmarkTest(Skipped|Incomplete)\(', '^\s*@(module)?tag\s+:skip\b', '\b(skip|focus|pending):\s*(true|[''"])',
     '(?:^|[^.\w$])pending\(', '^\s*[xf](it|describe|context|example|specify)\b', '^\s*(skip|pending|focus)(\s+[''"]|\s*$)',
     ':(skip|focus|pending)\s*=>', '"(f:|!)[^"\n]*"\s*\)?\s*(\{|\.config\b)', '\.config\([^)]*\benabled\s*=\s*false\b',
-    '^\s*\[.*\b(Ignore|Explicit)\s*[(\],]', '\b(Skip|IgnoreMessage)\s*=\s*"', '\bAssert\.(Skip(Unless|When)?|Ignore|Inconclusive)\(']
+    '^\s*\[.*\b(Ignore|Explicit)\s*[(\],]', '\b(Skip|IgnoreMessage)\s*=\s*"', '\bAssert\.(Skip(Unless|When)?|Ignore|Inconclusive)\(',
+    '\b(GTEST_SKIP|SKIP|TEST_IGNORE(_MESSAGE)?)\s*\(', '\bDISABLED_\w', '"[^"]*\[(\.|!mayfail|!shouldfail)\]', '\bskip\(\s*\)']
   suppressions: ['//\s*nolint\b', 'eslint-disable', '@ts-(ignore|nocheck|expect-error)\b', '#\s*type:\s*ignore\b',
     '#\s*noqa\b', '#\s*pyright:\s*ignore\b', '#\s*pylint:\s*disable', '#\s*shellcheck\s+disable=', 'biome-ignore',
     '//\s*lint:ignore\b', '#\s*(rubocop|standard):(disable|todo)\b', '@(file:)?Suppress(Warnings)?\(',
     '#pragma\s+warning\s+disable\b', '\bSuppressMessage\(', '//\s*ReSharper\s+disable\b', '<NoWarn>|\bNoWarn="',
-    '\bdotnet_diagnostic\.[\w.]+\.severity\s*=\s*none\b']
+    '\bdotnet_diagnostic\.[\w.]+\.severity\s*=\s*none\b', '//\s*NOLINT(NEXTLINE|BEGIN)?\b',
+    '#pragma\s+(GCC|clang)\s+diagnostic\s+ignored\b', '#pragma\s+warning\s*\(\s*(disable|suppress)\b', '//\s*cppcheck-suppress\b']
   assertions: ['\bt\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(', '\b(assert|require)\.[A-Z]\w*\(', '\bexpect\(',
     '\bassert(\.\w+)?\(', '^\s*assert\b', '\bself\.assert\w+\(', '\bpytest\.raises\(',
     '\bassert[A-Z]\w*[(<]', '\b(assert|refute)_\w+', '\bis_expected\b', '\bexpect\s*\{', '\.(must|wont)_\w+', '\.should(_not)?\b',
     '\bshould[A-Z]\w*\b', '\b(co)?verify(Order|Sequence)?\s*(\([^)]*\)\s*)?\{',
-    '\b(Classic)?Assert\.\w+[(<]', '\.Should(\(\)|[A-Z]\w*\()']
+    '\b(Classic)?Assert\.\w+[(<]', '\.Should(\(\)|[A-Z]\w*\()',
+    '\b(EXPECT|ASSERT)_[A-Z_]+\(', '\b(REQUIRE|CHECK)(_[A-Z_]+)?\s*\(', '\bTEST_ASSERT(_[A-Z0-9_]+)?\s*\(']
   table_loops: ['^\s*for\s.*\brange\b', '\b(it|test|describe)\.each\b', '\.forEach\(', '^\s*for\s*\(\s*(const|let)\b.*\bof\b',
     '@pytest\.mark\.parametrize\b', '^\s*for\s+\w.*\bin\b', '\bself\.subTest\(', '^\s*@ParameterizedTest\b',
     '\bwith(Data|Tests|Contexts|Describes|Its|Shoulds|Whens|Givens|Thens|Ands|Expects|Features|Scenarios)\s*\(',
-    '^\s*\[(Theory|InlineData|MemberData|ClassData|TestCase|DataRow|DynamicData)\b']
+    '^\s*\[(Theory|InlineData|MemberData|ClassData|TestCase|DataRow|DynamicData)\b',
+    '\b(TEST_P|INSTANTIATE_TEST_SUITE_P|GENERATE|TEMPLATE_TEST_CASE)\s*\(']
   snapshots: ["*.snap", "*/__snapshots__/*"]
   snapshot_updates: ['\b(jest|vitest|playwright\s+test|(npm|pnpm|yarn|bun)\s+(run\s+)?test)\b.*\s(-u|--update(Snapshot|-snapshots?)?)\b', '\bpytest\b.*\s--snapshot-update\b']
 

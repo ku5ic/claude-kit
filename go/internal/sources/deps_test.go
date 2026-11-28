@@ -1,6 +1,7 @@
 package sources
 
 import (
+	"maps"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -108,6 +109,29 @@ func TestCSharpDepsFromProjectFilesAndPackagesConfig(t *testing.T) {
 	}
 	if len(deps) != 7 {
 		t.Errorf("deps = %v, want 7", deps)
+	}
+}
+
+func TestVcpkgAndConanDeps(t *testing.T) {
+	dir := t.TempDir()
+	testutil.Put(t, dir, "vcpkg.json", `{"dependencies": ["fmt", {"name": "boost-asio", "features": ["ssl"]}]}`)
+	testutil.Put(t, dir, "conanfile.txt", "[requires]\npoco/1.9.4\nzlib/1.2.13#revision1\n\n[generators]\nCMakeDeps\n")
+	testutil.Put(t, dir, "conanfile.py", "class App(ConanFile):\n    requires = \"hello/1.0\", \"otherlib/2.1@otheruser/testing\"\n\n    def requirements(self):\n        self.requires(\"protobuf/1.0\")\n")
+	if got, want := VcpkgDeps(dir), (Deps{"fmt": true, "boost-asio": true}); !maps.Equal(got, want) {
+		t.Errorf("VcpkgDeps = %v, want %v", got, want)
+	}
+	want := Deps{"poco": true, "zlib": true, "hello": true, "otherlib": true, "protobuf": true}
+	if got := ConanDeps(dir); !maps.Equal(got, want) {
+		t.Errorf("ConanDeps = %v, want %v", got, want)
+	}
+}
+
+func TestCAndCppBuildFilesAnchorAProject(t *testing.T) {
+	anchors := Anchors()
+	for _, want := range []string{"CMakeLists.txt", "meson.build", "vcpkg.json", "conanfile.txt", "conanfile.py"} {
+		if !slices.Contains(anchors, want) {
+			t.Errorf("Anchors() = %v, missing %s", anchors, want)
+		}
 	}
 }
 
