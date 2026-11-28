@@ -96,16 +96,18 @@ func TestCSharpDepsFromProjectFilesAndPackagesConfig(t *testing.T) {
   </ItemGroup>
 </Project>
 `)
-	testutil.Put(t, dir, "Worker.csproj", `<Project><ItemGroup><PackageReference Include="Polly" /></ItemGroup></Project>`)
+	testutil.Put(t, dir, "Worker.csproj", `<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><PackageReference Include="Polly" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup></Project>`)
 	testutil.Put(t, dir, "packages.config", `<packages><package id="NLog" version="4.3.10" targetFramework="net46" /></packages>`)
 	deps := CSharpDeps(dir)
-	for _, want := range []string{"Swashbuckle.AspNetCore", "Serilog", "Polly", "NLog"} {
+	for _, want := range []string{"Swashbuckle.AspNetCore", "Serilog", "Polly", "NLog",
+		"Microsoft.NET.Sdk.Web", "Microsoft.NET.Sdk", "Microsoft.AspNetCore.App"} {
 		if !deps[want] {
 			t.Errorf("deps = %v: want %s", deps, want)
 		}
 	}
-	if len(deps) != 4 {
-		t.Errorf("deps = %v, want 4", deps)
+	if len(deps) != 7 {
+		t.Errorf("deps = %v, want 7", deps)
 	}
 }
 

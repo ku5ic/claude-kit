@@ -353,17 +353,21 @@ func GradleDeps(dir string) Deps {
 	return deps
 }
 
-// CSharpDeps are the PackageReference includes of each .csproj in dir and
-// the package ids of its packages.config.
+// CSharpDeps are the SDK and the PackageReference and FrameworkReference
+// includes of each .csproj in dir, and the package ids of its
+// packages.config.
 func CSharpDeps(dir string) Deps {
 	type include struct {
 		Name string `xml:"Include,attr"`
 	}
 	deps := Deps{}
 	for _, project := range fsx.FilesIn(dir, "*.csproj") {
-		for _, ref := range Decode[struct {
-			Refs []include `xml:"ItemGroup>PackageReference"`
-		}](project, xml.Unmarshal).Refs {
+		file := Decode[struct {
+			Sdk        string    `xml:"Sdk,attr"`
+			Packages   []include `xml:"ItemGroup>PackageReference"`
+			Frameworks []include `xml:"ItemGroup>FrameworkReference"`
+		}](project, xml.Unmarshal)
+		for _, ref := range slices.Concat([]include{{file.Sdk}}, file.Packages, file.Frameworks) {
 			if ref.Name != "" {
 				deps[ref.Name] = true
 			}

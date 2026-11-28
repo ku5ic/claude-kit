@@ -197,6 +197,8 @@ func TestKitRepo(t *testing.T) {
 			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    grape (4.1.0)\n", "grape-patterns"},
 			{"pom.xml", "<project><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId></parent></project>", "spring-boot-patterns"},
 			{"build.gradle.kts", "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-webmvc\")\n}\n", "spring-boot-patterns"},
+			{"Api.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n</Project>\n", "aspnet-core-patterns"},
+			{"Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" /></ItemGroup></Project>\n", "aspnet-core-patterns"},
 		} {
 			dir := t.TempDir()
 			if err := os.WriteFile(filepath.Join(dir, tc.manifest), []byte(tc.body), 0o600); err != nil {
