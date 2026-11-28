@@ -30,6 +30,8 @@ func TestFalsePositivesReplay(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	root := filepath.Dir(kitYML)
+	// A cd into it counts only once it surely worked, and a fresh checkout has none.
+	testutil.Mkdir(t, filepath.Join(root, ".claude", "scratch"))
 	fill := strings.NewReplacer("{root}", root, "{home}", k.home).Replace
 	for i, raw := range strings.Split(strings.TrimSpace(testutil.Read(t, "testdata/false-positives.jsonl")), "\n") {
 		var row replayRow
