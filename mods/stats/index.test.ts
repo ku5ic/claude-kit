@@ -29,13 +29,13 @@ const typed = { origin: { kind: 'composer' }, presentation: { isFullscreen: fals
 const start = ($: Engine) => $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
 
 describe('kit stats', () => {
-  test('/kit-stats prints the table kit stats writes, run by the plugin root', async ($, on) => {
+  test('/kit-stats prints the table kit stats writes, from its own line, run by the plugin root', async ($, on) => {
     const h = host(on, { exitCode: 0, stdout: TABLE, stderr: '' })
     await start($)
     expect(h.registered).toEqual(['kit-stats'])
     expect(h.hints[0]).toContain('--unused')
     const out = await $.command.run({ ...typed, command: 'kit-stats', args: '--since 7  --rule plan-critic' })
-    expect(out.text).toBe(TABLE.trimEnd())
+    expect(out.text).toBe(`\n${TABLE.trimEnd()}`)
     expect(h.runs).toEqual([
       { argv: ['/plugin/bin/kit', 'stats', '--since', '7', '--rule', 'plan-critic'], env: { CLAUDE_PLUGIN_ROOT: '/plugin' } },
     ])
