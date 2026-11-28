@@ -30,6 +30,8 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | ----------------------------------------- | ---------------------------------------------------------- |
 | Finding the bots, or asking one to rebase | [reference/bots.md](reference/bots.md)                     |
 | Phase 5, `--fix-transitive`               | [reference/fix-transitive.md](reference/fix-transitive.md) |
+| Resolving a conflict locally, Phase 3     | [reference/conflicts.md](reference/conflicts.md)           |
+| Writing the report, Phase 6               | [reference/report.md](reference/report.md)                 |
 
 ## Preconditions
 
@@ -82,12 +84,7 @@ Present a table: severity, package, ecosystem, scope, relationship, current -> f
 ## Phase 3: resolve conflicts
 
 1. Ask the bot to rebase, its request from [reference/bots.md](reference/bots.md), then poll mergeability.
-2. If still conflicting, resolve locally:
-   - Check the PR out with the host's checkout (`skills/kit-rules/reference/workflow.md` section 1).
-   - `git rebase <base>` (base from Precondition 4)
-   - Lockfile conflict: take the incoming dependency change, then regenerate the lockfile with the injected manager's lockfile-only install. Never hand-merge a lockfile.
-   - Manifest conflict: merge both edits keeping the higher compatible version, then regenerate the lockfile.
-   - `git add` resolved files, `git rebase --continue`.
+2. If still conflicting, resolve locally per [reference/conflicts.md](reference/conflicts.md).
 3. Bot branches are bot-owned; force pushing one is `skills/kit-rules/reference/workflow.md` sections 1 and 2. Prefer the rebase request: a pushed commit stops some bots updating the branch (`reference/bots.md`).
 
 ## Phase 4: verify then merge
@@ -108,27 +105,7 @@ Runs only when $ARGUMENTS contains `--fix-transitive`; then follow [reference/fi
 
 ## Phase 6: report
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir deps` prints.
-
-Per PR/alert, report these fields:
-
-| Field         | Value                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| package       | package name                                                                                                 |
-| ecosystem     | dependency ecosystem                                                                                         |
-| scope         | runtime or development, when the host gives it                                                               |
-| relationship  | direct or transitive, when the host gives it                                                                 |
-| version delta | current -> fixed                                                                                             |
-| bump          | patch / minor / major                                                                                        |
-| severity      | from the alert (or local audit if alerts were unavailable)                                                   |
-| action        | merged / held / failed checks / parent bumped / pinned / manual PR opened / no fix available / left for user |
-
-- If alerts were unavailable, state the severity source and name `<repo>`.
-- End with "Still open, needs you", listing:
-  - every major bump held
-  - every PR that failed checks
-  - every open alert with no PR
-  - if Phase 5 ran, every transitive pin applied (so the debt is visible)
+Load the report-format skill and use its format. Write to the path `kit scratch-dir deps` prints, with the fields in [reference/report.md](reference/report.md).
 
 ## Rules
 
