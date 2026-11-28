@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -258,6 +259,49 @@ exit 1`)
 		run(broken)
 		if n := builds(); n != 2 {
 			t.Errorf("go built %d times after the source changed, want twice", n)
+		}
+	})
+
+	// A file saved while go/build.sh runs is newer than the build's start,
+	// so the next call builds it, whether the build failed or not.
+	t.Run("KIT_DEV rebuilds a source saved during the last build", func(t *testing.T) {
+		t.Parallel()
+		for _, fails := range []bool{true, false} {
+			root := t.TempDir()
+			Write(t, filepath.Join(root, "bin/kit"), string(raw))
+			Write(t, filepath.Join(root, ".claude-plugin/plugin.json"), `{"name": "claude-kit", "version": "9.9.9"}`)
+			main := filepath.Join(root, "go/cmd/kit/main.go")
+			Write(t, main, "package main\n")
+			build, err := os.ReadFile(kitFile("go/build.sh"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			Stub(t, filepath.Join(root, "go/build.sh"), string(build))
+			end := "while [ \"$1\" != -o ]; do shift; done\nprintf '#!/bin/sh\\necho good \"$@\"\\n' >\"$2\"\nchmod +x \"$2\"\n"
+			if fails {
+				end = "echo \"syntax error\" >&2\nexit 1\n"
+			}
+			stubs, calls := t.TempDir(), filepath.Join(t.TempDir(), "go.calls")
+			// The save lands mid-build, a second before the build ends.
+			testutil.FakeTool(t, filepath.Join(stubs, "go"), calls, "[ \"$1\" = env ] && exit 0\ntouch "+strconv.Quote(main)+"\nsleep 1\n"+end)
+			run := func() {
+				k := New(t)
+				k.Dir = root
+				k.PrependPath(stubs)
+				k.Setenv("KIT_DEV", "1")
+				k.exec("bash", "", "bin/kit", "x")
+			}
+			run()
+			run()
+			n := 0
+			for _, c := range testutil.Calls(t, calls) {
+				if _, args, _ := strings.Cut(c, "|"); strings.HasPrefix(args, "build") {
+					n++
+				}
+			}
+			if n != 2 {
+				t.Errorf("build fails=%v: go built %d times, want twice: the save during the first build is newer than its start", fails, n)
+			}
 		}
 	})
 

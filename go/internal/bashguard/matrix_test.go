@@ -478,8 +478,8 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("ask", `truncate -s 0 ~/.claude/logs/guards.jsonl`)
 		probe("ask", `cp /tmp/x ~/.claude/cache/claims/s-plan`)
 		probe("pass", `cat ~/.claude/logs/guards.jsonl`)
-		// The checkout is no install, so a write to it passes.
-		probe("pass", fmt.Sprintf("cp /tmp/x %q", filepath.Join(filepath.Dir(kitYML), "kit.yml")))
+		// A session outside the checkout asks to write into it.
+		probe("ask", fmt.Sprintf("cp /tmp/x %q", filepath.Join(filepath.Dir(kitYML), "kit.yml")))
 		// Downloads: .. never escapes scratch, even behind $(kit scratch-dir).
 		probe("block", `curl -o "$(kit scratch-dir)/../../x" https://x.example/a`)
 		probe("block", `wget -P "$(kit scratch-dir)/.." https://x.example/a`)
@@ -721,16 +721,20 @@ func pluginRoot(t *testing.T, root string) string {
 }
 
 // A plugin root that's a repository's top is a checkout someone works on,
-// so a write to it passes from any cwd; one to an installed root asks from
+// so a write to it passes from inside it and asks from elsewhere; one to an installed root asks from
 // any cwd, its own included, and so does one inside another repository or
 // under Claude's config dir, where a git init would otherwise exempt it.
 func TestGuardBashPluginRootCheckoutOrInstall(t *testing.T) {
 	t.Parallel()
 	checkout := filepath.Dir(kitYML)
 	k := newSandbox(t)
-	for _, cwd := range []string{checkout, t.TempDir(), filepath.Join(k.claude, "logs")} {
-		if r := k.hook("", cwd, fmt.Sprintf("cp /tmp/x %q", filepath.Join(checkout, "kit.yml"))); strings.Contains(r.Output, `"ask"`) {
-			t.Errorf("a write to the checkout from %s asked:\n%s", cwd, r.Output)
+	if r := k.hook("", checkout, fmt.Sprintf("cp /tmp/x %q", filepath.Join(checkout, "kit.yml"))); strings.Contains(r.Output, `"ask"`) {
+		t.Errorf("a write to the checkout from inside it asked:\n%s", r.Output)
+	}
+	// From another project, the write could turn the running kit's guards off.
+	for _, cwd := range []string{t.TempDir(), filepath.Join(k.claude, "logs")} {
+		if r := k.hook("", cwd, fmt.Sprintf("cp /tmp/x %q", filepath.Join(checkout, "kit.yml"))); !strings.Contains(r.Output, "the installed claude-kit plugin") {
+			t.Errorf("a write to the checkout from %s didn't ask:\n%s", cwd, r.Output)
 		}
 	}
 	inRepo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")

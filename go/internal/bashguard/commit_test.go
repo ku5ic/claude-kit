@@ -503,6 +503,8 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 		`git --no-pager -C ~/.claude/scratch/r commit -m "fix: add sums"`,
 		// A substitution's own segment between the init and the commit doesn't break the && chain.
 		`git -C ~/.claude/scratch/new init -q && echo "$(echo hi)" && git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums"`,
+		// A subshell after && still runs only once the init worked.
+		`git -C ~/.claude/scratch/new init -q && (git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums")`,
 	} {
 		if r := k.commit("", cmd); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
 			t.Errorf("%s: asked for approval:\n%s", cmd, r.Output)
@@ -514,6 +516,9 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 		`git -C ~/.claude/scratch/wt commit -m "fix: add sums"`,
 		`git -C ~/.claude/scratch/wt init -q && git -C ~/.claude/scratch/wt commit -m "fix: add sums"`,
 		`git -C ~/.claude/scratch/new commit -m "fix: add sums"`,
+		// A ; before a subshelled or backgrounded commit runs it after a failed init.
+		`git -C ~/.claude/scratch/new init -q; (git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums")`,
+		`git -C ~/.claude/scratch/new init -q; git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums" &`,
 		`export "GIT"_DIR=` + project + `/.git; git -C ~/.claude/scratch/r commit -m "fix: add sums"`,
 		`GIT_DIR=` + project + `/.git git -C ~/.claude/scratch/r commit -m "fix: add sums"`,
 		`env GIT_DIR=` + project + `/.git git -C ~/.claude/scratch/r commit -m "fix: add sums"`,

@@ -117,7 +117,7 @@ func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
 	} else if tasks := gateTasks(h, cfg, path); len(tasks) > 0 {
 		h.Ask("this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change", "gate-config")
 	}
-	if what := guard.KitSwitch(h.Paths, path); what != "" {
+	if what := guard.KitSwitch(h.Paths, h.Payload.Cwd(), path); what != "" {
 		h.Ask(guard.KitSwitchAsk(what), "kit-switch")
 	}
 	if tool == "Write" && newRootArtifact(cfg, path) {
@@ -322,9 +322,10 @@ func loadedSkills(logPath, session string, byAgent func(string) bool) (map[strin
 		if byAgent != nil && !byAgent(entry.AgentID) {
 			return
 		}
-		// A compaction drops what was loaded from context: the main
-		// session's voids every load before it, byAgent's or the session's.
-		if entry.Event == kitlog.EventCompacted && (byAgent != nil || entry.AgentID == "") {
+		// A compaction drops what was loaded from context. Only the main
+		// session's is logged, so it voids the main session's loads, and a
+		// subagent's byAgent never sees it.
+		if entry.Event == kitlog.EventCompacted && entry.AgentID == "" {
 			clear(loaded)
 		}
 		if entry.SkillFile != nil && entry.Loads() {

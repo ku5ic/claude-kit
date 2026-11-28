@@ -201,7 +201,8 @@ func (st *state) askKitSwitch(arg string) bool {
 }
 
 // kitSwitch is what guard.KitSwitch names for arg, resolved as
-// askKitSwitch resolves it, or "".
+// askKitSwitch resolves it, or "". The checkout exemption follows the
+// session's cwd, not one a command moves to.
 func (st *state) kitSwitch(arg string) string {
-	return guard.KitSwitch(st.h.Paths, st.abs(unquote(arg)))
+	return guard.KitSwitch(st.h.Paths, st.h.Payload.Cwd(), st.abs(unquote(arg)))
 }

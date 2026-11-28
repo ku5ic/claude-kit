@@ -26,6 +26,10 @@ func noteSetup(t *testing.T) *noteEnv {
 	e := &noteEnv{contextEnv: contextSetup(t)}
 	e.transcript = filepath.Join(e.tmp, "s1.jsonl")
 	testutil.Write(t, e.transcript, "")
+	// The session began an hour ago, before any Stop report a case writes.
+	prompt := testutil.UserPrompt("go")
+	prompt["timestamp"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
+	testutil.AppendJSONL(t, e.transcript, prompt)
 	return e
 }
 
@@ -129,12 +133,17 @@ func TestCompactNote(t *testing.T) {
 	t.Run("a Stop report from before the session isn't its own", func(t *testing.T) {
 		t.Parallel()
 		e := noteSetup(t)
-		prompt := testutil.UserPrompt("go")
-		prompt["timestamp"] = time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)
-		testutil.AppendJSONL(t, e.transcript, prompt)
 		path := e.report("PASS lint\n")
 		e.compact().Has(t, "PASS lint")
 		testutil.Age(t, 2*time.Hour, path)
+		e.compact().Empty(t)
+	})
+	t.Run("with no time in the transcript, no Stop report counts as the session's", func(t *testing.T) {
+		t.Parallel()
+		e := noteSetup(t)
+		testutil.Write(t, e.transcript, "")
+		path := e.report("FAIL lint\n")
+		testutil.Age(t, 7*24*time.Hour, path)
 		e.compact().Empty(t)
 	})
 	t.Run("past the cap the file list is cut first, then the report, never the plan", func(t *testing.T) {

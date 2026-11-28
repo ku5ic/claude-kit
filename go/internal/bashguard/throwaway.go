@@ -438,14 +438,18 @@ func freshTemp(h *hook.Hook, segs []Segment, c commit, init int) bool {
 }
 
 // andChain is true when segment to runs only if segment from succeeded:
-// every pipeline between them, outside any subshell, follows an &&.
+// every pipeline between them, outside any subshell, follows an &&. The
+// commit's own segment counts even in a subshell or the background: what
+// precedes its opening paren decides whether it waits for the init.
 func andChain(segs []Segment, from, to int) bool {
 	prev := segs[from]
-	for _, seg := range segs[from+1 : to+1] {
-		if seg.subshell {
+	for i := from + 1; i <= to; i++ {
+		seg := segs[i]
+		if seg.subshell && i != to {
 			continue
 		}
-		if len(seg.Calls) == 0 || prev.end > seg.Calls[0].start || strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start]) != "&&" {
+		if len(seg.Calls) == 0 || prev.end > seg.Calls[0].start ||
+			strings.TrimRight(strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start]), "( \t") != "&&" {
 			return false
 		}
 		prev = seg

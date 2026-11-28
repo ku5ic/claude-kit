@@ -77,11 +77,12 @@ func planLines(h *hook.Hook, cwd string) string {
 }
 
 // stopReport is the lines of root's last Stop report and the title they go
-// under; none when it was written before the session began.
+// under; none when it was written before the session began, or when the
+// transcript gives no start to compare it with.
 func stopReport(h *hook.Hook, started time.Time, root string) (title string, lines []string) {
 	path := cache.StopReport(h.Paths.CacheDir(), root)
 	info, err := os.Stat(path)
-	if root == "" || err != nil || info.ModTime().Before(started) {
+	if root == "" || started.IsZero() || err != nil || info.ModTime().Before(started) {
 		return "", nil
 	}
 	data, err := os.ReadFile(path)

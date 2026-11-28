@@ -90,17 +90,27 @@ if [[ ${KIT_DEV:-} == 1 ]]; then
     # Before the build: a hook's timeout can kill this shell mid-build.
     prune
     rm -f "$broken"
+    # The binary and the failure marker take the build's start time, so a
+    # source saved while it ran is newer and gets built on the next call.
+    # Named like a temp, so prune clears one a killed hook strands.
+    started="$bin.$$.started"
+    : >"$started"
     # The new build runs once before it replaces the old: one that panics at
     # start exits 2, Claude Code's block code, so every hook would block
     # every call, the edit that would fix it included.
     if ! "$dir/../go/build.sh" -o "$tmp" >&2; then
       echo "kit: go/ doesn't build; running the last good one" >"$broken"
     elif "$tmp" version >/dev/null 2>&1; then
+      touch -r "$started" "$tmp"
       mv -f "$tmp" "$bin"
     else
       echo "kit: the new build can't start; running the last good one" >"$broken"
     fi
-    [[ -e $broken ]] && cat "$broken" >&2
+    if [[ -e $broken ]]; then
+      touch -r "$started" "$broken"
+      cat "$broken" >&2
+    fi
+    rm -f "$started"
   fi
 # Only the CLI and the inject-context hook, with its 45s timeout, download.
 # A hook with a 5 to 20s timeout would be killed before curl's 25s, and a
