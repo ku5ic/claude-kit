@@ -2,6 +2,7 @@ package sources
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"maps"
 	"path/filepath"
 	"regexp"
@@ -12,8 +13,9 @@ import (
 )
 
 // Language is everything the kit knows about one language, so adding one is
-// adding a row. A directory holding any of Manifests uses it; Manifests[0]
-// anchors a project or subproject, and states the toolchain binaries Bins.
+// adding a row. A directory holding any of Manifests uses it; Manifests[0],
+// or every one of them with EachAnchors, anchors a project or subproject and
+// states the toolchain binaries Bins.
 // Deps are the dependencies the manifests declare, Declares the manifest
 // in a directory that declares a tool by its binary name, and Workspaces
 // where a root manifest lists workspace members. Nil or empty: none.
@@ -24,6 +26,17 @@ type Language struct {
 	Deps       func(dir string) Deps
 	Declares   func(dir, name string) string
 	Workspaces []Members
+	// EachAnchors: a build that may hold any one of Manifests, as Gradle's
+	// Groovy and Kotlin scripts are, anchors on each.
+	EachAnchors bool
+}
+
+// AnchorFiles are the manifests that anchor l's projects.
+func (l Language) AnchorFiles() []string {
+	if l.EachAnchors {
+		return l.Manifests
+	}
+	return l.Manifests[:1]
 }
 
 // Members is where a root manifest lists workspace member patterns: the
@@ -63,6 +76,11 @@ var Languages = []Language{
 	},
 	{Name: "ruby", Manifests: []string{"Gemfile"}, Bins: []string{"ruby", "bundle"}, Deps: RubyDeps, Declares: rubyDeclares},
 	{Name: "php", Manifests: []string{"composer.json"}, Bins: []string{"php", "composer"}},
+	{Name: "java", Manifests: []string{"pom.xml"}, Bins: []string{"java", "javac", "mvn"}, Deps: MavenDeps},
+	{
+		Name: "gradle", Manifests: []string{"build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"},
+		Bins: []string{"gradle"}, Deps: GradleDeps, EachAnchors: true,
+	},
 }
 
 // Anchors are the languages' anchor manifests, sorted: a directory holding
@@ -70,7 +88,7 @@ var Languages = []Language{
 func Anchors() []string {
 	anchors := make([]string, 0, len(Languages))
 	for _, l := range Languages {
-		anchors = append(anchors, l.Manifests[0])
+		anchors = append(anchors, l.AnchorFiles()...)
 	}
 	slices.Sort(anchors)
 	return anchors
@@ -274,5 +292,61 @@ func RubyDeps(dir string) Deps {
 			deps[m[1]] = true
 		}
 	})
+	return deps
+}
+
+// MavenDeps are pom.xml's parent and dependencies, managed ones included,
+// each as group:artifact.
+func MavenDeps(dir string) Deps {
+	type coordinate struct {
+		GroupID    string `xml:"groupId"`
+		ArtifactID string `xml:"artifactId"`
+	}
+	pom := Decode[struct {
+		Parent       coordinate   `xml:"parent"`
+		Dependencies []coordinate `xml:"dependencies>dependency"`
+		Managed      []coordinate `xml:"dependencyManagement>dependencies>dependency"`
+	}](filepath.Join(dir, "pom.xml"), xml.Unmarshal)
+	deps := Deps{}
+	for _, c := range slices.Concat([]coordinate{pom.Parent}, pom.Dependencies, pom.Managed) {
+		if c.GroupID != "" && c.ArtifactID != "" {
+			deps[c.GroupID+":"+c.ArtifactID] = true
+		}
+	}
+	return deps
+}
+
+// gradleCoordinate is a quoted group:artifact[:version] in a build script.
+var gradleCoordinate = regexp.MustCompile(`["']([\w.-]+):([\w.-]+)(:[^"']*)?["']`)
+
+// GradleDeps are the group:artifact coordinates build.gradle and
+// build.gradle.kts quote, and gradle/libs.versions.toml's libraries.
+func GradleDeps(dir string) Deps {
+	deps := Deps{}
+	for _, script := range []string{"build.gradle", "build.gradle.kts"} {
+		EachLine(filepath.Join(dir, script), func(line string) {
+			for _, m := range gradleCoordinate.FindAllStringSubmatch(line, -1) {
+				deps[m[1]+":"+m[2]] = true
+			}
+		})
+	}
+	libraries, _ := readTOMLTable(filepath.Join(dir, "gradle", "libs.versions.toml"))["libraries"].(map[string]any)
+	for _, lib := range libraries {
+		var module string
+		switch v := lib.(type) {
+		case string:
+			module = v
+		case map[string]any:
+			module, _ = v["module"].(string)
+			if group, _ := v["group"].(string); group != "" {
+				name, _ := v["name"].(string)
+				module = group + ":" + name
+			}
+		}
+		if group, rest, ok := strings.Cut(module, ":"); ok && group != "" {
+			artifact, _, _ := strings.Cut(rest, ":")
+			deps[group+":"+artifact] = true
+		}
+	}
 	return deps
 }

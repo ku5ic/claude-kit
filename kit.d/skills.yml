@@ -45,6 +45,9 @@ skill_file_map:
     globs: ["*.sql"]
     skills: [sql-patterns]
   - on: basename
+    globs: ["*.java", "pom.xml", "build.gradle", "settings.gradle"]
+    skills: [java-patterns]
+  - on: basename
     globs: ["*.sh", "*.bash", "*.zsh"]
     skills: [bash-patterns]
   - on: basename
@@ -82,7 +85,8 @@ skill_file_map:
     skills: [claude-code-mods-patterns]
 
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
-# whose deps a subproject's package.json, Python manifests, or Gemfile
+# whose deps a subproject's package.json, Python manifests, Gemfile.lock,
+# pom.xml, or Gradle build files and version catalog
 # declares suggests its skills. Python names match normalized (PEP 503).
 # The stack report lists the deps it finds.
 dependency_skills:
@@ -145,6 +149,7 @@ skill_triggers:
   sinatra-patterns: "before writing or changing any file in a Sinatra app"
   grape-patterns: "before writing or changing any Grape API endpoint or params block"
   sql-patterns: "before any edit to a .sql file"
+  java-patterns: "before any edit to a .java file, pom.xml, or build.gradle"
   django-patterns: "before writing or changing any file in a Django app"
   drf-patterns: "before writing or changing any Django REST Framework serializer, viewset, or API view"
   fastapi-patterns: "before writing or changing any FastAPI route, dependency, or Pydantic model"

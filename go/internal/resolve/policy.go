@@ -21,7 +21,7 @@ import (
 func toolchainOf(dir, root, name string) string {
 	for _, l := range sources.Languages {
 		if slices.Contains(l.Bins, name) {
-			if path := fsx.FindUp(dir, root, l.Manifests[0]); path != "" {
+			if path := fsx.FindUp(dir, root, l.AnchorFiles()...); path != "" {
 				return fsx.Rel(root, path)
 			}
 		}

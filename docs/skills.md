@@ -54,6 +54,7 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 | `sinatra-patterns`          | Classic and modular apps, routes, filters, settings, sessions, `Rack::Protection`, host authorization              | a Sinatra app                                               |
 | `grape-patterns`            | Params and validators, `declared(params)`, `rescue_from` and `error!`, versioning, mounting order                  | a Grape API                                                 |
 | `sql-patterns`              | PostgreSQL types, NULL semantics, upserts, indexes, migration locks, dynamic SQL, MySQL and SQLite differences     | `.sql`                                                      |
+| `java-patterns`             | Records, sealed types, pattern matching, virtual threads, scoped values, `java.time`, 21-to-27 removals            | `.java`, `pom.xml`, `build.gradle`                          |
 | `claude-code-mods-patterns` | Hooks and `next`, `ui.render` drawing, `$.state`, guards, plugin tests                                             | a plugin's hooks module, `hooks.json`, `mods/`              |
 | `bash-patterns`             | Safety flags, quoting, traps, ShellCheck                                                                           | `.sh`, `.bash`, `.zsh`, a shebang script, a Makefile recipe |
 | `docker-patterns`           | Dockerfiles, multi-stage builds, Compose, networking, volumes                                                      | a Dockerfile, a Compose file, `.dockerignore`               |

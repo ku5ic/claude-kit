@@ -446,3 +446,11 @@ func TestCommandNeverFetches(t *testing.T) {
 		t.Errorf("npx with a local copy runs, npx from package.json's toolchain: %+v", res)
 	}
 }
+
+func TestAKotlinDSLBuildStatesGradlesToolchain(t *testing.T) {
+	e := setup(t)
+	gradle := e.exe(filepath.Join(e.path, "gradle"))
+	e.wantSkip(e.bin(e.repo, "gradle"), "only on PATH")
+	testutil.Put(t, e.repo, "build.gradle.kts", "plugins { java }\n")
+	e.wantRuns(e.bin(filepath.Join(e.repo, "app"), "gradle"), gradle, Toolchain)
+}
