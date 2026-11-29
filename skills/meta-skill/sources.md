@@ -28,13 +28,25 @@ Checked: 2026-11-29 against the Claude Code and platform docs.
 
 ### Version notes
 
-Checked: 2026-11-29 against the platform docs and four vendor skills.
+Checked: 2026-11-29 against four vendor skills.
 
 ### Claims
 
-- Admission, a line the model follows unprompted goes ("Default assumption: Claude is already very smart"; every loaded line "is a recurring token cost"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices, https://code.claude.com/docs/en/skills
-- Silent failure kind, as in "Without a SELECT policy, updates silently return 0 rows": https://github.com/supabase/agent-skills/blob/main/skills/supabase/SKILL.md
-- Recent change and changed default kinds, gated by version, as in "Hermes V1 is the default on SDK 56 and later": https://github.com/expo/skills/blob/main/plugins/expo/skills/expo-upgrade/SKILL.md
-- Deprecation with its replacement, as in "The global pattern is deprecated in all current SDKs": https://github.com/stripe/ai/blob/main/skills/stripe-best-practices/SKILL.md
+- Trap kind, a silent failure, as in "Without a SELECT policy, updates silently return 0 rows": https://github.com/supabase/agent-skills/blob/main/skills/supabase/SKILL.md
+- Change kind, gated by version, as in "Hermes V1 is the default on SDK 56 and later": https://github.com/expo/skills/blob/main/plugins/expo/skills/expo-upgrade/SKILL.md
+- Change kind, a deprecation with its replacement, as in "The global pattern is deprecated in all current SDKs": https://github.com/stripe/ai/blob/main/skills/stripe-best-practices/SKILL.md
 - Wrong/right fence: https://github.com/vercel-labs/agent-skills/blob/main/skills/react-best-practices/rules/async-parallel.md
-- Deleted, not a Legacy block: the old-patterns block is for superseded guidance a pinned project still needs, https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
+- Kit choice, a Trap a linter reports stays and names its rule: `skills/rust-patterns/reference/anti-patterns.md`, Clippy's `undocumented_unsafe_blocks`
+- Kit choice, the four kinds and files, the 3-year window, and Out as style or naming opinion alone: `docs/adr/0015-release-0-14-rules-that-survive-a-compaction-and-a-closed-retro-loop.md`
+
+## reference/pattern-research.md
+
+### Version notes
+
+Checked: 2026-11-29 against the kit's researcher agent.
+
+### Claims
+
+- Kit choice, three briefs each naming what to verify, since the researcher returns when its prompt names no scope: `agents/researcher.md`, Startup
+- Kit choice, the main session saves each report, since the researcher has no Write tool: `agents/researcher.md`, Boundaries
+- Kit choice, vendor docs win a conflict, since only a primary source settles a claim, and a page that fails to load marks its items "could not verify": `agents/researcher.md`, Boundaries

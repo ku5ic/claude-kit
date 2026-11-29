@@ -1,67 +1,71 @@
 # Pattern skill content
 
-What an entry in a pattern skill holds. Pattern skills are every `*-patterns` skill outside the `exempt` list in `go/e2e/kit_repo_test.go`, and engineering-fundamentals. A line the model already follows unprompted is paid for on every load and changes no output.
+What a pattern skill holds and how its files are laid out. Pattern skills are every `*-patterns` skill outside the `exempt` list in `go/e2e/kit_repo_test.go`, and engineering-fundamentals.
+
+A pattern skill holds what a reviewer of its stack must remember on every edit. Knowing a rule isn't applying it, so an entry stays whether or not the model already knows it.
 
 ## Admission
 
-Classify each entry by its text as written, before anything is added to it. It stays only when it states one of these. A kind counts only when the entry's own words state it, so a failure the reader has to infer admits nothing.
+Every entry is one of these four kinds.
 
-| Kind            | The entry states                                                                |
-| --------------- | ------------------------------------------------------------------------------- |
-| Recent change   | a version change, deprecation, removal, or replacement inside the window        |
-| Changed default | a default that changed inside the window                                        |
-| Silent failure  | a failure that raises no error, such as wrong data, a no-op, or a passing check |
-| Kit choice      | a threshold, or one of several valid options, that the kit fixes                |
+| Kind     | What it is                                                                                                                                          | File                                |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| Change   | A version, deprecation, removal, or default change from the last 3 years of releases by date, or older while it still causes a silent failure today | `upgrades.md`                       |
+| Trap     | A silent failure, dangerous API, or security gotcha a reviewer flags                                                                                | `anti-patterns.md`, or an area file |
+| Practice | An official best practice from the stack's own docs, or a kit choice marked "Kit choice"                                                            | `practices.md`, or an area file     |
+| Tool     | A linter or formatter, its default rule set, and the rules worth turning on                                                                         | `tooling.md`                        |
 
-- The window is the stack's supported releases, plus its last two majors when it versions by semver majors. The skill's Version notes record the supported releases, which `/meta-refresh` takes from its research.
-- A version older than the window admits nothing.
-- A mistake a linter reports in its default rule set is left to the linter, and its entry goes.
-- An entry that fails every kind is deleted. Git keeps it, so no Legacy block holds it.
-- Classify first, then cut, then shape what stays. A clause added while shaping never admits the entry it was added to.
+- The 3 years count back from today by release date. A project pinned to an older release still gets the rows at or below its version.
+- A Trap a linter reports stays, and names the rule that reports it.
+- A kit choice is a threshold, or one of several valid options, that the kit fixes.
+
+## Sources
+
+Each entry has a Claim in the skill's `sources.md`: a URL, or for a kit choice, the kit rule file or commit that set it.
+
+## Out
+
+- A style or naming opinion with no primary source. Nothing else is cut.
+- An entry whose source can't be fetched stays as it was, its Claim marked "could not verify". A source that failed to load never cuts an entry.
 
 ## Files
 
-Every pattern skill has the same files, each holding one kind.
+| File                         | Holds                                                               |
+| ---------------------------- | ------------------------------------------------------------------- |
+| `SKILL.md`                   | the frontmatter, the version lines, the Before \| Read table        |
+| `reference/upgrades.md`      | Changes                                                             |
+| `reference/anti-patterns.md` | Traps                                                               |
+| `reference/practices.md`     | Practices, the kit's own choices marked                             |
+| `reference/tooling.md`       | Tools                                                               |
+| `reference/<area>.md`        | Traps and Practices for files the stack's main trigger doesn't name |
 
-| File                         | Holds                                                  |
-| ---------------------------- | ------------------------------------------------------ |
-| `SKILL.md`                   | the frontmatter, the version line, the reference table |
-| `reference/upgrades.md`      | recent changes and changed defaults, one row each      |
-| `reference/anti-patterns.md` | silent failures, one entry each                        |
-| `reference/choices.md`       | kit choices, one entry each                            |
+- The four standard files exist in every pattern skill, each with a Before | Read row. One with no entries says "None for this stack."
+- An area file exists only when its trigger names files the main trigger doesn't, such as migrations, tests, templates, or `app/` routes. An entry that applies only to those files lives there, and every other entry goes in a standard file.
+- A file whose content fits no standard file is allowed when its first line says why.
+- Each entry lives in exactly one file.
 
-- A `reference/<area>.md` holds an area with its own Before | Read trigger, such as one test framework in test-patterns, and uses the same layouts. Nothing else gets a file of its own.
-- A file with no entries is left out, or deleted, along with its Before | Read row.
+## Layouts
 
-## Entry shape
-
-An entry in `anti-patterns.md`, or a silent failure in an area file:
+A Trap or Practice:
 
 ````markdown
 ## `<the construct as it appears in code>`
 
-`<failure|warning|info>`. <The rule.> <The failure the reader would observe, in one clause.>
+`<failure|warning|info>`. <The rule.> <Its failure, or for a Practice its reason, in one clause.>
 
 ```<lang>
 <wrong, then right, at most five lines each>
 ```
 
-Enforced by: `<linter rule>`, off by default.
+Enforced by: `<tool>` `<rule>`, <on|off> by default.
 ````
 
 - The severity comes from the report-format skill.
-- The fence appears only when the trap is a code shape the rule's words don't show.
-- `Enforced by` names the linter rule or compiler flag that reports the mistake when the default rule set leaves it off, so a project can turn it on. With none, the line is left out.
+- A kit choice puts "Kit choice." after the severity, then the option the kit fixes and the one it rules out.
+- The fence appears only when the code shape is the point.
+- `Enforced by` names the rule that reports the entry and whether it's on by default. With no such rule, the line goes.
 
-An entry in `choices.md`, or a kit choice in an area file:
-
-```markdown
-## <the choice, naming the option or the threshold>
-
-`<failure|warning|info>`. <The option the kit fixes, and the one it rules out.>
-```
-
-A row in `upgrades.md`, newest version first:
+A row in `upgrades.md`, newest version first. A changed pattern needs no Legacy block, since the row's version says when each form applies.
 
 ```markdown
 | Since | Change                                             | Do instead          |
@@ -69,6 +73,20 @@ A row in `upgrades.md`, newest version first:
 | <ver> | <what changed, or the old default and the new one> | <what to write now> |
 ```
 
-## Default version line
+A row in `tooling.md`. A rule worth turning on is an off-by-default correctness or security rule that reports a Trap or Practice the skill holds.
 
-SKILL.md's default-version line names the version and the primary source by its title, such as "Go 1.27, per the Go release notes". It carries no URL, since the URLs stay in the skill's sources file.
+```markdown
+| Tool   | Default rule set               | Rules to turn on    | Runs in                              |
+| ------ | ------------------------------ | ------------------- | ------------------------------------ |
+| <name> | <the set it runs unconfigured> | <each rule by name> | <the command or config that runs it> |
+```
+
+## Version lines
+
+SKILL.md's default-version line names the version and the primary source by its title, such as "Go 1.27, per the Go release notes". It carries no URL, since the URLs stay in `sources.md`.
+
+The next line says how the project's version gates the rows, such as "A row applies when the `go` directive is at least its version."
+
+## Size
+
+`skill-authoring.md` and the e2e budget.
