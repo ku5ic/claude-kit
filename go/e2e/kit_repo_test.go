@@ -489,24 +489,25 @@ func TestKitRepo(t *testing.T) {
 		notMigrated := []string{
 			"angular-patterns", "aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
 			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns",
-			"docker-patterns", "drf-patterns", "engineering-fundamentals", "express-patterns", "fastapi-patterns",
+			"docker-patterns", "drf-patterns", "express-patterns", "fastapi-patterns",
 			"flask-patterns", "git-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
 			"javascript-patterns", "kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
 			"monitoring-patterns", "nestjs-patterns", "next-app-router-patterns", "nuxt-patterns", "opentofu-patterns",
 			"php-patterns", "python-patterns", "rails-patterns", "react-patterns", "ruby-patterns", "rust-patterns",
 			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns", "storybook-patterns",
-			"svelte-patterns", "tailwind-patterns", "test-patterns", "typescript-patterns", "vue-patterns",
+			"svelte-patterns", "tailwind-patterns", "typescript-patterns", "vue-patterns",
 		}
+		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
+		owners := []string{"test-patterns"}
 		standard := []string{"upgrades.md", "anti-patterns.md", "practices.md", "tooling.md"}
 		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		skills = append(skills, filepath.Join(kitRoot, "skills", "engineering-fundamentals", "SKILL.md"))
 		var inScope []string
 		for _, skillMD := range skills {
 			name := filepath.Base(filepath.Dir(skillMD))
-			if slices.Contains(exempt, name) {
+			if slices.Contains(exempt, name) || slices.Contains(owners, name) {
 				continue
 			}
 			inScope = append(inScope, name)
