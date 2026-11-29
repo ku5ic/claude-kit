@@ -10,23 +10,23 @@ Every command detects your stack, your code host (GitHub through `gh`, GitLab th
 
 ## Audit: a read-only report
 
-| Command            | What it does                                                                                                      | Use it when                                                            |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `/audit-a11y`      | WCAG 2.2 AA audit of a component, page, or template                                                               | Before shipping UI, or after an accessibility complaint                |
-| `/audit-arch`      | Judges the code's structure against the architecture the project says it has                                      | Layers or modules seem to leak into each other                         |
-| `/audit-ci`        | Hardening review of CI workflow files                                                                             | Adding or changing a workflow, or reviewing CI permissions and secrets |
-| `/audit-debt`      | Technical debt inside a target's modules, ranked, with a remediation path                                         | Deciding what to clean up before or during feature work                |
-| `/audit-doc-drift` | Where docs, ADRs, or RFCs no longer match the code                                                                | Before a release, or after a refactor that touched documented code     |
-| `/audit-flags`     | Stale feature flags, flags the code and the flag service disagree on, missing owners or expiry, the dead branches | Flag count keeps growing, or before a cleanup sprint                   |
-| `/audit-infra`     | Review of Docker, Terraform or OpenTofu, and server provisioning files                                            | Changing infra, or inheriting it                                       |
-| `/audit-perf`      | Costs a static read can find, then a runtime measurement after your yes                                           | Something is slow and you don't know where                             |
-| `/audit-readiness` | Go or no-go before a launch: owner, SLOs, alerts with runbooks, rollback, flags, dependency failure modes         | Before a launch or a first production deploy                           |
-| `/audit-security`  | Security review of the repo, a directory, or a file                                                               | Before a release, or for code handling auth, secrets, or user input    |
-| `/audit-skills`    | How skills, commands, and agents are written, against Anthropic's current guidance                                | After a model release, or before shipping a skill                      |
-| `/audit-slop`      | AI tells and filler across a repo's prose, worst files first                                                      | Docs or comments read like generated text                              |
-| `/audit-tests`     | Tests that can't fail, test the implementation, duplicate another, or cover nothing worth testing                 | A suite grows slower and bigger but bugs still get through             |
-| `/audit-tokens`    | Hard-coded values a design token covers, unused, undefined, and duplicate tokens, and token contrast              | A design system drifts from its tokens                                 |
-| `/audit-verify`    | Re-checks a prior audit report's findings against the repo as it is now                                           | After fixing an audit's findings                                       |
+| Command            | What it does                                                                                                                   | Use it when                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `/audit-a11y`      | WCAG 2.2 AA audit of a component, page, or template                                                                            | Before shipping UI, or after an accessibility complaint                |
+| `/audit-arch`      | Judges the code's structure against the architecture the project says it has                                                   | Layers or modules seem to leak into each other                         |
+| `/audit-ci`        | Hardening review of CI workflow files                                                                                          | Adding or changing a workflow, or reviewing CI permissions and secrets |
+| `/audit-debt`      | Technical debt inside a target's modules, ranked, with a remediation path                                                      | Deciding what to clean up before or during feature work                |
+| `/audit-doc-drift` | Where docs, ADRs, or RFCs no longer match the code                                                                             | Before a release, or after a refactor that touched documented code     |
+| `/audit-flags`     | Stale feature flags, flags the code and the flag service disagree on, missing owners or expiry, the dead branches              | Flag count keeps growing, or before a cleanup sprint                   |
+| `/audit-infra`     | Review of Docker, Terraform or OpenTofu, and server provisioning files                                                         | Changing infra, or inheriting it                                       |
+| `/audit-perf`      | Costs a static read can find, then a runtime measurement after your yes                                                        | Something is slow and you don't know where                             |
+| `/audit-readiness` | Go or no-go before a launch: owner, SLOs, alerts with runbooks, rollback, flags, dependency failure modes                      | Before a launch or a first production deploy                           |
+| `/audit-security`  | Security review of the repo, a directory, or a file                                                                            | Before a release, or for code handling auth, secrets, or user input    |
+| `/audit-skills`    | How skills, commands, and agents are written, against Anthropic's current guidance, and lines that repeat what the model knows | After a model release, or before shipping a skill                      |
+| `/audit-slop`      | AI tells and filler across a repo's prose, worst files first                                                                   | Docs or comments read like generated text                              |
+| `/audit-tests`     | Tests that can't fail, test the implementation, duplicate another, or cover nothing worth testing                              | A suite grows slower and bigger but bugs still get through             |
+| `/audit-tokens`    | Hard-coded values a design token covers, unused, undefined, and duplicate tokens, and token contrast                           | A design system drifts from its tokens                                 |
+| `/audit-verify`    | Re-checks a prior audit report's findings against the repo as it is now                                                        | After fixing an audit's findings                                       |
 
 ## Code: understand a change before making it
 
@@ -78,9 +78,9 @@ Nothing is posted until you run `/pr-publish` on a draft you've read.
 | `/meta-conventions` | Writes down the conventions a repo follows, as path-scoped rules with a citation for each                                                                                                                      | Claude keeps missing a repo's unwritten rules                      |
 | `/meta-improve`     | Proposes changes to rules, skills, and hooks from retro reports, each backed by quotes from two sessions and its word cost                                                                                     | Retros keep finding the same thing                                 |
 | `/meta-prompt`      | Turns a fuzzy ask into a sharp prompt with context and acceptance criteria                                                                                                                                     | Before a big task you can't yet state precisely                    |
-| `/meta-refresh`     | Checks the skills' sources against current releases and updates their guidance                                                                                                                                 | A library the skills cover had a major release                     |
+| `/meta-refresh`     | Checks the skills' sources against current releases, updates their guidance, and cuts a pattern skill to the standard                                                                                          | A library the skills cover had a major release                     |
 | `/meta-retro`       | A retro on Claude Code sessions, one or many, each finding cited to the transcript                                                                                                                             | A session went wrong, or the same thing keeps going wrong          |
-| `/meta-skill`       | Drafts a pattern skill for a stack from current docs and the repo's precedent                                                                                                                                  | Your stack has no pattern skill                                    |
+| `/meta-skill`       | Drafts a pattern skill for a stack from current docs and the repo's precedent, holding only what the model lacks                                                                                               | Your stack has no pattern skill                                    |
 | `/kit-stats`        | Prints `kit stats` from the kit's logs: blocks, asks, shadow blocks, and skips per rule, and the claims each checker flagged. A mod runs it, with no turn for Claude, and the `kit_stats` setting turns it off | You want to see how often the kit stepped in, or what a rule costs |
 
 ## Others
