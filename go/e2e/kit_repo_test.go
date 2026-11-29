@@ -334,13 +334,13 @@ func TestKitRepo(t *testing.T) {
 
 	// Set from the sizes after sources moved out; step 18's rewrite lowers them.
 	const maxDescription, maxSkill = 200, 5 * 1024
+	// The skills that aren't reference skills, so keep no sources.md;
+	// skills/meta-refresh/SKILL.md points here for the list.
+	// A procedure skill (isProcedure) keeps its sources too
+	// (skills/meta-skill/SKILL.md, Rules), and its SKILL.md loads only
+	// when it's started, so no size budget holds it.
+	exempt := []string{"investigate", "report-format", "kit-rules", "slop-patterns"}
 	t.Run("a reference skill keeps its sources in sources.md and fits its budget", func(t *testing.T) {
-		// The skills that aren't reference skills, so keep no sources.md;
-		// skills/meta-refresh/SKILL.md points here for the list.
-		// A procedure skill (isProcedure) keeps its sources too
-		// (skills/meta-skill/SKILL.md, Rules), and its SKILL.md loads only
-		// when it's started, so no size budget holds it.
-		exempt := []string{"investigate", "report-format", "kit-rules", "slop-patterns"}
 		// Reference skills with no version-dependent content: no sources.md,
 		// and /meta-refresh takes them only when named.
 		unversioned := []string{
@@ -479,6 +479,57 @@ func TestKitRepo(t *testing.T) {
 		}
 		if gated == 0 {
 			t.Fatal("no skill has a Before | Read table")
+		}
+	})
+
+	t.Run("a pattern skill holds the four standard files, each linked from its table", func(t *testing.T) {
+		// The pattern skills /meta-refresh hasn't brought to
+		// skills/meta-skill/reference/pattern-skill-content.md yet. A skill
+		// comes off as it passes, so the list only shrinks.
+		notMigrated := []string{
+			"angular-patterns", "aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
+			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns", "django-patterns",
+			"docker-patterns", "drf-patterns", "engineering-fundamentals", "express-patterns", "fastapi-patterns",
+			"flask-patterns", "git-patterns", "go-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
+			"javascript-patterns", "kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
+			"monitoring-patterns", "nestjs-patterns", "next-app-router-patterns", "nuxt-patterns", "opentofu-patterns",
+			"php-patterns", "python-patterns", "rails-patterns", "react-patterns", "ruby-patterns", "rust-patterns",
+			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns", "storybook-patterns",
+			"svelte-patterns", "tailwind-patterns", "test-patterns", "typescript-patterns", "vue-patterns",
+		}
+		standard := []string{"upgrades.md", "anti-patterns.md", "practices.md", "tooling.md"}
+		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		skills = append(skills, filepath.Join(kitRoot, "skills", "engineering-fundamentals", "SKILL.md"))
+		var inScope []string
+		for _, skillMD := range skills {
+			name := filepath.Base(filepath.Dir(skillMD))
+			if slices.Contains(exempt, name) {
+				continue
+			}
+			inScope = append(inScope, name)
+			text := Read(t, skillMD)
+			var missing []string
+			for _, file := range standard {
+				_, statErr := os.Stat(filepath.Join(filepath.Dir(skillMD), "reference", file))
+				if statErr != nil || !strings.Contains(text, "](reference/"+file+")") {
+					missing = append(missing, file)
+				}
+			}
+			listed := slices.Contains(notMigrated, name)
+			if len(missing) > 0 && !listed {
+				t.Errorf("%s: no linked reference/%s", name, strings.Join(missing, ", reference/"))
+			}
+			if len(missing) == 0 && listed {
+				t.Errorf("%s holds the four standard files; take it off notMigrated", name)
+			}
+		}
+		for _, name := range notMigrated {
+			if !slices.Contains(inScope, name) {
+				t.Errorf("notMigrated names %s, which isn't a pattern skill", name)
+			}
 		}
 	})
 
