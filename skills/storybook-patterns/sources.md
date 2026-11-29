@@ -2,61 +2,77 @@
 
 The sources and version notes behind this skill, for `/meta-refresh`. Nothing links here, so a session never loads it.
 
+storybook.js.org pages were checked against their source, https://github.com/storybookjs/storybook/tree/v10.6.9/docs.
+
 ## SKILL.md
 
 ### References
 
+- Releases: https://github.com/storybookjs/storybook/releases
+- npm dist-tags: https://registry.npmjs.org/-/package/storybook/dist-tags
+- Migration notes: https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
 - Storybook docs: https://storybook.js.org/docs
-- Sidebar and URLs: https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
-- Accessibility tests: https://storybook.js.org/docs/writing-tests/accessibility-testing
-- Migration notes: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md
 
 ### Version notes
 
-Checked: 2026-11-26 against the npm registry and https://storybook.js.org/docs
+Checked: 2026-11-29 against https://registry.npmjs.org/-/package/storybook/dist-tags, https://github.com/storybookjs/storybook/releases, https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
 
-- 10.6.9 (2026-11-25): no change for 10.6; 11.0, a release candidate due 2026-12-01, drops the test-runner. https://github.com/storybookjs/storybook/releases
-- 10.6.7 (2026-11-10) current; 11.0.0 is in beta (beta.1, 2026-11-09), not covered. No change to the guidance in this pack.
-- 10.6.0 (2026-09-02); 10.0.0 (2025-10-28).
-
-Older guidance removed 2026-11-26; see git history.
-
-### Left to linters
-
-Checked: 2026-11-11 with TypeScript 7.0.2 (`tsc --strict --noEmit`, plus `--jsx react-jsx` so the probe parses) and ESLint 10.14.0 with `js.configs.recommended` from `@eslint/js` 10.0.1, against storybook and `@storybook/react` 10.6.7, on probe `.stories.tsx` and `.stories.js` files. No rule was dropped, because no default check reported a Storybook rule on every form it covers.
-
-Not caught by defaults, so kept: `storiesOf` (tsc `TS2305` fires on the import in a `.stories.tsx` file, but ESLint is silent on the same import in a `.stories.js` file), a callback arg without `fn()`, an un-awaited `userEvent` call or `expect` in `play`, a mock's return value set in `play`, `a11y.test: 'off'`, a story URL built from `name`.
-
-## reference/accessibility.md
+- 10.6.9 (2026-11-25): `latest`. 10.6.0 shipped 2026-09-02 and 10.0.0 on 2025-10-28, ESM-only. 11.0 is at rc.1, `next` on npm, and removes the test-runner.
+- 9.0 (2025-05-28): packages consolidated into `storybook`, `storybook/test`, essentials in core.
+- 8.0 (2024-03-11): `storiesOf` and `*.stories.mdx` removed, implicit actions out of render. 9 and 8 get High and Critical fixes only.
 
 ### Claims
 
-- `@storybook/addon-a11y` runs axe-core, up to 57% of WCAG issues: https://storybook.js.org/docs/writing-tests/accessibility-testing
-- `parameters.a11y.test`, its values, and CI output: https://storybook.js.org/docs/writing-tests/accessibility-testing
+- 10.6 default, `next`: https://registry.npmjs.org/-/package/storybook/dist-tags
+- CSF Next next to CSF 3: https://storybook.js.org/docs/api/csf/csf-next
+- Row gating: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
+
+## reference/upgrades.md
+
+### Claims
+
+- Every row: https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
 
 ## reference/anti-patterns.md
 
 ### Claims
 
-- `storiesOf` removed in 8.0: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md
-- `a11y.test: 'off'` to silence violations, `'todo'` as a CI gate, a passing panel as conformance: https://storybook.js.org/docs/writing-tests/accessibility-testing
-- A story URL or `<Story id>` built from `name`: https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
-- A callback arg that isn't an `fn()` spy: https://storybook.js.org/docs/essentials/actions
+- `storiesOf`: https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
+- Static `title`, `id`, and tags, unique titles: https://storybook.js.org/docs/writing-stories, https://storybook.js.org/docs/writing-stories/tags, https://storybook.js.org/docs/api/csf
+- Mixed CSF Next: https://storybook.js.org/docs/api/csf/csf-next
+- `await`, queries, `mount`, `afterEach`: https://storybook.js.org/docs/writing-tests/interaction-testing
+- `canvas` and `screen`: https://storybook.js.org/docs/writing-stories/play-function
+- `sb.mock` registration, paths, mock files: https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-modules
+- `argTypesRegex`, `fn()` args: https://storybook.js.org/docs/essentials/actions
+- Hooks: https://storybook.js.org/docs/writing-stories/args, https://storybook.js.org/docs/writing-stories/decorators
+- Parameter merging: https://storybook.js.org/docs/api/parameters
+- `a11y.test` values, CI, the 57%: https://storybook.js.org/docs/writing-tests/accessibility-testing
+- Keyboard, focus, and screen reader checks: kit choice, 67bb1290
+- Story ids from `name`: https://storybook.js.org/docs/api/csf, https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
+- Imported tags: https://storybook.js.org/docs/writing-tests/integrations/test-runner
+- Rules: https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/recommended.ts, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/csf-strict.ts, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/rules/await-interactions.ts. `TS2305`: kit probe, 9786c284
 
-## reference/csf.md
+## reference/practices.md
 
 ### Claims
 
-- Meta and named story exports: https://github.com/storybookjs/storybook/blob/next/docs/_snippets/storybook-interactions-play-function.md
-- Callback args as `fn()` spies, naming a `fn()` outside `args`: https://storybook.js.org/docs/essentials/actions
-- `play` function context, queries, `await` on `userEvent` and `expect`: https://github.com/storybookjs/storybook/blob/next/docs/_snippets/interaction-test-fn-mock-spy.md
-- Mock setup in `beforeEach`: https://github.com/storybookjs/storybook/blob/next/docs/_snippets/interaction-test-complex.md
+- Meta and story exports: https://storybook.js.org/docs/api/csf
+- UpperCamelCase: https://storybook.js.org/docs/writing-stories
+- Named `fn()`: https://storybook.js.org/docs/essentials/actions
+- `play` context: https://storybook.js.org/docs/writing-stories/play-function, https://github.com/storybookjs/storybook/blob/v10.6.9/docs/_snippets/storybook-interactions-play-function.md
+- `beforeEach` mocks, preview reset: https://github.com/storybookjs/storybook/blob/v10.6.9/docs/_snippets/interaction-test-complex.md, https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-modules, https://storybook.js.org/docs/writing-tests/interaction-testing (restored mocks too). Vitest addon over the test runner: https://storybook.js.org/docs/writing-tests/integrations/test-runner. `mocked()` in CSF Next: https://github.com/storybookjs/storybook/blob/next/MIGRATION.md
+- Spy-only mocks: https://storybook.js.org/docs/writing-stories/mocking-data-and-modules/mocking-modules
+- `a11y.test`: https://storybook.js.org/docs/writing-tests/accessibility-testing
+- Tags: https://storybook.js.org/docs/writing-stories/tags
+- Decorators: https://storybook.js.org/docs/writing-stories/decorators
+- Loaders: https://storybook.js.org/docs/writing-stories/loaders
+- Ids and URLs: https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls, https://storybook.js.org/docs/sharing/embed
+- Searching for an old id: kit choice, 67bb1290
 
-## reference/story-ids.md
+## reference/tooling.md
 
 ### Claims
 
-- How an id is formed, inferred titles, `id` and `name` in the meta and story: https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
-- The manager URL, `?path=/story/<story-id>`: https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
-- The iframe URL, `iframe.html?id=<story-id>&viewMode=story`: https://storybook.js.org/docs/sharing/embed
-- What breaks links on a rename: https://github.com/storybookjs/storybook/blob/next/code/addons/docs/docs/mdx.md
+- eslint-plugin-storybook: https://registry.npmjs.org/eslint-plugin-storybook/latest, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/recommended.ts
+- `TS2305`: kit probe, 9786c284
+- The a11y addon: https://storybook.js.org/docs/writing-tests/accessibility-testing

@@ -5,18 +5,17 @@ description: Storybook patterns for CSF 3, args and fn() spies, play functions, 
 
 # Storybook patterns
 
-Default assumption: Storybook 10.6 with CSF 3 stories.
+Default assumption: Storybook 10.6 with CSF 3 stories, per the Storybook releases on GitHub.
 
-- Current docs show CSF Factories (`preview.meta({...})`, `meta.story({...})`) next to plain CSF 3 objects. Match the form the project already uses.
-- Adapt advice to the version in the project's `package.json` or lockfile.
+A row applies when the `storybook` version in the project's `package.json` and lockfile is at least its version. 10 is `latest` on npm; 11 is a release candidate. The docs show CSF Next (`preview.meta({...})`, `meta.story({...})`) next to CSF 3; match the form the project already uses.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                          | Read                                                     |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Linking to a story, renaming a story or its title, or building a story URL      | [reference/story-ids.md](reference/story-ids.md)         |
-| Writing or changing a story, its meta, args, a `play` function, or `beforeEach` | [reference/csf.md](reference/csf.md)                     |
-| Configuring the a11y addon, or setting `parameters.a11y.test`                   | [reference/accessibility.md](reference/accessibility.md) |
-| Writing, changing, or reviewing Storybook code                                  | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Before                                                                                       | Read                                                     |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Writing a story or `.storybook/` config, or raising the Storybook version                    | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing a story, a `play` function, a mock, or the a11y setup        | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a story, its meta, args, `play`, `beforeEach`, a11y parameters, or a link to a story | [reference/practices.md](reference/practices.md)         |
+| Configuring or running eslint-plugin-storybook, TypeScript, or the a11y addon                | [reference/tooling.md](reference/tooling.md)             |
