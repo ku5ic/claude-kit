@@ -57,7 +57,7 @@ Checked: 2026-11-29 against https://go.dev/doc/devel/release, https://go.dev/dl/
 - `once.Do` and a panic: https://pkg.go.dev/sync#Once.Do
 - `lostcancel`: https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/lostcancel. Nil Context and key types: https://pkg.go.dev/context, https://go.dev/blog/context. `SA1012`, `SA1029`: https://staticcheck.dev/docs/checks/
 - Context in a struct, and the interface exception: https://pkg.go.dev/context, https://go.dev/wiki/CodeReviewComments (Contexts). containedctx: https://github.com/sivchari/containedctx
-- `String` recursion: https://go.dev/doc/effective_go (Printing), https://pkg.go.dev/fmt
+- `String` recursion: https://go.dev/doc/effective_go (Printing), https://pkg.go.dev/fmt. vet `printf`: https://pkg.go.dev/golang.org/x/tools/go/analysis/passes/printf
 - `defers`, `slog`, `hostport` analyzers: https://pkg.go.dev/cmd/vet, https://go.dev/doc/go1.22, https://go.dev/doc/go1.25
 - `math/rand` keys: https://go.dev/wiki/CodeReviewComments (Crypto Rand)
 
@@ -71,14 +71,14 @@ Checked: 2026-11-29 against https://go.dev/doc/devel/release, https://go.dev/dl/
 - Context values and the `ctx` parameter: https://pkg.go.dev/context
 - Pointer to an interface: https://go.dev/doc/faq
 - Getters, panics inside a package: https://go.dev/doc/effective_go
-- `ST1003`, `ST1005`, `ST1006`, `ST1016`: https://staticcheck.dev/docs/checks/. revive `indent-error-flow` off by default: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/lint/lintersdb/builder_linter.go
+- `ST1001`, `ST1003`, `ST1005`, `ST1006`, `ST1016`: https://staticcheck.dev/docs/checks/. revive `indent-error-flow` off by default: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/lint/lintersdb/builder_linter.go
 
 ## reference/tooling.md
 
 ### Claims
 
 - `go vet` runs all analyzers: https://pkg.go.dev/cmd/vet
-- `go test`'s vet subset: https://pkg.go.dev/cmd/go (Test packages)
+- `go test`'s vet subset: https://pkg.go.dev/cmd/go (Test packages), whose list omits `slog`; `defaultVetFlags` in https://raw.githubusercontent.com/golang/go/go1.27.0/src/cmd/go/internal/test/test.go
 - golangci-lint 2.15.0 and its default linters: https://golangci-lint.run/docs/product/changelog/, https://golangci-lint.run/docs/welcome/quick-start/, https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/lint/lintersdb/builder_linter.go
 - golangci-lint's govet and staticcheck defaults: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/golinters/govet/govet.go, https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/.golangci.reference.yml
 - staticcheck's own defaults: https://staticcheck.dev/docs/configuration/

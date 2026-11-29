@@ -51,3 +51,7 @@ Enforced by: `manage.py check --deploy` `security.W001`, `W008`, `W012`, `W016`,
 ## `environ.Env()` for typed values and database URLs
 
 `info`. django-environ (0.14.0): `env = environ.Env(DEBUG=(bool, False))`, `environ.Env.read_env(".env")`, `DATABASES = {"default": env.db()}`. Keep `.env` out of version control.
+
+## `TEMPLATES["OPTIONS"]["context_processors"]`
+
+`info`. For data shared by all templates. View-specific data goes in that view's context.

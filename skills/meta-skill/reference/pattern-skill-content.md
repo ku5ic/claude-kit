@@ -25,9 +25,12 @@ Each entry has a Claim in the skill's `sources.md`: a URL, or for a kit choice, 
 
 ## Out
 
-- A style, naming, or design opinion with no primary source. Nothing else is cut.
+- A style, naming, or design opinion with no primary source.
+- An entry that is none of the four kinds and can't be rewritten as one.
 - A research item a reviewer of the stack wouldn't flag, such as an addition with no older pattern to replace, a port, or an internal or performance change, gets no entry.
 - An entry whose source can't be fetched stays as it was, its Claim marked "could not verify". A source that failed to load never cuts an entry.
+
+Nothing else is cut.
 
 ## Files
 

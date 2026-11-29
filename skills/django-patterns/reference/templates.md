@@ -44,18 +44,6 @@ Enforced by: `ruff` `S308`, for `mark_safe`, off by default.
 
 `warning`. The template system isn't safe against untrusted template authors.
 
-## `{{ var }}` auto-escaping
-
-`info`. Every variable tag escapes `<`, `>`, `'`, `"`, and `&`. String literals in tags and filters aren't escaped.
-
-## `{% extends %}` and `{% include %}`
-
-`info`. `{% extends %}` is the first tag in its template, and child templates fill the base's blocks. `{% include %}` renders a partial with no shared state between included templates.
-
 ## `{{ obj.method }}` that needs an argument
 
 `info`. A template can't pass arguments to a method. Calculate the data in the view.
-
-## `TEMPLATES["OPTIONS"]["context_processors"]`
-
-`info`. For data shared by all templates. View-specific data goes in that view's context.

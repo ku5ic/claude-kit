@@ -36,9 +36,9 @@ Enforced by: `ruff` `DJ006` and `DJ007`, off by default.
 
 `info`. It doesn't take `max_length` or `required` from the model field.
 
-## A `ModelForm`
+## A `clean_<field>()` that must run on every submission
 
-`info`. A form that maps to a model is a `ModelForm`, its fields from `Meta.model` and `Meta.fields`. `clean_<field>()` runs after the field's own validation, and not at all when that validation fails.
+`warning`. It runs after the field's own validation, and not at all when that validation fails.
 
 ## Reading `request.POST` after `is_valid()`
 

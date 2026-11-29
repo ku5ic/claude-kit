@@ -47,7 +47,7 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 - `get_or_create` race: https://docs.djangoproject.com/en/stable/ref/models/querysets/#get-or-create
 - `extra()`, `RawSQL` and injection: https://docs.djangoproject.com/en/stable/topics/security/, https://docs.djangoproject.com/en/stable/ref/models/expressions/. `S608`, `S610`, `S611`: https://docs.astral.sh/ruff/rules/
 - `Sum` on no rows, ordering guarantees: https://docs.djangoproject.com/en/stable/ref/models/querysets/
-- `JSONField` lookups, `Q` before keywords: https://docs.djangoproject.com/en/stable/topics/db/queries/. `B026`: https://docs.astral.sh/ruff/rules/star-arg-unpacking-after-keyword-arg/
+- `JSONField` lookups, `Q` before keywords: https://docs.djangoproject.com/en/stable/topics/db/queries/
 - `Host` from `request.META`, uploads: https://docs.djangoproject.com/en/stable/topics/security/, https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
 
 ## reference/practices.md
@@ -56,9 +56,7 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 
 - `select_related`, `prefetch_related`, `only`, `defer`, slicing, `iterator`, `count`: https://docs.djangoproject.com/en/stable/ref/models/querysets/, https://docs.djangoproject.com/en/stable/topics/db/queries/
 - Profiling, bulk methods: https://docs.djangoproject.com/en/stable/topics/db/optimization/
-- `F()` and `Q()`, `^` since 4.1: https://docs.djangoproject.com/en/stable/ref/models/expressions/, https://docs.djangoproject.com/en/stable/releases/4.1/
 - Signals: https://docs.djangoproject.com/en/stable/topics/signals/
-- Business logic in the model: https://docs.djangoproject.com/en/stable/topics/db/models/
 - A base manager that filters rows: https://docs.djangoproject.com/en/stable/topics/db/managers/
 
 ## reference/models.md
@@ -85,16 +83,17 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 - `get_object_or_404`: https://docs.djangoproject.com/en/stable/topics/http/shortcuts/
 - Class-based views: https://docs.djangoproject.com/en/stable/topics/class-based-views/intro/
 - View size threshold: `skills/engineering-fundamentals/reference/metric-thresholds.md`
+- Business logic in the model: https://docs.djangoproject.com/en/stable/topics/db/models/
 
 ## reference/templates.md
 
 ### Claims
 
 - `safe`, `mark_safe`, unquoted attributes, untrusted authors: https://docs.djangoproject.com/en/stable/topics/security/, https://docs.djangoproject.com/en/stable/ref/templates/builtins/. `S308`: https://docs.astral.sh/ruff/rules/suspicious-mark-safe-usage/
-- `escapejs`, `url` quotes, `add`, `block`, `include`, `extends`: https://docs.djangoproject.com/en/stable/ref/templates/builtins/, https://docs.djangoproject.com/en/stable/ref/templates/language/
+- `escapejs`, `url` quotes, `add`, `block`: https://docs.djangoproject.com/en/stable/ref/templates/builtins/, https://docs.djangoproject.com/en/stable/ref/templates/language/
 - `csrf_token` and external URLs: https://docs.djangoproject.com/en/stable/howto/csrf/
 - Template callables and queries: https://docs.djangoproject.com/en/stable/topics/db/optimization/
-- Auto-escaped characters, `string_if_invalid`, method arguments, context processors: https://docs.djangoproject.com/en/stable/ref/templates/language/, https://docs.djangoproject.com/en/stable/topics/templates/
+- `string_if_invalid`, method arguments: https://docs.djangoproject.com/en/stable/ref/templates/language/, https://docs.djangoproject.com/en/stable/topics/templates/
 
 ## reference/settings.md
 
@@ -105,6 +104,7 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 - HSTS rollout and `SecurityMiddleware`: https://docs.djangoproject.com/en/stable/ref/middleware/
 - `security.W0xx` checks: https://docs.djangoproject.com/en/stable/ref/checks/. `S105`: https://docs.astral.sh/ruff/rules/hardcoded-password-string/
 - django-environ 0.14.0 and its quick start: https://github.com/joke2k/django-environ/releases, https://django-environ.readthedocs.io/en/latest/quickstart.html (the docs' changelog still lists 0.13.0)
+- Context processors: https://docs.djangoproject.com/en/stable/ref/templates/language/, https://docs.djangoproject.com/en/stable/topics/templates/
 
 ## reference/testing.md
 

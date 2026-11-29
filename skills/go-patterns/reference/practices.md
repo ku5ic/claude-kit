@@ -87,3 +87,5 @@ Enforced by: `staticcheck` `ST1003`, off by default.
 ## `import . "pkg"`
 
 `info`. Code Review Comments: don't use `import .` in your programs.
+
+Enforced by: `staticcheck` `ST1001`, on by default.

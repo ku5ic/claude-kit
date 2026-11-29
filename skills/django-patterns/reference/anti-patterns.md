@@ -41,8 +41,6 @@ Enforced by: `ruff` `S608`, `S610`, `S611`, off by default.
 
 `failure`. A `Q` object must precede every keyword argument.
 
-Enforced by: `ruff` `B026`, for `*args` unpacked after a keyword argument, on by default.
-
 ## `request.META["HTTP_HOST"]`
 
 `warning`. Reading the `Host` header directly bypasses the `ALLOWED_HOSTS` check. Use `request.get_host()`, which raises `SuspiciousOperation` on an unknown host.

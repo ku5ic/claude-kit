@@ -10,10 +10,6 @@ From the Django docs, for any file of a Django app; the area files hold those of
 
 `info`. Profile after every change: `QuerySet.explain()`, or django-debug-toolbar in development.
 
-## `F()` and `Q()`
-
-`info`. `F()` compares fields or updates from the stored value, as in `.filter(num_employees__gt=F("num_chairs"))`. `Q()` objects combine with `&`, `|`, `~`, and, since 4.1, `^`.
-
 ## `.only()` and `.defer()`
 
 `info`. Defer a field only when you can't tell at load time whether you'll need it, and profile first. A deferred field loads in a separate query on access.

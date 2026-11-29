@@ -77,7 +77,7 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
    - The checklist is every item the three briefs returned.
    - Each item is covered, missing, or out with its reason, before the draft and after.
    - Each existing entry is kept, moved, reshaped, or cut, with its full text before and after.
-   - A cut needs a reason from the standard's Out. Never "could not verify", and never while its Claim URL still loads.
+   - A cut needs a reason from the standard's Out. A source that failed to load, or "could not verify", is never one.
 6. Draft in the main checkout, uncommitted, so the write hooks run on every edit:
    - Add the missing items.
    - Make the cuts Out allows.

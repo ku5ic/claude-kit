@@ -102,6 +102,8 @@ Enforced by: `containedctx`, off by default.
 
 `failure`. Effective Go: a `String` method that calls `Sprintf` this way recurs into itself indefinitely, and `fmt` doesn't protect against it.
 
+Enforced by: `vet` `printf`, on by default.
+
 ## `defer log.Println(time.Since(start))`
 
 `warning`. Vet reports a non-deferred `time.Since` call inside a `defer`, whose result isn't the function's running time.
