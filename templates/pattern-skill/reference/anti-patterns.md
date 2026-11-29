@@ -8,4 +8,4 @@
 <wrong, then right, at most five lines each>
 ```
 
-Enforced by: `<linter rule>`, off by default.
+Enforced by: `<tool>` `<rule>`, <on|off> by default.

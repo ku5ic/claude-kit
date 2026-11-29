@@ -7,12 +7,15 @@ description: <Stack> patterns for <three to five concrete areas>. Load before an
 
 Default assumption: <Stack> <current major.minor>, per the <primary source title>.
 
+A row applies when the project's <manifest field> is at least its version.
+
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                         | Read                                                     |
-| ---------------------------------------------- | -------------------------------------------------------- |
-| Writing <Stack> code, or raising its version   | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing <Stack> code   | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| <the action a kit choice decides, in one line> | [reference/choices.md](reference/choices.md)             |
+| Before                                               | Read                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------- |
+| Writing <Stack> code, or raising its version         | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing <Stack> code         | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing <Stack> code the stack's docs guide          | [reference/practices.md](reference/practices.md)         |
+| Configuring or running a <Stack> linter or formatter | [reference/tooling.md](reference/tooling.md)             |

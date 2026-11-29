@@ -27,8 +27,15 @@ Checked: <YYYY-MM-DD> against <source URL>
 
 - <Construct heading>, <the claim's first words>: <source URL>
 
-## reference/choices.md
+## reference/practices.md
 
 ### Claims
 
-- <Choice heading>, <the claim's first words>: <source URL>
+- <Construct heading>, <the claim's first words>: <source URL>
+- <Kit choice heading>, <the claim's first words>: <kit rule file or commit>
+
+## reference/tooling.md
+
+### Claims
+
+- <Tool> row, <the rule's name>: <source URL>
