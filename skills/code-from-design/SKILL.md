@@ -36,6 +36,7 @@ Load the report-format skill and use its format, written to the path `kit scratc
 - The TL;DR's first bullet is the coverage in place of the health word: `<covered> covered, <extend> to extend, <compose> to compose, <new> new, <omitted> states omitted`.
 - A Mapping table with the design element, its result, the repo component or token, and the files it would touch.
 - A Missing tokens table with the design value and the nearest existing token.
+- A Questions for the designer section, one line per omitted state and one line for the unknowns from `reference/states-and-gaps.md`, with no severity. Contrast, target size, label, and icon-name gaps stay findings.
 - The last section lists candidate `/plan` steps, one per `extend`, `compose`, or `new` item.
 
 ## Reply

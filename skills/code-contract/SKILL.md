@@ -31,7 +31,7 @@ Stack specifics come from the stack's pattern skill. The commit-message bump rul
 
 1. Surface. The base is the argument, else `kit git-base`. A path argument limits the surface to what's under it. What's public comes from the project: a package's declared exports, a published schema, its routes, a component library's props. The report names the surface it treated as public. Unclear, ask.
 2. Base and head, first that applies:
-   - A schema file (OpenAPI, GraphQL, protobuf). Its checker runs on the base's copy (`git show <base>:<file>`) and the working tree's, per [reference/schemas.md](reference/schemas.md).
+   - A schema file (OpenAPI, GraphQL, protobuf) whose checker is installed. Its checker runs on the base's copy (`git show <base>:<file>`) and the working tree's, per [reference/schemas.md](reference/schemas.md). Without the checker, read the schema file on both sides with `git show` and say no checker ran.
    - The ecosystem's API tool, installed and configured in the project, run per [reference/ecosystem-tools.md](reference/ecosystem-tools.md).
    - Otherwise exported symbols, routes, and props, found with `ast-grep` on both sides, the base's files read with `git show`. The report says no checker ran.
 3. Class each change by [reference/semver.md](reference/semver.md), then scan the diff for what [reference/behavioral.md](reference/behavioral.md) lists, which no type diff sees.

@@ -24,14 +24,3 @@ Checked: 2026-11-16 against Figma's docs; the connector itself wasn't called.
 ### Version notes
 
 Checked: 2026-11-16 against the Tailwind docs.
-
-## reference/states-and-gaps.md
-
-### References
-
-- GOV.UK Design System, text input: https://design-system.service.gov.uk/components/text-input/
-- GOV.UK Design System, button: https://design-system.service.gov.uk/components/button/
-
-### Version notes
-
-Checked: 2026-11-16 against the GOV.UK pages.
