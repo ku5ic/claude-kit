@@ -4,7 +4,7 @@ What an entry in a pattern skill holds. Pattern skills are every `*-patterns` sk
 
 ## Admission
 
-Classify each entry by its text as written, before anything is added to it. It stays only when it states one of these.
+Classify each entry by its text as written, before anything is added to it. It stays only when it states one of these. A kind counts only when the entry's own words state it, so a failure the reader has to infer admits nothing.
 
 | Kind            | The entry states                                                                |
 | --------------- | ------------------------------------------------------------------------------- |

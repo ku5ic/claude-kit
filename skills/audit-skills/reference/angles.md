@@ -38,6 +38,14 @@ Material in a procedure skill's SKILL.md that `skills/meta-skill/SKILL.md` place
 
 Its Source is that line of `skills/meta-skill/SKILL.md`, quoted. Its Case names the block's lines and the steps that load it without reading it. Its Fix moves the block to `reference/<area>.md`, adds a Before | Read row for the step that reads it, and repoints every line, in the target and in other files, that cites the block by section name.
 
+## Known to the model
+
+A line the model would follow without being told. A pattern skill's entries (any `*-patterns` skill, and engineering-fundamentals) are classified by the Admission section of `skills/meta-skill/reference/pattern-skill-content.md`, on their text as written. Every other target's lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted.
+
+Its Source is the line of that file the entry fails, quoted. Its Case is the entry quoted, with what it lacks: no kind from the Admission table, a version older than the window with the releases that set the window, the default linter rule that reports the mistake, or none of what the skill-authoring rule names. It needs no wrong result. Its Fix is `/meta-refresh <skill>` for a pattern skill, and the cut for any other target.
+
+The auditor also lists each entry it admitted, with its kind and the words that state it.
+
 ## Guidance
 
-Each rule in `practice.md` and the two files SKILL.md's Before | Read table names. A page that contradicts one of those two files is one finding against that file, its Fix `/meta-refresh <skill>`, never a finding against each target.
+Each rule in `practice.md` and the files SKILL.md's Before | Read table names, except what Known to the model checks. A page that contradicts one of those files is one finding against that file, its Fix `/meta-refresh <skill>`, never a finding against each target.
