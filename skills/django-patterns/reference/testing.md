@@ -1,18 +1,43 @@
 # Testing
 
-## pytest-django
+Traps and practices for test files.
 
-- A pytest codebase: pytest-django (4.14.0), in the style `skills/test-patterns/reference/pytest.md` sets.
-- A test that touches the database: `@pytest.mark.django_db`. Without it, the test can't.
-- Pure logic (a validator, a service function): no `django_db` mark. Keep those tests fast and unconditional.
-- A large migration history: `pytest --reuse-db`, which reuses the test database and skips `migrate`. In CI, once migrations are settled, `--no-migrations`.
+## `unittest.TestCase` for a test that touches the database
 
-## Fixture tools
+`warning`. Such tests pass alone and fail in a suite. Use `django.test.TestCase`.
 
-- Factory Boy (3.3.3) or model_bakery: use one, not both. Both are actively maintained.
-- Complex object graphs with interdependencies: Factory Boy (`factory.django.DjangoModelFactory`, `factory.SubFactory`, `factory.Faker`).
-- Quick, simple objects with auto-generated values: model_bakery, as in `baker.make("myapp.Order", total=100)`.
+## `self.client.post(...)` to test a CSRF check
 
-## What to test
+`warning`. The client skips CSRF checks by default, so a missing token passes. Use `Client(enforce_csrf_checks=True)`.
 
-- Django's own behavior, such as `filter(x=1)` returning rows where `x=1`, is a framework default: `skills/test-patterns/reference/coverage-and-skip.md`.
+## `settings.X = ...` in a test
+
+`warning`. Don't change `django.conf.settings` directly. Use `override_settings`, and don't copy settings into module-level constants.
+
+## `select_for_update()` in a `TestCase`
+
+`warning`. `TestCase` wraps each test in `atomic()`. Test it with `TransactionTestCase`.
+
+## `cache.set(...)` in one test, read in another
+
+`warning`. Caches aren't cleared between tests, and no separate test cache is used.
+
+## `ALLOWED_HOSTS = ["*"]` in test settings
+
+`info`. It hides the external-redirect error.
+
+## `Model.objects.get(...)` at module import
+
+`info`. The testing docs call import-time queries a bad idea.
+
+## `@pytest.mark.django_db`
+
+`info`. pytest-django (4.14.0), in the style `skills/test-patterns/reference/pytest.md` sets. A test that touches the database needs `@pytest.mark.django_db`; without it, access fails. `--reuse-db` keeps the test database but misses schema changes, so add `--create-db` after one. `--no-migrations` builds the schema from the models.
+
+## `factory.django.DjangoModelFactory` and `baker.make()`
+
+`info`. Factory Boy (3.3.3) factories subclass `factory.django.DjangoModelFactory`, with `factory.SubFactory` and `factory.Faker` declarations. model_bakery fills fields with random values: `baker.make("myapp.Order", total=100)`.
+
+## `assert Model.objects.filter(x=1)` testing Django itself
+
+`info`. Kit choice. `filter(x=1)` returning rows where `x=1` is a framework default: `skills/test-patterns/reference/coverage-and-skip.md`.

@@ -1,18 +1,61 @@
 # Templates
 
-## Inheritance
+Traps and practices for template files.
 
-- Layout: `{% extends %}` with `{% block %}`. A base template defines structural blocks and child templates fill them.
-- Reusable partials without structural meaning: `{% include %}`. Never use it for structural layout pieces.
+## `|safe`, `{% autoescape off %}`, or `mark_safe()` on user-controlled content
 
-## Auto-escaping and CSRF
+`failure`. Cross-site scripting. Output it as plain `{{ comment }}`. A filter after `safe` can make the content unsafe again, and `safe` never goes on `striptags` output.
 
-- Templates auto-escape every variable by default (`<`, `>`, `"`, `'`, `&`).
-- `|safe`, `{% autoescape off %}`, or `mark_safe()` on user-controlled content: `failure` (XSS). Output it as plain `{{ comment }}`.
-- Every POST form: `{% csrf_token %}` inside it. Django's form rendering doesn't add it.
-- `@csrf_exempt` on a view that mutates state: `failure`, unless the endpoint authenticates by API token, not session. Then document why next to the decorator.
+Enforced by: `ruff` `S308`, for `mark_safe`, off by default.
 
-## Logic in templates
+## `<div class={{ var }}>`
 
-- `{% if %}` nesting deeper than 3-4 levels: move the logic to the view context or a template tag.
-- Context processors: only for globally available data. View-specific data goes in the view's context explicitly.
+`failure`. An unquoted attribute can run attacker JavaScript despite auto-escaping. Quote it.
+
+## `escapejs` inside a JavaScript template literal
+
+`warning`. `escapejs` doesn't make a string safe there. Use `json_script`.
+
+## A POST form without `{% csrf_token %}`, or with it on a form to an external URL
+
+`failure`. Every POST form to your own site needs the tag inside it. On a form posting elsewhere, the tag leaks the token.
+
+## `{% for o in orders %}{{ o.customer.name }}{% endfor %}`, or a tag that calls the ORM
+
+`failure`. Templates call callables without showing it, so each pass can query the database. Fetch with `select_related` or `prefetch_related` in the view.
+
+## `{% url my_view %}` without quotes
+
+`warning`. Quote the URL pattern name: `{% url "my_view" %}`.
+
+## `{{ a|add:b }}` on numeric strings
+
+`warning`. Numeric strings are summed, not concatenated.
+
+## A `{% block %}` inside `{% if %}`
+
+`warning`. Blocks are evaluated first, so the block is always overridden, whatever the condition.
+
+## `{{ misspelled_var }}`
+
+`info`. It renders as `string_if_invalid`, an empty string by default, with no error.
+
+## `Template(user_text)` from an untrusted author
+
+`warning`. The template system isn't safe against untrusted template authors.
+
+## `{{ var }}` auto-escaping
+
+`info`. Every variable tag escapes `<`, `>`, `'`, `"`, and `&`. String literals in tags and filters aren't escaped.
+
+## `{% extends %}` and `{% include %}`
+
+`info`. `{% extends %}` is the first tag in its template, and child templates fill the base's blocks. `{% include %}` renders a partial with no shared state between included templates.
+
+## `{{ obj.method }}` that needs an argument
+
+`info`. A template can't pass arguments to a method. Calculate the data in the view.
+
+## `TEMPLATES["OPTIONS"]["context_processors"]`
+
+`info`. For data shared by all templates. View-specific data goes in that view's context.

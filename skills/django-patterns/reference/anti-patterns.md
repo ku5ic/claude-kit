@@ -1,13 +1,56 @@
 # Anti-patterns
 
-Severity levels: the report-format skill.
+Severity levels: the report-format skill. Traps that apply in any file of a Django app; the area files hold those of one kind of file.
 
-- `DEBUG = True` in production: `failure`. See `reference/settings.md`.
-- `|safe`, `{% autoescape off %}`, or `mark_safe()` on user-controlled content: `failure`. See `reference/templates.md`.
-- A database query inside a template loop, such as a template tag that calls the ORM: `failure`. No static check catches it, so measure with django-debug-toolbar. Fix it with `select_related` or `prefetch_related` at the view or queryset level.
-- Business logic in a `model.save()` override: `warning`. `QuerySet.update()`, `bulk_create()`, and `bulk_update()` skip `save()` and post-save signals. Move the logic to a service function that's called explicitly.
-- Signals for business logic: `warning`. Call the function directly. Signals fit cross-cutting concerns such as audit logging and cache invalidation, where decoupling is the explicit goal.
-- A view past the function-size threshold in `skills/engineering-fundamentals/reference/metric-thresholds.md`: `warning`. Move its business logic to a service, manager method, or form validator.
-- The request or `request.user` passed into a model method: `warning`. Models don't know about HTTP.
-- Auth checks inside a model manager's `get_queryset()`: `warning`. Authorization goes in permissions or explicit queryset filtering in the view.
-- A bare `admin.site.register(Model)` without a `ModelAdmin`: `info`. Add one with `list_display` and `search_fields`, and `list_select_related` for related fields outside `list_display`.
+## `obj.views += 1; obj.save()` under concurrent writes
+
+`failure`. Two requests read the same value and one increment is lost. An `F()` update uses the value in the database when `save()` or `update()` runs.
+
+```python
+article.views += 1; article.save()                            # wrong
+Article.objects.filter(pk=pk).update(views=F("views") + 1)    # right
+```
+
+## `update()`, `delete()`, `bulk_create()`, or `bulk_update()` where logic lives in `save()` or a signal
+
+`warning`. `update()` and the bulk methods call no `save()` and send no `pre_save` or `post_save`, and `QuerySet.delete()` calls no model `delete()`, though it sends `pre_delete` and `post_delete`. Overridden model methods aren't called on bulk operations, and there's no workaround. Put the logic in a function the caller runs.
+
+## `pizza.toppings.filter(...)` after `prefetch_related("toppings")`
+
+`warning`. The filter is a new query: the prefetched cache can't help, and it hurts performance. Filter at prefetch time with `Prefetch("toppings", queryset=...)`.
+
+## `get_or_create()` or `update_or_create()` without a database unique constraint
+
+`warning`. They're atomic only when the database enforces uniqueness, so concurrent calls can create duplicate rows. Use them only in `POST` requests.
+
+## User input in the SQL of `extra()`, `RawSQL`, or `raw()`
+
+`failure`. SQL injection. Pass user values through `params`, and don't quote the placeholders. Use `extra()` only when no other queryset method expresses the query; it gets no more fixes.
+
+Enforced by: `ruff` `S608`, `S610`, `S611`, off by default.
+
+## `aggregate(total=Sum("amount"))` on an empty queryset
+
+`warning`. `Sum` over no rows returns `None`, not 0.
+
+## A typo in a `JSONField` lookup
+
+`warning`. A lookup Django doesn't list is read as a key lookup, and no error is raised.
+
+## `filter(name="x", Q(...))`
+
+`failure`. A `Q` object must precede every keyword argument.
+
+Enforced by: `ruff` `B026`, for `*args` unpacked after a keyword argument, on by default.
+
+## `request.META["HTTP_HOST"]`
+
+`warning`. Reading the `Host` header directly bypasses the `ALLOWED_HOSTS` check. Use `request.get_host()`, which raises `SuspiciousOperation` on an unknown host.
+
+## `order_by("created")` on a column that isn't unique
+
+`info`. A particular ordering is guaranteed only when the fields ordered by identify each row uniquely. Order by a set of fields that does.
+
+## `request.FILES["upload"]` trusted as is
+
+`failure`. Validate every uploaded file. Don't rely on `DATA_UPLOAD_MAX_MEMORY_SIZE` or `FILE_UPLOAD_MAX_MEMORY_SIZE` alone, and make sure the web server never interprets media files.

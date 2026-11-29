@@ -488,9 +488,9 @@ func TestKitRepo(t *testing.T) {
 		// comes off as it passes, so the list only shrinks.
 		notMigrated := []string{
 			"angular-patterns", "aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
-			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns", "django-patterns",
+			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns",
 			"docker-patterns", "drf-patterns", "engineering-fundamentals", "express-patterns", "fastapi-patterns",
-			"flask-patterns", "git-patterns", "go-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
+			"flask-patterns", "git-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
 			"javascript-patterns", "kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
 			"monitoring-patterns", "nestjs-patterns", "next-app-router-patterns", "nuxt-patterns", "opentofu-patterns",
 			"php-patterns", "python-patterns", "rails-patterns", "react-patterns", "ruby-patterns", "rust-patterns",
