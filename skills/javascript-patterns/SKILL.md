@@ -7,7 +7,7 @@ description: JavaScript patterns for modern syntax, async, ESM and CJS, and erro
 
 Default assumption: a project running on the current Node.js Active LTS (Node 26, "Lithium") or a modern browser baseline.
 
-- A project that also uses TypeScript: the type-aware skill applies on top.
+- A project that also uses TypeScript: typescript-patterns applies on top.
 - Match advice to the Node version in `.nvmrc`, `.tool-versions`, or `engines` in `package.json`.
 
 ## Reference files

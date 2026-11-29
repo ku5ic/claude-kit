@@ -36,7 +36,7 @@ Severity rubric: `skills/report-format`.
 
 ## `console.log` for production logging
 
-`info`. It's synchronous to a terminal or file. The performance guide uses `debug` for debugging and Pino for logs.
+`warning`. It's synchronous to a terminal or file. The performance guide uses `debug` for debugging and Pino for logs.
 
 ## An `uncaughtException` handler that keeps the process running
 

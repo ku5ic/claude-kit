@@ -6,17 +6,6 @@
 - `[Unit]`: `Description=My Application`, `After=network.target`.
 - `[Service]` for an app server: `Type=exec`, `User=deploy`, `Group=deploy`, `WorkingDirectory=/opt/myapp`, `EnvironmentFile=/opt/myapp/.env`, `ExecStart=/opt/myapp/venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 4 app:app`, `ExecReload=/bin/kill -s HUP $MAINPID`, `Restart=on-failure`, `RestartSec=5s`, `StandardOutput=journal`, `StandardError=journal`, `LimitNOFILE=65536`.
 - `[Install]`: `WantedBy=multi-user.target`.
-
-## Type values
-
-| Type      | When to use                                                           |
-| --------- | --------------------------------------------------------------------- |
-| `exec`    | Most web servers and daemons (process stays in foreground)            |
-| `simple`  | Same as exec but starts immediately (default; slightly less safe)     |
-| `forking` | Traditional daemons that fork and exit parent process (nginx, apache) |
-| `notify`  | Services that signal readiness via sd_notify (systemd-aware apps)     |
-| `oneshot` | Scripts that run once and exit (e.g., init scripts, migrations)       |
-
 - A process that doesn't fork: `Type=exec`. It waits for the exec syscall to succeed before marking the service started.
 
 ## Restart policies

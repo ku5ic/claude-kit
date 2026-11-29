@@ -3,15 +3,15 @@
 ## Base image
 
 - Pick a base image from Docker Official Images or Verified Publisher images, the smallest one that fits.
-- Production Dockerfiles: no `latest` tag. Pin a specific version or a digest.
+- Production Dockerfiles: no floating tag (`latest`, `3.12`, `alpine:3`). Pin a full version or a digest, as `reference/security.md` says.
 
-| Base                   | Size    | Use case                                         |
-| ---------------------- | ------- | ------------------------------------------------ |
-| `alpine:3`             | ~6 MB   | General purpose; musl libc (check compatibility) |
-| `debian:bookworm-slim` | ~75 MB  | When glibc is required                           |
-| `python:3.12-slim`     | ~130 MB | Python apps with fewer system packages           |
-| `distroless/python3`   | ~50 MB  | Production: no shell, no package manager         |
-| `scratch`              | 0       | Statically compiled binaries only (Go, Rust)     |
+| Base family (pin a full version in production) | Size    | Use case                                         |
+| ---------------------------------------------- | ------- | ------------------------------------------------ |
+| `alpine:3`                                     | ~6 MB   | General purpose; musl libc (check compatibility) |
+| `debian:bookworm-slim`                         | ~75 MB  | When glibc is required                           |
+| `python:3.12-slim`                             | ~130 MB | Python apps with fewer system packages           |
+| `distroless/python3`                           | ~50 MB  | Production: no shell, no package manager         |
+| `scratch`                                      | 0       | Statically compiled binaries only (Go, Rust)     |
 
 ## Layers and RUN
 

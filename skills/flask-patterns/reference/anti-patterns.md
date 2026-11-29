@@ -32,7 +32,7 @@ Severity rubric: `skills/report-format`.
 
 ## A form with no CSRF protection
 
-`warning`. Flask has none built in.
+`failure` when a session cookie authenticates the endpoint, as `skills/security-patterns` rates it, else `warning`. Flask has none built in.
 
 ## Session cookies left at the defaults in production
 

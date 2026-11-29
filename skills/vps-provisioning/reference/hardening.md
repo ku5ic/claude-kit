@@ -7,7 +7,6 @@
 - Local settings go in `/etc/fail2ban/jail.local`. Never edit `jail.conf`, which upgrades overwrite.
 - A `jail.local` to start from: `[DEFAULT]` with `bantime = 1h`, `findtime = 10m`, and `maxretry = 5`, and `[sshd]` with `enabled = true` and `port = ssh`.
 - Jail status and banned IPs: `fail2ban-client status` and `fail2ban-client status sshd`. Unban by hand with `fail2ban-client set sshd unbanip 203.0.113.5`.
-- fail2ban watches log files for repeated failures and blocks offending IPs with iptables/nftables rules.
 
 ## Unattended security upgrades
 

@@ -37,6 +37,6 @@ Loading this skill isn't enough. Before your next edit, read the file of every r
 | Acting on a hit that looks wrong                     | [reference/false-positives.md](reference/false-positives.md)                                     |
 | Undoing a rewrite because it reads stiff             | [reference/human-signals.md](reference/human-signals.md)                                         |
 
-The word lists, tiers, and thresholds live only in the lexicon; these references explain them and never copy them.
+The word lists and thresholds live only in the lexicon; these references name a rule's tier only where it changes how to rewrite, and the lexicon wins when they differ.
 
 Length and shape belong to `skills/kit-rules/reference/output.md`; comment rules to `skills/kit-rules/reference/change.md` section 5.
