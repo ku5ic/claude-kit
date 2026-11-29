@@ -487,7 +487,7 @@ func TestKitRepo(t *testing.T) {
 		// skills/meta-skill/reference/pattern-skill-content.md yet. A skill
 		// comes off as it passes, so the list only shrinks.
 		notMigrated := []string{
-			"angular-patterns", "aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
+			"aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
 			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns",
 			"docker-patterns", "drf-patterns", "express-patterns", "fastapi-patterns",
 			"flask-patterns", "git-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
@@ -495,7 +495,7 @@ func TestKitRepo(t *testing.T) {
 			"monitoring-patterns", "nestjs-patterns", "opentofu-patterns",
 			"php-patterns", "python-patterns", "rails-patterns", "ruby-patterns", "rust-patterns",
 			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns", "storybook-patterns",
-			"svelte-patterns", "tailwind-patterns",
+			"tailwind-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
 		owners := []string{"test-patterns"}
