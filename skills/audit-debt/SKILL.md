@@ -10,6 +10,12 @@ allowed-tools:
 
 Surface technical debt inside the target's modules, with severity and remediation path. Coupling, layering, and cycles between modules are `/audit-arch`.
 
+Loading this skill isn't enough. Before the step a row names, read its file.
+
+| Before             | Read                                               |
+| ------------------ | -------------------------------------------------- |
+| Step 6, evaluating | [reference/categories.md](reference/categories.md) |
+
 ## Run
 
 With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
@@ -24,20 +30,7 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
    3. Read any `index.ts`, `main.py`, `urls.py`, `routes.ts` equivalents.
 4. Run `git log --oneline -20` on the target to see recent churn. High-churn files are candidates for higher-priority debt.
 5. Collect deliberate shortcuts: `rg -n 'shortcut:' <target>`. Each is a finding in its own right. Its stated ceiling is the problem and its upgrade path is the remediation. A shortcut in a high-churn file, or one whose ceiling the code already exceeds, ranks higher.
-6. Evaluate across these categories. Skip categories with no findings. Do not pad.
-
-### Categories
-
-- **Type safety**: escape hatches, runtime assumptions not in types, unsafe casts, `any` in public surface
-- **State management**: local state that should be lifted, global state that should be local, derived state stored instead of computed
-- **Side effects**: unguarded async, missing cleanup, implicit ordering, hidden I/O
-- **Scalability**: works now, breaks at scale (data size, user count, team size)
-- **Testing debt**: core paths with no tests, brittle tests, untestable designs
-- **Security debt**: authn/authz gaps, input validation, exposed secrets, dependency CVEs (if easy to check)
-- **Observability debt**: silently swallowed errors, no logging on critical paths, no telemetry where it matters
-- **Dead code and duplication**: unused exports, and copies of one thing along a stable axis (copies with divergent lifecycles are correct, per `skills/kit-rules/reference/change.md` section 8). Each finding names the pattern `skills/engineering-fundamentals/reference/design-patterns.md` gives for its signal.
-- **Build and dependency health**: deprecated APIs, ejected config, outdated patterns, unmaintained deps
-- **Metric thresholds breached**: the numbers in `skills/engineering-fundamentals/reference/metric-thresholds.md`; use `tokei` for size and a quick scan for the rest. Each is a smell, not a failure; the audit's value is correlating these with high churn from `git log`.
+6. Evaluate across the categories in [reference/categories.md](reference/categories.md). Skip categories with no findings. Do not pad.
 
 ## Not a finding
 

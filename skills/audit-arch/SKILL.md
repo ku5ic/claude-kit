@@ -44,7 +44,7 @@ Skip a category with no findings. Each names what proves a finding.
 - **ADR drift.** Proof: an accepted ADR's decision quoted next to code that does otherwise. A superseded ADR is history, not drift.
 - **Data and state ownership.** Proof: two modules writing the same table, store, or file, quoted at both write sites.
 - **Integration seams.** Proof: one external service called from more than one module with no shared client, found with `rg` for its SDK import or base URL.
-- **Failure isolation.** Proof: an external call on a request path with no timeout, retry bound, or fallback, quoted. What each needs: [reference/failure-isolation.md](reference/failure-isolation.md).
+- **Failure isolation.** Proof: an external call on a request path with no timeout, retry bound, or fallback, quoted. Two limits on timeouts and retries: [reference/failure-isolation.md](reference/failure-isolation.md).
 
 Each finding names the pattern `skills/engineering-fundamentals/reference/design-patterns.md` gives for its signal, and the question from `skills/engineering-fundamentals/reference/design-integrity.md` it fails.
 

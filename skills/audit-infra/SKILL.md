@@ -40,6 +40,8 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then wo
 
 ## Severity
 
+A loaded reference's rating for the rule a file breaks wins. Where it rates none:
+
 - `failure`: a committed secret, a database or admin port open to every address, or a container that runs as root and takes network input.
 - `warning`: an unpinned base image or provider version, or a service with no health check or restart policy.
 - `info`: hygiene with no exposure, such as a missing `.dockerignore` entry for docs.
@@ -48,7 +50,7 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then wo
 
 - What it is, with `file:line`
 - Evidence: the quoted lines and the reference rule they break
-- Severity: per the report-format skill's rubric
+- Severity: the loaded reference's rating, else the Severity section above, in the report-format skill's levels
 - Fix: the replacement lines
 
 ## Output file

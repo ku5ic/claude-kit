@@ -5,7 +5,7 @@
 - An SLO picked from current performance, with no user reason behind it, is an `info` finding.
 - An SLO record names who approved it and when it's next reviewed, and an error budget policy names what happens when the budget runs out.
 - The four golden signals are latency, traffic, errors, and saturation. A missing one is a finding, ranked by user impact.
-- Alerts page on symptoms, not causes. A page for one machine's failure is too noisy to act on.
+- Alerts page on symptoms, not causes.
 - Every page is actionable. One that merits only a robotic response shouldn't be a page.
 - An SLO alerted on a static threshold alone, with no burn-rate alert (how fast the error budget is being spent), is a `warning` finding.
 - Each alert has a playbook entry. Check the alert rule carries a link to one by the project's own key, and that the target exists.
