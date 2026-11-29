@@ -8,3 +8,6 @@
 - After a compaction, a re-attached skill keeps only its first 5,000 tokens. What must hold goes first.
 - One term per concept throughout.
 - Superseded guidance goes in a collapsed "old patterns" block, never a date-conditional sentence.
+- A line the model would follow unprompted goes, unless it names a path, a command, a step order, a stop, an output shape, a threshold, or a project rule. A pattern skill's entries follow [pattern-skill-content.md](pattern-skill-content.md) instead.
+- An example shows a real input and its output, never a placeholder for one.
+- Where several tools or approaches work, the skill names one default and the case for leaving it.
