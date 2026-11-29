@@ -5,16 +5,14 @@ description: <Stack> patterns for <three to five concrete areas>. Load before an
 
 # <Stack> patterns
 
-Default assumption: <Stack> <current major.minor>.
-
-- <Which rules carry over to the previous major, and where the deltas are called out.>
-- Adapt advice to the version in the project's manifest or lockfile.
+Default assumption: <Stack> <current major.minor>, per the <primary source title>.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                       | Read                                                     |
-| -------------------------------------------- | -------------------------------------------------------- |
-| <an action this file decides, in one line>   | [reference/<area>.md](reference/<area>.md)               |
-| Writing, changing, or reviewing <Stack> code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Before                                         | Read                                                     |
+| ---------------------------------------------- | -------------------------------------------------------- |
+| Writing <Stack> code, or raising its version   | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing <Stack> code   | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| <the action a kit choice decides, in one line> | [reference/choices.md](reference/choices.md)             |

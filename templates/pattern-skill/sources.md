@@ -15,8 +15,20 @@ Checked: <YYYY-MM-DD> against <source URL>
 
 - <version> (<release date>): <what changed for the guidance in this skill>
 
+## reference/upgrades.md
+
+### Claims
+
+- <version> row, <the change's first words>: <source URL>
+
 ## reference/anti-patterns.md
 
 ### Claims
 
-- <Pattern heading>, <the claim's first words>: <source URL>
+- <Construct heading>, <the claim's first words>: <source URL>
+
+## reference/choices.md
+
+### Claims
+
+- <Choice heading>, <the claim's first words>: <source URL>

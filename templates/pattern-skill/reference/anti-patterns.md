@@ -1,7 +1,11 @@
 # Anti-patterns
 
-Severity rubric: `skills/report-format`.
+## `<the construct as it appears in code>`
 
-## <Pattern as it appears in code>
+`<failure|warning|info>`. <The rule.> <The failure the reader would observe, in one clause.>
 
-`<failure|warning|info>`. <What goes wrong and why, in the stack's own terms.> <The fix, naming the API or construct to use instead.>
+```<lang>
+<wrong, then right, at most five lines each>
+```
+
+Enforced by: `<linter rule>`, off by default.
