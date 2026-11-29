@@ -1,6 +1,6 @@
 ---
 name: pr-description
-description: Draft your PR's title and body from the branch's diff, in the project's template
+description: Draft a PR's title and body from the branch's diff, in the project's template
 argument-hint: "<optional: base ref like main>"
 allowed-tools:
   - Bash(gh pr view *)
@@ -48,7 +48,7 @@ If one exists, read it: its sections replace the default structure in [reference
 
 ## Output
 
-Write the PR description to the path `kit scratch-dir pr-description <branch>` prints. It opens with the draft header from `skills/pr-publish/SKILL.md`, `Head:` being `git rev-parse HEAD` and `PR:` the branch's open PR, else `Branch:`. Under the header, a `Title: <title>` line, a blank line, then the body below; `publish` posts everything after the `Title:` line as the body.
+Write the PR description to the path `kit scratch-dir pr-description <branch>` prints. It opens with the draft header from `skills/pr-publish/SKILL.md`, `Head:` being `git rev-parse HEAD` and `PR:` the branch's open PR, else `Branch:`. Under the header, a `Title: <title>` line, a blank line, then the body below; `/pr-publish` posts everything after the `Title:` line as the body.
 
 The body follows [reference/structure.md](reference/structure.md): the project template when step 1 found one, else the default structure.
 
@@ -58,7 +58,7 @@ The body follows [reference/structure.md](reference/structure.md): the project t
 - Why, not what. This is a hard rule. The reviewer already has the diff for what changed and the test files for what's covered. Never restate either. A bullet that only narrates the diff ("renamed X to Y", "added a null check") earns no place in the description; only the bullet's reason for existing does.
 - An impact or failure mode goes in only when the diff, the log, or a linked issue establishes it (`skills/kit-rules/reference/evidence.md` section 1). Otherwise describe the change and say nothing on severity.
 - If a section would only restate the diff or the tests, cut it (default structure only). Under a project template, an empty section keeps its heading and gets `N/A`.
-- Length and tone: `skills/kit-rules/reference/output.md` sections 0 and 4.
+- Length and tone: `skills/kit-rules/reference/output.md` sections 0 and 4. The headings `reference/structure.md` defines, and the project template's, stay.
 - Signatures and footers: `skills/kit-rules/reference/workflow.md` section 1.
 - If the diff is empty, say so and stop.
 - Post nothing. Posting the approved draft is `/pr-publish`.

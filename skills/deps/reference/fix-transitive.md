@@ -16,7 +16,7 @@ For each open alert with no PR, work in this order and stop at the first that ap
 
 After any manifest edit:
 
-1. Confirm before writing.
+1. Confirm before writing, saying the change is committed on a new branch.
 2. Regenerate the lockfile with the manager's lockfile-only install.
 3. Verify with the manager's tree query that the tree resolved to the fixed version.
 4. Branch.

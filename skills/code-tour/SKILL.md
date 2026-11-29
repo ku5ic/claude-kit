@@ -17,6 +17,12 @@ allowed-tools:
 
 An onboarding walk through a repo for someone new to it: where it starts, one path traced end to end, where it changes most, where tests and config live, and who to ask.
 
+Loading this skill isn't enough. Before the step a row names, read its file.
+
+| Before             | Read                                       |
+| ------------------ | ------------------------------------------ |
+| Writing the report | [reference/report.md](reference/report.md) |
+
 ## Inputs
 
 1. Root: `git -C <path or cwd> rev-parse --show-toplevel`. A subdirectory argument narrows every step to it.
@@ -33,54 +39,7 @@ An onboarding walk through a repo for someone new to it: where it starts, one pa
 
 ## Report shape
 
-Write to the path `kit scratch-dir tour <repo-slug>` prints.
-
-```markdown
-# <project>: tour
-
-Root: <root> at <short HEAD hash>. Architecture: <link to `<arch>/README.md`>.
-
-## TL;DR
-
-- <what it does>
-- <the one folder to read first>
-- <the command that runs it locally>
-
----
-
-## Entry points
-
-| Entry | Kind | File |
-| ----- | ---- | ---- |
-
----
-
-## <The traced path, named>
-
-<One numbered step per hop, each one line with file:line and what happens there.>
-
----
-
-## Where it changes
-
-| File | Commits | Complexity | Top owner |
-| ---- | ------- | ---------- | --------- |
-
-- **<file>**: <why it keeps changing, from its commit subjects>
-
----
-
-## Tests and config
-
-- <where tests live, the command that runs them, fixtures>
-- <config files and what reads each>
-
----
-
-## Who to ask
-
-- **<module>**: <author (commits)>
-```
+Write to the path `kit scratch-dir tour <repo-slug>` prints, in the shape [reference/report.md](reference/report.md) gives.
 
 Readability follows the report-format skill's Readability section. A why that comes from neither code nor a commit is labelled per `skills/kit-rules/reference/evidence.md` section 1.
 

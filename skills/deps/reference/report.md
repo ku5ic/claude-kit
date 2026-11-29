@@ -17,5 +17,6 @@ Per PR or alert:
 - End with "Still open, needs you", listing:
   - every major bump held
   - every PR that failed checks
+  - every PR the host reports as neither mergeable nor conflicted
   - every open alert with no PR
   - if Phase 5 ran, every transitive pin applied (so the debt is visible)

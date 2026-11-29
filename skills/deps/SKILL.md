@@ -76,6 +76,7 @@ Group PRs:
 - Auto-merge candidates: patch/minor, mergeable per the host file.
 - Conflicted: conflicted per the host file.
 - Hold for confirmation: major bumps, and any runtime-scope bump whose advisory flags a breaking change.
+- Other: neither mergeable nor conflicted (behind, blocked, unknown, or CI still running). Listed with the host's status and the action `left for user`; a behind PR gets the rebase request from Phase 3, step 1.
 
 Flag open alerts with no PR. By default these are reported, not fixed (see Phase 5).
 
@@ -83,7 +84,7 @@ Present a table: severity, package, ecosystem, scope, relationship, current -> f
 
 ## Phase 3: resolve conflicts
 
-1. Ask the bot to rebase, its request from [reference/bots.md](reference/bots.md), then poll mergeability.
+1. Ask the bot to rebase, its request from [reference/bots.md](reference/bots.md), then poll mergeability up to 5 times, a minute apart. A PR still conflicting, or one whose bot can't rebase it (`reference/bots.md`), goes to step 2.
 2. If still conflicting, resolve locally per [reference/conflicts.md](reference/conflicts.md).
 3. Bot branches are bot-owned; force pushing one is `skills/kit-rules/reference/workflow.md` sections 1 and 2. Prefer the rebase request: a pushed commit stops some bots updating the branch (`reference/bots.md`).
 
