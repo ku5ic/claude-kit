@@ -16,6 +16,6 @@ How `/meta-skill` and `/meta-refresh` research a stack for a pattern skill. Each
 ## Collecting the reports
 
 - Each prompt asks for the full list, not a digest. A list cut off is resumed with `SendMessage` to the same researcher until it's done.
-- The researcher has no Write tool, so each report is saved to the run's raw folder as `<skill>-<brief>.md` as it arrives.
+- The researcher has no Write tool, so each report is saved to the run's raw folder as `<skill>-<brief>.md` as it arrives. Copy it from the transcript at the `output_file` path the Agent call returned, never retype it: `jq -rs '[.[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="SubagentHandback") | .input.message] | last'`.
 - A claim with no URL is dropped. A page that answers 403 or 404 is named, and its items are marked "could not verify".
 - When sources conflict, the vendor's docs win, and the report names both.

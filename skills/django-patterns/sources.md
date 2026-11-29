@@ -60,7 +60,6 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 - Signals: https://docs.djangoproject.com/en/stable/topics/signals/
 - Business logic in the model: https://docs.djangoproject.com/en/stable/topics/db/models/
 - A base manager that filters rows: https://docs.djangoproject.com/en/stable/topics/db/managers/
-- `request` in a model method: could not verify, no primary source found on 2026-11-29
 
 ## reference/models.md
 

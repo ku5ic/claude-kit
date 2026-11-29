@@ -82,10 +82,6 @@ Enforced by: `manage.py check` `fields.E320`, on by default.
 
 `info`. Put it on one model only.
 
-## `request` or `request.user` passed into a model method
-
-`warning`. Models don't know about HTTP. Pass the values the method needs.
-
 ## Authorization inside a manager's `get_queryset()`
 
 `warning`. Put authorization in permissions or in the view's queryset filter. A base manager that filters rows out makes Django return incomplete results.
