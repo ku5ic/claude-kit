@@ -1,6 +1,6 @@
 # Pattern skill content
 
-What an entry in a pattern skill holds. Pattern skills are every `*-patterns` skill, and engineering-fundamentals. A line the model already follows unprompted is paid for on every load and changes no output.
+What an entry in a pattern skill holds. Pattern skills are every `*-patterns` skill outside the `exempt` list in `go/e2e/kit_repo_test.go`, and engineering-fundamentals. A line the model already follows unprompted is paid for on every load and changes no output.
 
 ## Admission
 
@@ -13,7 +13,7 @@ Classify each entry by its text as written, before anything is added to it. It s
 | Silent failure  | a failure that raises no error, such as wrong data, a no-op, or a passing check |
 | Kit choice      | a threshold, or one of several valid options, that the kit fixes                |
 
-- The window is the stack's supported releases, plus its last two majors when it versions by semver majors. The skill's Version notes name the supported releases.
+- The window is the stack's supported releases, plus its last two majors when it versions by semver majors. The skill's Version notes record the supported releases, which `/meta-refresh` takes from its research.
 - A version older than the window admits nothing.
 - A mistake a linter reports in its default rule set is left to the linter, and its entry goes.
 - An entry that fails every kind is deleted. Git keeps it, so no Legacy block holds it.
@@ -35,7 +35,7 @@ Every pattern skill has the same files, each holding one kind.
 
 ## Entry shape
 
-An entry in `anti-patterns.md`, `choices.md`, or an area file:
+An entry in `anti-patterns.md`, or a silent failure in an area file:
 
 ````markdown
 ## `<the construct as it appears in code>`
@@ -50,9 +50,16 @@ Enforced by: `<linter rule>`, off by default.
 ````
 
 - The severity comes from the report-format skill.
-- A kit choice has no failure clause.
 - The fence appears only when the trap is a code shape the rule's words don't show.
 - `Enforced by` names the linter rule or compiler flag that reports the mistake when the default rule set leaves it off, so a project can turn it on. With none, the line is left out.
+
+An entry in `choices.md`, or a kit choice in an area file:
+
+```markdown
+## <the choice, naming the option or the threshold>
+
+`<failure|warning|info>`. <The option the kit fixes, and the one it rules out.>
+```
 
 A row in `upgrades.md`, newest version first:
 

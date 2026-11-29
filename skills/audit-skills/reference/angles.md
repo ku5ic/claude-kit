@@ -40,7 +40,7 @@ Its Source is that line of `skills/meta-skill/SKILL.md`, quoted. Its Case names 
 
 ## Known to the model
 
-A line the model would follow without being told. A pattern skill's entries (any `*-patterns` skill, and engineering-fundamentals) are classified by the Admission section of `skills/meta-skill/reference/pattern-skill-content.md`, on their text as written. Every other target's lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted.
+A line the model would follow without being told. The entries of a pattern skill, as `skills/meta-skill/reference/pattern-skill-content.md` defines it, are classified by the Admission section of `skills/meta-skill/reference/pattern-skill-content.md`, on their text as written. Every other target's lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted.
 
 Its Source is the line of that file the entry fails, quoted. Its Case is the entry quoted, with what it lacks: no kind from the Admission table, a version older than the window with the releases that set the window, the default linter rule that reports the mistake, or none of what the skill-authoring rule names. It needs no wrong result. Its Fix is `/meta-refresh <skill>` for a pattern skill, and the cut for any other target.
 

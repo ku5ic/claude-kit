@@ -33,7 +33,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
    - `description`: the concepts, then the file and dependency signals, in the template's shape. Trigger words only.
    - The reference files and layouts [reference/pattern-skill-content.md](reference/pattern-skill-content.md) sets, filled from step 2. Every rule's source URL goes in `sources.md`, under that file's Claims, never inline.
    - `sources.md` Version notes: one entry for the current version, with today's date and the step 2 source, in the format `/meta-refresh` maintains.
-   - Leave no `<placeholder>` behind. `rg -n '<[a-z]' skills/<name>/` prints nothing when done.
+   - Leave no `<placeholder>` behind. `rg -n '<[A-Za-z]' skills/<name>/` prints nothing when done.
 5. Wire it in `kit.d/skills.yml`, reading two existing entries of each key first and matching their shape:
    - Detection: a `dependency_skills` entry whose `deps:` are the packages that signal the stack, as its manifests declare them, and whose `skills:` lists the pack.
    - `skill_file_map`: the file globs that should trigger the pack, if the stack has its own file types.

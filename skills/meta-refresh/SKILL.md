@@ -29,9 +29,9 @@ Retention: at most 3 version entries, newest first. A pattern that changed moves
    - Skill names: refresh those.
    - `--all`: every reference skill.
    - Blank: list every reference skill with its `Checked:` date (or "never"), oldest first, and ask which to refresh via AskUserQuestion (multi-select, at most 5 unless the user picks `--all`).
-2. Read each selected skill's SKILL.md, every file under its `reference/`, and its `sources.md`. Extract: the claimed current version (intro lines and Version notes), every version-specific claim ("since 3.4", "renamed in 16", "deprecated"), and the `sources.md` URLs. For a pattern skill (any `*-patterns` skill, and engineering-fundamentals), also classify each entry by the Admission section of `skills/meta-skill/reference/pattern-skill-content.md`, on its text as written, before any edit.
+2. Read each selected skill's SKILL.md, every file under its `reference/`, and its `sources.md`. Extract: the claimed current version (intro lines and Version notes), every version-specific claim ("since 3.4", "renamed in 16", "deprecated"), and the `sources.md` URLs. For a pattern skill, as `skills/meta-skill/reference/pattern-skill-content.md` defines it, also note each entry's admission kind from its text as written, before any edit. The window and the linter cut wait for step 3's answers.
 3. Research, never from memory. For each skill dispatch one researcher agent (Agent tool, subagent_type: kit:researcher, same message for up to 3 at a time) with: the library or framework name, the `sources.md` URLs, the claimed current version, and the list of version-specific claims. Ask it to return, with a source for each:
-   - Latest stable version and its release date; latest LTS if the ecosystem has one.
+   - Latest stable version and its release date; latest LTS if the ecosystem has one; the supported releases.
    - Each claim: verified / contradicted (with the current wording) / could not verify.
    - New deprecations or renames since the claimed version.
    - New official best-practice guidance that changes what this skill recommends. Official docs and release notes only; blog posts do not count.
@@ -48,13 +48,13 @@ Retention: at most 3 version entries, newest first. A pattern that changed moves
    - `guidance changed`: at least one contradicted claim or new deprecation. Apply step 5.
    - `could not verify`: researcher had no source. Change nothing; report it.
 
-   A pattern skill is also `below standard` when step 2 admitted fewer than all its entries, or a kept entry lacks the entry shape. Apply step 5, then its last bullet.
+   A pattern skill is also `below standard` when an entry fails Admission once step 3 is in: no kind in step 2, a version outside the supported releases, or a mistake a default-on linter rule reports. A kept entry that lacks the entry shape counts too. Apply step 5, then its last bullet.
 
 5. Apply guidance changes, one reference file at a time:
    - Replace the outdated pattern with the current one where it lives.
    - Move the old pattern to a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of that file, one paragraph stating what changed and when it still applies (projects pinned to the old major).
    - Enforce the caps from "What this maintains". Prune oldest first.
-   - Add the Version notes entry naming the source URL from step 3. A changed claim's source goes in its file's Claims list in `sources.md`, never inline.
+   - Add the Version notes entry naming the source URL from step 3 and the supported releases. A changed claim's source goes in its file's Claims list in `sources.md`, never inline.
    - Do not touch guidance the research did not contradict. Do not delete a reference file. Do not reword for style.
    - A `below standard` skill drops the bullet above and the smallest-edit rule. Cut and shape it by `skills/meta-skill/reference/pattern-skill-content.md`, with step 3's failures, linter rules, and source title. Only a source from step 3 goes into a failure clause.
 6. Report. Write the path `kit scratch-dir refresh` prints, in the report-format skill's format (load it first):
