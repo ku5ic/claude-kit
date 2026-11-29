@@ -6,7 +6,7 @@
 - Lighthouse scores vary run to run. The median of 5 runs is twice as stable as 1. Never run two at once on one machine.
 - `lighthouse <url> --output=json --only-categories=performance` gives a machine-readable run. A repo's Lighthouse CI `assert` config holds the project's own budgets.
 - The DevTools Performance panel throttles relative to the local machine and can't truly simulate a mobile CPU.
-- A profile shows where time goes, a benchmark how long. A finding that quotes a profile names its top frames.
+- A finding that quotes a profile names its top frames.
 - Compare distributions, never single numbers. `benchstat` wants at least 10 runs, ideally 20, a count picked up front and kept.
 - Benchmarks run on an otherwise idle machine. A result with many outliers isn't evidence.
 - One profile at a time, since profiling skews what it measures.

@@ -33,7 +33,7 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
    - A pattern that repeats across multiple components is not excused by repetition.
    - Flag it once against the shared source and list every consuming location; fixing the shared component resolves all of them.
    - Repetition raises priority; it does not lower it.
-7. When the project already runs axe or the Storybook a11y addon in its tests, cite their results for the findings they cover and mark those `runtime-verified`. Everything else that needs a running page (such as contrast) goes under "Needs a runtime check"; never install axe or start a server here.
+7. When the repo already holds axe or Storybook a11y results (a committed report or saved test output), cite them for the findings they cover, name the file, and mark those `runtime-verified`. With none on hand, those findings go under "Needs a runtime check". Everything else that needs a running page (such as contrast) goes under "Needs a runtime check"; never install axe or start a server here.
 
 ## Not a finding
 
@@ -53,7 +53,7 @@ Rules specific to this audit:
 
 - Cite WCAG criterion on every finding (e.g. 1.3.1, 4.1.2).
 - Distinguish Level A, AA, AAA if audit scope is AA: AAA findings go to "Out of scope" unless the user asked for them.
-- Items that need a runtime check go to the "Needs a runtime check" section. Do not fabricate verification.
+- Items that need a runtime check go to the "Needs a runtime check" section.
 - Print the report path.
 
 ## Scope

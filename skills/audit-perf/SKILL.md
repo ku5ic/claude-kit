@@ -48,13 +48,6 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 - Serialization cost: deep nesting, recursive expansion
 - Cache misuse: caching with key collisions, caching before query filtering
 
-### General
-
-- Unbounded loops
-- Accidental O(n^2) via nested iteration over the same collection
-- Reading a whole file when streaming is possible
-- Blocking operations in request path
-
 ## Proof
 
 Each finding quotes the code and names what makes it cost: the loop bound around a query, the list size a render walks, the package an import pulls into the client bundle, with its size on disk.
@@ -91,8 +84,6 @@ Load the report-format skill and use its format. Write to the path `kit scratch-
 
 - The static review runs nothing. Only the Runtime checks run measurements, after the user's yes, and a claim of a measured cost cites its run.
 - A finding whose cost a measurement could confirm names that measurement under "Needs a runtime check".
-- Flag what to measure, not what to assume.
-- Ignore micro-optimizations that change code without measurable benefit.
-- A pattern that repeats across the codebase as an established choice is not N separate findings; note it once against the shared source and list the consuming locations.
+- A pattern that repeats across the codebase and is a finding under line 30 is one finding against the shared source, with the consuming locations listed, never N separate ones.
 
 Arguments: `$ARGUMENTS`

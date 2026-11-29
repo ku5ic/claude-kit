@@ -58,7 +58,6 @@ Checked: 2026-11-11. No default check in the kit's set (ESLint `js.configs.recom
 
 - WCAG 2.2 Contrast Minimum (1.4.3): https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum
 - WCAG 2.2 Non-text Contrast (1.4.11): https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast
-- axe DevTools: https://www.deque.com/axe/devtools/
 
 ### Claims
 
@@ -72,10 +71,6 @@ Checked: 2026-11-11. No default check in the kit's set (ESLint `js.configs.recom
 - WCAG 2.2 Status Messages (4.1.3): https://www.w3.org/WAI/WCAG22/Understanding/status-messages
 - W3C Using ARIA: https://www.w3.org/TR/using-aria/
 - ARIA Authoring Practices Guide: https://www.w3.org/WAI/ARIA/apg/
-
-### Claims
-
-- APG patterns, Dialog (Modal): focus trap, Esc to close, focus restoration on close: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
 
 ## reference/understandable.md
 
