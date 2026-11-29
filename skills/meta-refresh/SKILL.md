@@ -8,9 +8,11 @@ argument-hint: "<skill name(s)>, --all, or blank to pick from the stale list"
 
 Check reference skills against the current language or framework release and update their guidance, keeping a capped history of prior versions.
 
+How a skill is written is `/meta-skill`'s and, for its prompts, `/meta-prompt`'s, and `/audit-skills` reports where a skill breaks them. Run the audit, and apply the findings the user picks, before a refresh, except a finding whose Fix is `/meta-refresh`.
+
 ## What this maintains
 
-Reference skills are every skill with a `sources.md`; `go/e2e/kit_repo_test.go` says which must have one. Each keeps its sources in `skills/<name>/sources.md`, which nothing links and only this procedure reads. There, per file, a References list, a Claims list naming each claim's source, and under `## SKILL.md` the Version notes this skill owns:
+Reference skills are every skill with a `sources.md`; `go/e2e/kit_repo_test.go` says which must have one. Each keeps its sources in `skills/<name>/sources.md`, which nothing links. This procedure keeps it current, and `/meta-skill` and `/audit-skills` read its Claims. There, per file, a References list, a Claims list naming each claim's source, and under `## SKILL.md` the Version notes this skill owns:
 
 ```markdown
 ### Version notes
@@ -30,7 +32,7 @@ Retention: at most 3 version entries, newest first. For every reference skill bu
    - `--all`: every reference skill.
    - Blank: list every reference skill with its `Checked:` date (or "never"), oldest first, and ask which to refresh via AskUserQuestion (multi-select, at most 5 unless the user picks `--all`).
 
-   A pattern skill, as `skills/meta-skill/reference/pattern-skill-content.md` defines it, takes Pattern skills below. Every other reference skill takes steps 2 to 7.
+   A pattern skill, as `skills/meta-skill/reference/pattern-skill-content.md` defines it, takes Pattern skills below. Every other reference skill takes steps 2 to 6.
 
 2. Read each selected skill's SKILL.md, every file under its `reference/`, and its `sources.md`. Extract: the claimed current version (intro lines and Version notes), every version-specific claim ("since 3.4", "renamed in 16", "deprecated"), and the `sources.md` URLs.
 3. Research, never from memory. For each skill dispatch one researcher agent (Agent tool, subagent_type: kit:researcher, same message for up to 3 at a time) with: the library or framework name, the `sources.md` URLs, the claimed current version, and the list of version-specific claims. Ask it to return, with a source for each:
@@ -46,22 +48,19 @@ Retention: at most 3 version entries, newest first. For every reference skill bu
 4. Classify each skill:
    - `current`: version matches, no contradicted claims. Update only the `Checked:` line.
    - `version bump`: newer release, no guidance change. Add a Version notes entry; update the intro's default-version line.
-   - `guidance changed`: at least one contradicted claim, new deprecation, or standing audit finding. Apply step 6.
+   - `guidance changed`: at least one contradicted claim or new deprecation. Apply step 5.
    - `could not verify`: researcher had no source. Change nothing; report it.
 
-5. Standard. Run `skills/audit-skills/SKILL.md`'s Run on the same skills, its more-than-5 ask skipped under `--all`. Every finding that stands is applied in step 6, and its skill is `guidance changed` even when its sources are current.
-6. Apply guidance changes, one reference file at a time:
+5. Apply guidance changes, one reference file at a time:
    - Replace the outdated pattern with the current one where it lives.
    - Move the old pattern to a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of that file, one paragraph stating what changed and when it still applies (projects pinned to the old major).
    - Enforce the caps from "What this maintains". Prune oldest first.
    - Add the Version notes entry naming the source URL from step 3 and the supported releases. A changed claim's source goes in its file's Claims list in `sources.md`, never inline.
-   - Apply each standing audit finding's Fix as written, the second places it names included.
-   - Do not touch guidance the research or the audit did not contradict. Do not delete a reference file. Do not reword for style.
-7. Report. Write the path `kit scratch-dir refresh` prints, in the report-format skill's format (load it first):
+   - Do not touch guidance the research did not contradict. Do not delete a reference file. Do not reword for style.
+6. Report. Write the path `kit scratch-dir refresh` prints, in the report-format skill's format (load it first):
    - TL;DR: skills checked, per-classification counts.
    - One finding per `guidance changed` skill: severity `warning`, what changed, files edited, source.
    - One finding per `version bump`: severity `info`.
-   - One finding per applied audit fix, with the audit's severity and its report path.
    - "Needs a runtime check": every `could not verify` item with what a manual check needs.
 
 ## Pattern skills
