@@ -17,15 +17,50 @@ Classify each entry by its text as written, before anything is added to it. It s
 - A version older than the window admits nothing.
 - A mistake a linter reports in its default rule set is left to the linter, and its entry goes.
 - An entry that fails every kind is deleted. Git keeps it, so no Legacy block holds it.
-- A reference file left with no entries is deleted, along with its Before | Read row.
 - Classify first, then cut, then shape what stays. A clause added while shaping never admits the entry it was added to.
+
+## Files
+
+Every pattern skill has the same files, each holding one kind.
+
+| File                         | Holds                                                  |
+| ---------------------------- | ------------------------------------------------------ |
+| `SKILL.md`                   | the frontmatter, the version line, the reference table |
+| `reference/upgrades.md`      | recent changes and changed defaults, one row each      |
+| `reference/anti-patterns.md` | silent failures, one entry each                        |
+| `reference/choices.md`       | kit choices, one entry each                            |
+
+- A `reference/<area>.md` holds an area with its own Before | Read trigger, such as one test framework in test-patterns, and uses the same layouts. Nothing else gets a file of its own.
+- A file with no entries is left out, or deleted, along with its Before | Read row.
 
 ## Entry shape
 
-- The rule, naming the construct as it appears in code, and its severity from the report-format skill.
-- The failure the reader would observe, in one clause. A kit choice has none.
-- A wrong/right fence, only when the trap is a code shape the rule's words don't show. At most five lines a side.
-- `Enforced by`, naming the linter rule or compiler flag that reports the mistake when the default rule set leaves it off, so a project can turn it on. With none, the field is left out.
+An entry in `anti-patterns.md`, `choices.md`, or an area file:
+
+````markdown
+## `<the construct as it appears in code>`
+
+`<failure|warning|info>`. <The rule.> <The failure the reader would observe, in one clause.>
+
+```<lang>
+<wrong, then right, at most five lines each>
+```
+
+Enforced by: `<linter rule>`, off by default.
+````
+
+- The severity comes from the report-format skill.
+- A kit choice has no failure clause.
+- The fence appears only when the trap is a code shape the rule's words don't show.
+- `Enforced by` names the linter rule or compiler flag that reports the mistake when the default rule set leaves it off, so a project can turn it on. With none, the line is left out.
+
+A row in `upgrades.md`, newest version first:
+
+```markdown
+| Since | Change                                             | Do instead          |
+| ----- | -------------------------------------------------- | ------------------- |
+| <ver> | <what changed, or the old default and the new one> | <what to write now> |
+```
 
 ## Default version line
 

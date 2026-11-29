@@ -29,12 +29,14 @@ Retention: at most 3 version entries, newest first. A pattern that changed moves
    - Skill names: refresh those.
    - `--all`: every reference skill.
    - Blank: list every reference skill with its `Checked:` date (or "never"), oldest first, and ask which to refresh via AskUserQuestion (multi-select, at most 5 unless the user picks `--all`).
-2. Read each selected skill's SKILL.md, every file under its `reference/`, and its `sources.md`. Extract: the claimed current version (intro lines and Version notes), every version-specific claim ("since 3.4", "renamed in 16", "deprecated"), and the `sources.md` URLs.
+2. Read each selected skill's SKILL.md, every file under its `reference/`, and its `sources.md`. Extract: the claimed current version (intro lines and Version notes), every version-specific claim ("since 3.4", "renamed in 16", "deprecated"), and the `sources.md` URLs. For a pattern skill (any `*-patterns` skill, and engineering-fundamentals), also classify each entry by the Admission section of `skills/meta-skill/reference/pattern-skill-content.md`, on its text as written, before any edit.
 3. Research, never from memory. For each skill dispatch one researcher agent (Agent tool, subagent_type: kit:researcher, same message for up to 3 at a time) with: the library or framework name, the `sources.md` URLs, the claimed current version, and the list of version-specific claims. Ask it to return, with a source for each:
    - Latest stable version and its release date; latest LTS if the ecosystem has one.
    - Each claim: verified / contradicted (with the current wording) / could not verify.
    - New deprecations or renames since the claimed version.
    - New official best-practice guidance that changes what this skill recommends. Official docs and release notes only; blog posts do not count.
+   - For a pattern skill, per entry step 2 admitted: the failure it causes, when a source states one, and the linter rule that reports it, saying whether the linter's default rule set has it on.
+   - For a pattern skill, the title of the stack's primary source for its releases.
 
    slop-patterns has no release, so its brief differs. Ask for the Wikipedia page's current revision and its era word lists, papers since the `Checked:` date that measure LLM word or construction frequency, and vendor or community lists as weaker evidence. For each lexicon word or rule, the answer is confirmed, contradicted, or no longer cited.
 
@@ -45,16 +47,21 @@ Retention: at most 3 version entries, newest first. A pattern that changed moves
    - `version bump`: newer release, no guidance change. Add a Version notes entry; update the intro's default-version line.
    - `guidance changed`: at least one contradicted claim or new deprecation. Apply step 5.
    - `could not verify`: researcher had no source. Change nothing; report it.
+
+   A pattern skill is also `below standard` when step 2 admitted fewer than all its entries, or a kept entry lacks the entry shape. Apply step 5, then its last bullet.
+
 5. Apply guidance changes, one reference file at a time:
    - Replace the outdated pattern with the current one where it lives.
    - Move the old pattern to a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of that file, one paragraph stating what changed and when it still applies (projects pinned to the old major).
    - Enforce the caps from "What this maintains". Prune oldest first.
    - Add the Version notes entry naming the source URL from step 3. A changed claim's source goes in its file's Claims list in `sources.md`, never inline.
    - Do not touch guidance the research did not contradict. Do not delete a reference file. Do not reword for style.
+   - A `below standard` skill drops the bullet above and the smallest-edit rule. Cut and shape it by `skills/meta-skill/reference/pattern-skill-content.md`, with step 3's failures, linter rules, and source title. Only a source from step 3 goes into a failure clause.
 6. Report. Write the path `kit scratch-dir refresh` prints, in the report-format skill's format (load it first):
    - TL;DR: skills checked, per-classification counts.
    - One finding per `guidance changed` skill: severity `warning`, what changed, files edited, source.
    - One finding per `version bump`: severity `info`.
+   - One finding per `below standard` skill: severity `warning`, the entries cut and the entries shaped, by file.
    - "Needs a runtime check": every `could not verify` item with what a manual check needs.
 
 ## Generated data
@@ -69,7 +76,7 @@ python3 -c 'import sys; print("// Code generated from sys.stdlib_module_names on
 
 - A claim the researcher could not source stays as it was. "Could not verify" is a valid outcome; a confident edit from training memory is not (`skills/kit-rules/reference/evidence.md`).
 - Every Version notes entry cites its source. An entry without one is a defect.
-- Prefer the smallest edit that makes the guidance true. Rewriting a reference file is out of scope; propose it in the report instead.
+- Prefer the smallest edit that makes the guidance true. Rewriting a reference file is out of scope; propose it in the report instead. A `below standard` skill is the exception (step 5).
 - A skill in `unversioned` in `go/e2e/kit_repo_test.go` holds no version-dependent content and keeps no `sources.md`. Refresh it only when named explicitly.
 - Stop after the report. Do not commit.
 
