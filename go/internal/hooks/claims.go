@@ -400,7 +400,7 @@ func agentTranscript(p *hook.Payload) string {
 var checkedReports = []string{
 	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
 	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",
-	"flags", "readiness", "skills", "tests", "tokens",
+	"flags", "readiness", "skill", "skills", "tests", "tokens",
 	"challenge", "contract", "evaluate", "from-design", "history", "impact", "migrate", "tour", "visual",
 	"incident", "launch", "pr-description", "pr-reply", "queue", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
 }

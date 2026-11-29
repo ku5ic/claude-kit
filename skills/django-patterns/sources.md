@@ -19,8 +19,8 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the release notes at https://docs.djangoproject.com/en/stable/releases/6.1/, https://docs.djangoproject.com/en/stable/releases/6.0/, https://docs.djangoproject.com/en/stable/releases/5.2/
 
 - 6.1 (2026-08-05; 6.1.3 current): `list_select_related` narrowed and `True` deprecated; `select_related()` with no arguments deprecated; `MAILERS`; quoted aliases; `File` always truthy. 6.2 LTS expected April 2027.
-- 6.0 (2025-12-03): `DEFAULT_AUTO_FIELD` is `BigAutoField`; `URLField` assumes https; `F()` refreshed on `save()`; CSP; Python 3.12 minimum.
-- 5.2 LTS (2025-04-02; 5.2.19, supported to April 2028, the default here): `utf8mb4` on MySQL; `alters_data` on create methods. pytest-django 4.14.0, Factory Boy 3.3.3, django-environ 0.14.0 on PyPI and GitHub.
+- 6.0 (2025-12-03): `DEFAULT_AUTO_FIELD` is `BigAutoField`; `URLField` assumes https; `F()` refreshed on `save()`; Python 3.12 minimum.
+- 5.2 LTS (2025-04-02; 5.2.19, supported to April 2028, the default here): `alters_data` on create methods. pytest-django 4.14.0, Factory Boy 3.3.3, django-environ 0.14.0 on PyPI and GitHub.
 
 ### Claims
 
@@ -31,7 +31,7 @@ Checked: 2026-11-29 against https://www.djangoproject.com/download/ and the rele
 ### Claims
 
 - 6.1 rows: https://docs.djangoproject.com/en/stable/releases/6.1/
-- 6.0 rows: https://docs.djangoproject.com/en/stable/releases/6.0/. `F()` refreshed on `save()`: https://docs.djangoproject.com/en/stable/ref/models/expressions/. CSP: https://docs.djangoproject.com/en/stable/topics/security/
+- 6.0 rows: https://docs.djangoproject.com/en/stable/releases/6.0/. `F()` refreshed on `save()`: https://docs.djangoproject.com/en/stable/ref/models/expressions/
 - 5.2 rows: https://docs.djangoproject.com/en/stable/releases/5.2/
 - 5.1 rows: https://docs.djangoproject.com/en/stable/releases/5.1/
 - 5.0 rows: https://docs.djangoproject.com/en/stable/releases/5.0/

@@ -21,7 +21,7 @@ Checked: <YYYY-MM-DD> against <source URL>
 - <older version>: ...
 ```
 
-Retention, for every reference skill but a pattern skill: at most 3 version entries, newest first. A pattern that changed moves into a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of the reference file it came from, one short paragraph, at most 2 legacy blocks per file. Anything older is deleted with a one-line note "Older guidance removed <date>; see git history." Git holds the rest.
+Retention: at most 3 version entries, newest first. For every reference skill but a pattern skill, a pattern that changed moves into a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of the reference file it came from, one short paragraph, at most 2 legacy blocks per file. Anything older is deleted with a one-line note "Older guidance removed <date>; see git history." Git holds the rest.
 
 ## Procedure
 
@@ -67,11 +67,12 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 
 1. Run state. The report is the path `kit scratch-dir refresh patterns-<YYYY-MM-DD>` prints, and its raw folder is that path without `.md`. `progress.md` in the raw folder has one row per skill: its state (pending, researched, drafted, taken, rejected, or failed) and the path of each research file.
    - A `progress.md` in a `refresh-patterns-*` raw folder with a row still pending, researched, or drafted: ask via AskUserQuestion to resume that run or start fresh.
-   - A fresh run whose path already holds an earlier run's folder takes the slug `patterns-<YYYY-MM-DD>-<n>`, with the lowest `<n>` from 2 that's free, so the earlier coverage files stay.
+   - Starting fresh deletes the unfinished run's raw folder first, since the reports are appended to.
+   - Resuming, a drafted row whose skill directory `git log` shows committed since the row was drafted is marked taken first.
    - Each batch report names the `progress.md` path, so a compaction summary carries it.
-2. Batches of 2 skills, each with 3 researchers. With a running-agent limit under 6 (`skills/kit-rules/reference/subagents.md` section 4), a batch is 1 skill. A batch starts only when `git status --short` prints nothing; otherwise stop and say so.
+2. Batches of 2 skills, each with one researcher per brief it takes. With a running-agent limit under the batch's researcher count (`skills/kit-rules/reference/subagents.md` section 4), a batch is 1 skill. A batch starts only when `git status --short` prints nothing; otherwise stop and say so.
 3. Read each skill's SKILL.md, every reference file, and `sources.md`, and list each entry with its `file:line` in `<skill>-entries.md`.
-4. Research with the three briefs, one `kit:researcher` each, the batch's runs in one message. Save each report as `<skill>-<brief>.md` as it arrives. With all three in, the row is researched.
+4. Research with the three briefs, one `kit:researcher` each, the batch's runs in one message. Save each report as `<skill>-<brief>.md` as it arrives. With every brief the skill takes in, the row is researched.
 5. Coverage, saved as `<skill>-coverage.md`:
    - The checklist is every item the three briefs returned.
    - Each item is covered, missing, or out with its reason, before the draft and after.

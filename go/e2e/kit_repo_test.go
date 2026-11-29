@@ -510,11 +510,18 @@ func TestKitRepo(t *testing.T) {
 				continue
 			}
 			inScope = append(inScope, name)
-			text := Read(t, skillMD)
+			var rows []string
+			for line := range strings.Lines(Read(t, skillMD)) {
+				if strings.HasPrefix(line, "|") {
+					rows = append(rows, line)
+				}
+			}
 			var missing []string
 			for _, file := range standard {
 				_, statErr := os.Stat(filepath.Join(filepath.Dir(skillMD), "reference", file))
-				if statErr != nil || !strings.Contains(text, "](reference/"+file+")") {
+				link := "](reference/" + file + ")"
+				inTable := slices.ContainsFunc(rows, func(row string) bool { return strings.Contains(row, link) })
+				if statErr != nil || !inTable {
 					missing = append(missing, file)
 				}
 			}

@@ -15,7 +15,7 @@ How `/meta-skill` and `/meta-refresh` research a stack for a pattern skill. Each
 
 ## Collecting the reports
 
-- Each prompt asks for the full list, not a digest. A list cut off is resumed with `SendMessage` to the same researcher until it's done.
+- Each prompt asks for the full list, not a digest, and says to hand it back unchanged when the size hook sends it back, since every item feeds the coverage checklist. A list cut off is resumed with `SendMessage` to the same researcher until it's done.
 - The researcher has no Write tool, so each report is saved to the run's raw folder as `<skill>-<brief>.md` as it arrives. On each hand-back notification, append its newest hand-back from the transcript at the `output_file` path the Agent call returned, never retyped, so a resumed researcher's earlier part stays: `jq -rs '[.[] | select(.type=="assistant") | .message.content[]? | select(.type=="tool_use" and .name=="SubagentHandback") | .input.message] | last' <output_file> >> <report>`.
 - Then read the saved report against the hand-backs you received. It holds every one, in order, word for word. A part missing or cut short is copied again before the report is used.
 - A claim with no URL is dropped. A page that answers 403 or 404 is named, and its items are marked "could not verify".
