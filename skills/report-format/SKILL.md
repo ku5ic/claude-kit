@@ -1,6 +1,6 @@
 ---
 name: report-format
-description: Load before writing an audit, review, or dependency report.
+description: Report format for audits, reviews, and dependency runs: sections, finding shape, severity rubric, and runtime checks. Load before writing one.
 user-invocable: false
 ---
 

@@ -15,6 +15,7 @@ Checked: 2026-11-29 against the Claude Code and platform docs.
 
 ### Claims
 
+- No `anthropic` or `claude` in a skill's name ("Cannot contain reserved words: `anthropic`, `claude`"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 - A line the model would follow unprompted goes ("Only add context Claude doesn't already have"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 - An example shows a real input and its output ("Examples are concrete, not abstract"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 - One default and the case for leaving it ("Provide a default (with escape hatch)"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
