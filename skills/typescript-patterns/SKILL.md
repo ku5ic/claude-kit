@@ -5,19 +5,19 @@ description: TypeScript patterns for strictness, any vs unknown, satisfies, unio
 
 # TypeScript patterns
 
-Default assumption: a TypeScript project with `strict` mode enabled.
+Default assumption: TypeScript 7.0 with `strict` on, per the TypeScript release notes.
 
-- From 6.0 `strict` defaults to `true`, so off means an explicit `strict: false`. Off is a finding.
-- Check version-sensitive claims (which flags exist, which syntax is available) against the `typescript` version in the project's `package.json` and lockfile before applying a delta below.
+A row applies when the `typescript` version in the project's `package.json` and lockfile is at least its version.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                   | Read                                                             |
-| -------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| Reviewing or changing a tsconfig, or turning on a compiler flag                                          | [reference/strictness.md](reference/strictness.md)               |
-| Writing a type: a generic, a union, a branded type, `satisfies`, or choosing between `unknown` and `any` | [reference/type-expressions.md](reference/type-expressions.md)   |
-| Narrowing a value with `typeof`, `in`, `instanceof`, a type predicate, or an exhaustive check            | [reference/narrowing.md](reference/narrowing.md)                 |
-| Adding an import, a barrel file, or a project reference, or untangling a circular import                 | [reference/module-boundaries.md](reference/module-boundaries.md) |
-| Writing, changing, or reviewing TypeScript code                                                          | [reference/anti-patterns.md](reference/anti-patterns.md)         |
+| Before                                                                | Read                                                             |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Writing TypeScript, or raising the `typescript` version               | [reference/upgrades.md](reference/upgrades.md)                   |
+| Writing, changing, or reviewing TypeScript code                       | [reference/anti-patterns.md](reference/anti-patterns.md)         |
+| Writing a type, a narrowing check, a signature, or a type-only import | [reference/practices.md](reference/practices.md)                 |
+| Configuring or running `tsc`, typescript-eslint, or a cycle checker   | [reference/tooling.md](reference/tooling.md)                     |
+| Writing or changing a `tsconfig.json`                                 | [reference/tsconfig.md](reference/tsconfig.md)                   |
+| Writing or changing a `.d.ts` file                                    | [reference/declaration-files.md](reference/declaration-files.md) |

@@ -491,11 +491,11 @@ func TestKitRepo(t *testing.T) {
 			"claude-code-mods-patterns", "code-host-patterns", "cpp-patterns", "csharp-patterns",
 			"docker-patterns", "drf-patterns", "express-patterns", "fastapi-patterns",
 			"flask-patterns", "git-patterns", "grape-patterns", "graphql-patterns", "java-patterns",
-			"javascript-patterns", "kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
+			"kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
 			"monitoring-patterns", "nestjs-patterns", "next-app-router-patterns", "nuxt-patterns", "opentofu-patterns",
 			"php-patterns", "python-patterns", "rails-patterns", "react-patterns", "ruby-patterns", "rust-patterns",
 			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns", "storybook-patterns",
-			"svelte-patterns", "tailwind-patterns", "typescript-patterns", "vue-patterns",
+			"svelte-patterns", "tailwind-patterns", "vue-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
 		owners := []string{"test-patterns"}
