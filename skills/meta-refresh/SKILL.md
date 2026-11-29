@@ -67,6 +67,7 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 
 1. Run state. The report is the path `kit scratch-dir refresh patterns-<YYYY-MM-DD>` prints, and its raw folder is that path without `.md`. `progress.md` in the raw folder has one row per skill: its state (pending, researched, drafted, taken, rejected, or failed) and the path of each research file.
    - A `progress.md` in a `refresh-patterns-*` raw folder with a row still pending, researched, or drafted: ask via AskUserQuestion to resume that run or start fresh.
+   - A fresh run whose path already holds an earlier run's folder takes the slug `patterns-<YYYY-MM-DD>-<n>`, with the lowest `<n>` from 2 that's free, so the earlier coverage files stay.
    - Each batch report names the `progress.md` path, so a compaction summary carries it.
 2. Batches of 2 skills, each with 3 researchers. With a running-agent limit under 6 (`skills/kit-rules/reference/subagents.md` section 4), a batch is 1 skill. A batch starts only when `git status --short` prints nothing; otherwise stop and say so.
 3. Read each skill's SKILL.md, every reference file, and `sources.md`, and list each entry with its `file:line` in `<skill>-entries.md`.
