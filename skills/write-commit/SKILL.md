@@ -38,10 +38,16 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 4. Detect the project's commit convention from the history:
    - Conventional Commits (`feat:`, `fix:`, `chore:`, scoped: `feat(auth):`)
-   - Ticket prefix (`ABC-123:`, `#456:`)
+   - Ticket prefix (`ABC-123:`, `#456:`). The id comes from the hint, else the branch name. With neither, ask for it.
    - Plain summary line
    - Emoji-based (gitmoji)
 5. Write a message matching the detected style.
+
+<!-- chat: skip -->
+
+The branch name for a ticket prefix comes from `git branch --show-current`.
+
+<!-- chat: end -->
 
 ## Message rules
 

@@ -22,7 +22,7 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 ## Procedure
 
-1. Look at the current diff, staged and unstaged, and the conversation so far.
+1. Look at the current diff, staged and unstaged, and the conversation so far. With no diff, the change is the branch's commits since the default branch.
 2. Identify the one or two decisions that were not obvious from the diff alone:
    - An assumption got checked instead of trusted.
    - A simpler option was passed over for a reason.

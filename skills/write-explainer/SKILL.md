@@ -26,6 +26,12 @@ The subject is already understood well enough to explain (root cause from `inves
 
 ## Procedure
 
+<!-- chat: skip -->
+
+A linked ticket or doc in the arguments is resolved as `skills/investigate` step 0 describes, before step 1 checks the conversation and memory.
+
+<!-- chat: end -->
+
 1. Establish the subject and source.
    - The arguments may name a debug report or bug ticket, a feature or module name, a file or directory path, or nothing at all, in which case default to whatever's already been discussed in this conversation.
    - If a file is named, read it in full.

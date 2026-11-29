@@ -11,7 +11,7 @@ allowed-tools:
 
 Write the runbook an on-call engineer opens when an alert fires: what it means, how bad it is, how to triage, how to mitigate, and who to escalate to. Every command, flag, and link in it is checked.
 
-Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file.
+Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
 <!-- chat: only
 In claude.ai chat, the alert rule and what the user pasted are the material. Print the runbook in the reply, and mark each step that couldn't be checked.
