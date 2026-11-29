@@ -30,17 +30,17 @@ Each entry has a Claim in the skill's `sources.md`: a URL, or for a kit choice, 
 
 ## Files
 
-| File                         | Holds                                                               |
-| ---------------------------- | ------------------------------------------------------------------- |
-| `SKILL.md`                   | the frontmatter, the version lines, the Before \| Read table        |
-| `reference/upgrades.md`      | Changes                                                             |
-| `reference/anti-patterns.md` | Traps                                                               |
-| `reference/practices.md`     | Practices, the kit's own choices marked                             |
-| `reference/tooling.md`       | Tools                                                               |
-| `reference/<area>.md`        | Traps and Practices for files the stack's main trigger doesn't name |
+| File                         | Holds                                                        |
+| ---------------------------- | ------------------------------------------------------------ |
+| `SKILL.md`                   | the frontmatter, the version lines, the Before \| Read table |
+| `reference/upgrades.md`      | Changes                                                      |
+| `reference/anti-patterns.md` | Traps                                                        |
+| `reference/practices.md`     | Practices, the kit's own choices marked                      |
+| `reference/tooling.md`       | Tools                                                        |
+| `reference/<area>.md`        | Traps and Practices for one kind of file                     |
 
 - The four standard files exist in every pattern skill, each with a Before | Read row. One with no entries says "None for this stack."
-- An area file exists only when its trigger names files the main trigger doesn't, such as migrations, tests, templates, or `app/` routes. An entry that applies only to those files lives there, and every other entry goes in a standard file.
+- An area file exists only when its trigger names a kind of file of its own, such as migrations, tests, templates, or `app/` routes, even when the main trigger's globs also match it. A topic, such as error handling, is no kind of file. An entry that applies only to those files lives there, and every other entry goes in a standard file.
 - A file whose content fits no standard file is allowed when its first line says why.
 - Each entry lives in exactly one file.
 
