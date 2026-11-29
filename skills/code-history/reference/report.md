@@ -10,7 +10,7 @@ Component: [path](link)
 
 ## TL;DR
 
-<3 to 5 bullets: what shapes today's code>
+<at most 3 bullets: what shapes today's code>
 
 ---
 
@@ -48,7 +48,7 @@ Component: [path](link)
 
 ## Caveats
 
-- <empty descriptions, inferred rationale, gaps, decision log result>
+- <empty descriptions, gaps, decision log result>
 ```
 
 ## Writing rules
@@ -56,5 +56,5 @@ Component: [path](link)
 - Every person named is an inline link too, besides the files, PRs, and docs Readability covers.
 - People link to their profile on the code host or to the path's commit history filtered by author. Handles, not guessed full names.
 - Readability follows the report-format skill's Readability section.
-- Every claim about why something changed cites its PR. One inferred from a diff is labelled per `skills/kit-rules/reference/evidence.md` section 1.
+- Every claim about why something changed cites its PR. A PR with no stated reason gets what its diff shows and no why (`skills/kit-rules/reference/evidence.md` section 1).
 - "The story" is the last content section before Caveats, at most about 300 words, and introduces no fact missing from the sections above.

@@ -28,7 +28,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 1. Resolve the argument to a real path. A loose name ("Filter ds component") may not match one: search with `fd` and `rg`, pick the match, and state the substitution in the report header.
 2. Size the job: `git log --format='%h' -- <path> | wc -l`.
-3. Find the code host per `skills/kit-rules/reference/tooling.md` section 4, and resolve the repo's path and default branch through it. With no CLI or connector for the host, say so and work from commits alone.
+3. Find the code host per `skills/kit-rules/reference/tooling.md` section 4, and resolve the repo's path and default branch through it. With no CLI or connector for the host, say so, take the default branch from `kit git-base`, and work from commits alone.
 4. A docs or decision-log connector, found the same way, is optional. If one exists, search it for the component name and record whether any entry covers it.
 
 ## Collect
@@ -37,9 +37,9 @@ Read every commit and every PR description that touches the path. Don't sample.
 
 1. Commit list: `git log --format='%H%x09%ad%x09%an%x09%s' --date=short -- <path>`, saved to the raw folder.
 2. PR numbers from subjects, in each form the host writes: a squash suffix `(#1234)`, `Merge pull request #1234`, or `See merge request <path>!1234`.
-3. Fetch PRs in batches through the host's API, never one call per PR. On GitHub: GraphQL through `gh api graphql`, about 40 aliases per query (`pr1234: pullRequest(number: 1234) { number title body author { login } mergedAt url }`). Save the raw JSON.
+3. Fetch PRs in batches through the host's batched PR-bodies operation (`skills/code-host-patterns`), never one call per PR. Save the raw JSON.
 4. Lines changed on the path per commit (`git log --numstat -- <path>`), ranked. The top entries are the structural turning points, found faster than by title. When `difft` is installed, drop reformat-only ones first: `DFT_CHECK_ONLY=true GIT_EXTERNAL_DIFF=difft git show --ext-diff --format=%h <sha> -- <path>` prints `No syntactic changes.` for a file whose diff is only formatting. Prose files print `Has changes.` either way.
-5. For the biggest PRs with empty descriptions, read the squash commit body (it lists sub-commits) and the diffstat on the path. Label that "why" as inferred.
+5. For the biggest PRs with empty descriptions, read the squash commit body (it lists sub-commits) and the diffstat on the path. State what the diffstat and commit body show, not a why, and list the PR under Caveats as having no description.
 
 ## Digest
 

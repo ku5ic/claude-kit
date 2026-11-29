@@ -18,6 +18,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 - Code search API limits: https://docs.github.com/en/rest/search/search
 - gh issue create: https://cli.github.com/manual/gh_issue_create
 - Issue templates: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository
+- GitHub GraphQL limits: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 
 ## reference/gitlab.md
 

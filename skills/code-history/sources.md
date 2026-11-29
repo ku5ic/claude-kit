@@ -8,7 +8,6 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 - git log: https://git-scm.com/docs/git-log
 - diff options, --numstat, -S, -G, -M: https://git-scm.com/docs/diff-options
-- GitHub GraphQL limits: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 
 ### Version notes
 
