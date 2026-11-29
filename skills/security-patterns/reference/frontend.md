@@ -9,7 +9,7 @@
 
 ## Client / server boundary (Next.js)
 
-next-app-router-patterns owns these: `NEXT_PUBLIC_*` secrets (`reference/runtime.md`), Server Function auth and input validation (`reference/server-actions.md`), and server-only APIs (`reference/server-and-client.md`). Route handlers too: validate body and query with a schema (Zod, Valibot), and don't trust the `Content-Type` header.
+next-app-router-patterns owns these: `NEXT_PUBLIC_*` secrets (`reference/anti-patterns.md`), Server Function auth and input validation (`reference/server-actions.md`), and server-only APIs (`reference/practices.md`). Route handlers too: validate body and query with a schema (Zod, Valibot), and don't trust the `Content-Type` header.
 
 ## Auth and sessions
 
