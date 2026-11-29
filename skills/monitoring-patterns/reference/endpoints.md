@@ -9,10 +9,10 @@
 
 ## Health endpoints
 
-| Endpoint        | Returns 200 when                       | Used by                    |
-| --------------- | -------------------------------------- | -------------------------- |
-| `/health/live`  | Process is running                     | Kubernetes liveness probe  |
-| `/health/ready` | Dependencies (DB, cache) are reachable | Kubernetes readiness probe |
+| Endpoint        | Returns 200 when                                                                    | Used by                    |
+| --------------- | ----------------------------------------------------------------------------------- | -------------------------- |
+| `/health/live`  | Process is running                                                                  | Kubernetes liveness probe  |
+| `/health/ready` | Every dependency the instance can't serve without (for example the DB) is reachable | Kubernetes readiness probe |
 
-- A dependency is down: return 503, not 500.
+- A required dependency is down: return 503, not 500.
 - Readiness: fail only when the instance can't serve traffic.

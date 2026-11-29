@@ -4,15 +4,15 @@ What to check before adopting a package, in order, adapted from the OpenSSF guid
 
 ## Necessity and authenticity
 
-- Necessity: can the repo, the standard library, or an installed dependency do it? Each added dependency is code to keep current and a surface to attack.
+- Necessity: can the repo, the standard library, or an installed dependency do it?
 - Authenticity: is it the real project, not a fork or impostor? Compare the registry entry's repository link with the project's own site and docs.
-- Name: is there a more popular package with a similar name? A near-miss name is a typosquatting risk.
+- Name: is there a more popular package with a similar name?
 
 ## Maintenance
 
 - Activity: commits or releases in the last 12 months.
 - Maintainers: more than one, ideally from more than one organization. A single maintainer is a bus-factor risk, named in the report.
-- Version stability: a `0.y.z` version promises no stable API under Semantic Versioning, and anything may change; a pre-release tag says the same.
+- Version stability: a `0.y.z` or pre-release version is not a stable API.
 - Deprecation: the registry's deprecated flag, and a README or repo marked archived.
 
 ## Security
@@ -24,7 +24,7 @@ What to check before adopting a package, in order, adapted from the OpenSSF guid
 
 ## Adoption and license
 
-- License: an SPDX identifier or expression, checked against the project's own license and use. In an expression, `OR` is a choice, `AND` means all apply, and `WITH` attaches an exception. No license, or a custom one, is a `failure` until someone with authority signs off.
+- License: an SPDX identifier or expression, checked against the project's own license and use. No license, or a custom one, is a `failure` until someone with authority signs off.
 - Adoption: how widely it's used, as one signal, never a substitute for the checks above.
 
 ## Footprint
