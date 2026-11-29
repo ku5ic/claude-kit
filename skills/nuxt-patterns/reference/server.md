@@ -1,27 +1,31 @@
-# Server engine: Nitro
+# server/
 
-## Nitro and h3
+For files under `server/`: `server/api`, `server/routes`, `server/middleware`, `server/plugins`, and `server/utils`.
 
-- Nitro builds a standalone `.output/` directory that runs without modification on Node.js, Cloudflare Workers, Vercel, Netlify, Deno, and edge runtimes.
-- Preset selection, storage, plugins, and routing: the `nitro` field in `nuxt.config`.
-- Handlers run on h3. Return an object or array for a JSON response with the right content-type, return a promise if needed, and use h3's helpers for headers, cookies, body parsing, and validation.
+## `const body = await readBody(event)` written to the database unchecked
 
-## Server routes
+`failure`. Kit choice. Treat unvalidated input as a failure, not a warning. Validate the body, query, and params at the top of every handler with `readValidatedBody`, `getValidatedQuery`, or `getValidatedRouterParams` and a schema such as Zod or Valibot. `readBody` in a `GET` handler throws a 405.
 
-- Files in `server/api/` become endpoints under `/api/`, with the method as a filename suffix: `users.get.ts` -> `GET /api/users`, `users.post.ts` -> `POST /api/users`, `users/[id].get.ts` -> `GET /api/users/:id`. With no suffix, the handler answers every method.
-- A route param: `getRouterParam(event, "id")`. When it's missing, `throw createError({ statusCode: 400, message: "id required" })`.
-- A server route that reads a body or query without validation: `failure`. Validate at the top of every handler with a schema library (Zod, Valibot): `readValidatedBody(event, schema.parse)`, or `safeParse` and `throw createError({ statusCode: 400, data: parsed.error })` on failure.
+## `throw createError({ statusCode: 400, message: "id required" })` in an API route
 
-## `server/` directories
+`warning`. A `message` passed to `createError` on an API route doesn't reach the client, so put the client-facing text in a short status text. On 4.3+, write `createError({ status: 400, statusText: "ID required" })`, since `statusCode` and `statusMessage` are deprecated there. Any uncaught error returns a 500.
 
-- `server/middleware/*.ts`: runs before route handlers on every request, for auth header parsing, request logging, and CORS. It mutates the event context and returns no response unless it throws.
-- `server/utils/*.ts`: utilities, auto-imported into server code, with no route.
-- `server/plugins/*.ts`: runs once at Nitro startup, for one-time setup such as cache warming or a DB pool.
+## `server/middleware/auth.ts` that returns a response, or is the only access check
 
-## `runtimeConfig`
+`failure`. Server middleware should only inspect or extend the request context or throw, since returning a value closes the request. Middleware and route rules aren't a security boundary, so enforce access control in each handler.
 
-- Server-only config: a top-level `runtimeConfig` key, such as `apiSecret`, overridden by `NUXT_API_SECRET`.
-- Config for client and server: a key under `runtimeConfig.public`, such as `apiBase`, overridden by `NUXT_PUBLIC_API_BASE`.
-- Nuxt exposes an env var only when its `runtimeConfig` key is declared first.
-- `process.env.SECRET` read in a server handler: `failure`. Use `useRuntimeConfig().apiSecret`.
-- `process.env.SECRET`, or any non-`NUXT_PUBLIC_` variable, read in a Vue component or composable that ends up in the client bundle: `failure`.
+## `navigateTo("/login")` in a server route
+
+`failure`. `navigateTo` doesn't work in Nitro routes. Use `sendRedirect`.
+
+## `process.env.API_SECRET` in a handler
+
+`warning`. Kit choice. Read it with `useRuntimeConfig(event).apiSecret`, passing the `event`, so the `NUXT_` environment override applies.
+
+## `users.get.ts` and `users.post.ts` in `server/api/`
+
+`info`. A file becomes a route under `/api/`, a method suffix matches only that method, and the file exports a `defineEventHandler`. `server/utils/` is auto-imported into server code, the `#server` alias works only inside `server/`, and types shared with the app go in `shared/types/`.
+
+## `server/plugins/db.ts`
+
+`info`. Nitro plugins run once at startup. Don't `await` a request to the app itself inside one, since requests wait for the plugin. On platforms that forbid I/O outside a request, such as Cloudflare Workers, open connections lazily.
