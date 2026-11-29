@@ -19,4 +19,4 @@
 - A new test file mirrors the source path.
 - Each test describes a behavior, not a function.
 - A public function with validation gets at least one negative case.
-- Run the new tests before finishing, and report pass, fail, and the coverage delta if measurable.
+- Run the new tests while writing them, per `skills/kit-rules/reference/verify.md`.

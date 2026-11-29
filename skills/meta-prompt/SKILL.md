@@ -10,9 +10,9 @@ Turn a fuzzy ask into a prompt for Claude Code, with context and acceptance crit
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before             | Read                                                         |
-| ------------------ | ------------------------------------------------------------ |
-| Writing the prompt | [reference/prompt-practice.md](reference/prompt-practice.md) |
+| Before             | Read                                                                                                                       |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Writing the prompt | [reference/prompt-practice.md](reference/prompt-practice.md), [reference/prompt-template.md](reference/prompt-template.md) |
 
 ## Procedure
 
@@ -33,43 +33,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 Write to the path `kit scratch-dir prompt <slug>` prints.
 
-Structure:
-
-```markdown
-# Task: <clear one-line title>
-
-## Goal
-
-<The outcome. What, not how.>
-
-## Context
-
-<Relevant files, prior work, constraints the reader needs. Link or inline.>
-
-## Decisions
-
-<Answers from the user. Omit if none were asked.>
-
-## Inputs
-
-<What the reader has to work with. Paths, data, tickets.>
-
-## Output
-
-<What to hand back, its format, and its limits. A prompt for an agent names its report's word budget.>
-
-## Constraints
-
-<Stack, style, patterns to follow, time bound, each with its reason. State what to do; a prohibition stays only with the reason it exists.>
-
-## Out of scope
-
-<What this task does not include. Prevents drift.>
-
-## Acceptance criteria
-
-<List. Observable, verifiable. Not internal steps.>
-```
+Structure: [reference/prompt-template.md](reference/prompt-template.md).
 
 ## Rules
 

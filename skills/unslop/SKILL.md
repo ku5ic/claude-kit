@@ -16,14 +16,14 @@ allowed-tools:
 
 2. Resolve the target from the arguments:
    - Files: each path.
-   - `diff`: the files `git diff --name-only` lists. `kit slop` scans whole files, so keep only the hits on lines `git diff -U0 <file>` adds, and rewrite nothing else.
+   - `diff`: the files `git diff --name-only` lists, else those `git diff --cached --name-only` lists, with `--cached` on every `git diff -U0` below too. With neither, say there is no diff and stop. `kit slop` scans whole files, so keep only the hits on lines `git diff -U0 <file>` adds, and rewrite nothing else.
    - `-` or no argument: ask for the text, then treat it as one file.
-3. Scan: `kit slop <files>`. For pasted text, `kit slop --surface <file|commit|pr|chat|ui> -` with the text on stdin, `ui` for UI code; ask which surface when it isn't obvious.
+3. Scan: `kit slop <files>`. For pasted text, `kit slop --surface <file|commit|pr|report|chat|ui> -` with the text on stdin, `ui` for UI code; ask which surface when it isn't obvious.
 
 <!-- chat: end -->
 
 <!-- chat: only
-In claude.ai chat, the target is the text in the user's message. If there's none, ask for it. Run the scan before judging anything yourself: save the text to a file, then from this skill's folder run `sh scripts/scan.sh <file|commit|pr|chat|ui> < <that file>`, with `ui` for UI code, asking which surface when it isn't obvious. Exit 0 means nothing blocks and 1 means hits; both print what they found.
+In claude.ai chat, the target is the text in the user's message. If there's none, ask for it. Run the scan before judging anything yourself: save the text to a file, then from this skill's folder run `sh scripts/scan.sh <file|commit|pr|report|chat|ui> < <that file>`, with `ui` for UI code, asking which surface when it isn't obvious. Exit 0 means nothing blocks and 1 means hits; both print what they found.
 
 In claude.ai chat, any other exit, or no way to run it, means the scan didn't happen. Your next action is then to read `reference/lexicon.md` in this skill's folder. Take every hit and tier from that file, never from memory, and say in the reply that these are a hand read.
 -->

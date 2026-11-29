@@ -25,6 +25,12 @@ Checked: <YYYY-MM-DD> against <source URL>
 
 Retention: at most 3 version entries, newest first. For every reference skill but a pattern skill, a pattern that changed moves into a collapsed `<details><summary>Legacy (<version>)</summary>` block at the end of the reference file it came from, one short paragraph, at most 2 legacy blocks per file. Anything older is deleted with a one-line note "Older guidance removed <date>; see git history." Git holds the rest.
 
+Loading this skill isn't enough. Before the step a row names, read its file.
+
+| Before                                                          | Read                                                       |
+| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| A python-patterns refresh that moves its default Python version | [reference/generated-data.md](reference/generated-data.md) |
+
 ## Procedure
 
 1. Scope. The arguments are: $ARGUMENTS
@@ -100,14 +106,6 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 | 403 or 429 from a docs site                | Its items are "could not verify", and nothing is cut for them                                           |
 | Coverage drops, or a test fails            | Restore that skill as in step 7, and mark it failed                                                     |
 | A source that loaded before fails now      | The entry stays as it was, marked "could not verify"                                                    |
-
-## Generated data
-
-`go/internal/codegraph/pystdlib.go` comes from `sys.stdlib_module_names`. When a python-patterns refresh moves its default Python version, regenerate it from the repo root with that version's interpreter in place of `python3`:
-
-```bash
-python3 -c 'import sys; print("// Code generated from sys.stdlib_module_names on Python %d.%d. DO NOT EDIT.\n\npackage codegraph\n\n// pythonStdlib is every standard-library module name, lowercased: an\n// import of one is external unless the main root holds it.\nvar pythonStdlib = map[string]bool{" % sys.version_info[:2]); [print("\t\"%s\": true," % m) for m in sorted({m.lower() for m in sys.stdlib_module_names})]; print("}")' > go/internal/codegraph/pystdlib.go && gofmt -w go/internal/codegraph/pystdlib.go
-```
 
 ## Rules
 
