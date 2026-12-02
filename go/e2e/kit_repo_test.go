@@ -489,11 +489,11 @@ func TestKitRepo(t *testing.T) {
 		notMigrated := []string{
 			"aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
 			"claude-code-mods-patterns", "cpp-patterns", "csharp-patterns",
-			"docker-patterns", "drf-patterns", "fastapi-patterns",
+			"docker-patterns", "drf-patterns",
 			"flask-patterns", "git-patterns", "grape-patterns", "java-patterns",
 			"kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
 			"monitoring-patterns", "opentofu-patterns",
-			"php-patterns", "python-patterns", "rails-patterns", "ruby-patterns", "rust-patterns",
+			"php-patterns", "rails-patterns", "ruby-patterns", "rust-patterns",
 			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.

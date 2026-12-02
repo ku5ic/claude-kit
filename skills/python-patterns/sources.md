@@ -6,95 +6,100 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### References
 
+- Python versions and support: https://devguide.python.org/versions/
+- Python downloads: https://www.python.org/downloads/
+- What's New: https://docs.python.org/3/whatsnew/
 - PEP index: https://peps.python.org/
-- Python `What's New` (current stable): https://docs.python.org/3/whatsnew/
-- mypy command line: https://mypy.readthedocs.io/en/stable/command_line.html
-- mypy config (per-module overrides): https://mypy.readthedocs.io/en/stable/config_file.html
-- pyright configuration: https://microsoft.github.io/pyright/
-- Ruff rules: https://docs.astral.sh/ruff/rules/
-- uv docs: https://docs.astral.sh/uv/
-- PyPA src vs flat: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
-- Pydantic v2 models: https://pydantic.dev/docs/validation/latest/concepts/models/
+- Typing best practices: https://typing.python.org/en/latest/reference/best_practices.html
+- mypy: https://mypy.readthedocs.io/en/stable/
+- pyright configuration: https://raw.githubusercontent.com/microsoft/pyright/main/docs/configuration.md
+- Ruff: https://docs.astral.sh/ruff/
+- uv: https://docs.astral.sh/uv/
+- Poetry: https://python-poetry.org/docs/
+- PyPA packaging guides: https://packaging.python.org/en/latest/
+- Pydantic v2: https://pydantic.dev/docs/validation/latest/
 
 ### Version notes
 
-Checked: 2026-11-26 against https://www.python.org/downloads/, https://docs.python.org/3.15/whatsnew/3.15.html and https://docs.python.org/3/library/asyncio-task.html
+Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.python.org/downloads/ and https://docs.python.org/3.15/whatsnew/3.15.html
 
-- 3.15 (2026-10-09, latest 3.15.2): typing additions PEP 747 `TypeForm`, PEP 728 `TypedDict(closed=True, extra_items=...)`, PEP 800 disjoint bases; PEP 810 lazy imports; UTF-8 default encoding (PEP 686). Not yet guidance here. Also corrected: `gather` does not cancel siblings, `anyio.move_on_after` is a plain `with`, zero-cost `try` is bpo-40222.
-- 3.14 (2025-10-07, latest 3.14.10): deferred annotation evaluation by default (PEP 649); `from __future__ import annotations` on a deprecation path (PEP 749); free-threaded build officially supported (PEP 779), 5-10% single-threaded penalty, not the default build.
-- 3.13: free-threaded build experimental (PEP 703). Once 3.13 reaches EOL the floor here moves and the `from __future__` paragraph can go.
+- 3.15 (2026-10-09, latest 3.15.2): UTF-8 default encoding (PEP 686), `strptime` `%d` without a year raises, `sqlite3.connect()` keyword-only, `__cached__` removed. Typing additions (PEP 747, 728, 800), `lazy import` (PEP 810), `sentinel`, and `frozendict` are additions with no entry. 3.11 to 3.13 are security-only; 3.11 ends 2027-10.
+- 3.14 (2025-10-07, latest 3.14.10): deferred annotations (PEP 649), the future import deprecated (PEP 749), free-threaded build supported (PEP 779), `forkserver` default on Unix other than macOS, `get_event_loop()` raises.
+- 3.13 (2024-10-07, latest 3.13.18): free-threaded build experimental (PEP 703), PEP 594 modules removed.
 
-### Left to linters
+### Claims
 
-Checked: 2026-11-11 with ruff 0.17.4 defaults (`uvx ruff check`, no config, no `--select`) on a probe package. These rules were dropped because a default rule reports them; don't add them back.
+- Default 3.11, 3.15 current: https://devguide.python.org/versions/, https://www.python.org/downloads/
 
-- ruff `E722` reports a bare `except`.
-- ruff `S110` reports `except Exception: pass`.
-- ruff `B006` reports a mutable default argument.
-- ruff `UP006` reports a `typing` alias such as `List[int]` where the built-in generic works.
-- ruff `ASYNC251` reports `time.sleep` in `async def`.
-- ruff `ASYNC210` reports a blocking HTTP call such as `requests.get` in `async def`.
-- ruff `ASYNC230` reports a sync `open` in `async def`.
+## reference/upgrades.md
 
-Not caught by defaults, so kept: `from x import *` (`F403` is off), `== None` (`E711` is off), a missing `raise ... from` (`B904` is off), `logger.error(str(e))` (`TRY400` is off), a bare `# type: ignore` (`PGH003` is off), `os.path` (`PTH118` is off), relative imports (`TID252` is off), PEP 695 generics (`UP046` fires only with a 3.12+ target).
+### Claims
 
-Three rules stay even though a default rule fires on one form of them, because the rule also covers forms the check misses. `PYI019` reports a `TypeVar` bound to the class where `Self` works, but not a quoted class name. `UP033` reports `lru_cache(maxsize=None)`, but not a hand-rolled memo. `RUF007` reports `zip(xs, xs[1:])`, but not a hand-rolled pairs loop.
+- 3.15 rows: https://docs.python.org/3.15/whatsnew/3.15.html
+- 3.14 rows: https://docs.python.org/3.14/whatsnew/3.14.html
+- 3.13 rows: https://docs.python.org/3.13/whatsnew/3.13.html
+- 3.12 row: https://docs.python.org/3.12/whatsnew/3.12.html
+- ruff 0.17 and 0.16 rows: https://raw.githubusercontent.com/astral-sh/ruff/main/CHANGELOG.md, https://raw.githubusercontent.com/astral-sh/ruff/main/changelogs/0.16.x.md
+- mypy 2.0 row: https://mypy.readthedocs.io/en/stable/changelog.html
+- uv 0.8.18 row: https://raw.githubusercontent.com/astral-sh/uv/main/changelogs/0.8.x.md
+- Poetry 2.0 row: https://python-poetry.org/docs/pyproject/
 
 ## reference/anti-patterns.md
 
-### References
+### Claims
 
-- Ruff rules: https://docs.astral.sh/ruff/rules/
-- Python 3.13 free-threaded build: https://docs.python.org/3/whatsnew/3.13.html#free-threaded-cpython
-- Python 3.14 free-threaded improvements: https://docs.python.org/3/whatsnew/3.14.html
-- PEP 703 (optional GIL): https://peps.python.org/pep-0703/
-- PEP 779 (official support): https://peps.python.org/pep-0779/
+- Bare `except`, `== None`, `if value:`, wildcard imports: https://peps.python.org/pep-0008/
+- `except Exception: pass`, `except Exception`: kit choice for the boundary rule, 909e23e9; rules: https://docs.astral.sh/ruff/default-rules/
+- `raise ... from`: https://docs.python.org/3/tutorial/errors.html
+- `logger.exception`: https://docs.python.org/3/library/logging.html
+- Mutable default: https://docs.python.org/3/tutorial/controlflow.html
+- Blocking calls in `async def`: https://docs.python.org/3/library/asyncio-dev.html, https://docs.python.org/3/library/asyncio-task.html
+- `asyncio.run()` in a running loop: https://docs.python.org/3/library/asyncio-runner.html
+- Unreferenced tasks, swallowed `CancelledError`: https://docs.python.org/3/library/asyncio-task.html
+- Shared mutable state under threads: https://docs.python.org/3/howto/free-threading-python.html
+- `typing` aliases: https://docs.python.org/3/library/typing.html
+- `# type: ignore` codes: https://mypy.readthedocs.io/en/stable/error_codes.html, https://mypy.readthedocs.io/en/stable/error_code_list2.html
+- `Any` in a public signature: kit choice, 909e23e9; https://typing.python.org/en/latest/reference/best_practices.html
+- `cast`: kit choice, 909e23e9; https://docs.python.org/3/library/typing.html
+- `TypedDict` at runtime: https://docs.python.org/3/library/typing.html
+- Pydantic v1 methods: https://pydantic.dev/docs/validation/latest/get-started/migration/
+- Rule names and defaults: https://docs.astral.sh/ruff/rules/, https://docs.astral.sh/ruff/default-rules/
 
-## reference/async.md
+## reference/practices.md
 
-### References
+### Claims
 
-- `asyncio.TaskGroup`: https://docs.python.org/3/library/asyncio-task.html#asyncio.TaskGroup
-- PEP 654 (exception groups): https://peps.python.org/pep-0654/
-- anyio cancellation: https://anyio.readthedocs.io/en/stable/cancellation.html
+- PEP 695 syntax: https://peps.python.org/pep-0695/
+- `Self`: https://peps.python.org/pep-0673/
+- Abstract argument types: https://typing.python.org/en/latest/reference/best_practices.html
+- `Annotated`: https://docs.python.org/3/library/typing.html
+- Strict baseline: kit choice, 909e23e9; https://mypy.readthedocs.io/en/stable/existing_code.html
+- mypy overrides and precedence: https://mypy.readthedocs.io/en/stable/config_file.html, https://mypy.readthedocs.io/en/stable/existing_code.html
+- `TaskGroup` and `gather`: https://docs.python.org/3/library/asyncio-task.html
+- anyio: kit choice, 909e23e9; https://anyio.readthedocs.io/en/stable/cancellation.html
+- `AppError`: kit choice, 909e23e9; deriving from `Exception`: https://peps.python.org/pep-0008/
+- `with` and `try`/`finally`: https://docs.python.org/3/tutorial/errors.html
+- Frozen dataclasses: kit choice, 909e23e9; https://docs.python.org/3/library/dataclasses.html
+- `batched`, `pairwise`: https://docs.python.org/3/library/itertools.html
+- `StrEnum`: https://docs.python.org/3/library/enum.html
+- `cache` and methods: https://docs.python.org/3/library/functools.html, https://docs.python.org/3/faq/programming.html
+- `pathlib`: kit choice, 909e23e9; https://docs.python.org/3/library/pathlib.html
+- `contextmanager`: kit choice, 909e23e9; https://docs.python.org/3/library/contextlib.html
+- Trust boundaries: kit choice, 909e23e9; `Field`, discriminated unions: https://pydantic.dev/docs/validation/latest/concepts/fields/, https://pydantic.dev/docs/validation/latest/concepts/unions/
+- `src` layout: kit choice, 909e23e9; https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
+- `pyproject.toml`: https://packaging.python.org/en/latest/guides/writing-pyproject-toml/; tool config: kit choice, 909e23e9; precedence: https://docs.pytest.org/en/stable/reference/customize.html, https://raw.githubusercontent.com/microsoft/pyright/main/docs/configuration.md
+- uv, Poetry, lockfiles: kit choice, 909e23e9; `requirements.txt`: kit choice, 909e23e9; https://docs.astral.sh/uv/, https://docs.astral.sh/uv/concepts/projects/layout/, https://python-poetry.org/docs/basic-usage/
+- Imports: https://peps.python.org/pep-0008/; relative imports: kit choice, 909e23e9
+- `__init__.py` and `__all__`: kit choice, 909e23e9
+- Circular imports: https://docs.python.org/3/faq/programming.html, https://github.com/thebjorn/pydeps
+- `py.typed`: https://peps.python.org/pep-0561/, https://typing.python.org/en/latest/spec/distributing.html
+- Namespace packages: https://peps.python.org/pep-0420/, https://packaging.python.org/en/latest/guides/packaging-namespace-packages/; when to use one: kit choice, 909e23e9
 
-## reference/common-patterns.md
+## reference/tooling.md
 
-### References
+### Claims
 
-- Python `What's New` (current stable): https://docs.python.org/3/whatsnew/
-- Pydantic v2 models: https://pydantic.dev/docs/validation/latest/concepts/models/
-- Pydantic v2 fields: https://pydantic.dev/docs/validation/latest/concepts/fields/
-- Pydantic v2 unions: https://pydantic.dev/docs/validation/latest/concepts/unions/
-
-## reference/errors.md
-
-### References
-
-- PEP 654 (exception groups): https://peps.python.org/pep-0654/
-- PEP 657 (fine-grained tracebacks): https://peps.python.org/pep-0657/
-- Python tutorial (errors and exceptions): https://docs.python.org/3/tutorial/errors.html
-
-## reference/project-layout.md
-
-### References
-
-- PyPA src vs flat layout: https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/
-- PEP 518 (build system requirements): https://peps.python.org/pep-0518/
-- PEP 621 (project metadata): https://peps.python.org/pep-0621/
-- PEP 561 (typed package marker): https://peps.python.org/pep-0561/
-- PEP 420 (implicit namespace packages): https://peps.python.org/pep-0420/
-- uv docs: https://docs.astral.sh/uv/
-- Poetry docs: https://python-poetry.org/docs/
-
-## reference/typing.md
-
-### References
-
-- PEP 649 (deferred annotation evaluation): https://peps.python.org/pep-0649/
-- PEP 673 (`Self`): https://peps.python.org/pep-0673/
-- PEP 695 (type parameter syntax): https://peps.python.org/pep-0695/
-- mypy command line: https://mypy.readthedocs.io/en/stable/command_line.html
-- mypy config (per-module overrides): https://mypy.readthedocs.io/en/stable/config_file.html
-- pyright configuration: https://microsoft.github.io/pyright/
-- Ruff rules: https://docs.astral.sh/ruff/rules/
+- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/; format: https://docs.astral.sh/ruff/formatter/
+- mypy 2.4.1 and `--strict`: https://pypi.org/project/mypy/, https://mypy.readthedocs.io/en/stable/command_line.html
+- pyright 1.1.414: https://github.com/microsoft/pyright/releases, https://raw.githubusercontent.com/microsoft/pyright/main/docs/configuration.md
+- pydeps 3.0.9: https://pypi.org/project/pydeps/
