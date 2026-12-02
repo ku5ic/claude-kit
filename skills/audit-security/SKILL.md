@@ -24,7 +24,7 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 ## Procedure
 
 1. Stack is in the `<repo-context>` block from the `SubagentStart` hook.
-2. Load the security-patterns skill. Read its `anti-patterns.md` and `secrets.md`, and every other reference its table names for the detected stack.
+2. Load the security-patterns skill. Read every reference its table names.
 3. Secrets in the tree: `gitleaks dir --no-banner --redact <target>`.
 4. Secrets in history, for a whole-repo target: `trufflehog git file://. --no-verification --no-update`. Why the flag: [reference/scanners.md](reference/scanners.md).
 5. Read the code that takes outside input: routes, handlers, views, serializers, form and upload handling, and anything that builds SQL, shell, HTML, or a URL from it. In a directory, find them with `rg` for the framework's route and handler markers before reading.

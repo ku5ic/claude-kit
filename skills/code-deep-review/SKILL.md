@@ -43,7 +43,7 @@ Run each pass, fanning out per `skills/kit-rules/reference/subagents.md` section
 | Tests                      | `test-patterns`. For each changed behavior, name the assertion that fails without it. None found is a finding                                                                                         |
 | Precedent                  | how the repo already solves the same thing, per `skills/kit-rules/reference/change.md` section 2. A second way of doing a solved thing is a finding                                                   |
 | Errors and observability   | the target alone: an error swallowed, logged and dropped, or rethrown without its cause; a failure with no log or metric to find it by; a log line missing the identifier needed to trace one request |
-| Security                   | `security-patterns`: its `anti-patterns.md` and the reference for each surface the target touches                                                                                                     |
+| Security                   | `security-patterns`: its `anti-patterns.md` and `practices.md`                                                                                                                                        |
 | Functionality              | its [reference/checklist.md](reference/checklist.md) Functionality bullet                                                                                                                             |
 | Documentation and comments | its [reference/checklist.md](reference/checklist.md) Documentation and Comments bullets                                                                                                               |
 

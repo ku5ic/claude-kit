@@ -18,7 +18,7 @@ Enforced by: `vue/require-v-for-key`, on by default in `flat/essential`.
 
 ## `<div v-html="comment.body">`
 
-`failure`. Dynamic HTML is an easy XSS vector, so use `v-html` only on trusted content and never on user-provided content. Render the value as text with `{{ }}`. The rest of the client-side XSS surface is in security-patterns `reference/frontend.md`.
+`failure`. Dynamic HTML is an easy XSS vector, so use `v-html` only on trusted content and never on user-provided content. Render the value as text with `{{ }}`. The rest of the client-side XSS surface is in security-patterns `reference/anti-patterns.md`.
 
 Enforced by: `vue/no-v-html`, on as a warning in `flat/recommended` only.
 

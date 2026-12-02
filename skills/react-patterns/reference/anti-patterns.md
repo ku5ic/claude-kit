@@ -158,6 +158,6 @@ Enforced by: `react/jsx-no-constructed-context-values`, off by default.
 
 ## `dangerouslySetInnerHTML={{ __html: userInput }}`
 
-`failure`. Unsanitized HTML is an XSS hole. Render the value as text, or pass only trusted, sanitized markup. The rest of the client-side XSS surface is in security-patterns `reference/frontend.md`.
+`failure`. Unsanitized HTML is an XSS hole. Render the value as text, or pass only trusted, sanitized markup. The rest of the client-side XSS surface is in security-patterns `reference/anti-patterns.md`.
 
 Enforced by: `react/no-danger`, off by default.
