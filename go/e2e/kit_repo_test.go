@@ -491,9 +491,9 @@ func TestKitRepo(t *testing.T) {
 			"claude-code-mods-patterns", "cpp-patterns", "csharp-patterns",
 			"docker-patterns",
 			"git-patterns", "java-patterns",
-			"kotlin-patterns", "laravel-patterns", "mermaid-patterns",
+			"kotlin-patterns", "mermaid-patterns",
 			"opentofu-patterns",
-			"php-patterns", "rust-patterns",
+			"rust-patterns",
 			"security-patterns", "spring-boot-patterns", "sql-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
