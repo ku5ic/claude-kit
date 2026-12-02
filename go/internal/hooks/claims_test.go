@@ -597,8 +597,8 @@ func TestClaimsMessageClipsByCharacter(t *testing.T) {
 
 // A new skill's or agent's report kind would otherwise skip the check.
 // unslop's is the user's own draft, and prompt's a prompt, neither a set of
-// claims. A kind ends at any character a kind can't hold, a backtick
-// included.
+// claims. skill's names a folder of research reports, not a report. A kind
+// ends at any character a kind can't hold, a backtick included.
 func TestCheckedReportsCoverEverySkillsReport(t *testing.T) {
 	kind := regexp.MustCompile("kit scratch-dir ([a-z0-9-]+)(?:[^a-z0-9-]|$)")
 	skills, _ := filepath.Glob(filepath.Join("..", "..", "..", "skills", "*", "SKILL.md"))
@@ -613,7 +613,7 @@ func TestCheckedReportsCoverEverySkillsReport(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range kind.FindAllStringSubmatch(string(text), -1) {
-			if m[1] != "unslop" && m[1] != "prompt" && !slices.Contains(checkedReports, m[1]) {
+			if !slices.Contains([]string{"unslop", "prompt", "skill"}, m[1]) && !slices.Contains(checkedReports, m[1]) {
 				t.Errorf("%s writes a %q report, missing from checkedReports", name, m[1])
 			}
 		}
