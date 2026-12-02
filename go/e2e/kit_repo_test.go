@@ -493,8 +493,7 @@ func TestKitRepo(t *testing.T) {
 			"git-patterns",
 			"mermaid-patterns",
 			"opentofu-patterns",
-			"rust-patterns",
-			"security-patterns", "spring-boot-patterns", "sql-patterns",
+			"security-patterns", "sql-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
 		owners := []string{"test-patterns"}

@@ -13,58 +13,75 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-28 against https://spring.io/blog/2026/11/19/spring-boot-4-2-0-available-now
+Checked: 2026-12-02 against https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
 
-- 4.2.0 (2026-11-19): Framework 7.1, Java 17 to 27, Kotlin 2.2. Deprecates `RestTemplate` and `TestRestTemplate` support. OSS support to 2027-12-31.
-- 4.1.0 (2026-06-10): Framework 7.0.11 or later. Derby support deprecated, layertools jar mode removed.
-- 4.0.0 (2025-11-20): Framework 7.0, Jakarta EE 11, Servlet 6.1, Jackson 3, split starters. OSS support to 2026-12-31.
-- 3.5.0 (2025-05-22): the last 3.x line, Framework 6.2. OSS support ended 2026-06-30, commercial to 2032-06-30.
-- A new major or minor ships each May and November.
-
-## reference/beans.md
+- 4.2.0 (2026-11-19): Framework 7.1, Security 7.2. `RestTemplate` and `TestRestTemplate` support deprecated; forwarded-header and GraphQL defaults changed. OSS support to 2027-12-31.
+- 4.1.0 (2026-06-10): Framework 7.0. LiveReload and Derby deprecated. OSS support to 2027-07-31.
+- 4.0.0 (2025-11-20): Framework 7.0, Security 7.0, Jackson 3, split starters. OSS support to 2026-12-31.
+- 3.5's OSS support ended 2026-06-30. 4.3 isn't out.
 
 ### Claims
 
-- Injection, constructor injection: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html
-- Injection, main class placement: https://docs.spring.io/spring-boot/reference/using/structuring-your-code.html
-- Configuration properties: https://docs.spring.io/spring-boot/reference/features/external-config.html and, for 3.0, https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide
-- Proxies, `@Transactional`: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
-- Proxies and Async and scheduled methods, `@Async` and `@Scheduled`: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
-- Async and scheduled methods, virtual threads: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.2-Release-Notes
-
-## reference/clients.md
-
-### Claims
-
-- `RestClient` and `JdbcClient` in Framework 6.1: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-6.1-Release-Notes
-- `RestTemplate` deprecated: https://docs.spring.io/spring-framework/reference/integration/rest-clients.html and, for Boot 4.2, https://spring.io/blog/2026/11/19/spring-boot-4-2-0-available-now
-- JSpecify: https://docs.spring.io/spring-framework/reference/core/null-safety.html
-- `SecurityFilterChain`: https://spring.io/blog/2022/02/21/spring-security-without-the-websecurityconfigureradapter and https://spring.io/blog/2022/11/21/spring-security-5-8-and-6-0-are-now-ga/
-- `JdbcClient` auto-configuration: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.2-Release-Notes
-- `@HttpExchange` and API versioning in Framework 7: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.0-Release-Notes
-- API versioning properties and HTTP service clients in Boot 4.0: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Release-Notes
+- Default 4.2 on Framework 7.1, and the Framework each line brings: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes, https://docs.spring.io/spring-boot/system-requirements.html, https://docs.spring.io/spring-boot/4.1/system-requirements.html, https://docs.spring.io/spring-boot/3.5/system-requirements.html
+- Support dates: https://api.spring.io/projects/spring-boot/generations
 
 ## reference/upgrades.md
 
 ### Claims
 
-- 3.x to 4.0: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
-- Framework 7 removals: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.0-Release-Notes
-- 3.5: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.5-Release-Notes
-- 3.4: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.4-Release-Notes
-- 3.0: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide
+- Boot 4.2 rows: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
+- Framework 7.1 row: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes and https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html
+- Boot 4.1 rows: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes
+- Boot 4.0 rows: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+- Framework 7.0 row: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.0-Release-Notes and https://docs.spring.io/spring-framework/reference/core/null-safety.html
+- Security 7.0 row: https://docs.spring.io/spring-security/reference/6.5/migration-7/configuration.html and https://docs.spring.io/spring-security/reference/6.5/migration-7/web.html
+- Boot 3.5 row: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.5-Release-Notes
+- Boot 3.4 row: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.4-Release-Notes
+- Boot 3.0 row: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.0-Migration-Guide
 
 ## reference/anti-patterns.md
 
 ### Claims
 
-- Actuator exposure, CSRF: https://docs.spring.io/spring-boot/reference/actuator/endpoints.html
+- Actuator exposure: https://docs.spring.io/spring-boot/reference/actuator/endpoints.html
 - H2 console: https://docs.spring.io/spring-boot/reference/data/sql.html
 - DevTools: https://docs.spring.io/spring-boot/reference/using/devtools.html
-- Self-invocation, `@Transactional`: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
-- Self-invocation and `void` `@Async`: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
-- `spring.jpa.open-in-view`: https://docs.spring.io/spring-boot/appendix/application-properties/index.html and https://raw.githubusercontent.com/spring-projects/spring-boot/v4.2.0/module/spring-boot-jpa/src/main/java/org/springframework/boot/jpa/autoconfigure/JpaBaseConfiguration.java
-- Default package: https://docs.spring.io/spring-boot/reference/using/structuring-your-code.html
+- Generated password: https://docs.spring.io/spring-boot/reference/web/spring-security.html
 - Secrets: https://docs.spring.io/spring-boot/reference/features/external-config.html
-- `RestTemplate`: https://docs.spring.io/spring-framework/reference/integration/rest-clients.html
-- `@MockBean`: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.4-Release-Notes and https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.0-Migration-Guide
+- CSRF: https://docs.spring.io/spring-security/reference/features/exploits/csrf.html and https://docs.spring.io/spring-boot/reference/actuator/endpoints.html
+- CORS credentials: https://docs.spring.io/spring-framework/reference/web/webmvc-cors.html
+- Request rules: https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html
+- Method security: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
+- Password encoding: https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html
+- Binding onto entities: https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html
+- SpEL: https://docs.spring.io/spring-framework/reference/core/expressions/evaluation.html
+- Self-invocation, `@PostConstruct`, rollback rules, interface annotations: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html and https://docs.spring.io/spring-framework/reference/integration/scheduling.html
+- `void` `@Async` and the executor queue: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
+- Prototype in singleton: https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html
+- `spring.jpa.open-in-view`: https://docs.spring.io/spring-boot/reference/data/sql.html, https://docs.spring.io/spring-boot/appendix/application-properties/index.html, https://raw.githubusercontent.com/spring-projects/spring-boot/v4.2.0/module/spring-boot-jpa/src/main/java/org/springframework/boot/jpa/autoconfigure/JpaBaseConfiguration.java
+- `like` and `JpaSort.unsafe`: https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html
+- Default package: https://docs.spring.io/spring-boot/reference/using/structuring-your-code.html and https://raw.githubusercontent.com/spring-projects/spring-boot/v4.2.0/core/spring-boot/src/main/java/org/springframework/boot/context/ConfigurationWarningsApplicationContextInitializer.java
+- `RANDOM_PORT` transactions: https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html
+- Enforced by, Find Security Bugs: https://find-sec-bugs.github.io/bugs.htm and https://raw.githubusercontent.com/find-sec-bugs/find-sec-bugs/version-1.14.0/findsecbugs-plugin/src/main/resources/metadata/findbugs.xml
+- Enforced by, `S6809`, `S4502`, and `S5122`: https://raw.githubusercontent.com/SonarSource/sonar-java/master/sonar-java-plugin/src/main/resources/org/sonar/l10n/java/rules/java/S6809.html, its `S4502.html` and `S5122.html` siblings, and the profile markers under https://github.com/SonarSource/sonar-java/tree/master/sonar-java-plugin/src/main/resources/profiles/Sonar_way
+
+## reference/practices.md
+
+### Claims
+
+- Constructor injection: https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html; `S6813`: the Sonar way profile markers above
+- Constructor binding: https://docs.spring.io/spring-boot/reference/features/external-config.html
+- `@Transactional` visibility: https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html
+- `@Scheduled`: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
+- Virtual threads: https://docs.spring.io/spring-boot/reference/features/spring-application.html, https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html, https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-3.2-Release-Notes
+- `permitAll`: https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html
+- `@PreAuthorize`: https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html
+
+## reference/tooling.md
+
+### Claims
+
+- Find Security Bugs detectors: https://raw.githubusercontent.com/find-sec-bugs/find-sec-bugs/version-1.14.0/findsecbugs-plugin/src/main/resources/metadata/findbugs.xml
+- SonarQube Java 9.0: https://github.com/SonarSource/sonar-java/releases/tag/9.0.0.60184
+- Properties migrator: https://docs.spring.io/spring-boot/upgrading.html
+- OpenRewrite: https://github.com/openrewrite/rewrite-spring, https://github.com/openrewrite/rewrite-spring/releases/tag/v6.72.0, https://github.com/openrewrite/rewrite-maven-plugin/releases/tag/v6.81.0, https://github.com/openrewrite/rewrite-gradle-plugin/releases/tag/v7.44.1
