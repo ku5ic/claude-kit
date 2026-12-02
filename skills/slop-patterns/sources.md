@@ -18,7 +18,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 - blader/humanizer (community, weaker evidence): https://github.com/blader/humanizer
 - Anthropic frontend-design skill: https://github.com/anthropics/skills/tree/main/skills/frontend-design
 - Anthropic, Harness design for long-running apps: https://www.anthropic.com/research/harness-design-long-running-apps
-- Taking Responsibility for AI-Generated Content, the company page behind the reader-cost checks in `reference/principles.md`.
+- Taking Responsibility for AI-Generated Content, the company page behind the reader-cost checks in SKILL.md, Before writing.
 
 ### Version notes
 

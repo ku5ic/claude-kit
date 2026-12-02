@@ -5,22 +5,49 @@ description: Design and code-level checks for modularity, size, nesting, naming,
 
 # Engineering fundamentals
 
-Concrete checks that turn the principles in `skills/kit-rules/reference/change.md` into questions with observable answers. The principles themselves (minimal change, existing patterns, KISS, YAGNI, DRY, SOLID, comments, dead code) live in that rule; this skill never restates or overrides them.
+Concrete checks that turn the principles in `skills/kit-rules/reference/change.md` into questions with observable answers. KISS, YAGNI, DRY, and each letter of SOLID, with the test for each, are in its section 8; this skill applies them and never restates them. Apply only what fits, and don't pad findings to fill sections.
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them. Apply only what fits, and don't pad findings to fill sections.
+## Every function or file you write or review
+
+- Run each test in `change.md` section 8 on what you wrote. A breach is a finding named by its principle, the test it fails, and its cost.
+- A function whose name needs an "and" does two jobs. Split it.
+- A name says what, not how: `validatePaymentBatch`, never `processItems`.
+- A literal beyond `0`, `1`, `-1`, `""`, or an obvious enum gets a named constant, with a comment only when its origin isn't obvious (`change.md` section 5).
+- Two stores of the same data kept in sync are one too many. Keep one source of truth.
+- Every error path is deliberate. A bare catch that swallows the error is a `failure`. `try/finally` without `catch` is fine when cleanup is the goal.
+- Size and coupling are the numbers in [reference/metric-thresholds.md](reference/metric-thresholds.md), and no others.
+
+## Adding behavior or fixing a bug
+
+Red-green-refactor, one behavior per turn, each turn ending with every test green. It applies to new behavior and bug fixes with a test seam. A pure refactor has no red step, since the existing tests guard it (`change.md` section 6).
+
+<!-- chat: skip -->
+
+A change no test can reach gets the runtime pass instead (`skills/kit-rules/reference/verify.md` section 2).
+
+<!-- chat: end -->
+
+1. Red. Write the smallest test for the next behavior and run it. It fails on its assertion; a failure from setup, an import, or a compile error proves nothing yet. A test that passes before the change tests something else. For a bug fix, the red test is the reproduction.
+2. Green. Write the least code that makes it pass, sized per `change.md` section 1, and run it with its neighbors. No cleanup yet.
+3. Refactor. Required, since first green is never done. Re-read what green added against `change.md` sections 4, 8, 9, and 10, then improve its shape with every test green and the tests unchanged, running them after each move. End by naming what the pass changed, or why nothing needed to.
+4. Then the next behavior.
+
+In review, a bug fix whose test passes against the code before the fix is a `warning`.
+
+<!-- chat: skip -->
+
+How to design the test itself is `test-patterns`.
+
+<!-- chat: end -->
+
+## Lookups
+
+Before the step a row names, read its file.
 
 | Before                                                 | Read                                                                                 |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
 | Planning non-trivial work from a request or a ticket   | [reference/requirements-clarity.md](reference/requirements-clarity.md)               |
 | Planning a change or reviewing a design                | [reference/design-integrity.md](reference/design-integrity.md)                       |
-| Writing or reviewing a function or a file              | [reference/code-level-integrity.md](reference/code-level-integrity.md)               |
 | Judging whether a function, file, or module is too big | [reference/metric-thresholds.md](reference/metric-thresholds.md)                     |
 | Restructuring code that grew, spread, or repeats       | [reference/design-patterns.md](reference/design-patterns.md)                         |
 | Reviewing whether a change is right                    | [reference/verification-and-validation.md](reference/verification-and-validation.md) |
-| Adding behavior or fixing a bug                        | [reference/red-green-refactor.md](reference/red-green-refactor.md)                   |
-
-<!-- chat: skip -->
-
-Test design is `test-patterns`.
-
-<!-- chat: end -->

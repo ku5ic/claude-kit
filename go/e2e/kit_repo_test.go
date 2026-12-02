@@ -439,6 +439,21 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	// The guard blocks these, so the text every session loads lists them;
+	// the lexicon stays their owner.
+	t.Run("slop-patterns' SKILL.md lists every rule a block tier holds", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		skill := Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md"))
+		for _, rule := range cfg.Slop.Rules {
+			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && !strings.Contains(skill, "| `"+rule.ID+"`") {
+				t.Errorf("skills/slop-patterns/SKILL.md has no row for blocking rule %s (kit.d/slop.yml)", rule.ID)
+			}
+		}
+	})
+
 	// Where a language lives in the kit: every language code-graph reads
 	// imports of, the slop guard reads comments of and skill_file_map
 	// loads engineering-fundamentals for. /add-language follows this list.

@@ -53,11 +53,17 @@ Applies to bug fixes, patches, and "make X work". Not to new features or to refa
 
 ## 8. Principles
 
-- KISS: complexity that isn't obvious gets one sentence on why it earns its place.
-- YAGNI: no code, config, or abstraction for a call site that doesn't exist yet.
-- DRY: duplication along a stable axis gets merged. Copies with divergent lifecycles stay apart.
-- SOLID: one reason to change per unit. No interface whose only implementation is its only caller.
-- A finding names the principle and its concrete cost.
+Each principle is a test with an observable answer. A finding names the principle, the test it fails, and its concrete cost.
+
+- KISS (keep it simple). Complexity that isn't obvious gets one sentence on why it earns its place. Of two designs that both work, the one with fewer moving parts wins.
+- YAGNI (you aren't gonna need it). No code, config, parameter, or abstraction for a call site that doesn't exist yet.
+- DRY (don't repeat yourself). One piece of knowledge, such as a rule, a constant, or a format, has one owner, and duplication along a stable axis gets merged. Copies with divergent lifecycles stay apart.
+- SOLID, one test per letter:
+  - S (single responsibility). A function, type, or module has one reason to change. It can be described in one sentence without "and".
+  - O (open/closed). A new case, such as a kind, a format, or a provider, is added as new code or a new table row, not as an edit to a switch in several places.
+  - L (Liskov substitution). An implementation works everywhere its interface or base type is accepted. No override that throws "not supported", rejects inputs the base accepts, or returns less than the base promises.
+  - I (interface segregation). An interface holds only what its callers use. A caller that implements or mocks a method it never calls means the interface is too wide.
+  - D (dependency inversion). Logic depends on a small interface it owns, not on a concrete database, clock, or HTTP client, and its caller passes the implementation in. No interface whose only implementation is its only caller; a second implementation or a test double justifies one.
 
 ## 9. What counts as over-engineering
 

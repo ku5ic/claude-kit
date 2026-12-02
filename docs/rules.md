@@ -127,3 +127,11 @@ Every skill with references lists them in a "Before | Read" table: an action, th
 **Bare `kit`.** Permission allows are written against the bare command, so a pathful or wrapped call misses them and prompts.
 
 **Never the project root.** A stray file pollutes `git status`, risks being committed, and lands in every clone. The bash guard asks before a write into the current directory, and the download guard keeps `curl` and `wget` output in scratch.
+
+## Slop
+
+**Where tells come from.** A model drifts toward the statistical average, and preference tuning pushes it toward prose nobody objects to. The specific, rare fact gets swapped for a generic claim that sounds important, so the text is less specific and more inflated at once. That one pattern sits under most tells, which is why slop-patterns says to hunt it and not the words.
+
+**Why single words don't block.** Each model generation has its own overused words. A word that marks 2024 output is ordinary by 2026, and people pick up model vocabulary too. So the lexicon counts era words only as a cluster (tier 3, density only). Structural patterns, such as the empty "-ing" clause, the importance claim, and the copula swap, last across generations, so they're tier 2 and block.
+
+**The blocking list sits in SKILL.md.** In the 30 days to 2026-12-02, slop-patterns loaded 458 times and was injected into 669 subagents, while its reference files were read 46 times, and the slop guard blocked 163 writes, 108 of them from subagents. The SKILL.md then named no tell, so the tier 1 and 2 rules moved into it, and `go/e2e/kit_repo_test.go` checks that every one is listed.

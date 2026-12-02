@@ -26,7 +26,7 @@ Each tell below has a rule in the lexicon unless its Rule cell says otherwise: `
 
 ## Vocabulary
 
-Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; four era words in two sentences is the model's voice. Rewrite the passage, don't delete the words one by one: [principles.md](principles.md) says why.
+Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; four era words in two sentences is the model's voice. Rewrite the passage, and don't delete the words one by one.
 
 ## Formatting
 
