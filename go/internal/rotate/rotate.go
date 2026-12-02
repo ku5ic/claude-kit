@@ -327,7 +327,7 @@ func isCheckout(dir string) bool {
 // and not a repository. Under home is judged with links resolved, so a
 // link partway down can't lead out of it.
 func validScratchDir(dir, home string) bool {
-	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !strings.HasPrefix(dir, home+"/") || filepath.Base(dir) != "scratch" {
+	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
 		return false
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
@@ -343,12 +343,22 @@ func validScratchDir(dir, home string) bool {
 	return os.IsNotExist(err)
 }
 
+// underHome is whether dir is under home, as $HOME spells it or as it
+// resolves: project.Root returns a physical path.
+func underHome(dir, home string) bool {
+	if strings.HasPrefix(dir, home+"/") {
+		return true
+	}
+	realHome, err := filepath.EvalSymlinks(home)
+	return err == nil && strings.HasPrefix(dir, realHome+"/")
+}
+
 // Register adds a project scratch dir to the registry, once, so the
 // cwd-less run can prune it. This package owns the registry: Register adds
 // to it and registry rewrites it. A dir outside $HOME is skipped:
 // validScratchDir refuses it on every run.
 func Register(ctx context.Context, paths config.Paths, dir string) error {
-	if home, err := os.UserHomeDir(); err != nil || !strings.HasPrefix(dir, home+"/") {
+	if home, err := os.UserHomeDir(); err != nil || !underHome(dir, home) {
 		return nil
 	}
 	registry := paths.ScratchRegistry()

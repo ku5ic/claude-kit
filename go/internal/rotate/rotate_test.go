@@ -692,4 +692,28 @@ func TestValidScratchDirResolvesLinks(t *testing.T) {
 	if link := filepath.Join(dir, "homelink"); !validScratchDir(filepath.Join(link, "proj", "scratch"), link) {
 		t.Error("a scratch dir under a linked home was refused")
 	}
+	if !validScratchDir(filepath.Join(home, "proj", "scratch"), filepath.Join(dir, "homelink")) {
+		t.Error("a physical scratch dir under a linked home was refused")
+	}
+}
+
+// project.Root returns a physical path, so a home behind a link still
+// registers its projects' scratch dirs.
+func TestRegisterTakesAPhysicalDirUnderALinkedHome(t *testing.T) {
+	dir := physicalTemp(t)
+	home := filepath.Join(dir, "home")
+	testutil.Mkdir(t, home)
+	link := filepath.Join(dir, "homelink")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", link)
+	paths := kitHome(t, home)
+	scratch := filepath.Join(home, "p", ".claude", "scratch")
+	if err := Register(t.Context(), paths, scratch); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.Read(t, paths.ScratchRegistry()); got != scratch+"\n" {
+		t.Errorf("registry = %q, want %q", got, scratch)
+	}
 }
