@@ -1,6 +1,6 @@
 # GitHub
 
-The `gh` CLI. `<repo>` is `owner/repo`; every `gh pr` call passes `-R <repo>`, except the current-branch row, which has no number.
+An operation-to-command lookup for the `gh` CLI, kept as its own host file because other skills cite its rows by name. `<repo>` is `owner/repo`; every `gh pr` call passes `-R <repo>`, except the current-branch row, which has no number.
 
 ## Read
 

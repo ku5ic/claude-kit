@@ -2,68 +2,74 @@
 
 The sources and version notes behind this skill, for `/meta-refresh`. Nothing links here, so a session never loads it.
 
+Apollo docs pages were checked against their source, https://github.com/apollographql/apollo-client/tree/main/docs/source.
+
 ## SKILL.md
 
 ### References
 
 - GraphQL queries and variables: https://graphql.org/learn/queries/
 - Apollo Client docs: https://www.apollographql.com/docs/react/
+- Apollo Client releases: https://github.com/apollographql/apollo-client/releases
 - Apollo Client 4 migration: https://github.com/apollographql/apollo-client/blob/main/docs/source/migrating/apollo-client-4-migration.mdx
+- Apollo's codegen guide: https://www.apollographql.com/docs/react/development-testing/graphql-codegen
 - GraphQL Code Generator client preset: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client
 
 ### Version notes
 
-Checked: 2026-11-26 against npm registry, Context7 /apollographql/apollo-client, and https://github.com/dotansimha/graphql-code-generator/blob/master/packages/presets/client/CHANGELOG.md
+Checked: 2026-11-29 against https://registry.npmjs.org/@apollo/client/latest, https://github.com/apollographql/apollo-client/releases, https://github.com/dotansimha/graphql-code-generator/releases
 
-- @graphql-codegen/client-preset 7.0.0 and @graphql-codegen/cli 8.0.0 (2026-11-07): drop GraphQL 14 and 15 (peer `^16 || ^17`), need Node 22.18+, remove `emitLegacyCommonJSImports` (use `importExtension`). @apollo/client 4.3.8 (2026-11-09), graphql 17.1.0 (2026-11-04): no guidance change.
-- @apollo/client 4.0.0 (2025-08-21): v4 moved React hooks to `@apollo/client/react`, replaced `ApolloError` with `CombinedGraphQLErrors` and a single `error` property, and moved local resolvers to `LocalState`.
-- @graphql-codegen/client-preset 6.2.0 (2026-09-13), @graphql-codegen/cli 7.4.3 (2026-09-24): no guidance change.
-- graphql (graphql-js) 17.0.2; 17.0.0 (2026-06-15) followed 16.14. Server-side changes are out of this pack's scope.
+- @apollo/client 4.3.8 (2026-11-09) `latest`; 4.3.0 (2026-09-11) deprecated `skip` for `skipToken`. Apollo's codegen guide recommends `typescript-operations` over the client preset for Apollo apps, so the default moves; the Guild's docs still lead with the client preset.
+- @graphql-codegen/client-preset 7.0.1 and @graphql-codegen/cli 8.0.0 (2026-11-07): GraphQL 14 and 15 and Node below 22.18 dropped.
+- @apollo/client 4.0.0 (2025-08-21): hooks in `@apollo/client/react`, one `error`, `LocalState`. graphql 17.1.0 (2026-11-04) is `latest`, 16.15.0 `latest-16`; its changes are server-side and out of scope.
 
-### Left to linters
+### Claims
 
-Checked: 2026-11-11 with ESLint 10.14.0 and `js.configs.recommended` from `@eslint/js` 10.0.1, and TypeScript 7.0.2 (`tsc --strict --noEmit`, no extra flags), with @apollo/client 4.3.8 and graphql 16.15.0, on a probe directory. No rule was dropped, because ESLint's defaults reported none of them on the JavaScript probe.
+- 4.3 default, `typescript-operations`: https://registry.npmjs.org/@apollo/client/latest, https://www.apollographql.com/docs/react/development-testing/graphql-codegen
+- Row gating, every-client document rules: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
 
-Not caught by defaults, so kept: a runtime value interpolated into a `gql` template, an anonymous operation, `getContext().getCacheKey` in a link.
+## reference/upgrades.md
 
-Caught by tsc in TypeScript but kept for JavaScript clients: a hook imported from the `@apollo/client` root (`TS2305`), an `ApolloError` import (`TS2305`), `result.errors` (`TS2551`), `error.graphQLErrors` (`TS2339`), `resolvers` passed to `new ApolloClient` (`TS2353`), `fetchPolicy: "cache-and-network"` on `client.query` (`TS2769`).
+### Claims
+
+- Apollo 4.3 and 4.2: https://github.com/apollographql/apollo-client/blob/main/CHANGELOG.md
+- Apollo 4.0 rows: https://github.com/apollographql/apollo-client/blob/main/docs/source/migrating/apollo-client-4-migration.mdx
+- Apollo 3.12 data masking: https://github.com/apollographql/apollo-client/releases/tag/v3.12.0
+- Codegen rows: https://github.com/dotansimha/graphql-code-generator/blob/master/packages/presets/client/CHANGELOG.md, https://github.com/dotansimha/graphql-code-generator/blob/master/packages/graphql-codegen-cli/CHANGELOG.md, https://github.com/dotansimha/graphql-code-generator/blob/master/website/content/docs/migration/operations-and-client-preset-from-5-0.mdx
 
 ## reference/anti-patterns.md
 
 ### Claims
 
-- v3's `errors` and `ApolloError` on Apollo Client 4: https://github.com/apollographql/apollo-client/blob/main/docs/source/migrating/apollo-client-4-migration.mdx
-- A runtime value interpolated into a document: https://graphql.org/learn/queries/
-- An object selected without its identifier field: https://github.com/apollographql/apollo-client/blob/main/docs/source/caching/cache-configuration.mdx
-- `errorPolicy: "all"` handled as all-or-nothing: https://github.com/apollographql/apollo-client/blob/main/docs/agent-skills/apollo-client/references/mutations.md
-- `cache-and-network` passed to `client.query`: https://github.com/apollographql/apollo-client/blob/main/src/core/ApolloClient.ts
-- Hand edits in the codegen output directory: https://github.com/dotansimha/graphql-code-generator/blob/master/website/src/pages/plugins/presets/preset-client.mdx
+- Interpolation: https://graphql.org/learn/queries/, https://github.com/ardatan/graphql-tools/blob/master/packages/graphql-tag-pluck/src/visitor.ts
+- Anonymous operations: https://graphql.org/learn/queries/, https://the-guild.dev/graphql/codegen/docs/guides/react-vue
+- Identifiers, `keyFields`, `cache.identify`: https://www.apollographql.com/docs/react/caching/overview, https://www.apollographql.com/docs/react/caching/cache-configuration, https://www.apollographql.com/docs/react/caching/cache-interaction
+- Errors, `errorPolicy`: https://www.apollographql.com/docs/react/migrating/apollo-client-4-migration, https://www.apollographql.com/docs/react/data/error-handling
+- `cache-and-network` on `client.query`: https://github.com/apollographql/apollo-client/blob/main/src/core/ApolloClient.ts
+- Generics: https://www.apollographql.com/docs/react/data/typescript
+- `useLazyQuery` from handlers: https://www.apollographql.com/docs/react/data/queries
+- `refetchQueries`, list updates: https://www.apollographql.com/docs/react/data/mutations
+- `merge`, `cache.modify`: https://www.apollographql.com/docs/react/caching/cache-field-behavior, https://www.apollographql.com/docs/react/caching/cache-interaction
+- Fragment names, `possibleTypes`, the masking conflict: https://www.apollographql.com/docs/react/data/fragments, https://www.apollographql.com/docs/react/development-testing/graphql-codegen
+- Generated files: kit choice, 9786c284
+- Mocks: https://www.apollographql.com/docs/react/development-testing/testing
+- Rules: https://raw.githubusercontent.com/graphql-hive/graphql-eslint/master/packages/plugin/src/configs/operations-recommended.ts, https://the-guild.dev/graphql/eslint/rules/require-selections
 
-## reference/apollo-client.md
-
-### Claims
-
-- Apollo Client 4: the v4 migration guide, https://github.com/apollographql/apollo-client/blob/main/docs/source/migrating/apollo-client-4-migration.mdx, and the docs under https://github.com/apollographql/apollo-client/tree/main/docs/source (Context7 /apollographql/apollo-client)
-- Hook entry point, the unified `error` and removed `ApolloError`, `useLazyQuery` rejection, `notifyOnNetworkStatusChange` default, `getCacheKey` to `cache.identify`: the migration guide above
-- `CombinedGraphQLErrors.is`, `ErrorLink` placement: https://github.com/apollographql/apollo-client/blob/main/docs/source/data/error-handling.mdx
-- `errorPolicy: "all"` partial data: https://github.com/apollographql/apollo-client/blob/main/docs/agent-skills/apollo-client/references/mutations.md
-- `cache-and-network` invariant in `client.query`: https://github.com/apollographql/apollo-client/blob/main/src/core/ApolloClient.ts
-- `keyFields`, `keyFields: false`: https://github.com/apollographql/apollo-client/blob/main/docs/source/caching/cache-configuration.mdx
-- `cache.identify`: https://github.com/apollographql/apollo-client/blob/main/docs/source/caching/cache-interaction.mdx
-- `merge` and `mergeObjects`: https://github.com/apollographql/apollo-client/blob/main/docs/source/caching/cache-field-behavior.mdx
-- `LocalState`: https://github.com/apollographql/apollo-client/blob/main/docs/source/local-state/local-resolvers.mdx
-
-## reference/codegen.md
+## reference/practices.md
 
 ### Claims
 
-- graphql-codegen: the client preset: https://github.com/dotansimha/graphql-code-generator/blob/master/website/src/pages/plugins/presets/preset-client.mdx (Context7 /dotansimha/graphql-code-generator)
+- Fragments and colocation: https://www.apollographql.com/docs/react/data/fragments, https://www.apollographql.com/docs/react/data/operation-best-practices
+- `ErrorLink`, `RetryLink`: https://www.apollographql.com/docs/react/data/error-handling
+- `keyFields`, `merge`, `keyArgs`: https://www.apollographql.com/docs/react/caching/cache-configuration, https://www.apollographql.com/docs/react/caching/cache-field-behavior, https://www.apollographql.com/docs/react/pagination/core-api
+- Data masking: https://www.apollographql.com/docs/react/data/fragments
+- Codegen for Apollo: https://www.apollographql.com/docs/react/development-testing/graphql-codegen
+- Client preset off Apollo: https://the-guild.dev/graphql/codegen/plugins/presets/preset-client, https://the-guild.dev/graphql/codegen/docs/guides/react-vue
 
-## reference/documents.md
+## reference/tooling.md
 
 ### Claims
 
-- Named operations: https://graphql.org/learn/queries/
-- Runtime values in variables: https://graphql.org/learn/queries/
-- Fragments as reusable field sets: https://graphql.org/learn/queries/
-- Identifier fields for a normalized cache: https://github.com/apollographql/apollo-client/blob/main/docs/source/caching/cache-configuration.mdx
+- graphql-eslint 5.0.0: https://registry.npmjs.org/@graphql-eslint/eslint-plugin/latest, https://raw.githubusercontent.com/graphql-hive/graphql-eslint/master/packages/plugin/src/configs/operations-recommended.ts, https://the-guild.dev/graphql/eslint/docs/getting-started
+- Codegen validation, `--check`: https://raw.githubusercontent.com/dotansimha/graphql-code-generator/master/packages/graphql-codegen-core/src/codegen.ts, https://the-guild.dev/graphql/codegen/docs/config-reference/codegen-config
+- `tsc` on v3 code: kit probe, 9786c284
