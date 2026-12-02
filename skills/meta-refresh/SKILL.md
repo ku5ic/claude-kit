@@ -96,8 +96,8 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 
    The row is drafted.
 
-7. Verify. `go test ./e2e/` in `go/` passes, no item covered before is missing after, and every cut is listed with its reason. A failure stops that skill: `git restore` and `git clean` its directory, and mark it failed.
-8. Audit. Run `/audit-skills` on the batch's drafted skills by its procedure. Fix each finding, or defend it with the line that shows it wrong, in `<skill>-audit.md`, then run step 7's checks again.
+7. Verify. `go test ./e2e/` in `go/` passes, no item covered before is missing after, and every cut is listed with its reason. A failure stops that skill: `git restore` and `git clean` its directory and every other path its draft changed, such as `go/internal/codegraph/pystdlib.go`, and mark it failed.
+8. Audit. Run `/audit-skills` on the batch's drafted skills by its procedure. Fix each finding, or defend it with the line that shows it wrong, in `<skill>-audit.md`, then run step 7's checks again. A finding whose Fix is `/meta-refresh` sends that skill back to step 6 once; a second one marks it failed, restored as in step 7.
 9. Report the batch at the run's report path, in the report-format skill's format: per skill, coverage before and after, the entries cut, moved, and added with their text, each audit finding as fixed or defended, every "could not verify", and the `progress.md` path. The user takes the batch by committing it, and the rows are taken. A rejected batch is restored as in step 7, and its rows are rejected. Then the next batch.
 
 | Failure                                    | Recovery                                                                                                |
@@ -113,7 +113,7 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 - A claim the researcher could not source stays as it was. "Could not verify" is a valid outcome; a confident edit from training memory is not (`skills/kit-rules/reference/evidence.md`).
 - Every Version notes entry cites its source. An entry without one is a defect.
 - Prefer the smallest edit that makes the guidance true. Rewriting a reference file is out of scope; propose it in the report instead. Pattern skills are the exception.
-- A skill in `unversioned` in `go/e2e/kit_repo_test.go` holds no version-dependent content and keeps no `sources.md`. Refresh it only when named explicitly.
+- A skill in `unversioned` in `go/e2e/kit_repo_test.go` holds no version-dependent content and keeps no `sources.md`, so it isn't a reference skill. A named one is reported as skipped.
 - Stop after the report, and after each pattern skill batch report. Do not commit.
 
 ## Stop conditions
