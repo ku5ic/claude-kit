@@ -2,7 +2,7 @@
 
 From the Python docs, PEPs, and the tools' docs; the kit's own choices are marked.
 
-Contents: typing, async, errors, the standard library, Pydantic at trust boundaries, and packaging.
+Contents: typing, async, errors, the standard library, Pydantic at trust boundaries, packaging, logging and structlog, and prometheus-client.
 
 ## `type Pair[T] = tuple[T, T]` and `class Repo[T: Base]:`
 
@@ -143,3 +143,47 @@ Enforced by: `ruff` `TID252`, off by default.
 ## A namespace package under a shared parent name
 
 `info`. Kit choice. Only when several distributions share one parent name, such as plugins under `mycompany.plugins`; otherwise a regular package.
+
+## `logger = logging.getLogger(__name__)`
+
+`info`. Create one module-level logger and log through it, so the logger hierarchy follows the package layout.
+
+## `logging.config.dictConfig(config)` at the entry point
+
+`info`. The docs call `dictConfig` the recommended configuration method for new applications. Configure once, where the application starts.
+
+## `logging.raiseExceptions = False` in production
+
+`info`. The HOWTO advises it: with the default true, an error inside a handler prints a traceback to stderr.
+
+## `structlog.configure(processors=[...])`
+
+`info`. Put `contextvars.merge_contextvars` first, then `processors.add_log_level`, `processors.StackInfoRenderer()`, `dev.set_exc_info`, and `processors.TimeStamper(...)`, with the renderer last when structlog prints itself: `dev.ConsoleRenderer()` in development, `processors.JSONRenderer()` in production. With `ProcessorFormatter`, the renderer goes in the formatter instead; see "`ProcessorFormatter` with `render_to_log_kwargs()` in the chain" in anti-patterns.md. Wrap with `make_filtering_bound_logger(level)` and set `cache_logger_on_first_use=True`, unless loggers go through `multiprocessing`; see "`cache_logger_on_first_use=True` with loggers passed through `multiprocessing`" in anti-patterns.md.
+
+## `structlog.processors.TimeStamper(fmt="iso", utc=True)`
+
+`info`. Kit choice. ISO 8601 timestamps in UTC, over the docs' default of `"%Y-%m-%d %H:%M:%S"` in local time.
+
+## `structlog.configure(...)` before the first logging call
+
+`info`. Configure structlog before any logging is done. In a Flask app, configure it before instantiating `flask.Flask`.
+
+## `structlog.contextvars.bind_contextvars(request_id=rid)`
+
+`info`. Bind request context with `bind_contextvars` instead of a bound logger's `bind()`, which returns a new immutable logger. Call `clear_contextvars()` at the beginning of the request handler so one request's context doesn't reach the next.
+
+## `await logger.ainfo(...)`
+
+`info`. The `a`-prefixed methods exist on structlog's default bound logger and on `structlog.stdlib.BoundLogger`, and mix freely with the sync ones. The async support has a performance cost, so use it where a blocking logger would stall the event loop.
+
+## `structlog.stdlib.recreate_defaults()`
+
+`info`. It rebuilds structlog's defaults on top of the standard library's `logging`. For records from third-party libraries, format them with `ProcessorFormatter` and a `foreign_pre_chain` that matches the processors passed to `structlog.configure()`.
+
+## `start_http_server(8000)`, `make_asgi_app()`, `make_wsgi_app()`
+
+`info`. prometheus-client's `start_http_server` serves metrics from a daemon thread, for a long-running process with no HTTP server. An ASGI or WSGI app mounts `make_asgi_app()` or `make_wsgi_app()`.
+
+## `Counter("myapp_jobs", ...)`
+
+`info`. prometheus-client strips a `_total` from the name you pass and adds it on exposition, so the exposed series is `myapp_jobs_total` either way.

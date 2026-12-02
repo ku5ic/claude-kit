@@ -491,8 +491,8 @@ func TestKitRepo(t *testing.T) {
 			"claude-code-mods-patterns", "cpp-patterns", "csharp-patterns",
 			"docker-patterns",
 			"git-patterns", "grape-patterns", "java-patterns",
-			"kotlin-patterns", "laravel-patterns", "logging-patterns", "mermaid-patterns",
-			"monitoring-patterns", "opentofu-patterns",
+			"kotlin-patterns", "laravel-patterns", "mermaid-patterns",
+			"opentofu-patterns",
 			"php-patterns", "rails-patterns", "ruby-patterns", "rust-patterns",
 			"security-patterns", "sinatra-patterns", "spring-boot-patterns", "sql-patterns",
 		}

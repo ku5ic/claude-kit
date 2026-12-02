@@ -43,6 +43,9 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 - mypy 2.0 row: https://mypy.readthedocs.io/en/stable/changelog.html
 - uv 0.8.18 row: https://raw.githubusercontent.com/astral-sh/uv/main/changelogs/0.8.x.md
 - Poetry 2.0 row: https://python-poetry.org/docs/pyproject/
+- 3.14 logging rows: https://docs.python.org/3/whatsnew/3.14.html, New deprecations; https://docs.python.org/3/library/logging.handlers.html
+- structlog rows: https://raw.githubusercontent.com/hynek/structlog/main/CHANGELOG.md, the sections for 26.1.0, 25.5.0, 25.4.0, and 25.3.0
+- prometheus-client rows: https://github.com/prometheus/client_python/releases/tag/v0.22.0, https://github.com/prometheus/client_python/releases/tag/v0.21.0
 
 ## reference/anti-patterns.md
 
@@ -64,6 +67,12 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 - `TypedDict` at runtime: https://docs.python.org/3/library/typing.html
 - Pydantic v1 methods: https://pydantic.dev/docs/validation/latest/get-started/migration/
 - Rule names and defaults: https://docs.astral.sh/ruff/rules/, https://docs.astral.sh/ruff/default-rules/
+- `disable_existing_loggers`, library handlers, root logger in a library, deferred formatting, `exception` only in a handler: https://docs.python.org/3/howto/logging.html
+- Propagation duplicates, `basicConfig` no-op and main thread, `extra` keys, setting `level` directly, logging in `emit`: https://docs.python.org/3/library/logging.html
+- Loggers never freed, one file from several handlers or processes, blocking handlers in async code: https://docs.python.org/3/howto/logging-cookbook.html
+- `print`: https://docs.astral.sh/ruff/rules/print/
+- structlog caching and pickling: https://www.structlog.org/en/stable/performance.html; `ProcessorFormatter` chain: https://www.structlog.org/en/stable/standard-library.html; hybrid sync and async context: https://www.structlog.org/en/stable/contextvars.html
+- prometheus-client Summary: https://prometheus.github.io/client_python/instrumenting/summary/; FastAPI mount: https://prometheus.github.io/client_python/exporting/http/fastapi-gunicorn/; multiprocess mode: https://prometheus.github.io/client_python/multiprocess/
 
 ## reference/practices.md
 
@@ -94,6 +103,14 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 - Circular imports: https://docs.python.org/3/faq/programming.html, https://github.com/thebjorn/pydeps
 - `py.typed`: https://peps.python.org/pep-0561/, https://typing.python.org/en/latest/spec/distributing.html
 - Namespace packages: https://peps.python.org/pep-0420/, https://packaging.python.org/en/latest/guides/packaging-namespace-packages/; when to use one: kit choice, 909e23e9
+- `getLogger(__name__)`, `dictConfig`, `raiseExceptions`: https://docs.python.org/3/howto/logging.html
+- structlog processor order, immutable bound loggers, async methods, `recreate_defaults`: https://www.structlog.org/en/stable/getting-started.html, https://www.structlog.org/en/stable/api.html
+- `cache_logger_on_first_use`, async cost: https://www.structlog.org/en/stable/performance.html
+- ISO UTC timestamps: kit choice, 909e23e9
+- Configure structlog before logging: https://www.structlog.org/en/stable/frameworks.html
+- `bind_contextvars`, `clear_contextvars`, `merge_contextvars` first: https://www.structlog.org/en/stable/contextvars.html
+- `foreign_pre_chain`, the renderer in `ProcessorFormatter`: https://www.structlog.org/en/stable/standard-library.html
+- prometheus-client exporters: https://prometheus.github.io/client_python/exporting/http/; `_total`: https://prometheus.github.io/client_python/instrumenting/counter/
 
 ## reference/tooling.md
 

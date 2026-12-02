@@ -2,7 +2,7 @@
 
 Severity levels: the report-format skill.
 
-Contents: exceptions, comparisons, imports, async, threads, typing, and data at trust boundaries.
+Contents: exceptions, comparisons, imports, async, threads, typing, data at trust boundaries, logging and structlog, and prometheus-client.
 
 ## `except:`
 
@@ -111,3 +111,98 @@ Enforced by: `ruff` `ANN401`, off by default.
 ## `Model.parse_obj(data)` and `instance.dict()` in Pydantic v2
 
 `warning`. The v1 methods are deprecated and emit `DeprecationWarning`. Use `model_validate()`, `model_validate_json()` in place of `parse_raw()`, `model_dump()`, and `model_dump_json()`.
+
+## `logging.config.dictConfig(config)` with no `"disable_existing_loggers": False`
+
+`failure`. The key defaults to true, so every non-root logger created before the call is disabled and its records vanish. `fileConfig` has the same default.
+
+## A handler on a logger and on one of its ancestors
+
+`warning`. Propagation passes the record up, so it may be emitted more than once. Attach handlers high in the hierarchy and leave `propagate` true.
+
+## `logging.basicConfig(...)` after the first logging call
+
+`warning`. It does nothing once the root logger has handlers, unless `force=True`, and a module-level call such as `logging.info` adds them. Call it once, at the entry point, from the main thread before other threads start.
+
+## `logging.basicConfig()` or `addHandler` in library code
+
+`warning`. The docs strongly advise adding no handler other than `NullHandler` to a library's loggers, since handlers are the application's to configure.
+
+```python
+logging.basicConfig(level=logging.INFO)                  # in mylib/__init__.py
+logging.getLogger(__name__).addHandler(logging.NullHandler())
+```
+
+## `logging.info(...)` in a library
+
+`warning`. Logging to the root logger makes it hard or impossible for the application to set the library's level or handlers. Use `logging.getLogger(__name__)`.
+
+Enforced by: `ruff` `LOG015`, on by default.
+
+## `logger.warning(f"msg: {a}")`
+
+`warning`. Building the message with an f-string, `%`, `.format()`, or `+` formats it even when the level is off; the stdlib defers formatting of arguments until it cannot be avoided. Pass the arguments: `logger.warning("msg: %s", a)`.
+
+Enforced by: `ruff` `G004`, `G001`, `G002`, and `G003`, off by default.
+
+## `print()` for diagnostics in server code
+
+`warning`. Ruff's rationale: `print` output can leak sensitive information and isn't configurable the way logging is. Use a logger.
+
+Enforced by: `ruff` `T201`, off by default.
+
+## `extra={"name": ...}`
+
+`failure`. Keys in `extra` must not clash with the keys the logging system uses, such as `name`, `msg`, or `levelname`.
+
+Enforced by: `ruff` `G101`, on by default.
+
+## `logger.exception(...)` outside an `except` block
+
+`warning`. The docs say to call it only from an exception handler; elsewhere the record carries no traceback.
+
+Enforced by: `ruff` `LOG004`, off by default; `LOG014` reports `exc_info=` outside a handler, on by default.
+
+## `logger.level = logging.DEBUG`
+
+`warning`. The docs say never to set the attribute directly. Call `setLevel()`.
+
+## `logging.getLogger(f"conn.{conn_id}")`
+
+`warning`. Loggers are never freed, so a logger per connection or request grows memory without bound. Pass the context with a `LoggerAdapter`, a filter, or contextvars.
+
+## Two `FileHandler`s, or two processes, writing one file
+
+`warning`. The output can interleave, and deleting the file during rotation silently fails. Logging to one file from several processes is not supported; send records through a `QueueHandler` or `SocketHandler` to one process.
+
+## A logging call inside `Handler.emit`
+
+`warning`. Calling logging APIs from `emit` can deadlock with a concurrent configuration call.
+
+## A `FileHandler` or `SocketHandler` in `async def` code
+
+`warning`. Its I/O blocks the event loop. Attach a `QueueHandler` and run the real handlers in a `QueueListener` thread.
+
+## `cache_logger_on_first_use=True` with loggers passed through `multiprocessing`
+
+`warning`. A cached structlog bound logger is not pickleable. Leave caching off for loggers that cross processes.
+
+## `ProcessorFormatter` with `render_to_log_kwargs()` in the chain
+
+`failure`. With structlog's `ProcessorFormatter`, the chain must not use `render_to_log_kwargs()` or `render_to_log_args_and_kwargs()`, and must end with `ProcessorFormatter.wrap_for_formatter`.
+
+## `bind_contextvars` in a sync view of a Starlette or FastAPI app
+
+`warning`. Context variables set in a synchronous context don't appear in logs from an async context, and the reverse. Bind in the same kind of code that logs.
+
+## `prometheus_client.Summary(...)` for p50, p95, or p99
+
+`warning`. The Python client does not compute quantiles locally, so a Summary exposes only `_count` and `_sum`. Use a `Histogram`.
+
+## `app.mount("/metrics", make_asgi_app())` in FastAPI
+
+`info`. A mount is a path prefix, so `/metrics` answers 307 to `/metrics/`. Point the scrape at `/metrics/`, or use `add_route` on a prometheus-client release newer than 0.26.0.
+
+## `PROMETHEUS_MULTIPROC_DIR` left from the last run
+
+`failure`. The directory must be wiped between process or Gunicorn runs, before startup, or stale files are exported. Call `mark_process_dead` from Gunicorn's `child_exit` hook. Custom collectors, `set_function` on a Gauge, and Info and Enum metrics don't work in multiprocess mode.
