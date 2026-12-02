@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://registry.npmjs.org/-/package/typescript/dist-tags and the announcements at https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-5-9/
+Checked: 2026-12-02 against https://registry.npmjs.org/-/package/typescript/dist-tags and the announcements at https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-5-9/
 
 - 7.0 (2026-07-08, latest 7.0.2; 7.1 in beta since 2026-10-20): the native Go compiler. The options 6.0 deprecated are errors, `stableTypeOrdering` is always on, `rootDir` defaults to `./`, and there's no programmatic API yet. 6.0 was the last JavaScript-based release.
 - 6.0 (2026-03-23): `strict`, `module`, `target`, `noUncheckedSideEffectImports`, `libReplacement`, `rootDir`, and `types` defaults changed; `outFile`, `classic`, and the AMD-era `module` values removed.

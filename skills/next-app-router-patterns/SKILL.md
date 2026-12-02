@@ -5,7 +5,7 @@ description: Next.js App Router patterns for the server/client boundary, caching
 
 # Next.js App Router patterns
 
-Default assumption: Next.js 16.4 with the App Router, per the Next.js blog and upgrade guides.
+Default assumption: Next.js 16.5 with the App Router, per the Next.js blog and upgrade guides.
 
 A row applies when the `next` version in the project's `package.json` and lockfile is at least its version. With `cacheComponents: true` the Cache Components model applies, and with it off the previous caching model. Pages Router projects, with no `app/` directory, are out of scope, and react-patterns applies on top.
 

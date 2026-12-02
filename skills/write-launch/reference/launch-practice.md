@@ -28,4 +28,4 @@
 ## Landing page
 
 - The first screen says what it is, what the reader can do with it, and what's different. The tagline states the offering, with no jargon and no "Welcome to".
-- A page title runs 60 characters or less, keywords first.
+- A page title runs 40 to 60 characters, keywords first.

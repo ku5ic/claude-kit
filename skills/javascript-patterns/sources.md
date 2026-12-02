@@ -15,15 +15,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://raw.githubusercontent.com/nodejs/Release/main/schedule.json, https://github.com/tc39/ecma262/releases, https://github.com/tc39/proposals/blob/main/finished-proposals.md, and the release announcements at https://nodejs.org/en/blog/release/v26.0.0, https://nodejs.org/en/blog/release/v25.0.0, https://nodejs.org/en/blog/release/v24.0.0
+Checked: 2026-12-02 against https://raw.githubusercontent.com/nodejs/Release/main/schedule.json, https://github.com/tc39/ecma262/releases, https://github.com/tc39/proposals/blob/main/finished-proposals.md, and the release announcements at https://nodejs.org/en/blog/release/v26.0.0, https://nodejs.org/en/blog/release/v25.0.0, https://nodejs.org/en/blog/release/v24.0.0
 
-- Node 26 "Lithium" (2026-05-05; Active LTS since 2026-10-28, latest 26.13.1 on 2026-11-11). Supported: 26 Active LTS, 24 "Krypton" and 22 "Jod" Maintenance LTS; 25 and 23 are EOL, and 27 is in alpha. `Temporal` on, `--experimental-transform-types` removed, `module.register()` deprecated.
+- Node 26 "Lithium" (2026-05-05; Active LTS since 2026-10-28, latest 26.14.0 on 2026-11-30). Supported: 26 Active LTS, 24 "Krypton" and 22 "Jod" Maintenance LTS; 25 and 23 are EOL, and 27 is in alpha. `Temporal` on, `--experimental-transform-types` removed, `module.register()` deprecated.
 - ES2026 (Ecma approval 2026-06-30): `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Uint8Array` base64 and hex, `Iterator.concat`, `JSON.parse` source text, `Map` upsert. Explicit resource management and Temporal reached Stage 4 in 2026, for ES2027.
 - Node 25 (2025-10-15) and 24 (2025-05-06): `require(esm)` stable in 25.4, type stripping stable in 25.2; `SlowBuffer`, `fs.F_OK`, and `rmdir` `recursive` removed; `url.parse()` deprecated; explicit resource management on in 24.
 
 ### Claims
 
-- Node 26 Active LTS, 24 and 22 Maintenance LTS, 27 alpha: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json. 26.13.1: https://nodejs.org/en/blog/release/v26.13.1
+- Node 26 Active LTS, 24 and 22 Maintenance LTS, 27 alpha: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json. 26.14.0: https://nodejs.org/en/blog/release/v26.14.0
 - ES2026 published, ES2027 draft: https://github.com/tc39/ecma262/releases, https://tc39.es/ecma262/
 - Version from `engines`, `.nvmrc`, or `.tool-versions`: kit choice, 909e23e9
 

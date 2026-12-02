@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://registry.npmjs.org/-/package/nuxt/dist-tags, https://nuxt.com/blog/v4-7, https://nuxt.com/blog/v4-6, https://github.com/nuxt/nuxt/releases/tag/v4.6.4, https://nuxt.com/docs/4.x/getting-started/upgrade
+Checked: 2026-12-02 against https://registry.npmjs.org/-/package/nuxt/dist-tags, https://nuxt.com/blog/v4-7, https://nuxt.com/blog/v4-6, https://github.com/nuxt/nuxt/releases/tag/v4.6.4, https://nuxt.com/docs/4.x/getting-started/upgrade
 
 - 4.7 (2026-11-23, latest 4.7.0): opt-in Nitro v3, Vue 3.5.46 minimum, validated `runtimeConfig`, `typescript.typeCheck`. No Nuxt 5 prerelease yet; 5.x is scheduled for Q4 2026.
 - 4.6 (2026-10-05, 4.6.4 on 2026-11-02): Node 22.22.3 or later, `nuxt/server`, `serialize: false`; 4.6.4 caches only `GET` and `HEAD` in route rules. 4.5.1 (2026-07-27) fixed case-sensitive route rules and a cached payload leak.

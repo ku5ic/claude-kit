@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://react.dev/versions, https://registry.npmjs.org/react, https://github.com/facebook/react/blob/main/CHANGELOG.md, and the posts at https://react.dev/blog/2026/09/09/react-19-3, https://react.dev/blog/2025/10/01/react-19-2, https://react.dev/blog/2024/12/05/react-19
+Checked: 2026-12-02 against https://react.dev/versions, https://registry.npmjs.org/react, https://github.com/facebook/react/blob/main/CHANGELOG.md, and the posts at https://react.dev/blog/2026/09/09/react-19-3, https://react.dev/blog/2025/10/01/react-19-2, https://react.dev/blog/2024/12/05/react-19
 
 - 19.3 (2026-09-09, latest 19.3.1 on 2026-10-14): `<ViewTransition>` and Fragment refs stable, `browser()`, Trusted Types, Strict Mode Effects during hydration. 19.2.x, 19.1.x, and 19.0.x take security backports.
 - 19.2 (2025-10-01): `<Activity>`, `useEffectEvent`, `cacheSignal`, partial pre-rendering; eslint-plugin-react-hooks 6 with flat config.

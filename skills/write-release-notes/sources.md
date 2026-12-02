@@ -10,4 +10,4 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against Keep a Changelog 1.1.0.
+Checked: 2026-12-02 against Keep a Changelog 1.1.0.

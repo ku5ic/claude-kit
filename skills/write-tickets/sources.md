@@ -12,7 +12,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against each source.
+Checked: 2026-12-02 against each source.
 
 ## reference/splitting.md
 
@@ -24,7 +24,7 @@ Checked: 2026-11-16 against each source.
 
 ### Version notes
 
-Checked: 2026-11-16 against each source.
+Checked: 2026-12-02 against each source.
 
 ## reference/bug-tickets.md
 
@@ -34,4 +34,4 @@ Checked: 2026-11-16 against each source.
 
 ### Version notes
 
-Checked: 2026-11-16 against the Mozilla page.
+Checked: 2026-12-02 against the Mozilla page.

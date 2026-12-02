@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://raw.githubusercontent.com/tailwindlabs/tailwindcss/main/CHANGELOG.md, https://registry.npmjs.org/-/package/tailwindcss/dist-tags, https://tailwindcss.com/docs/upgrade-guide
+Checked: 2026-12-02 against https://raw.githubusercontent.com/tailwindlabs/tailwindcss/main/CHANGELOG.md, https://registry.npmjs.org/-/package/tailwindcss/dist-tags, https://tailwindcss.com/docs/upgrade-guide
 
 - 4.3 (2026-05-08, latest 4.3.5 on 2026-11-06): stacked and compound variants in `@variant`. 4.2 (2026-02-18) deprecated `start-*` and `end-*`; 4.1 added `@source inline()` and ignores `node_modules`.
 - 4.0 (2025-01-21): CSS-first config, automatic detection, the renames and default changes in upgrades.md. Safari 16.4, Chrome 111, Firefox 128.

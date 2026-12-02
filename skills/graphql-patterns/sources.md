@@ -17,7 +17,7 @@ Apollo docs pages were checked against their source, https://github.com/apollogr
 
 ### Version notes
 
-Checked: 2026-11-29 against https://registry.npmjs.org/@apollo/client/latest, https://github.com/apollographql/apollo-client/releases, https://github.com/dotansimha/graphql-code-generator/releases
+Checked: 2026-12-02 against https://registry.npmjs.org/@apollo/client/latest, https://github.com/apollographql/apollo-client/releases, https://github.com/dotansimha/graphql-code-generator/releases
 
 - @apollo/client 4.3.8 (2026-11-09) `latest`; 4.3.0 (2026-09-11) deprecated `skip` for `skipToken`. Apollo's codegen guide recommends `typescript-operations` over the client preset for Apollo apps, so the default moves; the Guild's docs still lead with the client preset.
 - @graphql-codegen/client-preset 7.0.1 and @graphql-codegen/cli 8.0.0 (2026-11-07): GraphQL 14 and 15 and Node below 22.18 dropped.

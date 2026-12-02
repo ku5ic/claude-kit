@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://angular.dev/reference/releases, https://registry.npmjs.org/@angular/core, https://github.com/angular/angular/releases
+Checked: 2026-12-02 against https://angular.dev/reference/releases, https://registry.npmjs.org/@angular/core, https://github.com/angular/angular/releases
 
 - 22 (2026-06-03, latest 22.3.1 on 2026-11-25): active to 2027-06, LTS to 2028-06. TypeScript 6.0. `OnPush` by default, `resource`, `httpResource`, and Signal Forms stable. Majors now come every 12 months.
 - 21 (2025-11-19): LTS to 2027-06. Zoneless and Vitest by default for new projects.
