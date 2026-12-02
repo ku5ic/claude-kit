@@ -483,10 +483,6 @@ func TestKitRepo(t *testing.T) {
 	})
 
 	t.Run("a pattern skill holds the four standard files, each linked from its table", func(t *testing.T) {
-		// The pattern skills /meta-refresh hasn't brought to
-		// skills/meta-skill/reference/pattern-skill-content.md yet. A skill
-		// comes off as it passes, so the list only shrinks.
-		notMigrated := []string{}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
 		owners := []string{"test-patterns"}
 		standard := []string{"upgrades.md", "anti-patterns.md", "practices.md", "tooling.md"}
@@ -494,13 +490,11 @@ func TestKitRepo(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var inScope []string
 		for _, skillMD := range skills {
 			name := filepath.Base(filepath.Dir(skillMD))
 			if slices.Contains(exempt, name) || slices.Contains(owners, name) {
 				continue
 			}
-			inScope = append(inScope, name)
 			var rows []string
 			for line := range strings.Lines(Read(t, skillMD)) {
 				if strings.HasPrefix(line, "|") {
@@ -516,17 +510,8 @@ func TestKitRepo(t *testing.T) {
 					missing = append(missing, file)
 				}
 			}
-			listed := slices.Contains(notMigrated, name)
-			if len(missing) > 0 && !listed {
+			if len(missing) > 0 {
 				t.Errorf("%s: no linked reference/%s", name, strings.Join(missing, ", reference/"))
-			}
-			if len(missing) == 0 && listed {
-				t.Errorf("%s holds the four standard files; take it off notMigrated", name)
-			}
-		}
-		for _, name := range notMigrated {
-			if !slices.Contains(inScope, name) {
-				t.Errorf("notMigrated names %s, which isn't a pattern skill", name)
 			}
 		}
 	})

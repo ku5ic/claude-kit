@@ -93,11 +93,10 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
    - Keep an area file only when its trigger names a kind of file, as the standard's Files say. A topic file's entries move to their kinds' files, and the file and its Before | Read row go.
    - Create all four standard files.
    - Give every entry its Claim in `sources.md`, and add the Version notes entry naming the Releases source. A "Left to linters" list goes, its entries back as Traps or Practices.
-   - Take the skill off `notMigrated` in `go/e2e/kit_repo_test.go`.
 
    The row is drafted.
 
-7. Verify. `go test ./e2e/` in `go/` passes, no item covered before is missing after, and every cut is listed with its reason. A failure stops that skill: `git restore` and `git clean` its directory, put it back on `notMigrated`, and mark it failed.
+7. Verify. `go test ./e2e/` in `go/` passes, no item covered before is missing after, and every cut is listed with its reason. A failure stops that skill: `git restore` and `git clean` its directory, and mark it failed.
 8. Audit. Run `/audit-skills` on the batch's drafted skills by its procedure. Fix each finding, or defend it with the line that shows it wrong, in `<skill>-audit.md`, then run step 7's checks again.
 9. Report the batch at the run's report path, in the report-format skill's format: per skill, coverage before and after, the entries cut, moved, and added with their text, each audit finding as fixed or defended, every "could not verify", and the `progress.md` path. The user takes the batch by committing it, and the rows are taken. A rejected batch is restored as in step 7, and its rows are rejected. Then the next batch.
 
