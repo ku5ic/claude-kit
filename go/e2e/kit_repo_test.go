@@ -487,8 +487,8 @@ func TestKitRepo(t *testing.T) {
 		// skills/meta-skill/reference/pattern-skill-content.md yet. A skill
 		// comes off as it passes, so the list only shrinks.
 		notMigrated := []string{
-			"aspnet-core-patterns", "backup-patterns", "bash-patterns", "c-patterns",
-			"claude-code-mods-patterns", "cpp-patterns", "csharp-patterns",
+			"backup-patterns", "bash-patterns", "c-patterns",
+			"claude-code-mods-patterns", "cpp-patterns",
 			"docker-patterns",
 			"git-patterns",
 			"mermaid-patterns",
