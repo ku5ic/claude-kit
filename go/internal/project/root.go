@@ -77,16 +77,18 @@ func Name(root, home string) string {
 // config dir, leaves the dir unregistered and still returns it.
 func ScratchDir(paths config.Paths, cwd string, create bool) (string, error) {
 	dir := paths.ScratchHome()
-	if root, anchored := Root(cwd); anchored {
+	root, anchored := Root(cwd)
+	if anchored {
 		dir = filepath.Join(root, ".claude", "scratch")
-		if create {
-			_ = rotate.Register(context.Background(), paths, dir)
-		}
 	}
-	if create {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
-		}
+	if !create {
+		return dir, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if anchored {
+		_ = rotate.Register(context.Background(), paths, dir)
 	}
 	return dir, nil
 }

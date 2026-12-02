@@ -607,6 +607,7 @@ func TestRegisterSkipsAScratchDirOutsideHome(t *testing.T) {
 	paths := kitHome(t, home)
 	inside := filepath.Join(home, "p", ".claude", "scratch")
 	for _, dir := range []string{filepath.Join(physicalTemp(t), ".claude", "scratch"), inside} {
+		testutil.Mkdir(t, dir)
 		if err := Register(t.Context(), paths, dir); err != nil {
 			t.Fatal(err)
 		}
@@ -616,15 +617,34 @@ func TestRegisterSkipsAScratchDirOutsideHome(t *testing.T) {
 	}
 }
 
-func TestRegisterLeavesTheRegistryAloneWhileAnotherWriterHoldsIt(t *testing.T) {
-	t.Parallel()
-	paths := kitHome(t, physicalTemp(t))
-	ctx := holdRegistryLock(t, paths)
-	home, err := os.UserHomeDir()
-	if err != nil {
+// A link partway down that leads out of $HOME makes a dir rotate refuses on
+// every run, so it's never registered either.
+func TestRegisterSkipsAScratchDirThatLinksOutOfHome(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	outside := filepath.Join(physicalTemp(t), ".claude")
+	testutil.Mkdir(t, filepath.Join(outside, "scratch"))
+	testutil.Mkdir(t, filepath.Join(home, "p"))
+	if err := os.Symlink(outside, filepath.Join(home, "p", ".claude")); err != nil {
 		t.Fatal(err)
 	}
-	if err := Register(ctx, paths, filepath.Join(home, "p", ".claude", "scratch")); err == nil {
+	if err := Register(t.Context(), paths, filepath.Join(home, "p", ".claude", "scratch")); err != nil {
+		t.Fatal(err)
+	}
+	if exists(paths.ScratchRegistry()) {
+		t.Errorf("registry = %q, want none", testutil.Read(t, paths.ScratchRegistry()))
+	}
+}
+
+func TestRegisterLeavesTheRegistryAloneWhileAnotherWriterHoldsIt(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	ctx := holdRegistryLock(t, paths)
+	scratch := filepath.Join(home, "p", ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
+	if err := Register(ctx, paths, scratch); err == nil {
 		t.Error("Register reported success while another writer held the registry")
 	}
 	if exists(paths.ScratchRegistry()) {
@@ -710,6 +730,7 @@ func TestRegisterTakesAPhysicalDirUnderALinkedHome(t *testing.T) {
 	t.Setenv("HOME", link)
 	paths := kitHome(t, home)
 	scratch := filepath.Join(home, "p", ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
 	if err := Register(t.Context(), paths, scratch); err != nil {
 		t.Fatal(err)
 	}

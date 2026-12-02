@@ -355,10 +355,10 @@ func underHome(dir, home string) bool {
 
 // Register adds a project scratch dir to the registry, once, so the
 // cwd-less run can prune it. This package owns the registry: Register adds
-// to it and registry rewrites it. A dir outside $HOME is skipped:
-// validScratchDir refuses it on every run.
+// to it and registry rewrites it. A dir validScratchDir refuses, as it
+// would on every run, is skipped, so dir must already exist.
 func Register(ctx context.Context, paths config.Paths, dir string) error {
-	if home, err := os.UserHomeDir(); err != nil || !underHome(dir, home) {
+	if home, err := os.UserHomeDir(); err != nil || !validScratchDir(dir, home) {
 		return nil
 	}
 	registry := paths.ScratchRegistry()
