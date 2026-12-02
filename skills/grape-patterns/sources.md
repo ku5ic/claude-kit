@@ -8,52 +8,54 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 - README at the release tag: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
 - UPGRADING at the release tag: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- CHANGELOG: https://raw.githubusercontent.com/ruby-grape/grape/master/CHANGELOG.md
+- CHANGELOG at the release tag: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/CHANGELOG.md
+- Unreleased changes: https://raw.githubusercontent.com/ruby-grape/grape/master/UPGRADING.md and https://raw.githubusercontent.com/ruby-grape/grape/master/CHANGELOG.md
+- grape-entity README: https://raw.githubusercontent.com/ruby-grape/grape-entity/master/README.md
 - Versions: https://rubygems.org/api/v1/versions/grape.json
 
 ### Version notes
 
-Checked: 2026-11-28 against https://rubygems.org/api/v1/versions/grape.json and https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/grape.gemspec
+Checked: 2026-12-02 against https://rubygems.org/gems/grape and https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/grape.gemspec
 
-- 4.1.0 (2026-10-31): Ruby 3.3.1 or later, `error!` raises `Grape::Exceptions::Halt`, stricter params coercion.
-- 4.0.0 (2026-09-07): `http_digest` and the 3.x deprecations removed, registrations below a route no longer reach it.
-- 4.2.0 is unreleased on master. It raises the floor to Rack 3.1 and ActiveSupport 8.0, applies `rescue_from` and callbacks to every route in scope, and adds `allow_undeclared_params`. Fold it in once it ships.
-
-## reference/params.md
+- 4.1.0 (2026-10-31): Ruby 3.3.1 or later, `error!` raises `Grape::Exceptions::Halt`, stricter params coercion, `Rack::Head` around the router.
+- 4.0.0 (2026-09-07), 4.0.1 (2026-09-15): `http_digest` and the 3.x deprecations removed, registrations below a route no longer reach it.
+- 4.2.0 is unreleased on master. It raises the floor to Rack 3.1 and ActiveSupport 8.0, makes `rescue_from`, middleware, auth, and callbacks reach every route in their scope, adds `allow_undeclared_params`, raises `ArgumentError` on a Float version, and moves the unknown-`use`-name error to compile time. Fold it in once it ships.
 
 ### Claims
 
-- `declared(params)`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
-- Validators, `given`, `allow_blank`, `exactly_one_of`: https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-- Validators, `@options`, one name per block: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- Coercion, 4.1 and 4.0 changes: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- Coercion, `coerce_with`, `Array[JSON]`, `MissingGroupType`: https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-- Reusable params, route params: https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-
-## reference/endpoints.md
-
-### Claims
-
-- Order of declarations: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md and https://raw.githubusercontent.com/ruby-grape/grape/master/CHANGELOG.md
-- Errors, `rescue_from`, `error!`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
-- Errors, 4.0 and 4.1 changes: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- Versioning and mounting: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md and https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-- Format, responses, authentication: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
+- Default 4.1, Ruby 3.3.1, ActiveSupport 7.2: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/grape.gemspec and https://rubygems.org/gems/grape
 
 ## reference/upgrades.md
 
 ### Claims
 
-- 4.1, 4.0, 3.3: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- 3.0 to 3.2: https://raw.githubusercontent.com/ruby-grape/grape/master/UPGRADING.md
+- 4.1, 4.0, 3.3, and 3.0 rows: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
+- 4.1 `raise_rescue_handler_errors`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/CHANGELOG.md
+- 3.3 generic 500: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md, "Re-raising from a `rescue_from` block"
 
 ## reference/anti-patterns.md
 
 ### Claims
 
-- `params` passed to a model: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
-- `requires` and `optional` with `values:`: https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-- A bare `rescue` around `error!`, an older version mounted first, `strict: true`, `http_basic`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
-- `rescue_from` declared below its routes: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
-- A Float version: https://raw.githubusercontent.com/ruby-grape/grape/master/README.md
-- `return` in an endpoint block: https://raw.githubusercontent.com/ruby-grape/grape/master/UPGRADING.md
+- `declared(params)`, `before` filters, `allow_blank`, `values:`, `regexp:`, `mutually_exclusive`, `given` and `as:`, custom validator names and freezing, `error!` and `Halt`, `rescue_from` order and above its routes, `:all`, `after` and `finally`, version mount order, `strict:` and `cascade`, `Rack::Cascade`, the catch-all 404, dotted path values, `http_basic`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
+- `rescue_from` below its routes since 4.0: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
+- A Float version turned into a String before 4.2: https://raw.githubusercontent.com/ruby-grape/grape/master/UPGRADING.md, "`version` raises `ArgumentError` on a positional options Hash, or any version that is not a String, Symbol or Integer"
+- Remounting runs the blocks once per mount: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md, could not verify: the README's Remounting text holds only `mounted do`
+- Duplicate exposures: https://raw.githubusercontent.com/ruby-grape/grape-entity/master/README.md
+
+## reference/practices.md
+
+### Claims
+
+- `declared`, `include_missing`, `evaluate_given`, coercion, `Array[JSON]`, `MissingGroupType`, `IncompatibleOptionValues`, reusable params, route params, `before` and `after` inherited around `mount`, `rescue_from :grape_exceptions`, versioning, formats, status codes, `body false`, grape-entity, `http_basic`, OAuth2: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/README.md
+- Unknown `use` name raises at class definition in 4.1: https://raw.githubusercontent.com/ruby-grape/grape/master/UPGRADING.md, "no longer raises `Params :name not found!` as the API class is defined"
+- `version`, `format`, `content_type`, and `prefix` apply after them; `status` after `body false`: could not verify, no sentence found in the README at the tag
+- `present` and a top-level `::Entity`: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/CHANGELOG.md, #2825
+- `rescue_from :grape_exceptions` since 4.0: https://raw.githubusercontent.com/ruby-grape/grape/v4.1.0/UPGRADING.md
+
+## reference/tooling.md
+
+### Claims
+
+- rubocop-grape 0.5.0 and its defaults: https://rubygems.org/gems/rubocop-grape and https://raw.githubusercontent.com/kakubin/rubocop-grape/master/config/default.yml
+- Brakeman checks Rails apps: https://github.com/presidentbeef/brakeman

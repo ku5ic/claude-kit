@@ -5,17 +5,17 @@ description: Sinatra patterns for modular apps, routes, filters, settings, sessi
 
 # Sinatra patterns
 
-Default assumption: Sinatra 4.2, on Rack 3 and Ruby 2.7.8 or later.
+Default assumption: Sinatra 4.2, on Rack 3 and Ruby 2.7.8 or later, per the Sinatra CHANGELOG.
 
-- 4.0 dropped Rack 2. A rule applies only when the app's `sinatra` version in `Gemfile.lock` has it.
-- Ruby itself is ruby-patterns.
+A row applies when the `sinatra`, `rack`, or `rack-session` version in `Gemfile.lock` is at least the row's version.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                       | Read                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing a route, a filter, a helper, a setting, or an extension              | [reference/app.md](reference/app.md)                     |
-| Touching sessions, `Rack::Protection`, `host_authorization`, or static files | [reference/protection.md](reference/protection.md)       |
-| Writing, changing, or reviewing Sinatra code                                 | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Before                                                                                                                                 | Read                                                     |
+| -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Writing Sinatra code, or raising the Sinatra, Rack, or rack-session version                                                            | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing Sinatra code                                                                                           | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing an app class, a route, a filter, a setting, an error handler, a response, an extension, sessions, or `Rack::Protection` config | [reference/practices.md](reference/practices.md)         |
+| Choosing a linter or scanner for a Sinatra app                                                                                         | [reference/tooling.md](reference/tooling.md)             |
