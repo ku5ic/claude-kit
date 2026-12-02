@@ -1,34 +1,21 @@
 # Upgrades
 
-What the JDK removed or restricted since 21. Check the project's release level before applying a row.
-
-## Removed
-
-| Removed in | API or tool                                                                                    |
-| ---------- | ---------------------------------------------------------------------------------------------- |
-| 27         | JVMCI, and the `-noclassgc`, `-noverify`, `-verifyremote`, and `-Xverify:none` options         |
-| 27         | `ThreadPoolExecutor.finalize()`                                                                |
-| 26         | `Thread.stop()`, `java.applet` and `javax.swing.JApplet`, `jrunscript`, Image I/O `finalize()` |
-| 25         | The Graal JIT                                                                                  |
-| 24         | Non-generational ZGC                                                                           |
-| 23         | `Thread.suspend` and `resume`, `ThreadGroup.stop`, `suspend`, and `resume`                     |
-| 22         | `Thread.countStackFrames`, `sun.misc.Unsafe.shouldBeInitialized` and `ensureClassInitialized`  |
-
-## Disabled or deprecated
-
-- The Security Manager has been permanently disabled since 24. Enabling it at startup is an error and installing one at run time throws `UnsupportedOperationException`. Its API stays, does nothing, and is slated for removal. 25 deprecated the permission classes that only it used.
-- `Object.finalize()` is deprecated for removal. Use a `Cleaner`, a `PhantomReference`, or a `close` method with `AutoCloseable`. `Runtime.runFinalization()` and `System.runFinalization()` are deprecated since 18.
-- `ThreadDeath` is deprecated for removal since 20.
-- Since 24, the first use of a `sun.misc.Unsafe` memory-access method prints a warning. Use `VarHandle` or the Foreign Function and Memory API.
-
-## Warnings that come before a restriction
-
-| Since | Warns on                                                                                                                    |
-| ----- | --------------------------------------------------------------------------------------------------------------------------- |
-| 26    | Deep reflection that mutates a `final` field, set with `--enable-final-field-mutation` and `--illegal-final-field-mutation` |
-| 24    | JNI use, before JNI and the FFM API are restricted by default                                                               |
-| 21    | Loading an agent into a running JVM                                                                                         |
-
-## Defaults in 27
-
-- G1 is the default collector on every configuration, and compact object headers are on by default.
+| Since | Change                                                                                                                                                                  | Do instead                                                                                                 |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| 27    | G1 is the default collector in every environment, and compact object headers are the default layout                                                                     | Check memory use and pause times after the upgrade                                                         |
+| 27    | JVMCI, the `-noclassgc`, `-noverify`, `-verifyremote`, and `-Xverify:none` options, `ThreadPoolExecutor.finalize()`, and the Linux `VFORK` launch mechanism are removed | Drop the options and the `finalize()` override                                                             |
+| 26    | `Thread.stop()`, the Applet API (`java.applet`, `javax.swing.JApplet`), `jrunscript`, and the Image I/O `finalize()` methods are removed                                | Interrupt the thread and let it exit                                                                       |
+| 26    | Deep reflection that mutates a `final` field warns by default; a future release will throw                                                                              | Stop mutating `final` fields; `--enable-final-field-mutation=<module>` allows it where a module still must |
+| 25    | `ScopedValue` is final                                                                                                                                                  | `ScopedValue` over a `ThreadLocal` for data passed down the call stack                                     |
+| 25    | The experimental Graal JIT is removed                                                                                                                                   | Drop the Graal JIT's options                                                                               |
+| 25    | The permission classes only the Security Manager used are deprecated for removal                                                                                        | Remove the permission checks                                                                               |
+| 24    | The Security Manager is permanently disabled. Enabling it at startup is an error, and `System.setSecurityManager` throws `UnsupportedOperationException`                | Remove the Security Manager setup; there is no replacement                                                 |
+| 24    | `synchronized` no longer pins a virtual thread to its carrier while it blocks                                                                                           | Keep `synchronized` in code that runs on virtual threads                                                   |
+| 24    | JNI use warns, before JNI and the FFM API are restricted by default                                                                                                     | `--enable-native-access` for the modules that need it                                                      |
+| 24    | The first use of a `sun.misc.Unsafe` memory-access method warns, and non-generational ZGC is removed                                                                    | `VarHandle` or the FFM API                                                                                 |
+| 23    | `Thread.suspend`, `Thread.resume`, and `ThreadGroup.stop`, `suspend`, and `resume` are removed                                                                          | Coordinate threads with interrupts or `java.util.concurrent`                                               |
+| 23    | The legacy JRE locale data is removed, so `COMPAT` or `JRE` in `java.locale.providers` no longer works                                                                  | Use the CLDR data, and update formats and tests that depended on the JRE data                              |
+| 23    | String templates, a preview in 21 and 22, are withdrawn                                                                                                                 | `String.format`, `formatted`, or a `StringBuilder`                                                         |
+| 22    | The FFM API, `java.lang.foreign`, is final                                                                                                                              | It over JNI glue code in C                                                                                 |
+| 22    | `Thread.countStackFrames` and `sun.misc.Unsafe.shouldBeInitialized` and `ensureClassInitialized` are removed                                                            | Remove the calls                                                                                           |
+| 18    | UTF-8 is the default charset, unless `file.encoding` overrides it; `COMPAT` takes it from `native.encoding`                                                             | Name the charset where the platform's encoding was intended                                                |
