@@ -2,8 +2,6 @@
 
 Severity levels: the report-format skill.
 
-Contents: permissions, querysets, serializers, authentication, throttling, filtering, and views.
-
 ## A write endpoint with no `permission_classes` and no `DEFAULT_PERMISSION_CLASSES`
 
 `failure`. The default policy is `AllowAny`, unrestricted access. Set `permission_classes` on the view, or a safe global default.
@@ -23,12 +21,6 @@ Contents: permissions, querysets, serializers, authentication, throttling, filte
 ## A list endpoint with no pagination
 
 `failure`. `DEFAULT_PAGINATION_CLASS` and `PAGE_SIZE` are both `None` by default, so a list returns every row. Set both.
-
-## `PAGE_SIZE` with no `DEFAULT_PAGINATION_CLASS`
-
-`warning`. The page size does nothing until a pagination class is set.
-
-Enforced by: Django's check framework, `rest_framework.W001`, on by default.
 
 ## `fields = "__all__"` on a `ModelSerializer`
 

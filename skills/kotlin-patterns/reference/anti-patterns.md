@@ -2,8 +2,6 @@
 
 Severity rubric: `skills/report-format`.
 
-Contents: cancellation (`CancellationException`, `runCatching`, `NonCancellable`, long loops), scopes and builders (`GlobalScope`, `runBlocking`, a `Job` argument, `async` failures, exception handlers, `Dispatchers.Unconfined`, values returned from scoped builders), flows, shared state (`@Volatile`, `Mutex`), `Thread.sleep`, null safety and Java interop, equality, casts, `lateinit`, data classes, exceptions, and scope functions.
-
 ## `catch (e: CancellationException)` without rethrowing
 
 `failure`. Catching it breaks cancellation propagation. If it must be caught, rethrow it.
@@ -68,30 +66,6 @@ Enforced by: `detekt` `GlobalCoroutineUsage`, off by default.
 
 `warning`. `Mutex` is non-reentrant: a second `lock()` from the coroutine holding it still suspends, and nothing will unlock it.
 
-## `Thread.sleep` in a suspend function
-
-`warning`. It blocks the thread. Use `delay`.
-
-Enforced by: `detekt` `SleepInsteadOfDelay`, on by default.
-
-## A Java return value used as non-null without a declared type
-
-`warning`. A platform type, `T!`, gets no nullability error at compile time, so a `null` from Java throws at run time. Declare the type as nullable or non-null where the value enters Kotlin.
-
-Enforced by: `detekt` `HasPlatformType`, on by default, for public declarations, with type resolution.
-
-## `!!` on a value the code could check
-
-`info`. It throws a `NullPointerException` on `null`. The docs mean it for a value the compiler can't prove non-null.
-
-Enforced by: `detekt` `UnsafeCallOnNullableType`, on by default, with type resolution.
-
-## `value as Type`
-
-`info`. A failed `as` throws `ClassCastException`. Use `as?` and handle `null` where the type isn't certain.
-
-Enforced by: `detekt` `UnsafeCast`, on by default, with type resolution.
-
 ## `==` between arrays
 
 `warning`. It compares references, not contents. Use `contentEquals`, or `contentDeepEquals` for nested arrays.
@@ -99,12 +73,6 @@ Enforced by: `detekt` `UnsafeCast`, on by default, with type resolution.
 ## `===` on a `data object`
 
 `warning`. Compare data objects only with `==`, since more than one instance can exist at run time.
-
-## `equals` overridden without `hashCode`
-
-`warning`. Equal objects must hash the same. Override both.
-
-Enforced by: `detekt` `EqualsWithHashCodeExist`, on by default.
 
 ## Reading a `lateinit` property before it's set
 

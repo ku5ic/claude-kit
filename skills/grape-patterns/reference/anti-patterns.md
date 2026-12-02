@@ -2,8 +2,6 @@
 
 Severity rubric: `skills/report-format`.
 
-Contents: params and validators, errors and callbacks, versions and mounting, routes, auth, and entities.
-
 ## `Model.create!(params)`
 
 `failure`. It takes every param the request sent, declared or not. `declared(params)` filters out the params passed but not declared. Pass `declared(params)`.

@@ -2,14 +2,6 @@
 
 Severity levels: the report-format skill.
 
-Contents: async, routes and responses, errors, dependencies, auth, Pydantic, and app setup.
-
-## `async def` route calling a blocking library
-
-`failure`. A sync ORM query or `requests` call in an `async def` route blocks the server. Make the route `def`, which FastAPI runs in a threadpool and awaits, or switch to an async client.
-
-Enforced by: `ruff` `ASYNC210`, `ASYNC230`, `ASYNC251`, on by default, for HTTP calls, `open`, and `time.sleep` only; no rule reports a sync database driver.
-
 ## `return HTTPException(status_code=404)`
 
 `failure`. `HTTPException` is an exception, so raise it, never return it.

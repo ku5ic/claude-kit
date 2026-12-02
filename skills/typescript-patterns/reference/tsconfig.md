@@ -1,7 +1,5 @@
 # tsconfig.json
 
-Contents: `strict` and the flags outside it, module settings (`verbatimModuleSyntax`, `isolatedModules`, `erasableSyntaxOnly`, `module`, `moduleResolution`, `target`, `paths`), project references, and settings that aren't findings.
-
 ## `"strict": false`
 
 `failure`. `strict` is on by default from 6.0, so off is an explicit choice, and a newer release may add checks under it. Turn it back on. Below 6.0, set `"strict": true`.

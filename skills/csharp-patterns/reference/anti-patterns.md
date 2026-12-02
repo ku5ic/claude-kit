@@ -40,12 +40,6 @@ Enforced by: .NET SDK analyzers `CA2012`, on as a suggestion.
 
 Enforced by: .NET SDK analyzers `CA2002`, off by default.
 
-## `lock ((object)_gate)` where `_gate` is a `Lock`
-
-`warning`. Locking a `Lock` through another type falls back to monitor-based locking. Lock the `Lock` itself.
-
-Enforced by: the C# compiler's `CS9216`, a level 1 warning, on by default.
-
 ## `new HttpClient()` per request
 
 `warning`. It can exhaust ports under load. Share a static or singleton client with `PooledConnectionLifetime` set, or use `IHttpClientFactory`. An app that needs cookies avoids `IHttpClientFactory`, whose pooled handlers share a `CookieContainer` and can leak cookies between unrelated parts of the app.

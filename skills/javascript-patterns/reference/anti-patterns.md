@@ -43,12 +43,6 @@ Enforced by: `no-throw-literal`, off by default; `@typescript-eslint/only-throw-
 
 `warning`. `throw` accepts any value, so the caught value may not be an `Error`, and `err.cause` may not be one either. Check `err instanceof X` or `Error.isError(err)` before reading its properties, and match a Node error by `err.code`, since its `message` may change in any version.
 
-## `catch {}`
-
-`warning`. An empty block swallows the error. Handle it, rethrow it, or leave a comment saying why it's safe to ignore.
-
-Enforced by: `no-empty`, on by default.
-
 ## `process.on("uncaughtException", log)` that carries on
 
 `failure`. The process is in an undefined state after an uncaught exception, and the Node docs say it isn't safe to resume normal operation. Use the handler only for synchronous cleanup before the process exits.
@@ -105,12 +99,6 @@ Enforced by: `eqeqeq`, off by default; its `null: "ignore"` option allows `x == 
 
 `warning`. `||` replaces every falsy value, so a configured `0`, `""`, or `false` is lost. Use `??`, which replaces only `null` and `undefined`.
 
-## `0.1 + 0.2 === 0.3`
-
-`warning`. Floats aren't exact, and `0.1 + 0.2` is `0.30000000000000004`, so `===` fails. Compare within a tolerance suited to the numbers' magnitude; `Number.EPSILON` fits only values near 1.
-
-Enforced by: `no-loss-of-precision` reports only literals that lose precision, on by default.
-
 ## `const total = price * quantity` on a currency amount in a `Number`
 
 `failure`. Kit choice. Float arithmetic on money drifts. Use integer minor units (cents) or a decimal library, never a `Number` holding a fractional amount.
@@ -126,12 +114,6 @@ Enforced by: `no-loss-of-precision` reports only literals that lose precision, o
 ## `Math.round(-0.5)`
 
 `info`. `Math.round` rounds an exact half toward positive infinity, so `Math.round(0.5)` is `1` and `Math.round(-0.5)` is `-0`. Round negative halves explicitly where the sign matters.
-
-## `isNaN(value)`
-
-`warning`. Global `isNaN` coerces its argument first, so `isNaN("123ABC")` is `true`. Use `Number.isNaN`, and `Number.isFinite` over `isFinite`.
-
-Enforced by: `no-restricted-globals`, off by default and empty until configured; `use-isnan`, on by default, reports only comparisons with `NaN`.
 
 ## `typeof value === "object"` as an object check
 
@@ -153,18 +135,6 @@ Enforced by: `no-console`, off by default.
 
 Enforced by: `no-var` and `prefer-const`, off by default.
 
-## `total = 0` with no declaration
-
-`failure`. Assigning an undeclared name creates a global in sloppy mode and throws in strict mode and modules.
-
-Enforced by: `no-undef`, on by default.
-
-## `with (obj) { ... }`
-
-`failure`. `with` causes confusing bugs, blocks optimization, and is a syntax error in strict mode and modules.
-
-Enforced by: `no-with`, on by default.
-
 ## `setTimeout(this.tick, 1000)` or a callback that reads `this`
 
 `warning`. `this` depends on how a function is called, and a callback is usually called with `this` as `undefined`. Use an arrow function, which keeps the surrounding `this`, or `bind`.
@@ -172,18 +142,6 @@ Enforced by: `no-with`, on by default.
 ## `{ total: () => this.price * this.qty }` as an object method
 
 `warning`. An arrow function has no own `this`, `arguments`, or `super`, so it shouldn't be a method. Use method syntax, `total() { ... }`.
-
-## `return` followed by a line break and the value
-
-`failure`. Automatic semicolon insertion ends the statement after `return`, which returns `undefined`. Keep the expression on the same line as `return`, `throw`, or `yield`, and start no line with `(`, `[`, or a template literal without a semicolon before it.
-
-Enforced by: `no-unreachable` and `no-unexpected-multiline`, on by default.
-
-## `const mode = 0755`
-
-`warning`. A `0`-prefixed literal is legacy octal, and a syntax error in strict mode. Use `0o755`.
-
-Enforced by: `no-octal`, on by default.
 
 ## `numbers.sort()`
 

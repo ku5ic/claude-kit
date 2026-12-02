@@ -2,31 +2,13 @@
 
 Severity rubric: `skills/report-format`. Controller, model, and migration Traps are in their area files.
 
-## `Project.where("name = '#{params[:name]}'")`
-
-`failure`. SQL injection, and so is the same in `find_by_sql` or `connection.execute`, where escaping has to be applied by hand. Pass the value through `?` or a named placeholder, or use the hash form. `find` and `find_by_*` escape on their own.
-
-Enforced by: `brakeman` `CheckSQL`, on by default.
-
 ## `order(params[:sort])`
 
 `failure`. The docs call a raw `order` string a source of SQL injection and allow only plain column names. Allow known column names and directions, and wrap vetted SQL in `Arel.sql`.
 
-## `raw(user_input)` or `user_input.html_safe`
-
-`failure`. The output isn't escaped, and the docs advise against `raw` for user input. Escape with `h`, allow markup through `sanitize(tags:, attributes:)`, and join with `safe_join`, which escapes each part and the separator.
-
-Enforced by: `rubocop` `Rails/OutputSafety`, on by default; `brakeman` `CheckCrossSiteScripting`, on by default.
-
 ## `sanitize` output in an attribute value
 
 `failure`. Its output is markup, safe only as element content. Use `strip_tags`, or a tag helper such as `tag.a(title: ...)`.
-
-## `update_all` or `delete_all` where callbacks matter
-
-`warning`. Neither builds models, runs callbacks, or validates, `update_all` leaves `updated_at` alone, and `delete_all` ignores `:dependent`. `update_column(s)`, `insert_all`, `upsert`, and `touch_all` skip callbacks and validations too. Use `destroy_all`, or update each record, when the callbacks carry behavior.
-
-Enforced by: `rubocop` `Rails/SkipsModelValidations`, on by default; it doesn't list `delete_all`.
 
 ## `books.each { |book| book.author.name }`
 

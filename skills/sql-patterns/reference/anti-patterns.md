@@ -2,12 +2,6 @@
 
 Severity rubric: `skills/report-format`.
 
-## `= NULL`
-
-`failure`. It's never true, since a comparison with NULL yields NULL. Write `IS NULL`.
-
-Enforced by: SQLFluff `CV05`, on by default.
-
 ## `NOT IN` with a subquery
 
 `warning`. When the subquery returns a NULL and nothing matches, the test yields NULL, not true, so the row drops out. Use `NOT EXISTS`. MySQL's `NOT IN` is `<> ALL`, unknown when the list holds a NULL.
@@ -20,12 +14,6 @@ Enforced by: SQLFluff `CV05`, on by default.
 
 `warning`. Both ends are included, so a range ending at midnight takes the next day's first instant too. Use `>=` and `<`. The PostgreSQL wiki lists it under "Don't Do This".
 
-## PostgreSQL, MySQL: `LIMIT` without an `ORDER BY` on unique columns
-
-`warning`. PostgreSQL returns an unpredictable subset, and MySQL returns tied rows in any order. Order by columns that make each row unique.
-
-Enforced by: SQLFluff `AM09`, on by default (a missing `ORDER BY` only).
-
 ## PostgreSQL: `format('%s', ...)` for an identifier or a literal
 
 `warning`. `%s` inserts the text as is and turns NULL into an empty string. Use `%I` for an identifier, which errors on NULL, and `%L` for a literal, which writes NULL unquoted.
@@ -33,18 +21,6 @@ Enforced by: SQLFluff `AM09`, on by default (a missing `ORDER BY` only).
 ## PostgreSQL: a large `OFFSET`
 
 `info`. Kit choice. Page by the last key seen, as in `WHERE id > $1 ORDER BY id LIMIT 50`, over a large `OFFSET`, whose skipped rows are still computed.
-
-## PostgreSQL, MySQL: `SELECT *` in a view
-
-`info`. The view keeps the columns the table had when it was created, and PostgreSQL's `CREATE OR REPLACE VIEW` can only add columns at the end. List the columns.
-
-Enforced by: SQLFluff `AM04`, on by default (any `*`).
-
-## PostgreSQL: `timestamp`, `char(n)`, `money`, or `serial` in a new table
-
-`info`. Use `GENERATED ALWAYS AS IDENTITY` (since 10) over `serial`, which is a default on a sequence, not a type. Use `timestamptz` over `timestamp`, which silently drops a zone in its input. Use `text`, with a `CHECK` for a real limit, over `varchar(n)` and `char(n)`, since there is no speed difference and `char(n)` pads and is usually the slowest. Don't use `money`, which stores no currency and formats by locale; the PostgreSQL wiki lists it under "Don't Do This".
-
-Enforced by: Squawk `prefer-timestamptz`, `ban-char-field`, and `prefer-identity`, on by default.
 
 ## PostgreSQL: upper-case or quoted mixed-case names
 

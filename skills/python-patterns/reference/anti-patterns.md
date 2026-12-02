@@ -4,24 +4,6 @@ Severity levels: the report-format skill.
 
 Contents: exceptions, comparisons, imports, async, threads, typing, data at trust boundaries, logging and structlog, and prometheus-client.
 
-## `except:`
-
-`warning`. A bare `except:` also catches `SystemExit` and `KeyboardInterrupt`. Name the exceptions you handle.
-
-Enforced by: `ruff` `E722`, on by default.
-
-## `except Exception: pass`
-
-`warning`. The failure vanishes with no trace. Handle it, log it, or let it propagate.
-
-Enforced by: `ruff` `S110`, on by default.
-
-## `except Exception:` deep inside the code
-
-`warning`. Kit choice. Catch the specific types a call raises; `except Exception` belongs only at the top of a request or job boundary.
-
-Enforced by: `ruff` `BLE001`, on by default, unless the handler re-raises or logs with `exc_info`.
-
 ## `raise NewError(...)` inside `except` with no `from`
 
 `warning`. Write `raise NewError(...) from original`, so the cause is chained explicitly, or `from None` to hide it.
@@ -33,12 +15,6 @@ Enforced by: `ruff` `B904`, off by default.
 `warning`. It drops the traceback. `logger.exception("message")` logs at ERROR with the exception info.
 
 Enforced by: `ruff` `TRY400`, off by default.
-
-## `def add(item, items=[]):`
-
-`warning`. A default is evaluated once, so the list is shared across calls. Default to `None` and build the list inside.
-
-Enforced by: `ruff` `B006`, on by default.
 
 ## `if value == None:`
 
@@ -56,12 +32,6 @@ Enforced by: `ruff` `E711`, off by default.
 
 Enforced by: `ruff` `F403`, off by default.
 
-## `time.sleep()`, `requests.get()`, or `open()` in `async def`
-
-`warning`. A blocking call stops the event loop. Use `await asyncio.to_thread(func, ...)` or the library's async API.
-
-Enforced by: `ruff` `ASYNC251`, `ASYNC210`, `ASYNC230`, on by default.
-
 ## `asyncio.run(...)` inside a running loop
 
 `failure`. `asyncio.run()` can't be called while another loop runs in the same thread. Inside a coroutine, `await` the call.
@@ -75,18 +45,6 @@ Enforced by: `ruff` `RUF006`, off by default.
 ## `except asyncio.CancelledError:` that doesn't re-raise
 
 `warning`. A `TaskGroup` or `asyncio.timeout()` misbehaves when a coroutine swallows cancellation. Clean up in `try`/`finally`, and re-raise a caught `CancelledError`.
-
-## `_cache: dict = {}` mutated by worker threads
-
-`warning`. Module-level mutable state, lazy-init sentinels, and mutable class attributes need a `threading.Lock`, or `threading.local` for per-thread state, rather than the internal locks of built-in types. The free-threaded build aims for the GIL build's Python-level thread safety, no more.
-
-Enforced by: `ruff` `RUF012`, on by default, for mutable class attributes only.
-
-## `List[int]` and `Dict[str, int]` from `typing`
-
-`warning`. The `typing` aliases are deprecated; use `list[int]` and `dict[str, int]`.
-
-Enforced by: `ruff` `UP006`, on by default.
 
 ## `# type: ignore` with no error code
 
@@ -133,12 +91,6 @@ logging.basicConfig(level=logging.INFO)                  # in mylib/__init__.py
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 ```
 
-## `logging.info(...)` in a library
-
-`warning`. Logging to the root logger makes it hard or impossible for the application to set the library's level or handlers. Use `logging.getLogger(__name__)`.
-
-Enforced by: `ruff` `LOG015`, on by default.
-
 ## `logger.warning(f"msg: {a}")`
 
 `warning`. Building the message with an f-string, `%`, `.format()`, or `+` formats it even when the level is off; the stdlib defers formatting of arguments until it cannot be avoided. Pass the arguments: `logger.warning("msg: %s", a)`.
@@ -150,18 +102,6 @@ Enforced by: `ruff` `G004`, `G001`, `G002`, and `G003`, off by default.
 `warning`. Ruff's rationale: `print` output can leak sensitive information and isn't configurable the way logging is. Use a logger.
 
 Enforced by: `ruff` `T201`, off by default.
-
-## `extra={"name": ...}`
-
-`failure`. Keys in `extra` must not clash with the keys the logging system uses, such as `name`, `msg`, or `levelname`.
-
-Enforced by: `ruff` `G101`, on by default.
-
-## `logger.exception(...)` outside an `except` block
-
-`warning`. The docs say to call it only from an exception handler; elsewhere the record carries no traceback.
-
-Enforced by: `ruff` `LOG004`, off by default; `LOG014` reports `exc_info=` outside a handler, on by default.
 
 ## `logger.level = logging.DEBUG`
 

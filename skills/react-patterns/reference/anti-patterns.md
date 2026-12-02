@@ -4,33 +4,9 @@ Severity levels: the report-format skill.
 
 Contents: hooks and effects (rules of hooks, dependencies, derived state, cleanup, races, refs, layout effects), state (mutation, stale snapshots, setting state in render), rendering (keys, `&&`, `||`, nested components, components called as functions, hydration), memoization and context, React 19 APIs (`use`, Actions, `useFormStatus`, `useOptimistic`, transitions), external stores and inputs, and unsafe HTML.
 
-## `if (isOpen) { const [x, setX] = useState() }`
-
-`failure`. A hook in a condition, a loop, a nested function, a `try`/`catch`/`finally` block, an event handler, a class component, a function passed to `useMemo`, `useReducer`, or `useEffect`, or after a conditional `return` breaks the order React relies on. Call hooks at the top level of a component or a custom hook, before any early return.
-
-Enforced by: `react-hooks/rules-of-hooks`, on by default.
-
-## `// eslint-disable-next-line react-hooks/exhaustive-deps`
-
-`failure`. Suppressing the rule lies to React about what the Effect reads, so a value gets stuck at an old render. Treat the dependency lint error as a compilation error, and move the value out of the component, into the Effect, or into `useEffectEvent` (`practices.md`).
-
-Enforced by: `react-hooks/exhaustive-deps`, on by default as a warning.
-
 ## `useEffect(() => { ... }, [options])` where `options` is an object built during render
 
 `warning`. A new object each render makes the Effect re-synchronize after every render. Create the object inside the Effect, or depend on its primitive fields.
-
-## `useEffect(() => setColor(props.color), [props.color])`
-
-`failure`. Mirroring a prop into state renders once with the stale value and then again. Read the prop directly, name a seed prop `initialColor`, or reset the child's state with a `key`.
-
-Enforced by: `react-hooks/set-state-in-effect`, on by default.
-
-## `useEffect(() => setFullName(first + " " + last), [first, last])`
-
-`failure`. A value computed from props or state needs no state and no Effect. Compute it during render, with `useMemo` if it's expensive.
-
-Enforced by: `react-hooks/set-state-in-effect`, on by default.
 
 ## `useEffect(() => { const id = setInterval(tick, 1000) }, [])` with no cleanup
 
@@ -40,21 +16,9 @@ Enforced by: `react-hooks/set-state-in-effect`, on by default.
 
 `warning`. Responses can arrive out of order, so a stale one can overwrite a fresh one, a race condition. Ignore stale responses with a flag the cleanup sets, or use the framework's data fetching or a library such as TanStack Query or SWR.
 
-## `const width = ref.current.offsetWidth` in the render body
-
-`warning`. Reading or writing `ref.current` during render makes the output unpredictable, since a ref change doesn't re-render. Read and write refs in event handlers and Effects, and keep values the output uses in state.
-
-Enforced by: `react-hooks/refs`, on by default.
-
 ## `useLayoutEffect` for work that doesn't measure layout
 
 `warning`. It blocks the browser from repainting, and a state update in it flushes every remaining Effect at once. Use `useEffect` unless the Effect measures layout before paint.
-
-## `state.items.push(item)` or `items.sort()` on a state array
-
-`failure`. React ignores a state update when the object is the same, and a mutated prop gives inconsistent output. Replace instead, with `setItems((prev) => [...prev, item])`, `toSorted()`, and a copy before `splice` or `reverse`. A copy is shallow, so copy nested objects you change too.
-
-Enforced by: `react-hooks/immutability`, on by default.
 
 ## `setCount(count + 1); setCount(count + 1)`
 
@@ -63,12 +27,6 @@ Enforced by: `react-hooks/immutability`, on by default.
 ## `onClick={handleClick()}`
 
 `failure`. It calls the handler during render, and a handler that sets state re-renders in a loop until React stops it. Pass the function, `onClick={handleClick}`.
-
-## `setParentValue(x)` in the render body
-
-`failure`. Setting another component's state during render is an error, and setting your own outside a guarding condition loops.
-
-Enforced by: `react-hooks/set-state-in-render`, on by default.
 
 ## `key={index}` on a list that reorders, filters, or inserts
 
@@ -89,12 +47,6 @@ Enforced by: `react/jsx-no-leaked-render`, off by default.
 ## `{label || <Fallback />}`
 
 `warning`. `||` also replaces `0`, `""`, and `false`, so a real empty or zero label shows the fallback. Use `??` to fall back only on `null` and `undefined`.
-
-## `function Parent() { function Child() { ... } return <Child /> }`
-
-`failure`. A component defined inside another is a new type every render, so its state resets and its DOM is recreated each time. Declare components at the top level.
-
-Enforced by: `react-hooks/static-components`, on by default.
 
 ## `{Article()}` or `<Button useData={useData} />`
 

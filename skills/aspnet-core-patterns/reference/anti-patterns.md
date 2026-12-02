@@ -2,8 +2,6 @@
 
 Severity rubric: `skills/report-format`. `Program.cs` traps are in `program.md`.
 
-Contents: secrets, redirects, overposting, XSS, uploads, CSRF opt-outs, `HttpContext` and threads, DI lifetimes, blocking and request bodies, responses, `DbContext`, and rate-limit partitions.
-
 ## A secret in `appsettings.json` or the source
 
 `failure`. Never store passwords or other sensitive data in source code or configuration files. Secret Manager is for development only and doesn't encrypt. Production secrets come from a controlled store such as Azure Key Vault.

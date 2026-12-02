@@ -16,12 +16,6 @@ Enforced by: clang-tidy `cppcoreguidelines-owning-memory` and `modernize-make-un
 
 Enforced by: clang-tidy `cppcoreguidelines-no-malloc`, off by default.
 
-## Memory used after it's freed, or freed with the wrong function
-
-`failure`. MEM50-CPP and MEM51-CPP: a dangling pointer can be exploited, and the wrong deallocation function is undefined behavior.
-
-Enforced by: GCC `-Wmismatched-new-delete` and `-Wuse-after-free=2`, off by default, in `-Wall`; Clang `-Wmismatched-new-delete`, on by default; Clang Static Analyzer `cplusplus.NewDelete`, on by default when the analyzer runs; `-fsanitize=address`, off by default.
-
 ## `std::shared_ptr<T>(p)` where another `shared_ptr` already owns `p`
 
 `failure`. MEM56-CPP: a second `shared_ptr` built from the owned raw pointer is undefined behavior. Copy the existing `shared_ptr`.
@@ -60,18 +54,6 @@ Enforced by: clang-tidy `bugprone-exception-escape`, off by default.
 
 `warning`. E.15, ERR61-CPP, and OOP51-CPP: by value, the derived part is sliced off. Catch by reference.
 
-## A moved-from object read for its value
-
-`warning`. EXP63-CPP: a moved-from standard library object is in a valid but unspecified state. ES.56: write `std::move` only to move an object to another scope.
-
-Enforced by: clang-tidy `bugprone-use-after-move`, off by default; Clang Static Analyzer `cplusplus.Move`, on by default when the analyzer runs.
-
-## A reference or pointer to a local returned, or a `T&&` returned
-
-`failure`. F.43 and EXP54-CPP: it dangles once the function returns. F.45: a returned `T&&` refers to a destroyed temporary.
-
-Enforced by: Clang `-Wreturn-stack-address`, on by default; GCC `-Wdangling-reference`, off by default, in `-Wextra`.
-
 ## `[=]` in a member function
 
 `warning`. `[=]` captures `this` by reference, not the object by copy, and that implicit capture is deprecated from C++20. Write `[=, this]`.
@@ -79,17 +61,6 @@ Enforced by: Clang `-Wreturn-stack-address`, on by default; GCC `-Wdangling-refe
 ## A lambda that captures by reference and outlives the scope
 
 `failure`. EXP61-CPP and F.53: a lambda that's stored, returned, or passed to another thread must not capture locals by reference.
-
-## A `std::string_view` or `std::span` that outlives what it views
-
-`failure`. Neither owns its data, so one built from a temporary dangles at the end of the statement.
-
-```cpp
-std::string_view v = std::string("tmp");  // dangles
-std::string s = "tmp"; std::string_view v = s;
-```
-
-Enforced by: Clang `-Wdangling`, on by default; clang-tidy `bugprone-dangling-handle`, off by default.
 
 ## `for (auto& x : make().items())` below C++23
 
@@ -115,12 +86,6 @@ Enforced by: Clang Static Analyzer `alpha.cplusplus.InvalidatedIterator`, off by
 
 Enforced by: GCC `-Wuninitialized`, off by default, in `-Wall`; clang-tidy `cppcoreguidelines-init-variables` and `cppcoreguidelines-pro-type-member-init`, off by default; MSVC `/sdl`, which makes C4700 and C4703 errors, off by default.
 
-## A narrowing conversion
-
-`warning`. ES.46: it destroys information, often unexpectedly.
-
-Enforced by: GCC `-Wnarrowing`, on by default from C++11; clang-tidy `bugprone-narrowing-conversions`, off by default.
-
 ## `(T)x`, or a `const_cast` that drops `const`
 
 `warning`. ES.48 and ES.49: avoid casts, and use a named cast when one is needed. ES.50: casting away `const` makes a lie of it.
@@ -130,12 +95,6 @@ Enforced by: clang-tidy `cppcoreguidelines-pro-type-cstyle-cast` and `cppcoregui
 ## A `union` for type punning
 
 `failure`. C.183: reading a member other than the one last written is undefined behavior. Use `std::bit_cast` for trivially copyable types of the same size.
-
-## `memset` or `memcpy` on an object with constructors
-
-`warning`. C.90 and OOP57-CPP: for some types it's undefined or abnormal behavior. Rely on constructors and assignment.
-
-Enforced by: GCC `-Wclass-memaccess`, off by default, in `-Wall`; Clang `-Wnontrivial-memaccess`, on by default; clang-tidy `bugprone-raw-memory-call-on-non-trivial-type`, off by default.
 
 ## `f(i++, i)`, or another expression whose result depends on evaluation order
 
@@ -170,12 +129,6 @@ Enforced by: clang-tidy `cppcoreguidelines-macro-usage`, off by default.
 `warning`. MSC50-CPP: not for generating pseudorandom numbers. Use a `<random>` engine.
 
 Enforced by: clang-tidy `cert-msc50-cpp`, off by default.
-
-## A value-returning function that can fall off its end
-
-`failure`. MSC52-CPP: return a value from every exit path.
-
-Enforced by: GCC `-Wreturn-type`, on by default.
 
 ## `std::string s(p)` where `p` can be null
 

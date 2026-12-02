@@ -6,12 +6,6 @@ Traps and practices for `Program.cs`, where the host, its services, and the midd
 
 `warning`. `UseCors` goes after `UseRouting` and before `UseAuthentication`, `UseAuthorization`, and `UseResponseCaching`. `UseStaticFiles` usually comes before it, unless JavaScript fetches static files cross-site.
 
-## `app.UseAuthorization()` before `app.UseRouting()`
-
-`warning`. Authorization goes between routing and the endpoints, after authentication.
-
-Enforced by: ASP.NET Core analyzers `ASP0001`, on by default.
-
 ## `app.UseAntiforgery()` before authentication
 
 `warning`. The antiforgery middleware runs after `UseAuthentication` and `UseAuthorization`, so it doesn't read form data for an unauthenticated user.
@@ -39,12 +33,6 @@ Enforced by: ASP.NET Core analyzers `ASP0001`, on by default.
 ## `AddExceptionHandler<T>()` with no `app.UseExceptionHandler()`
 
 `warning`. A registered `IExceptionHandler` is never called unless `UseExceptionHandler` is in the pipeline.
-
-## `builder.Services.BuildServiceProvider()`
-
-`warning`. The DI guidelines say to avoid calling it while configuring services.
-
-Enforced by: ASP.NET Core analyzers `ASP0000`, on by default.
 
 ## `app.UseRateLimiter()` before `app.UseRouting()` with endpoint policies
 

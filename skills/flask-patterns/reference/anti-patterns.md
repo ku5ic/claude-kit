@@ -2,8 +2,6 @@
 
 Severity levels: the report-format skill.
 
-Contents: deployment, secrets, escaping, files, SQL, sessions and cookies, request limits, proxies, config, and contexts.
-
 ## `app.run(debug=True)` or the development server in production
 
 `failure`. The debugger runs arbitrary Python from the browser, and its pin shouldn't be relied on for security. The development server is for local development only; production runs a WSGI server.

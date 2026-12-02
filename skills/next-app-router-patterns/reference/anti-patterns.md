@@ -2,8 +2,6 @@
 
 Severity levels: the report-format skill.
 
-Contents: the server and client boundary (server modules and secrets in client code, props, context, heavy libraries), request data and caching (per-user cache entries, `force-static`, dynamic layouts, sync IO, mutations in render), navigation (`redirect` and `notFound` in `try`), data access, and assets (`<img>`, `ssr: false`).
-
 ## A module that imports `next/headers`, a database client, or `server-only`, reached from a `"use client"` file
 
 `failure`. Every import of a client file joins the client bundle. A module marked `import "server-only"` fails the build when a Client Component imports it, so mark every module with secrets or server logic that way.
@@ -63,12 +61,6 @@ Contents: the server and client boundary (server modules and secrets in client c
 ## Database access outside a `server-only` Data Access Layer
 
 `warning`. Scattered access spreads authorization checks across the code. Put queries and `process.env` reads in one `server-only` module that checks authorization and returns only what callers need.
-
-## `<img src="/hero.png" />`
-
-`warning`. A raw image skips optimization, lazy loading, and size reservation. Use `next/image`.
-
-Enforced by: `@next/next/no-img-element`, on by default as a warning in `eslint-config-next`.
 
 ## `dynamic(() => import("./Map"), { ssr: false })` in a Server Component
 

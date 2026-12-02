@@ -61,12 +61,6 @@ Enforced by: `psalm-plugin-laravel` Blade taint analysis, off until `<blade />` 
 
 `failure`. It should always be false there, since it can expose sensitive configuration values.
 
-## `env('KEY')` outside a config file
-
-`warning`. After `config:cache`, `.env` isn't loaded and `env()` returns only system variables, or `null`. Call it only in config files, and read `config()` elsewhere.
-
-Enforced by: `larastan` `noEnvCallsOutsideOfConfig`, on by default.
-
 ## A service used inside a provider's `register()`
 
 `warning`. Another provider may not have registered it yet. Register bindings only; listeners, routes, and anything that resolves a service go in `boot()`.

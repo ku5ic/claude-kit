@@ -2,12 +2,6 @@
 
 Traps and practices for `compose.yaml` and its overrides. Severity rubric: `skills/report-format`.
 
-## A database port published on all interfaces, as in `"5432:5432"`
-
-`failure`. With no host IP, Docker binds to all interfaces, which exposes the container to the internet on a host with a public IP. Services on the same network connect on the container port with no `ports:` entry, so give an internal service none, and bind a development port to `127.0.0.1`.
-
-Enforced by: dclint `no-unbound-port-interfaces`, on by default.
-
 ## `condition: service_healthy` on a dependency with no healthcheck
 
 `failure`. The dependency needs a `healthcheck`, in the Compose file or as the image's `HEALTHCHECK`. Without one, the condition is never met and the dependent service never starts.
@@ -28,12 +22,6 @@ Enforced by: dclint `no-unbound-port-interfaces`, on by default.
 
 `warning`. Environment variables risk unintended exposure. Define the secret under the top-level `secrets:`, grant it to the service with its own `secrets:` key, and read it from `/run/secrets/<name>`, through a `_FILE` variable where the image supports one, as in `POSTGRES_PASSWORD_FILE`. Secrets work on Linux containers only.
 
-## An unquoted port mapping or boolean in YAML
-
-`info`. Quote `HOST:CONTAINER` port strings, and quote `true`, `false`, `yes`, and `no` in `environment:`, so the YAML parser doesn't convert them.
-
-Enforced by: dclint `require-quotes-in-ports`, on by default.
-
 ## A network alias shared by more than one service
 
 `info`. Which container the alias resolves to isn't guaranteed. Give each service its own alias.
@@ -45,12 +33,6 @@ Enforced by: dclint `require-quotes-in-ports`, on by default.
 ## `docker compose down -v` on a project with data
 
 `warning`. `-v` removes the named volumes the file declares and anonymous volumes; only volumes marked `external` survive.
-
-## A top-level `version:` key
-
-`info`. It's obsolete and only informative: Compose warns and validates against the latest schema. Remove it.
-
-Enforced by: dclint `no-version-field`, on by default.
 
 ## A multi-stage build without `build.target`
 

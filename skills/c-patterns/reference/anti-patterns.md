@@ -4,24 +4,6 @@ Severity rubric: `skills/report-format`. Rule ids are the SEI CERT C Coding Stan
 
 Contents: strings and formats, memory (frees, `realloc`, lifetimes, null, bounds, VLAs), integers, undefined behavior (uninitialized reads, sequencing, aliasing, `restrict`), input and errors (`EOF`, `fgets`, `atoi`, `errno`, ignored results, math), library and process calls (`memcmp`, `rand`, `gets`, `system`, signals, exit handlers, `asctime`, secrets), and POSIX (`readlink`, `putenv`, file races, privileges, byte order).
 
-## `strcpy(dst, src)` or `sprintf(buf, ..)` into a buffer sized by assumption
-
-`failure`. STR31-C: copying data to a buffer too small for it and its terminator overflows it. Use `snprintf` with the buffer's size, and check its return, which is the length it would have written.
-
-Enforced by: GCC `-Wstringop-overflow=2`, on by default, and `-Wformat-overflow=1`, off by default, in `-Wall`; clang-tidy `bugprone-unsafe-functions`, off by default.
-
-## A `char` array without a terminator passed as a string
-
-`failure`. STR32-C: library functions that take a string need it null-terminated. `strncpy` leaves no terminator when the source fills the count.
-
-Enforced by: GCC `-Wstringop-overread`, on by default, and `-Wunterminated-string-initialization`, off by default, in `-Wextra`; clang-tidy `bugprone-not-null-terminated-result`, off by default.
-
-## `printf(user_input)`
-
-`failure`. FIO30-C: never call a formatted I/O function with a tainted format string. Use `printf("%s", s)`.
-
-Enforced by: GCC `-Wformat-security`, off by default, in `-Wformat=2`; Clang `-Wformat-security`, on by default.
-
 ## A format string whose conversions don't match its arguments
 
 `failure`. FIO47-C: use valid format strings.
@@ -35,12 +17,6 @@ Enforced by: GCC `-Wformat`, off by default, in `-Wall`.
 ## A narrow string passed to a wide function, or the reverse
 
 `failure`. STR38-C: it's unexpected or undefined behavior.
-
-## Memory read after it's freed, or freed twice
-
-`failure`. MEM30-C: freeing memory more than once has consequences like reading it after the free.
-
-Enforced by: GCC `-Wuse-after-free=2`, off by default, in `-Wall`; GCC `-fanalyzer` `-Wanalyzer-use-after-free` and `-Wanalyzer-double-free`; Clang Static Analyzer `unix.Malloc`, on by default when the analyzer runs.
 
 ## `free` on memory no allocation function returned
 
@@ -65,12 +41,6 @@ Enforced by: GCC `-Walloc-zero`, off by default.
 `failure`. DCL30-C: declare objects with appropriate storage durations.
 
 Enforced by: GCC `-Wdangling-pointer=2`, off by default, in `-Wall`.
-
-## A pointer dereferenced without a null check
-
-`failure`. EXP34-C: dereferencing a null pointer is undefined behavior. Check what `malloc` and other calls return.
-
-Enforced by: GCC `-fanalyzer` `-Wanalyzer-null-dereference`; Clang Static Analyzer `core.NullDereference`, on by default when the analyzer runs.
 
 ## An out-of-bounds index, pointer, or library size argument
 
@@ -101,12 +71,6 @@ Enforced by: `-fsanitize=signed-integer-overflow`, in `-fsanitize=undefined`, of
 `failure`. MEM35-C, INT30-C, and INT31-C: integer overflow or truncation allocates an inadequately sized buffer. Compute the size with `ckd_mul` first.
 
 Enforced by: GCC `-Walloc-size` and `-Wcalloc-transposed-args`, off by default, in `-Wextra`, and `-Wconversion`, off by default; GCC `-fanalyzer` `-Wanalyzer-tainted-allocation-size`; clang-tidy `bugprone-implicit-widening-of-multiplication-result`, off by default.
-
-## Reading uninitialized memory
-
-`failure`. EXP33-C: a local read before it's initialized has an unexpected value.
-
-Enforced by: GCC `-Wuninitialized` and `-Wmaybe-uninitialized`, off by default, in `-Wall`; Clang `-Wconditional-uninitialized`, off by default; Clang Static Analyzer `core.uninitialized.*`, on by default when the analyzer runs; MSVC `/sdl` makes C4700 and C4703 errors.
 
 ## `i = ++i + i++`, or `f(++i, ++i)`
 
@@ -142,12 +106,6 @@ Enforced by: clang-tidy `cert-err34-c`, off by default.
 
 `warning`. ERR30-C: no library function sets `errno` back to zero.
 
-## A library call's error result ignored
-
-`warning`. ERR33-C and POS54-C: most library functions return a value that marks an error, such as `-1` or a null pointer.
-
-Enforced by: GCC `-Wunused-result`, on by default, for functions marked `warn_unused_result`; clang-tidy `cert-err33-c`, off by default.
-
 ## A math function's domain or range error unchecked
 
 `warning`. FLP32-C: prevent or detect domain and range errors in math functions.
@@ -157,18 +115,6 @@ Enforced by: GCC `-Wunused-result`, on by default, for functions marked `warn_un
 `warning`. EXP42-C: a byte-by-byte comparison includes padding and can give wrong results.
 
 Enforced by: clang-tidy `cert-exp42-c`, off by default.
-
-## `rand()` for anything security-related, or a generator seeded predictably
-
-`warning`. MSC30-C: `rand()`'s numbers aren't genuinely random. MSC32-C: a generator is deterministic, so a predictable seed gives a predictable sequence.
-
-Enforced by: clang-tidy `cert-msc30-c` and `cert-msc32-c`, off by default; Clang Static Analyzer `security.insecureAPI.rand`, on by default when the analyzer runs.
-
-## `gets`
-
-`failure`. Removed in C11; never use it. Use `fgets`.
-
-Enforced by: Clang Static Analyzer `security.insecureAPI.gets`, on by default when the analyzer runs; clang-tidy `bugprone-unsafe-functions`, off by default.
 
 ## `system()`
 
@@ -213,12 +159,6 @@ Enforced by: clang-tidy `cert-msc33-c`, off by default.
 ## A path checked, then opened
 
 `failure`. FIO45-C and POS35-C: a time-of-check, time-of-use race when another process shares the file system.
-
-## `setuid` before `setgid`, or a privilege drop whose result isn't checked
-
-`failure`. POS36-C and POS37-C: drop group privileges as well as user ones, in the right order, and check that each call succeeded.
-
-Enforced by: Clang Static Analyzer `security.SetgidSetuidOrder`, on by default when the analyzer runs.
 
 ## Binary data sent between systems without a byte-order conversion
 
