@@ -59,7 +59,7 @@ The host's security alerts, with their package, ecosystem, severity, and fixed v
 
 ### 1c. Native audit (cross-check only, optional)
 
-A cross-check that may surface advisories the host has not yet alerted on. Using the injected package manager, run that ecosystem's native audit if one exists. If the manager has no native audit or its audit tool is not installed, note that and rely on the host's alerts alone. A missing audit tool is not an error.
+A cross-check that may surface advisories the host has not yet alerted on. Using the injected package manager, run that ecosystem's native audit if one exists. If the manager has no native audit or its audit tool is not installed, note that and rely on the host's alerts alone.
 
 If $ARGUMENTS scopes to an ecosystem or PR number, filter to it.
 

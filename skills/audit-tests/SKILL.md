@@ -9,7 +9,7 @@ allowed-tools:
 
 # /audit-tests
 
-Find the tests that cost code and catch nothing: ones that can't fail, ones bound to the implementation, duplicates, and trivial ones. Missing coverage is `/audit-debt`'s Testing debt.
+Find the tests that cost code and catch nothing: ones that can't fail, ones bound to the implementation, duplicates, and trivial ones. Missing coverage is outside this audit; `/audit-debt` ranks an untested core path that keeps breaking.
 
 ## Run
 

@@ -39,7 +39,7 @@ For each source consumer:
 - **Churn**: `git log --since=6.months --format=%h -- <consumer> | wc -l`.
 - For the target itself: `git log --since=6.months --format='%h %ad %s' --date=short -- <target> | head -15`, read for why it keeps changing.
 
-Then read the target's exported surface and each consumer's call site. A consumer that relies on behavior beyond the signature (an error string, ordering, a default, a side effect) is the one that breaks without a type error.
+Then read the target's exported surface and each consumer's call site for what the consumer relies on beyond the signature.
 
 ## Report
 

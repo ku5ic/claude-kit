@@ -25,7 +25,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Step 2, with the ecosystem's API tool installed | [reference/ecosystem-tools.md](reference/ecosystem-tools.md)                                   |
 | Step 3, classing each change                    | [reference/semver.md](reference/semver.md), [reference/behavioral.md](reference/behavioral.md) |
 
-Stack specifics come from the stack's pattern skill. The commit-message bump rules are the git-patterns skill's.
+Stack specifics come from the stack's pattern skill.
 
 ## Procedure
 

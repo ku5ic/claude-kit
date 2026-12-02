@@ -38,8 +38,8 @@ Stack specifics come from the stack's pattern skill.
 With `org:<name>`, the inventory runs across the org's repos through the host's code search, by the code-host-patterns skill's "Code search across an org" row. Its limits (default branch only, a result cap, a rate limit) go in the report's Caveats.
 
 - Code search gives a lower bound. Each repo with hits gets step 3 on a shallow clone in the report's sibling folder before its count is trusted.
-- One batch per repo, in the order the repos' counts and step 2's removal versions suggest.
-- A rerun at the same path reads the previous report and adds a Progress column per repo, uses left now against uses at the first run. The total counts across all repos.
+- One migrate batch per repo, in the order the repos' counts and step 2's removal versions suggest, between the expand and contract batches `reference/batching.md` requires when the migration adds and then removes a form.
+- A rerun is a run whose `<target-slug>` already has a report in the folder `kit scratch-dir` prints (`migrate-<target-slug>.md`, `migrate-<target-slug>-2.md`, ...). It reads the oldest as the first run and the newest as the previous one, and adds a Progress column per repo, uses left now against uses at the first run. The total counts across all repos. The new report is written to the path `kit scratch-dir` prints, never over an old one.
 
 ## Report
 

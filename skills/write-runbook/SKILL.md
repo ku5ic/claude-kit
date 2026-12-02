@@ -14,7 +14,7 @@ Write the runbook an on-call engineer opens when an alert fires: what it means, 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
 <!-- chat: only
-In claude.ai chat, the alert rule and what the user pasted are the material. Print the runbook in the reply, and mark each step that couldn't be checked.
+In claude.ai chat, the alert rule and what the user pasted are the material. Print the runbook in the reply; a step that couldn't be checked is cut and named with the check that would settle it, per step 5.
 -->
 
 Loading this skill isn't enough. Before the step a row names, read its file.

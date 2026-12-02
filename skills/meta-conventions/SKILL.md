@@ -17,8 +17,8 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 ## Procedure
 
 1. Scope. The arguments are: $ARGUMENTS. Resolve the project root with `kit project-root`. Use the `<repo-context>` block for the stack.
-2. Ask via AskUserQuestion, in one call:
-   - Which areas to cover (multi-select): state, data fetching, styling, testing, errors, naming, file layout. Areas named in the arguments are pre-answered; skip this question when they cover everything.
+2. Ask via AskUserQuestion. The write-or-report question goes in the call that asks for the groups:
+   - Which areas to cover (multi-select, asked as `skills/kit-rules/reference/workflow.md` section 4 says for more than 4 options): the group first, `UI` (state, data fetching, styling), `Quality` (testing, errors), or `Structure` (naming, file layout), then the areas in each chosen group. Areas named in the arguments are pre-answered; skip this question when they cover everything.
    - Whether to write the rules under `<root>/.claude/rules/conventions/` (one file per area) or only report them. These files are meant to be committed, so writing needs a yes.
 3. Investigate each chosen area with the `investigate` skill: "What convention does this repo follow for <area>? Cite every instance as `file:line`." For independent areas, fan out as the skill allows.
 4. Review comments, when the repo is on a code host (`skills/kit-rules/reference/tooling.md` section 4): the review comments of the last 90 days, by the code-host-patterns skill's "Review comments across the repo" call. Group the ones that make the same point. A point made in at least two comments on at least two PRs, about a chosen area, is a candidate convention: confirm it in the code like any other, and cite the comments next to its code instances. For each, name the cheapest enforcement in the report (a lint rule, an `ast-grep` rule, or this rule file's line), per `skills/kit-rules/reference/change.md` section 7.
