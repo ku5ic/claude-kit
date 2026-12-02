@@ -39,6 +39,7 @@ Checked: 2026-12-02 against https://github.com/opentofu/opentofu/releases and ht
 - Provider `for_each`, 1.9: https://github.com/opentofu/opentofu/blob/v1.9/CHANGELOG.md
 - `.tofu` overrides and `use_legacy_workflow` removed, 1.8: https://github.com/opentofu/opentofu/blob/v1.8/CHANGELOG.md, https://opentofu.org/docs/language/files/
 - `removed` blocks, `import` `for_each`, and state encryption, 1.7: https://github.com/opentofu/opentofu/blob/v1.7/CHANGELOG.md
+- OpenTofu 1.13.11, SSH provisioner connections through a bastion check `bastion_host_key`: https://github.com/opentofu/opentofu/blob/v1.13/CHANGELOG.md
 
 ## reference/anti-patterns.md
 

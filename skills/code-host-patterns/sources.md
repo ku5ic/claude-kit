@@ -11,7 +11,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Claims
 
-- gh 2.106.0 and glab 1.133.0 (2026-11-25): https://github.com/cli/cli/releases/tag/v2.106.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.133.0
+- gh 2.106.0 (2026-11-25) and glab 1.134.0 (2026-12-01): https://github.com/cli/cli/releases/tag/v2.106.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.134.0
 - Row gating: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
 
 ## reference/github.md
@@ -51,7 +51,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://github.com/cli/cli/releases, https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases, the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
+Checked: 2026-12-02 against https://github.com/cli/cli/releases, https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases, the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
 
 - gh 2.106.0, glab 1.133.0 (2026-11-25): a withdrawn Dependabot alert returns 410 Gone. https://github.blog/changelog/2026-10-13-improved-detection-for-withdrawn-dependabot-alerts/
 - glab `mr create` pushes by default with `--fill`; `--push=false` skips it.
@@ -68,6 +68,7 @@ Checked: 2026-11-29 against https://github.com/cli/cli/releases, https://gitlab.
 - GitHub REST versions: https://docs.github.com/en/rest/about-the-rest-api/api-versions, https://docs.github.com/en/rest/about-the-rest-api/breaking-changes
 - Dependabot pagination: https://github.blog/changelog/2025-10-14-dependabot-alerts-api-pagination-parameters-deprecated/
 - GitLab deprecations: https://docs.gitlab.com/api/rest/deprecations/, https://docs.gitlab.com/api/merge_requests/
+- gh 2.106, `gh auth logout` revokes the account's CLI OAuth token and removes saved HTTPS credentials from git credential helpers: https://github.com/cli/cli/releases/tag/v2.106.0
 
 ## reference/anti-patterns.md
 

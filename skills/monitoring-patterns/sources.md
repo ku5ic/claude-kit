@@ -31,6 +31,7 @@ Checked: 2026-12-02 against https://prometheus.io/download/, https://github.com/
 
 - semconv rows: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.39.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.27.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.26.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.22.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.21.0
 - Prometheus 3.0 rows: https://prometheus.io/docs/prometheus/latest/migration/
+- semconv 1.45, `messaging.system` is `messaging.system.name`: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0
 
 ## reference/anti-patterns.md
 

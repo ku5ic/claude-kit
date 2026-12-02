@@ -15,7 +15,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://go.dev/doc/devel/release, https://go.dev/dl/?mode=json, and the release notes at https://go.dev/doc/go1.27, https://go.dev/doc/go1.26, https://go.dev/doc/go1.25
+Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/?mode=json, and the release notes at https://go.dev/doc/go1.27, https://go.dev/doc/go1.26, https://go.dev/doc/go1.25
 
 - 1.27 (2026-08-19; 1.27.4 and 1.26.11 the supported releases on 2026-11-10): generic methods; `encoding/json` on v2 with `GOEXPERIMENT=nojsonv2`; `uuid`; `stdversion` in `go test`; removed GODEBUG settings.
 - 1.26 (2026-02-10): `new(expr)`; `errors.AsType`; `go fix` modernizers; `T.ArtifactDir`; `ReverseProxy.Director` and PKCS #1 v1.5 encryption deprecated.
@@ -39,6 +39,7 @@ Checked: 2026-11-29 against https://go.dev/doc/devel/release, https://go.dev/dl/
 - 1.22 rows (loop variables, range over int, `ServeMux`, `math/rand/v2`, `slices` zeroing, TLS 1.2 minimum, `PointerTo`, `sql.Null[T]`): https://go.dev/doc/go1.22
 - Loop variables gated by the `go` line: https://go.dev/wiki/LoopvarExperiment
 - 1.21 `panic(nil)` and `panicnil` for a `go` line of 1.20 or lower: https://go.dev/doc/go1.21, https://go.dev/doc/godebug
+- 1.27, `tls.Config.Rand` is deprecated: https://go.dev/doc/go1.27
 
 ## reference/anti-patterns.md
 

@@ -44,6 +44,7 @@ Checked: 2026-12-02 against https://top10.owasp.org/2025, https://github.com/OWA
 - trufflehog 3.86.0 `--results`: https://github.com/trufflesecurity/trufflehog/releases/tag/v3.86.0
 - npm 11.0.0 `--ignore-scripts` and the audit endpoint: https://github.com/npm/cli/releases/tag/v11.0.0
 - gitleaks 8.19.0: https://github.com/gitleaks/gitleaks/releases/tag/v8.19.0; hidden from `--help`: https://github.com/gitleaks/gitleaks
+- npm 12.0.0, `allow-git` and `allow-remote` default to `none`: https://github.com/npm/cli/releases/tag/v12.0.0
 
 ## reference/anti-patterns.md
 

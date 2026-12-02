@@ -45,6 +45,7 @@ Checked: 2026-12-02 against https://raw.githubusercontent.com/rust-lang/rust/mas
 - 2024 `gen`, `expr`, match ergonomics: https://doc.rust-lang.org/edition-guide/rust-2024/gen-keyword.html, https://doc.rust-lang.org/edition-guide/rust-2024/macro-fragment-specifiers.html, https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html
 - 2024 prelude: https://doc.rust-lang.org/edition-guide/rust-2024/prelude.html
 - 2024 resolver and manifest keys: https://doc.rust-lang.org/edition-guide/rust-2024/cargo-resolver.html and https://doc.rust-lang.org/edition-guide/rust-2024/cargo-table-key-names.html
+- 1.100, `box` patterns are no longer syntactically allowed: https://raw.githubusercontent.com/rust-lang/rust/master/RELEASES.md
 
 ## reference/anti-patterns.md
 

@@ -34,6 +34,7 @@ Checked: 2026-12-02 against https://docs.docker.com/engine/release-notes/29/, ht
 - Links on the default bridge, the 29.6 warning, the 30.0 removal, and the env vars disabled in 29.0: https://docs.docker.com/engine/network/links/, https://docs.docker.com/engine/deprecated/
 - Compose v5, v2 and v5 supported, v1 unmaintained: https://docs.docker.com/compose/intro/history/, https://github.com/docker/compose/releases/tag/v5.0.0
 - Build checks in Dockerfile 1.8 and Buildx 0.15, `--check`, `check=error=true`: https://docs.docker.com/build/checks/
+- Engine 29.10, With `insecure-registries` set: https://docs.docker.com/engine/release-notes/29/
 
 ## reference/anti-patterns.md
 
