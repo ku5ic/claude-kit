@@ -486,9 +486,7 @@ func TestKitRepo(t *testing.T) {
 		// The pattern skills /meta-refresh hasn't brought to
 		// skills/meta-skill/reference/pattern-skill-content.md yet. A skill
 		// comes off as it passes, so the list only shrinks.
-		notMigrated := []string{
-			"mermaid-patterns",
-		}
+		notMigrated := []string{}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
 		owners := []string{"test-patterns"}
 		standard := []string{"upgrades.md", "anti-patterns.md", "practices.md", "tooling.md"}

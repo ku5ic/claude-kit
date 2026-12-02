@@ -85,7 +85,7 @@ Directly above every C4 fence from `<arch>`, one provenance line, `Diagram: from
 4. **Hotspots.** A `quadrantChart`, x = complexity and y = churn, each scaled 0 to 1 against the max, top 10 files as points. The top-right quadrant is "refactor first". Write the maximum as `1`: the parser rejects `1.00`. Under it, a table: file, complexity, churn, top owner with their share.
 5. **Change coupling.** A `flowchart LR` of the top 8 `no-import` pairs from `coupling.tsv`, nodes named after the file (its folder when the file is `index`), edge label = shared commits, nodes in the `hot` class. Skip it with one line when no pair breaches it.
 6. **Main flow**, when a focus is given or the entry point is obvious. A `sequenceDiagram` traced through the code from the entry point, 4 to 8 participants, each named after a real file or module.
-7. **Activity.** An `xychart-beta` bar chart of commits per month, plus a `pie` of the language mix.
+7. **Activity.** An `xychart` bar chart of commits per month, plus a `pie` of the language mix.
 
 Diagrams 2 to 7 are drawn. Keep to these diagram types; Render below checks each one parses.
 

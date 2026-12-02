@@ -4,7 +4,7 @@
 
 - Every fence starts with the config frontmatter from Colors. `useMaxWidth: false` makes a large graph render at full size with a scroll, instead of shrinking to the page width. For a C4 view, the frontmatter goes above the file's content, which otherwise stays verbatim.
 - Large C4 views get split, not shrunk. A container view over 12 nodes becomes 2 or 3 files, each one cluster of containers plus the externals that cluster touches. When this run made the split, the `c4-containers.mmd` it split and its `.svg` are deleted, and the report's header line names each file deleted. A node keeps the same label in every file it appears in, and its id takes that file's prefix. Each view is embedded under its own provenance line.
-- The report is one file of charts, under the mermaid-patterns skill's `reference/rendering.md`. Each C4 file prefixes its ids with its view (`ctx_`, `<cluster>_`), and each drawn diagram with its own.
+- The report is one file of charts, under the mermaid-patterns skill's multi-chart entries in `reference/anti-patterns.md`. Each C4 file prefixes its ids with its view (`ctx_`, `<cluster>_`), and each drawn diagram with its own.
 - Node labels run 1 to 4 words. Paths and detail go in the prose, the table, or a C4 file's `%% path:` comment.
 - Edges carry a label only when it adds information: a count, a verb that isn't "uses". A C4 view labels every line ([c4.md](c4.md)).
 
