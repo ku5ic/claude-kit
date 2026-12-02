@@ -12,11 +12,11 @@
 
 ## 3.3.7 Redundant Entry exceptions
 
-- Exceptions, per the Understanding doc: re-entering the value is essential (security verification, deliberate re-confirmation), or the previous value is no longer valid (a session timeout that forces re-auth).
+- Exceptions, per the SC: re-entering the value is essential, it's required for the content's security, or the previously entered value is no longer valid.
 
 ## 3.3.8 Accessible Authentication (Minimum) implementations
 
-A cognitive function test is anything the user must memorize, transcribe, or solve to log in, such as a password, image recognition, or a math puzzle. Sufficient techniques, per the Understanding doc:
+A cognitive function test is a task that requires the user to remember, manipulate, or transcribe information, such as a password or a math puzzle. At AA, recognizing objects and identifying non-text content the user provided are excepted. Sufficient techniques, per the Understanding doc:
 
 - Password manager autofill: never block paste or autofill, and expose `<input type="password" autocomplete="current-password">` correctly.
-- A CAPTCHA is a cognitive function test. To meet 3.3.8, a page with one also offers at least one path without a cognitive test, typically SSO, a magic link, or a passkey flow.
+- A CAPTCHA other than object recognition is a cognitive function test. To meet 3.3.8, a page with one also offers at least one path without a cognitive test, such as an email login link, WebAuthn, or third-party login.

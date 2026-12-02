@@ -12,7 +12,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against c4model.com.
+Checked: 2026-12-02 against c4model.com.
 
 ## reference/hotspots.md
 
@@ -22,4 +22,4 @@ Checked: 2026-11-16 against c4model.com.
 
 ### Version notes
 
-Checked: 2026-11-16 against the scc README and git-scm.com.
+Checked: 2026-12-02 against the scc README and git-scm.com.

@@ -15,4 +15,4 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the Claude platform docs, the Opus 5.5 page on 2026-11-25.
+Checked: 2026-12-02 against the Claude platform docs, the Opus 5.5 page on 2026-11-25.

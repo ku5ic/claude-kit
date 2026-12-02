@@ -38,7 +38,7 @@
 
 ## Certificate management
 
-- `certbot certificates` lists managed certificates, `certbot delete --cert-name example.com` removes one, and `certbot revoke --cert-name example.com` revokes and removes it.
+- `certbot certificates` lists managed certificates, `certbot delete --cert-name example.com` removes one, and `certbot revoke --cert-name example.com` revokes it, then asks whether to delete it (`--delete-after-revoke` skips the question). A revoked certificate left in place still gets renewed.
 
 ## nginx
 

@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the Concise Guide (revised 2025-04-23), Scorecard `docs/checks.md` on main, and the SPDX license list 3.29.0.
+Checked: 2026-12-02 against the Concise Guide (revised 2025-04-23), Scorecard `docs/checks.md` on main, and the SPDX license list 3.29.0.
 
 ## reference/data.md
 

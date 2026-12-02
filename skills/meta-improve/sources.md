@@ -16,7 +16,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-25 against both repos' main branches.
+Checked: 2026-12-02 against both repos' main branches.
 
 ## reference/proposals.md
 
@@ -27,9 +27,9 @@ Checked: 2026-11-25 against both repos' main branches.
 
 ### Claims
 
-- backpass asks for two distinct sessions and a verbatim quote per change, and doesn't propose a rejected change again.
+- backpass asks for two distinct sessions and a verbatim quote per change, and keeps a rejected change rejected until a later run has strictly more sessions behind it.
 - agent-self-improvement has `wc -w` before and after, a follow-up about two weeks out with the same filter, and the rule that a window with no exposure establishes nothing.
 
 ### Version notes
 
-Checked: 2026-11-25 against both repos' main branches.
+Checked: 2026-12-02 against both repos' main branches.

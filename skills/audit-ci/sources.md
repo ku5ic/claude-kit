@@ -13,4 +13,4 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the GitHub Actions docs and the actionlint checks page.
+Checked: 2026-12-02 against the GitHub Actions docs and the actionlint checks page.

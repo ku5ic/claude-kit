@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against web.dev, the PostgreSQL docs, and the hyperfine README.
+Checked: 2026-12-02 against web.dev, the PostgreSQL docs, and the hyperfine README.
 
 ## reference/runtime.md
 
@@ -35,4 +35,4 @@ Checked: 2026-11-16 against web.dev, the PostgreSQL docs, and the hyperfine READ
 
 ### Version notes
 
-Checked: 2026-11-16 against each source. Postgres 18 and MySQL 8.4 docs.
+Checked: 2026-12-02 against each source. PostgreSQL 19 and MySQL 8.4 docs; MySQL 9.7 is the docs' current version.

@@ -16,13 +16,14 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-10 against https://www.w3.org/TR/WCAG22/, https://www.w3.org/TR/wcag-3.0/, https://www.w3.org/TR/wai-aria-1.3/ and https://www.w3.org/TR/using-aria/
+Checked: 2026-12-02 against https://www.w3.org/TR/WCAG22/, https://www.w3.org/TR/wcag-3.0/, https://www.w3.org/TR/wai-aria-1.3/, https://www.w3.org/TR/using-aria/ and https://www.w3.org/WAI/ARIA/apg/
 
+- 2026-12-02: no new spec version. Corrected the 3.3.7 exceptions, the 3.3.8 cognitive function test and its object-recognition exception, the menubar rule for site navigation, and the WCAG 3 relation, from the Understanding pages, the APG, and the WCAG 3 draft.
 - WCAG 2.2 (Recommendation, updated 2024-12-12): current target; 4.1.1 Parsing obsolete; WAI-ARIA 1.2 still the current Recommendation (1.3 is a Working Draft, 2026-06-04). WCAG 3.0 remains a Working Draft (2026-09-10). Using ARIA became a Discontinued Draft on 2026-02-24.
 
 WCAG evolves:
 
-- WCAG 3 is in early-draft form at the time of writing and will not replace WCAG 2.2 conformance until after a long sunset period.
+- WCAG 3 is a Working Draft, and it says it does not replace or deprecate WCAG 2.
 - APCA contrast research continues outside the W3C; treat any "use APCA instead of WCAG ratio" claim as out of scope until the W3C ships normative guidance.
 - When the W3C publishes a new WCAG version, reconcile this skill against the per-criterion Understanding pages.
 
@@ -71,6 +72,10 @@ Checked: 2026-11-11. No default check in the kit's set (ESLint `js.configs.recom
 - WCAG 2.2 Status Messages (4.1.3): https://www.w3.org/WAI/WCAG22/Understanding/status-messages
 - W3C Using ARIA: https://www.w3.org/TR/using-aria/
 - ARIA Authoring Practices Guide: https://www.w3.org/WAI/ARIA/apg/
+
+### Claims
+
+- Menubar for site navigation, and site navigation without the menu role: https://www.w3.org/WAI/ARIA/apg/patterns/menubar/ , https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/
 
 ## reference/understandable.md
 

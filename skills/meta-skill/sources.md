@@ -11,7 +11,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against the Claude Code and platform docs.
+Checked: 2026-12-02 against the Claude Code and platform docs.
 
 ### Claims
 
@@ -29,7 +29,7 @@ Checked: 2026-11-29 against the Claude Code and platform docs.
 
 ### Version notes
 
-Checked: 2026-11-29 against four vendor skills.
+Checked: 2026-12-02 against four vendor skills.
 
 ### Claims
 

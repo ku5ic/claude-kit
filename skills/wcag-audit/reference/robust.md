@@ -5,5 +5,5 @@
 
 ## APG patterns
 
-- Menu and menubar: use them only for application menus that mimic desktop UI, never for site navigation, which uses `<nav>` and links.
+- Menu and menubar: for application menus that mimic desktop UI. Site navigation normally uses the disclosure pattern with `<nav>` and links, since it doesn't need the menu keyboard model.
 - A custom widget with no APG pattern: audit it against 4.1.2, where the user agent must report a role, an accessible name, and the current state. Test with VoiceOver (macOS), NVDA (Windows), or the browser's accessibility tree inspector.

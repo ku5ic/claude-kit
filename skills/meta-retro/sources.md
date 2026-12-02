@@ -11,7 +11,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the Claude Code docs, superpowers' main branch, and a Claude Code transcript's record types read locally.
+Checked: 2026-12-02 against the Claude Code docs, superpowers' main branch, and a Claude Code transcript's record types read locally.
 
 ## reference/dimensions.md
 
@@ -21,4 +21,4 @@ Checked: 2026-11-16 against the Claude Code docs, superpowers' main branch, and 
 
 ### Version notes
 
-Checked: 2026-11-16 against superpowers' main branch. Rule fires come from the kit's own logs.
+Checked: 2026-12-02 against superpowers' main branch. Rule fires come from the kit's own logs.

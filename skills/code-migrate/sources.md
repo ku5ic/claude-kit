@@ -10,7 +10,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against semver.org.
+Checked: 2026-12-02 against semver.org.
 
 ## reference/inventory.md
 
@@ -36,7 +36,7 @@ Checked: 2026-11-16 against the ast-grep docs, and a local run of ast-grep 0.51.
 
 ### Version notes
 
-Checked: 2026-11-16 against the tools' docs.
+Checked: 2026-12-02 against the tools' docs.
 
 ## reference/batching.md
 
@@ -48,4 +48,4 @@ Checked: 2026-11-16 against the tools' docs.
 
 ### Version notes
 
-Checked: 2026-11-16 against martinfowler.com.
+Checked: 2026-12-02 against martinfowler.com.

@@ -11,4 +11,4 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against git-scm.com and the GitHub docs.
+Checked: 2026-12-02 against git-scm.com and the GitHub docs.
