@@ -489,10 +489,8 @@ func TestKitRepo(t *testing.T) {
 		notMigrated := []string{
 			"backup-patterns", "bash-patterns",
 			"claude-code-mods-patterns",
-			"docker-patterns",
 			"git-patterns",
 			"mermaid-patterns",
-			"opentofu-patterns",
 			"security-patterns", "sql-patterns",
 		}
 		// Its topic files own a row in CLAUDE.md's table, so it keeps them.

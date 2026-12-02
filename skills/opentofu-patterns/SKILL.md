@@ -5,18 +5,17 @@ description: OpenTofu and Terraform patterns for moved, import, and removed bloc
 
 # OpenTofu patterns
 
-Default assumption: OpenTofu 1.13. Most rules hold for Terraform too.
+Default assumption: OpenTofu 1.13, per the OpenTofu changelog. Most rules hold for Terraform too.
 
-- A feature marked "OpenTofu 1.11+" or "1.12+" is an OpenTofu release; check Terraform's own docs before using it in a Terraform project.
-- Adapt advice to `required_version` in `versions.tf`, or wherever the `terraform {}` block lives, and to the CLI the project runs, `tofu` or `terraform`.
+A row applies when `required_version` in the `terraform {}` block allows only releases at or above its version, for the CLI the project runs. A row marked OpenTofu is an OpenTofu release; its Terraform version, where one exists, is in the row.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                      | Read                                                                     |
-| ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Renaming, importing, or removing a resource, or touching `lifecycle` or state contents      | [reference/refactoring-and-state.md](reference/refactoring-and-state.md) |
-| Writing or changing resources, variables, `for_each` or `count`, versions, or the lock file | [reference/configuration.md](reference/configuration.md)                 |
-| Running or wiring `fmt` and `validate`, or running a command the kit's guard may block      | [reference/workflow.md](reference/workflow.md)                           |
-| Writing, changing, or reviewing OpenTofu or Terraform code                                  | [reference/anti-patterns.md](reference/anti-patterns.md)                 |
+| Before                                                                                                                                                     | Read                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Writing HCL, or raising `required_version` or the `tofu` CLI                                                                                               | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing OpenTofu or Terraform code                                                                                                 | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing variables, modules, provider requirements, a backend, the lock file, an `import`, `moved`, or `removed` block, or `depends_on`, or applying a plan | [reference/practices.md](reference/practices.md)         |
+| Running or wiring `fmt`, `validate`, TFLint, or Trivy                                                                                                      | [reference/tooling.md](reference/tooling.md)             |

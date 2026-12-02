@@ -7,56 +7,83 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 ### References
 
 - OpenTofu docs: https://opentofu.org/docs/
-- What's new in OpenTofu 1.12: https://opentofu.org/docs/v1.12/intro/whats-new/
+- OpenTofu releases and changelogs: https://github.com/opentofu/opentofu/releases, https://github.com/opentofu/opentofu/blob/v1.13/CHANGELOG.md
 - Terraform language docs: https://developer.hashicorp.com/terraform/language
+- Terraform releases: https://github.com/hashicorp/terraform/releases
 
 ### Version notes
 
-Checked: 2026-11-26 against https://opentofu.org/docs/v1.12/intro/whats-new/ and the GitHub releases of opentofu/opentofu and hashicorp/terraform
+Checked: 2026-12-02 against https://github.com/opentofu/opentofu/releases and https://github.com/hashicorp/terraform/releases
 
-- 1.13.10 (2026-11-23), Terraform 1.17.2 (2026-11-11): no guidance change. https://github.com/opentofu/opentofu/releases/tag/v1.13.10
-- OpenTofu 1.13.0 (2026-09-30, latest 1.13.9 on 2026-11-05; 1.12.12 the same day). No pattern here changed. The unversioned what's-new URL now returns 404, so links point at the 1.12 page. Terraform 1.17.1 (2026-10-28), for reference only.
-- OpenTofu 1.12: `lifecycle { destroy = false }`, and `prevent_destroy` may refer to variables.
-
-Older guidance removed 2026-11-26; see git history.
-
-### Left to linters
-
-Checked: 2026-11-11. No default check in the kit's set (go vet and golangci-lint defaults, ruff defaults, ESLint `js.configs.recommended`, shellcheck with no flags, `tsc --strict`) reads HCL, so no rule here was dropped.
-
-## reference/refactoring-and-state.md
+- OpenTofu 1.13.11 (2026-11-30); 1.13 supported until 2027-08-01, 1.12 (1.12.13) until 2027-02-01. 1.14 unreleased. The unversioned and v1.13 what's-new pages answer 404, so the changelogs are the release source.
+- Terraform 1.17.3 (2026-12-02), for the Terraform rows only.
+- 2026-12-02: rewritten to the pattern skill standard. The topic files went into the four standard files; the `kit run-checks` and bash-guard lines were cut as kit routing, which `skills/kit-rules/reference/workflow.md` owns.
 
 ### Claims
 
-- `lifecycle { destroy = false }` on a managed resource 1.12+, `prevent_destroy` referring to variables 1.12+: https://opentofu.org/docs/v1.12/intro/whats-new/
-- Ephemeral variables 1.11+, `sensitive` only hiding output while state holds the value: https://opentofu.org/docs/language/values/variables/
-- `moved` blocks, keeping historical ones in shared modules: https://opentofu.org/docs/language/modules/develop/refactoring/
-- `import` block arguments, plan-then-apply, no configuration generation with `for_each`: https://opentofu.org/docs/language/import/
-- `removed` block with `lifecycle { destroy = false }`: https://opentofu.org/docs/language/resources/syntax/
+- OpenTofu 1.13 current: https://github.com/opentofu/opentofu/releases, https://opentofu.org/blog/opentofu-1-13-0/
 
-## reference/configuration.md
+## reference/upgrades.md
 
 ### Claims
 
-- `enabled` in `lifecycle` 1.11+, `null` when disabled: https://opentofu.org/docs/language/meta-arguments/enabled/
-- `count` for identical things, `for_each` keyed by item: https://opentofu.org/docs/language/meta-arguments/count/
-- `validation` blocks, `nullable`: https://opentofu.org/docs/language/values/variables/
-- Committing the lock file, providers only, pinning remote modules: https://opentofu.org/docs/language/files/dependency-lock/
-- Native mechanisms before provisioners: https://opentofu.org/docs/language/resources/provisioners/syntax/
-
-## reference/workflow.md
-
-### Claims
-
-- `plan` and `apply` validate on their own; `validate` for pre-commit and CI: https://opentofu.org/docs/cli/commands/validate
+- `winrm` removed in 1.13, deprecated in 1.12, SSH instead: https://github.com/opentofu/opentofu/blob/v1.13/CHANGELOG.md, https://github.com/opentofu/opentofu/blob/v1.12/CHANGELOG.md
+- `lifecycle { destroy = false }` and `prevent_destroy` referring to symbols, 1.12: https://github.com/opentofu/opentofu/blob/v1.12/CHANGELOG.md, https://opentofu.org/docs/v1.12/intro/whats-new/
+- Terraform `destroy = false` on resources, 1.16.0: https://github.com/hashicorp/terraform/blob/v1.16/CHANGELOG.md
+- Terraform `lifecycle` takes literals only: https://developer.hashicorp.com/terraform/language/block/resource
+- `import` `identity`, 1.12, not every type: https://github.com/opentofu/opentofu/blob/v1.12/CHANGELOG.md, https://opentofu.org/docs/language/import/
+- `enabled` in `lifecycle`, 1.11, `null` when false, migration from `count` with no `moved` block: https://opentofu.org/docs/language/meta-arguments/enabled/
+- Ephemeral values 1.11: https://opentofu.org/blog/opentofu-1-11-0/; state and plan handling: https://opentofu.org/docs/language/values/variables/; allowed contexts: https://opentofu.org/docs/language/ephemerality/; Terraform 1.10: https://github.com/hashicorp/terraform/blob/v1.10/CHANGELOG.md
+- `s3` locking without DynamoDB, 1.10: https://github.com/opentofu/opentofu/blob/v1.10/CHANGELOG.md; DynamoDB kept in OpenTofu: https://opentofu.org/docs/language/settings/backends/s3/; deprecated in Terraform 1.11: https://github.com/hashicorp/terraform/blob/v1.11/CHANGELOG.md
+- `moved` across resource types, 1.10: https://github.com/opentofu/opentofu/blob/v1.10/CHANGELOG.md
+- Provider `for_each`, 1.9: https://github.com/opentofu/opentofu/blob/v1.9/CHANGELOG.md
+- `.tofu` overrides and `use_legacy_workflow` removed, 1.8: https://github.com/opentofu/opentofu/blob/v1.8/CHANGELOG.md, https://opentofu.org/docs/language/files/
+- `removed` blocks, `import` `for_each`, and state encryption, 1.7: https://github.com/opentofu/opentofu/blob/v1.7/CHANGELOG.md
 
 ## reference/anti-patterns.md
 
 ### Claims
 
-- A rename without `moved`, deleting an old `moved` block: https://opentofu.org/docs/language/modules/develop/refactoring/
-- Deleting a resource block instead of a `removed` block: https://opentofu.org/docs/language/resources/syntax/
-- `count` over a changing list: https://opentofu.org/docs/language/meta-arguments/count/
-- A secret in a plain or `sensitive` variable: https://opentofu.org/docs/language/values/variables/
-- A remote module without an exact version: https://opentofu.org/docs/language/files/dependency-lock/
-- A provisioner where a native mechanism exists: https://opentofu.org/docs/language/resources/provisioners/syntax/
+- `moved` blocks, and keeping historical ones: https://opentofu.org/docs/language/modules/develop/refactoring/
+- `removed` blocks, the warning without `lifecycle`, no instance keys in `from`: https://opentofu.org/docs/language/resources/syntax/
+- `prevent_destroy` and the removed block, `create_before_destroy` propagation: https://opentofu.org/docs/language/resources/behavior/
+- `count` by index, `for_each` per item: https://opentofu.org/docs/language/meta-arguments/count/
+- `sensitive` in cleartext state, sent to providers: https://opentofu.org/docs/language/values/variables/, https://opentofu.org/docs/language/ephemerality/
+- Backend values in `.terraform/` and plan files: https://opentofu.org/docs/language/settings/backends/configuration/
+- Saved plans in cleartext, `-target`, `-lock=false`, `-refresh=false`: https://opentofu.org/docs/cli/commands/plan/
+- `terraform_remote_state` and sensitivity: https://opentofu.org/docs/language/state/remote-state-data/
+- Encryption keys and `fallback`: https://opentofu.org/docs/language/state/encryption/
+- Ephemeral values in provisioner output: https://opentofu.org/docs/language/ephemerality/
+- Module versions and the lock file: https://opentofu.org/docs/language/files/dependency-lock/, https://opentofu.org/docs/language/modules/syntax/
+- TFLint module rules: https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/README.md
+- `provider` blocks in shared modules: https://opentofu.org/docs/language/modules/develop/providers/
+- Disabled resources and `try()`: https://opentofu.org/docs/language/meta-arguments/enabled/
+- `for_each` and sensitive values or impure functions: https://opentofu.org/docs/language/meta-arguments/for_each/
+- Configuration generation with `for_each`: https://opentofu.org/docs/language/import/
+- Provisioners as a last resort: https://opentofu.org/docs/language/resources/provisioners/syntax/
+
+## reference/practices.md
+
+### Claims
+
+- `import` blocks over `tofu import`: https://opentofu.org/docs/language/import/
+- State changed out of band: https://opentofu.org/docs/cli/state/, https://opentofu.org/docs/cli/state/move/
+- `validation` blocks: https://opentofu.org/docs/language/expressions/custom-conditions/
+- `nullable`, type constraints, descriptions: https://opentofu.org/docs/language/values/variables/
+- Provider version constraints: https://opentofu.org/docs/language/providers/requirements/, https://opentofu.org/docs/language/modules/develop/providers/
+- Lock file and platform checksums: https://opentofu.org/docs/language/files/dependency-lock/
+- `depends_on`: https://opentofu.org/docs/language/meta-arguments/depends_on/
+- Reviewing a plan: https://opentofu.org/docs/cli/commands/plan/, https://opentofu.org/docs/cli/commands/apply/
+- `s3` bucket versioning: https://opentofu.org/docs/language/settings/backends/s3/
+- Flat modules, no thin wrappers: https://opentofu.org/docs/language/modules/develop/, https://opentofu.org/docs/language/modules/develop/composition/
+- TFLint rules: https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/rules/README.md
+
+## reference/tooling.md
+
+### Claims
+
+- `tofu fmt`: https://opentofu.org/docs/cli/commands/fmt/
+- `tofu validate` and `-lint`: https://opentofu.org/docs/cli/commands/validate/, https://opentofu.org/docs/language/linting/
+- TFLint 0.66.0 (2026-11-08) and its `recommended` preset: https://github.com/terraform-linters/tflint/releases, https://github.com/terraform-linters/tflint/blob/master/docs/user-guide/plugins.md, https://github.com/terraform-linters/tflint-ruleset-terraform/blob/main/docs/configuration.md
+- TFLint `.tofu` support declined: https://github.com/terraform-linters/tflint/issues/2609
+- Trivy 0.77.0 (2026-12-01): https://github.com/aquasecurity/trivy/releases; `trivy config`: https://trivy.dev/latest/docs/scanner/misconfiguration/; the S3 ACL and security group checks: https://github.com/aquasecurity/trivy-checks/tree/main/checks/cloud/aws; the secret scanner: https://trivy.dev/latest/docs/scanner/secret/
