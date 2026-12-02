@@ -31,6 +31,7 @@ Checked: 2026-12-02 against https://laravel.com/docs/13.x/releases and https://p
 - 13 rows: https://laravel.com/docs/13.x/upgrade
 - 12 rows: https://laravel.com/docs/12.x/upgrade
 - 11 rows: https://laravel.com/docs/11.x/upgrade and https://laravel.com/docs/11.x/releases
+- 13.45 and 12.75 `dimensions` and SVG: https://github.com/laravel/framework/releases/tag/v13.45.0, https://github.com/laravel/framework/pull/62716
 
 ## reference/anti-patterns.md
 

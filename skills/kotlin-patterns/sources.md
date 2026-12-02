@@ -38,6 +38,7 @@ Checked: 2026-12-02 against https://kotlinlang.org/docs/releases.html and https:
 - 2.1 rows: https://kotlinlang.org/docs/compatibility-guide-21.html
 - 2.0 rows: https://kotlinlang.org/docs/whatsnew20.html, https://kotlinlang.org/docs/enum-classes.html, https://kotlinlang.org/docs/whatsnew19.html
 - Coroutines rows: https://raw.githubusercontent.com/Kotlin/kotlinx.coroutines/master/CHANGES.md and https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-test/kotlinx.coroutines.test/run-test.html
+- 2.5 Compose feature flags removed: https://api.github.com/repos/JetBrains/kotlin/releases/tags/v2.5.0
 
 ## reference/anti-patterns.md
 

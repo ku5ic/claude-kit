@@ -16,7 +16,7 @@ docs.nestjs.com renders in the browser, so its quotes were checked against the d
 
 ### Version notes
 
-Checked: 2026-11-29 against https://registry.npmjs.org/@nestjs/core, https://github.com/nestjs/nest/releases
+Checked: 2026-12-02 against https://registry.npmjs.org/@nestjs/core, https://github.com/nestjs/nest/releases
 
 - 12.6.3 (2026-11-26): `latest`. 12.0.0 shipped 2026-08-27, ESM-only, on Node 20.19 or 22.12 and later, not 21. 12.1 added `useSecurityHeaders()` and `enableCsrfProtection()`, and 12.5 a batch of default limits and advisory fixes.
 - 11.2.12 (2026-11-25): `legacy`, still patched. 11.0.0 shipped 2025-01-16 on npm, with Express 5 and Fastify 5.

@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-29 against https://registry.npmjs.org/express, https://github.com/expressjs/express/releases, https://expressjs.com/en/support/
+Checked: 2026-12-02 against https://registry.npmjs.org/express, https://github.com/expressjs/express/releases, https://expressjs.com/en/support/
 
 - 5.3.0 (2026-10-09): `latest` on npm. Invalid body-parser `limit` values throw. 5.x and 4.x are both supported, each in its latest release only.
 - 4.22.3 (2026-09-14): `latest-4` on npm, with path-to-regexp 0.1.13 for CVE-2026-4867.
