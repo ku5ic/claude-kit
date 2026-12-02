@@ -37,7 +37,8 @@ Checked: 2026-11-29 against four vendor skills.
 - Change kind, gated by version, as in "Hermes V1 is the default on SDK 56 and later": https://github.com/expo/skills/blob/main/plugins/expo/skills/expo-upgrade/SKILL.md
 - Change kind, a deprecation with its replacement, as in "The global pattern is deprecated in all current SDKs": https://github.com/stripe/ai/blob/main/skills/stripe-best-practices/SKILL.md
 - Wrong/right fence: https://github.com/vercel-labs/agent-skills/blob/main/skills/react-best-practices/rules/async-parallel.md
-- Kit choice, a Trap a linter reports stays and names its rule: `skills/rust-patterns/reference/anti-patterns.md`, Clippy's `undocumented_unsafe_blocks`
+- Kit choice, a Trap only an off-by-default rule reports stays and names it: `skills/rust-patterns/reference/anti-patterns.md`, Clippy's `undocumented_unsafe_blocks`
+- Kit choice, only what the model lacks, and a Trap a default-on linter reports or an `info` Practice that isn't a kit choice is cut: commit 17f84036's rule, restored after the pattern skills grew from 39,043 words on main to 119,955
 - Kit choice, the four kinds and files, the 3-year window, and Out as style or naming opinion alone: `docs/adr/0015-release-0-14-rules-that-survive-a-compaction-and-a-closed-retro-loop.md`
 
 ## reference/pattern-research.md

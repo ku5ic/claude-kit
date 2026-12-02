@@ -2,7 +2,7 @@
 
 What a pattern skill holds and how its files are laid out. Pattern skills are every `*-patterns` skill outside the `exempt` and `owners` lists in `go/e2e/kit_repo_test.go`. engineering-fundamentals and test-patterns are outside the standard, since their topic files own rows in CLAUDE.md's table.
 
-A pattern skill holds what a reviewer of its stack must remember on every edit. Knowing a rule isn't applying it, so an entry stays whether or not the model already knows it.
+A pattern skill holds only what the model lacks for its stack: a recent change, a changed default, a silent failure it may miss, or a choice the kit fixes. A line the model would follow unprompted goes.
 
 ## Admission
 
@@ -16,7 +16,7 @@ Every entry is one of these four kinds.
 | Tool     | A linter or formatter, its default rule set, and the rules worth turning on                                                                         | `tooling.md`                        |
 
 - The 3 years count back from today by release date. A project pinned to an older release still gets the rows at or below its version.
-- A Trap a linter reports stays, and names the rule that reports it.
+- A Trap a linter reports by default gets no entry. One an off-by-default rule reports stays, and names that rule.
 - A kit choice is a threshold, or one of several valid options, that the kit fixes.
 
 ## Sources
@@ -26,6 +26,8 @@ Each entry has a Claim in the skill's `sources.md`: a URL, or for a kit choice, 
 ## Out
 
 - A style, naming, or design opinion with no primary source.
+- A line the model would follow unprompted, such as the stack's own style guide restated: an `info` Practice that isn't a kit choice.
+- A Trap a linter reports by default.
 - An entry that is none of the four kinds and can't be rewritten as one.
 - A research item a reviewer of the stack wouldn't flag, such as an addition with no older pattern to replace, a port, or an internal or performance change, gets no entry.
 - An entry whose source can't be fetched stays as it was, its Claim marked "could not verify". A source that failed to load never cuts an entry.
@@ -61,13 +63,13 @@ A Trap or Practice:
 <wrong, then right, at most five lines each>
 ```
 
-Enforced by: `<tool>` `<rule>`, <on|off> by default.
+Enforced by: `<tool>` `<rule>`, off by default.
 ````
 
 - The severity comes from the report-format skill.
 - A kit choice puts "Kit choice." after the severity, then the option the kit fixes and the one it rules out.
 - The fence appears only when the code shape is the point.
-- `Enforced by` names the rule that reports the entry and whether it's on by default. With no such rule, the line goes.
+- `Enforced by` names the off-by-default rule that reports the entry. With no such rule, the line goes.
 
 A row in `upgrades.md`, newest version first. A changed pattern needs no Legacy block, since the row's version says when each form applies.
 
@@ -77,7 +79,7 @@ A row in `upgrades.md`, newest version first. A changed pattern needs no Legacy 
 | <ver> | <what changed, or the old default and the new one> | <what to write now> |
 ```
 
-A row in `tooling.md`. A rule worth turning on is an off-by-default correctness or security rule that reports a Trap or Practice the skill holds.
+A row in `tooling.md`. A rule worth turning on is an off-by-default correctness or security rule that reports a Trap the skill holds.
 
 ```markdown
 | Tool   | Default rule set               | Rules to turn on    | Runs in                              |

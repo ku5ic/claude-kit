@@ -82,7 +82,7 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 3. Read each skill's SKILL.md, every reference file, and `sources.md`, and list each entry with its `file:line` in `<skill>-entries.md`.
 4. Research with the three briefs, one `kit:researcher` each, the batch's runs in one message. Save each report as `<skill>-<brief>.md` as it arrives. With every brief the skill takes in, the row is researched.
 5. Coverage, saved as `<skill>-coverage.md`:
-   - The checklist is every item the three briefs returned.
+   - The checklist is every item the three briefs returned that the standard's Admission admits and its Out doesn't cut.
    - Each item is covered, missing, or out with its reason, before the draft and after.
    - Each existing entry is kept, moved, reshaped, or cut, with its full text before and after.
    - A cut needs a reason from the standard's Out. A source that failed to load, or "could not verify", is never one.
@@ -92,7 +92,7 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
    - Rewrite every entry, kept ones included, in the standard's Layouts form, in its kind's file.
    - Keep an area file only when its trigger names a kind of file, as the standard's Files say. A topic file's entries move to their kinds' files, and the file and its Before | Read row go.
    - Create all four standard files.
-   - Give every entry its Claim in `sources.md`, and add the Version notes entry naming the Releases source. A "Left to linters" list goes, its entries back as Traps or Practices.
+   - Give every entry its Claim in `sources.md`, and add the Version notes entry naming the Releases source. A "Left to linters" list goes.
 
    The row is drafted.
 

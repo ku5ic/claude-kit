@@ -54,7 +54,7 @@ Its Source is the line of `pattern-skill-content.md` the skill fails, quoted. It
 
 ## Known to the model
 
-A line the model would follow without being told, in any target but a pattern skill. Its lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted.
+A line the model would follow without being told, in any target. Its lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted, and a pattern skill's also to the Out list in `skills/meta-skill/reference/pattern-skill-content.md`.
 
 Its Source is that rule, quoted. Its Case is the line quoted, with none of what the rule names. It needs no wrong result. Its Fix is the cut.
 
