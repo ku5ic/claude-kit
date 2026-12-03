@@ -45,10 +45,11 @@ How to design the test itself is `test-patterns`.
 
 Before the step a row names, read its file.
 
-| Before                                                 | Read                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| Planning non-trivial work from a request or a ticket   | [reference/requirements-clarity.md](reference/requirements-clarity.md)               |
-| Planning a change or reviewing a design                | [reference/design-integrity.md](reference/design-integrity.md)                       |
-| Judging whether a function, file, or module is too big | [reference/metric-thresholds.md](reference/metric-thresholds.md)                     |
-| Restructuring code that grew, spread, or repeats       | [reference/design-patterns.md](reference/design-patterns.md)                         |
-| Reviewing whether a change is right                    | [reference/verification-and-validation.md](reference/verification-and-validation.md) |
+| Before                                                                                        | Read                                                                                 |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Planning non-trivial work from a request or a ticket                                          | [reference/requirements-clarity.md](reference/requirements-clarity.md)               |
+| Planning a change or reviewing a design                                                       | [reference/design-integrity.md](reference/design-integrity.md)                       |
+| Judging whether a function, file, or module is too big                                        | [reference/metric-thresholds.md](reference/metric-thresholds.md)                     |
+| Restructuring code that grew, spread, or repeats                                              | [reference/design-patterns.md](reference/design-patterns.md)                         |
+| Writing code that takes outside input, calls a network, file, or process, or handles an error | [reference/boundaries.md](reference/boundaries.md)                                   |
+| Reviewing whether a change is right                                                           | [reference/verification-and-validation.md](reference/verification-and-validation.md) |
