@@ -4,6 +4,12 @@ Severity levels: the report-format skill.
 
 Contents: stories and CSF, `play` functions and `mount`, mocks and actions, accessibility checks, and story ids.
 
+## `storiesOf('Button', module)`
+
+`failure`. Removed in 8.0. Write CSF: a default export meta and named story exports.
+
+Enforced by: `eslint-plugin-storybook` `no-stories-of`, off in `recommended`, on in `csf-strict`; TypeScript `TS2305` on the import.
+
 ## `title: 'Components/' + name`, or a computed `id` or tag
 
 `failure`. The meta's `title` and `id`, and every tag, must be static strings Storybook can read without running the file.
