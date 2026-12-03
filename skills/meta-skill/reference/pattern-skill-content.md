@@ -2,7 +2,7 @@
 
 What a pattern skill holds and how its files are laid out. Pattern skills are every `*-patterns` skill outside the `exempt` and `owners` lists in `go/e2e/kit_repo_test.go`. engineering-fundamentals and test-patterns are outside the standard, since their topic files own rows in CLAUDE.md's table.
 
-A pattern skill holds only what the model lacks for its stack: a recent change, a changed default, a silent failure it may miss, or a choice the kit fixes. A line the model would follow unprompted goes.
+A pattern skill holds what a reviewer of its stack must remember on every edit. Knowing a rule isn't applying it, so an entry stays whether or not the model already knows it.
 
 ## Admission
 
@@ -16,7 +16,7 @@ Every entry is one of these four kinds.
 | Tool     | A linter or formatter, its default rule set, and the rules worth turning on                                                                         | `tooling.md`                        |
 
 - The 3 years count back from today by release date. A project pinned to an older release still gets the rows at or below its version.
-- A Trap a linter reports by default gets no entry. One an off-by-default rule reports stays, and names that rule.
+- A Trap a linter reports stays and names its rule, unless Out cuts it.
 - A kit choice is a threshold, or one of several valid options, that the kit fixes.
 
 ## Sources
@@ -25,14 +25,21 @@ Each entry has a Claim in the skill's `sources.md`: a URL, or for a kit choice, 
 
 ## Out
 
-- A style, naming, or design opinion with no primary source.
-- A line the model would follow unprompted, such as the stack's own style guide restated: an `info` Practice that isn't a kit choice.
-- A Trap a linter reports by default.
-- An entry that is none of the four kinds and can't be rewritten as one.
+A cut cites its reason and the check that shows it.
+
+| Reason                                                                                  | Check                                                                 |
+| --------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A style, naming, or design opinion with no primary source                               | Its Claim has no URL                                                  |
+| A Change older than the window that causes no silent failure today                      | Its release date                                                      |
+| An entry its own source contradicts                                                     | The source's sentence, quoted                                         |
+| A duplicate                                                                             | The heading of the entry it repeats                                   |
+| A Trap whose linter rule is on by default and turned on by the stack's project template | The template's config file, such as `create-next-app`'s ESLint config |
+| An entry that is none of the four kinds and can't be rewritten as one                   | The Admission table                                                   |
+
 - A research item a reviewer of the stack wouldn't flag, such as an addition with no older pattern to replace, a port, or an internal or performance change, gets no entry.
 - An entry whose source can't be fetched stays as it was, its Claim marked "could not verify". A source that failed to load never cuts an entry.
 
-Nothing else is cut.
+Nothing else is cut, and the model already knowing an entry is never a reason. A cut removes or repoints every line in the skill that names the cut entry.
 
 ## Files
 
@@ -63,13 +70,13 @@ A Trap or Practice:
 <wrong, then right, at most five lines each>
 ```
 
-Enforced by: `<tool>` `<rule>`, off by default.
+Enforced by: `<tool>` `<rule>`, <on|off> by default.
 ````
 
 - The severity comes from the report-format skill.
 - A kit choice puts "Kit choice." after the severity, then the option the kit fixes and the one it rules out.
 - The fence appears only when the code shape is the point.
-- `Enforced by` names the off-by-default rule that reports the entry. With no such rule, the line goes.
+- `Enforced by` names the rule that reports the entry, on or off by default. With no such rule, the line goes.
 
 A row in `upgrades.md`, newest version first. A changed pattern needs no Legacy block, since the row's version says when each form applies.
 
