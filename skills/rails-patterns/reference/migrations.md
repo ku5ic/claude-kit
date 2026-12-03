@@ -2,6 +2,12 @@
 
 Traps and practices for `db/migrate/` and the schema file.
 
+## `change_column` in `def change`
+
+`warning`. Rails can't reverse it, so the rollback fails. Wrap it in `reversible`, or write `up` and `down`, with `down` undoing `up` in reverse order.
+
+Enforced by: `rubocop` `Rails/ReversibleMigration`, on by default, for the irreversible forms it knows.
+
 ## `User.update_all(...)` in a migration
 
 `warning`. The guide advises against changing data in a migration, since it's hard to roll back safely. It suggests the `maintenance_tasks` gem.

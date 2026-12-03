@@ -2,6 +2,8 @@
 
 Severity rubric: `skills/report-format`.
 
+Contents: rewriting and pushing (`--force`, a bare `--force-with-lease`, `--committer-date-is-author-date`, `filter-branch`, merges in a rebase, a deleted todo line), secrets (a committed secret, catch-all adds, `.gitignore`), discarding work (`--no-verify`, `reset --hard`, `--discard-changes` and `restore`, `stash`), and reading history (`--follow` and rename detection, merge diffs, simplified history).
+
 ## `git push --force` to a shared branch, after a rebase or `--amend`
 
 `failure`. A forced non-fast-forward push loses the remote's history, and everyone who based work on it has to repair theirs. Follow `skills/kit-rules/reference/workflow.md` section 1. With `push.default=matching` or several push refspecs, `--force` also overwrites refs other than the current branch.
@@ -25,6 +27,12 @@ Severity rubric: `skills/report-format`.
 ## A line deleted from a `rebase -i` todo list
 
 `warning`. `rebase.missingCommitsCheck` defaults to `ignore`, so the commit is dropped without a word. Use the `drop` command, and set the check to `error` as in tooling.md.
+
+## `.env` or a private key in a commit
+
+`failure`. Revoke or rotate it first. A later commit that deletes it leaves it in every earlier commit. A history rewrite comes after rotation, only for data that can't be rotated, and collaborators then rebase rather than merge, or one merge brings it back.
+
+Enforced by: `gitleaks` default rules, on by default once a hook or CI step runs it.
 
 ## `git add .` or `git commit -a`
 

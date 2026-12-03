@@ -24,6 +24,18 @@ Enforced by: `rubocop` `Rails/DefaultScope`, off by default.
 
 `info`. A `scope` always returns a Relation, even when its condition is false. A class method can return `nil` and break a chain with `NoMethodError`.
 
+## `enum :status, [:active, :archived]` reordered
+
+`failure`. The array form stores each value's position, so a value moved or inserted anywhere but the end changes the meaning of stored rows. Add new values at the end, and use the hash form to remove one. `enum` also takes `validate:`, `prefix:`, and `suffix:`.
+
+Enforced by: `rubocop` `Rails/EnumHash`, on by default.
+
+## `validates :email, uniqueness: true` with no unique index
+
+`failure`. The validation creates no database constraint, so two concurrent saves can both pass. Add a unique index on the column, or the columns in the scope.
+
+Enforced by: `rubocop` `Rails/UniqueValidationWithoutIndex`, on by default.
+
 ## `validates_associated` on both ends of an association
 
 `failure`. The two validations call each other in an infinite loop. Put it on one side.

@@ -65,6 +65,12 @@ for_each = toset(var.names)   # right
 
 `warning`. Ephemeral values don't suppress provisioner output, so the value prints in the log. Mark it `sensitive` too.
 
+## A remote module without an exact version
+
+`warning`. The lock file tracks providers only, so `init` picks the module version from the constraint each time. Pin a registry module with an exact `version`, and a Git source to a tag.
+
+Enforced by: TFLint `terraform_module_version`, on by default, which passes any `version` unless `exact = true`; TFLint `terraform_module_pinned_source`, on by default, for Git and Mercurial sources.
+
 ## A `provider` block inside a module other modules call
 
 `warning`. The module then can't take `count`, `for_each`, or `depends_on`. Declare `required_providers` only, and let the root module pass providers in.

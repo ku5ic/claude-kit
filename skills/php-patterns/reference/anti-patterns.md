@@ -2,6 +2,49 @@
 
 Severity rubric: `skills/report-format`.
 
+Contents: unsafe input (`unserialize`, `eval`, `extract`, SQL, paths, shell commands, uploads, mail headers), secrets (passwords, tokens, comparisons), output and errors, sessions, comparisons and return values, and INI settings used as a boundary.
+
+## `unserialize($input)`
+
+`failure`. Never pass untrusted input, whatever `allowed_classes` says, since building objects can load and run code. Use `json_decode`; for data you stored yourself, check it with `hash_hmac` first.
+
+Enforced by: `psalm` `TaintedUnserialize`, on by default since Psalm 7.22.
+
+## `eval($code)` with any part from input
+
+`failure`. The manual calls `eval` very dangerous and says not to pass it user-provided data unless validated first.
+
+Enforced by: `psalm` `TaintedEval`, on by default since Psalm 7.22; `phpcs` `Squiz.PHP.Eval`, off by default.
+
+## `extract($_GET)`
+
+`failure`. Don't use `extract` on untrusted data. Where it can't be avoided, pass a non-overwriting flag such as `EXTR_SKIP`.
+
+Enforced by: `psalm` `TaintedExtract`, on by default since Psalm 7.22.
+
+## `"... WHERE id = $id"`
+
+`failure`. Bind every value through a prepared statement; `addslashes` is no substitute. Binding carries data only, so an `ORDER BY` column or direction goes through an allowlist.
+
+```php
+$db->query("SELECT * FROM t ORDER BY $col");
+$db->prepare('SELECT * FROM t WHERE id = ?')->execute([$id]);
+```
+
+Enforced by: `psalm` `TaintedSql`, on by default since Psalm 7.22.
+
+## `fopen($dir . $_GET['file'])`
+
+`failure`. A path from the request can climb out of the directory, and the manual says `basename()` alone still has flaws. Allow only known names.
+
+Enforced by: `psalm` `TaintedFile` and `TaintedInclude`, on by default since Psalm 7.22.
+
+## `exec("convert $input")`
+
+`failure`. Escape each user-supplied argument with `escapeshellarg()`. `escapeshellcmd()` on the whole string still lets the attacker add arguments.
+
+Enforced by: `psalm` `TaintedShell`, on by default since Psalm 7.22.
+
 ## `$_FILES['f']['name']` or `['type']` trusted
 
 `failure`. The name, `full_path`, and MIME type come from the client and aren't checked by PHP. Generate the stored name, and move the file with `move_uploaded_file()`, which overwrites an existing destination.

@@ -12,6 +12,12 @@ Enforced by: `ruff` `DJ001`, off by default.
 
 `failure`. A mutable default is shared, and a lambda can't be serialized by migrations. Wrap the default in a named callable.
 
+## `on_delete=models.SET_NULL` on a field without `null=True`
+
+`failure`. `SET_NULL` is possible only when `null` is `True`.
+
+Enforced by: `manage.py check` `fields.E320`, on by default.
+
 ## `on_delete=models.DO_NOTHING`
 
 `warning`. It raises `IntegrityError` unless you add an SQL `ON DELETE` constraint yourself.

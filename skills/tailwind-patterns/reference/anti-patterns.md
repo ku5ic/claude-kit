@@ -2,6 +2,8 @@
 
 Severity levels: the report-format skill.
 
+Contents: class lists (dynamic names, conflicts, arbitrary values, variants, responsive design), stylesheets (`@apply`, `@reference`, `@theme`, preprocessors, sources), and accessibility.
+
 ## ``className={`bg-${color}-600`}``
 
 `failure`. Tailwind scans source files as plain text, so it can't see a class built by concatenation or interpolation and never generates it. Map each value to a complete class name.

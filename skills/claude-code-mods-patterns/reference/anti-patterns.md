@@ -17,6 +17,36 @@ on("tool.call", { tool: "Bash" }, guard).catch(($, e, next) =>
 
 Enforced by: `claude plugin validate` `gating hook without .catch`, listed by default and never failed.
 
+## `const ui = $.ui`
+
+`failure`. Assigning `$` or a namespace, destructuring it, or indexing it with a computed name fails validation, with `$.ui is used as a value`. Write each call in full, as `$.ui.toast(...)`.
+
+Enforced by: `claude plugin validate`, on by default.
+
+## `on(eventName, ...)` with a computed name
+
+`failure`. Validation reads each event name from the source, so it fails a name that isn't a string literal. Write `on('tool.call', ...)`.
+
+Enforced by: `claude plugin validate`, on by default.
+
+## `import()`, `require`, or a bare import other than `claude-code`
+
+`failure`. A dynamic `import()` fails validation, every file is an ES module, and the one bare import allowed is `claude-code`. Use top-level `import` declarations of the mod's own files by relative path.
+
+Enforced by: `claude plugin validate`, on by default.
+
+## `$` passed to a method, an inner function, or an imported arrow function
+
+`failure`. Validation fails it. Pass `$` only to a function declared at the top level of the hook's file, to `read` and `update`, or from 2.1.299 to an imported function declared with `function`.
+
+Enforced by: `claude plugin validate`, on by default.
+
+## A second variable named `on` inside `register`
+
+`failure`. Validation fails a shadowed `on`. Give the parameter's name to nothing else.
+
+Enforced by: `claude plugin validate`, on by default.
+
 ## `on('session.start', hook)` twice without a matcher
 
 `failure`. The module fails to load, with `on("session.start") is registered twice without a matcher`. Register each event once per matcher, and put everything a mod does at session start in one hook.
@@ -40,6 +70,16 @@ Enforced by: `claude plugin validate` `gating hook without .catch`, listed by de
 ## Drawing state in a module variable
 
 `warning`. A reload runs `register` again and starts the module's variables over. Keep a value a drawing reads in `$.state`, declared in the plugin's contract.
+
+## A state reference built at run time
+
+`warning`. Validation reads `plugin` and `key` from the source, so it fails a computed one, and an `atom` held in a `let` fails with `takes a source the scan can read`. Keep both literal in a `const`, and compute only a family member's `id`.
+
+```ts
+const count = { plugin: "counter", key: "count" } as const;
+```
+
+Enforced by: `claude plugin validate`, on by default.
 
 ## A `$.state` value saved after `/clear` without reading it again
 
@@ -112,6 +152,18 @@ Enforced by: `claude plugin validate` `gating hook without .catch`, listed by de
 ## A system-prompt section or tool description changed mid-thread
 
 `info`. The change waits for a new thread or a compaction, and `breakPromptCache: true` sends it now at the cost of the prompt cache. Use the flag only for what can't wait.
+
+## `on('telemetry.log', hook)` without `{ to: 'collector' }`
+
+`failure`. Without the filter the mod fails validation. Add the matcher.
+
+Enforced by: `claude plugin validate`, on by default.
+
+## A plugin name that starts with `claude-`
+
+`failure`. Validation fails a name that looks like one of Anthropic's own. Pick another name.
+
+Enforced by: `claude plugin validate`, on by default.
 
 ## A `Shader` that flashes
 

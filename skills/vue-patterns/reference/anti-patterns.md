@@ -4,6 +4,18 @@ Severity levels: the report-format skill.
 
 Contents: templates (`v-if` with `v-for`, keys, `v-html`, `v-memo`, untrusted templates and URLs), reactivity (destructuring, swapping, primitives in `reactive`, shallow nesting, side effects in computed), props and events (mutation, `defineModel` defaults, destructured props, native event names, fallthrough attributes), watchers (deep, async, created late), lifecycle and SSR (`onUpdated` loops, side effects in setup, browser globals, hydration, module state), composables, and Pinia.
 
+## `<li v-for="user in users" v-if="user.isActive">`
+
+`failure`. `v-if` runs before `v-for` on the same element, so the condition can't see the iteration variable and errors. Filter with a computed and loop over it, or move the `v-if` to a wrapper such as `<ul>` or a `<template>`.
+
+Enforced by: `vue/no-use-v-if-with-v-for`, on by default in `flat/essential`.
+
+## `v-for` on a component with no `:key`
+
+`warning`. A key is always required on components to keep their state down the subtree, and good practice on elements. Key by a stable primitive from the data, `:key="item.id"`, never an object.
+
+Enforced by: `vue/require-v-for-key`, on by default in `flat/essential`.
+
 ## `<div v-html="comment.body">`
 
 `failure`. Dynamic HTML is an easy XSS vector, so use `v-html` only on trusted content and never on user-provided content. Render the value as text with `{{ }}`. The rest of the client-side XSS surface is in security-patterns `reference/anti-patterns.md`.
@@ -38,6 +50,18 @@ Enforced by: `vue/no-v-html`, on as a warning in `flat/recommended` only.
 
 `warning`. Mixing shallow and deep state gives a tree with inconsistent reactivity. Keep shallow structures at the root of a component's state.
 
+## `computed(() => { count.value++; return list.value.sort() })`
+
+`failure`. A computed getter must not mutate other state, make async requests, or touch the DOM, and `sort()` and `reverse()` mutate their array. Compute from a copy, `[...list.value].sort()`, and treat a computed's result as read-only.
+
+Enforced by: `vue/no-side-effects-in-computed-properties` and `vue/no-async-in-computed-properties`, on by default in `flat/essential`.
+
+## `props.items.push(item)` or `props.user.role = "admin"`
+
+`failure`. Props flow one way, and Vue can't cheaply stop nested mutation, so a child that edits a prop object changes the parent's data behind its back. Emit an event for the parent to apply, or use `defineModel` for an explicit two-way contract.
+
+Enforced by: `vue/no-mutating-props`, on by default in `flat/essential`, which reports nested and in-place mutation too.
+
 ## `defineModel({ default: [] })` with no value from the parent
 
 `warning`. A `defineModel` default the parent never sets leaves parent and child out of sync. Have the parent pass a value, or drop the default.
@@ -69,6 +93,12 @@ Enforced by: `vue/require-explicit-emits`, on as a warning in `flat/strongly-rec
 ## `onWatcherCleanup(...)` after an `await`
 
 `failure`. It must be called synchronously, so after an `await` there's no active watcher to attach to. Register it before the first `await`, or use the `onCleanup` callback argument, which has no such limit.
+
+## `setTimeout(() => watch(source, cb))`, or a watcher created after an `await` in `setup()`
+
+`warning`. A watcher created asynchronously isn't bound to the component and leaks unless stopped by hand. Create watchers synchronously in setup.
+
+Enforced by: `vue/no-watch-after-await` and `vue/no-lifecycle-after-await`, on by default in `flat/essential`.
 
 ## Changing component state in `onUpdated`
 

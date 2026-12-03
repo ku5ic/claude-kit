@@ -38,6 +38,12 @@ Enforced by: the compiler's `NG8108` `skipHydrationNotStatic`, a warning by defa
 
 Enforced by: the compiler's `NG8109` `interpolatedSignalNotInvoked` and `NG8111` `uninvokedFunctionInEventBinding`, warnings by default.
 
+## `([ngModel])="name"`
+
+`warning`. The parentheses and brackets are swapped, so the binding isn't two-way. Write `[(ngModel)]`.
+
+Enforced by: `@angular-eslint/template/banana-in-box`, on by default in `templateRecommended`, and the compiler's `NG8101` `invalidBananaInBox`.
+
 ## Heavy logic in a template expression
 
 `info`. One slow computation in a template slows all of change detection. Move the logic into the component's TypeScript code, or into a pure pipe.

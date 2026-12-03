@@ -2,6 +2,8 @@
 
 Severity levels: the report-format skill.
 
+Contents: stories and CSF, `play` functions and `mount`, mocks and actions, accessibility checks, and story ids.
+
 ## `storiesOf('Button', module)`
 
 `failure`. Removed in 8.0. Write CSF: a default export meta and named story exports.

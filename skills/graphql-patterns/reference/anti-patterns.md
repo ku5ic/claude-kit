@@ -2,6 +2,8 @@
 
 Severity levels: the report-format skill.
 
+Contents: documents, Apollo errors and fetching, the cache, codegen, and tests.
+
 ## `` gql`query { user(id: "${id}") { name } }` ``
 
 `failure`. Never build a document from runtime values: declare `$id: ID!` and pass `variables: { id }`. Codegen and graphql-eslint strip `${...}` before they parse, so neither reports it. An interpolated fragment document, the `gql` tag's composition, is the one exception.

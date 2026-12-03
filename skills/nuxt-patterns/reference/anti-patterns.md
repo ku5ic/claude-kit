@@ -2,6 +2,8 @@
 
 Severity levels: the report-format skill.
 
+Contents: data fetching (`$fetch` in setup, composables outside setup, reserved names, keys, handlers, header forwarding), state (module-level refs, unserializable state, secrets in state), server and app boundaries, hydration, errors, and head tags.
+
 ## `const posts = await $fetch("/api/posts")` at the top of `<script setup>`
 
 `failure`. Without `useAsyncData` or `useFetch`, the data is fetched twice, once on the server and again on the client during hydration, which can cause hydration issues. Wrap it in `useFetch` or `useAsyncData`, and keep plain `$fetch` for event handlers.

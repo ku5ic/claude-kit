@@ -141,3 +141,9 @@ Enforced by: `@angular-eslint/no-global-document`, off by default, for `document
 `warning`. Impure pipes carry a significant performance penalty. Keep pipes pure unless there's no other way.
 
 Enforced by: `@angular-eslint/no-pipe-impure`, off by default.
+
+## `@Output() click = new EventEmitter()`, or an output named `onSave`
+
+`warning`. An output named like a DOM event collides with the native event, and output names don't start with "on". Name it for the action.
+
+Enforced by: `@angular-eslint/no-output-native` and `@angular-eslint/no-output-on-prefix`, on by default in `tsRecommended`.

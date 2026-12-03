@@ -4,9 +4,38 @@ Severity rubric: `skills/report-format`, and for security findings the practices
 
 Contents: injection and sinks (SQL, HTML, strings run as code, URLs, redirects, SSRF), sessions and CSRF (web storage, CSRF defenses, `GET`, double-submit, `Origin`), CSP and CORS, secrets and cookies, session IDs, JWTs (`alg`, keys, secrets, claims, `exp`, revocation), access and input (object permissions, mass assignment, response fields, errors, uploads, body size, auth limits, password hashing), and headers (`Host`, CR and LF).
 
+## A value concatenated into a SQL string
+
+`failure`. Concatenating untrusted values into a query, even admin-only input or a value read back from the database, is SQL injection, and so is building it before preparing it. Bind values as parameters through the database API or the ORM's query API. A parameter can't stand for a table, a column, or `ASC`/`DESC`, so map those from a fixed, application-owned list.
+
+```ts
+db.query(`SELECT * FROM users WHERE id = ${id}`);
+db.query("SELECT * FROM users WHERE id = $1", [id]);
+```
+
+Enforced by: CodeQL `js/sql-injection`, `py/sql-injection`, `java/sql-injection`, `go/sql-injection`, on by default.
+
+## Untrusted HTML in an HTML sink
+
+`failure`. Assigning user-controlled HTML to `innerHTML`, `outerHTML`, `document.write`, or a framework's raw-HTML escape hatch, a Markdown renderer's output included, is XSS. Render it as text with `textContent` or the framework's default escaping, or sanitize it first with a maintained sanitizer such as DOMPurify, kept patched.
+
+Enforced by: CodeQL `js/xss` and `js/xss-through-dom`, on by default.
+
 ## A string run as code
 
 `failure`. `eval`, `new Function`, and `setTimeout` or `setInterval` given a string compile their input. Pass a function, and keep untrusted values as data inside it.
+
+## A user-supplied URL in `href`, `src`, or `action`
+
+`failure`. A `javascript:` or unchecked `data:` URL runs script. Allow `http` and `https` only, checked on the parsed URL.
+
+Enforced by: CodeQL `js/incomplete-url-scheme-check`, on by default, for a check that misses a scheme.
+
+## A redirect to a user-supplied URL
+
+`warning`. An unvalidated redirect is an open redirect. Map a short name or ID to the URL on the server, or compare the parsed scheme, host, and port against an allowlist, and never match by prefix or suffix.
+
+Enforced by: CodeQL `js/client-side-unvalidated-url-redirection`, `js/server-side-unvalidated-url-redirection`, `py/url-redirection`, `java/unvalidated-url-redirection`, on by default.
 
 ## A request to a user-supplied URL from the server
 
@@ -46,6 +75,24 @@ Enforced by: CodeQL `js/missing-token-validation`, `py/csrf-protection-disabled`
 
 `warning`. A nonce must be different for every response and unpredictable, set by the template engine, not added to every `<script>` by middleware, which would bless injected scripts too.
 
+## `Access-Control-Allow-Origin: *` on an endpoint that reads or mutates user data
+
+`warning`. Lock it to an exact-match allowlist of trusted origins, never `null`, with `Vary: Origin` when the value depends on the request. A credentialed request never takes `*`. A wildcard is fine only on a truly public, unauthenticated, read-only API.
+
+Enforced by: CodeQL `js/cors-misconfiguration-for-credentials` and `js/cors-permissive-configuration`, on by default.
+
+## A hardcoded secret, or a committed `.env`
+
+`failure`. A token, key, or password in source or in a committed `.env` is leaked to everyone with the repo. Load it from a secrets manager or the environment, keep `.env*` in `.gitignore`, and scan with gitleaks. A secret already in history gets rotated (practices.md).
+
+Enforced by: gitleaks `generic-api-key`, `private-key`, `jwt`, and the provider rules, on by default.
+
+## An auth or session cookie without `HttpOnly`, `Secure`, or an explicit `SameSite`
+
+`warning`. Without `HttpOnly` script can read it, without `Secure` it crosses plain HTTP, and the browser default for `SameSite` varies. Set all three, `SameSite=Strict` where possible, else `Lax`; `SameSite=None` requires `Secure`.
+
+Enforced by: CodeQL `js/clear-text-cookie`, `js/client-exposed-cookie`, `py/insecure-cookie`, `py/client-exposed-cookie`, `java/insecure-cookie`, on by default.
+
 ## A session ID kept across login or a privilege change
 
 `failure`. It allows session fixation. Regenerate the session ID at login and on every privilege change, and destroy the old one.
@@ -53,6 +100,12 @@ Enforced by: CodeQL `js/missing-token-validation`, `py/csrf-protection-disabled`
 ## A session ID in the URL
 
 `warning`. It leaks through links, logs, history, and bookmarks. Exchange session IDs only in cookies.
+
+## A JWT parser that accepts `alg: none`, or lets the token pick the algorithm
+
+`failure`. A forged token passes. Hardcode the accepted algorithms, and don't mix public-key and MAC algorithms for one key.
+
+Enforced by: CodeQL `js/jwt-missing-verification` and `java/missing-jwt-signature-check`, on by default.
 
 ## A JWT verification key taken from the token header
 
