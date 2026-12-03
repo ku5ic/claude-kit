@@ -15,7 +15,6 @@ Concrete checks that turn the principles in `skills/kit-rules/reference/change.m
 - One term names one concept across the codebase. A second word for the same thing reads as a second thing.
 - A literal beyond `0`, `1`, `-1`, `""`, or an obvious enum gets a named constant, with a comment only when its origin isn't obvious (`change.md` section 5).
 - Two stores of the same data kept in sync are one too many. Keep one source of truth.
-- Every error path is deliberate. A handler that swallows the error is a `failure`. Cleanup that runs on the error path without handling the error is fine when cleanup is the goal.
 - Size and coupling are the numbers in [reference/metric-thresholds.md](reference/metric-thresholds.md), and no others.
 
 ## Adding behavior or fixing a bug
