@@ -113,7 +113,7 @@ Enforced by: CodeQL `js/jwt-missing-verification` and `java/missing-jwt-signatur
 
 ## A weak HMAC secret for JWTs
 
-`failure`. A guessable secret can be cracked offline. Generate it with a cryptographically secure generator, at least 160 bits of entropy, never a password.
+`failure`. A guessable secret can be cracked offline. Generate it with a cryptographically secure generator, at least as long as the hash output (256 bits for HS256, per RFC 7518), never a password.
 
 ## Decoded JWT claims used without verification
 

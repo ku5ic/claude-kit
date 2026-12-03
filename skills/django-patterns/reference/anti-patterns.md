@@ -37,10 +37,6 @@ Enforced by: `ruff` `S608`, `S610`, `S611`, off by default.
 
 `warning`. A lookup Django doesn't list is read as a key lookup, and no error is raised.
 
-## `filter(name="x", Q(...))`
-
-`failure`. A `Q` object must precede every keyword argument.
-
 ## `request.META["HTTP_HOST"]`
 
 `warning`. Reading the `Host` header directly bypasses the `ALLOWED_HOSTS` check. Use `request.get_host()`, which raises `SuspiciousOperation` on an unknown host.

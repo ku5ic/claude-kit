@@ -104,9 +104,9 @@ Enforced by: .NET SDK analyzers `CA2200`, on as a warning.
 
 Enforced by: .NET SDK analyzers `CA1031`, off by default.
 
-## `a.Equals(b)`, `a.StartsWith(b)`, or `a.IndexOf(b)` with no `StringComparison`
+## `a.StartsWith(b)` or `a.IndexOf(b)` with no `StringComparison`
 
-`warning`. An overload without one may compare by the current culture. Pass `StringComparison.Ordinal` or `OrdinalIgnoreCase` for culture-agnostic matching.
+`warning`. An overload without one may compare by the current culture, while `a.Equals(b)` is always ordinal. Pass `StringComparison.Ordinal` or `OrdinalIgnoreCase` for culture-agnostic matching.
 
 Enforced by: .NET SDK analyzers `CA1307` and `CA1310`, off by default.
 

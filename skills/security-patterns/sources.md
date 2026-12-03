@@ -65,7 +65,7 @@ Checked: 2026-12-02 against https://top10.owasp.org/2025, https://github.com/OWA
 - A hardcoded secret: OWASP-Software_Supply_Chain_Security ("secrets should never be committed"); gitleaks rules: https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 - Cookie attributes: OWASP-Session_Management; https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie (`SameSite=None` needs `Secure`); CodeQL cookie query pages under https://codeql.github.com/codeql-query-help/
 - Session fixation, a session ID in the URL: OWASP-Session_Management
-- JWT `alg`, keys from the header, HMAC secret, `iss` and `aud`, short expiry, deny list and status list: OWASP-JSON_Web_Token; "never trust decoded claims as auth" and a missing `exp` as `failure`: kit rules, kept from the earlier version; CodeQL: https://codeql.github.com/codeql-query-help/javascript/js-jwt-missing-verification/
+- JWT `alg`, keys from the header, HMAC secret (its length: RFC 7518 section 3.2, https://www.rfc-editor.org/rfc/rfc7518.txt), `iss` and `aud`, short expiry, deny list and status list: OWASP-JSON_Web_Token; "never trust decoded claims as auth" and a missing `exp` as `failure`: kit rules, kept from the earlier version; CodeQL: https://codeql.github.com/codeql-query-help/javascript/js-jwt-missing-verification/
 - Object-level permission: OWASP-Insecure_Direct_Object_Reference_Prevention
 - Mass assignment: OWASP-Mass_Assignment
 - More fields than the caller may see: could not verify, kept from the earlier version

@@ -63,7 +63,7 @@ Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/
 - Weak and broken algorithms: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5350 and https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca5351
 - `throw ex`: https://learn.microsoft.com/en-us/dotnet/standard/exceptions/best-practices-for-exceptions
 - General catch: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/quality-rules/ca1031
-- `StringComparison`: https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings
+- `StringComparison`: https://learn.microsoft.com/en-us/dotnet/standard/base-types/best-practices-strings; `Equals(String)` is ordinal: https://learn.microsoft.com/en-us/dotnet/api/system.string.equals
 - Records, `with`, computed properties, EF Core: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/record
 - `DateTime.Now`: https://learn.microsoft.com/en-us/dotnet/core/testing/unit-testing-best-practices and https://learn.microsoft.com/en-us/dotnet/standard/datetime/timeprovider-overview
 - `[Ignore]`: https://docs.nunit.org/articles/nunit/writing-tests/attributes/ignore.html, https://learn.microsoft.com/en-us/dotnet/api/microsoft.visualstudio.testtools.unittesting.ignoreattribute, https://xunit.net/xunit.analyzers/rules/xUnit1004
