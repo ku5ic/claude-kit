@@ -11,6 +11,8 @@ The one set of numbers.
 | Nesting       | conditionals nested deeper than 3                                                            |
 | Branches      | more than 7 distinct branches in one function                                                |
 | Coupling      | a module importing more than ~10 internal modules, or a type with more than 7 public methods |
+| Cycles        | any import cycle between internal modules                                                    |
+| Layering      | domain or business code importing a database, HTTP, or UI module                             |
 | Cohesion      | a type whose methods work on disjoint subsets of its fields (two jobs)                       |
 | File size     | over 500 lines, unless genuinely one cohesive unit                                           |
 | Step size     | a plan step naming more than 10 files: more than one review sheet holds                      |
