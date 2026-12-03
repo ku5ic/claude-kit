@@ -1,6 +1,6 @@
 # Content and grammar tells
 
-Each tell below has a rule in the lexicon unless its Rule cell says otherwise: `none, judgment` is a judgment read, and the sanitizer row is fixed by hand. The rule ids are in code spans. The fix is always a sentence that names something.
+Each tell below has a rule in the lexicon unless its Rule cell says otherwise: `none, judgment` is a judgment read, and the sanitizer row is fixed by hand. The rule ids are in code spans. The Instead column gives each tell's fix. For a sentence, the fix names the fact behind it, or cuts it when there is none.
 
 ## Content
 
