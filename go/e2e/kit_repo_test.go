@@ -535,7 +535,6 @@ func TestKitRepo(t *testing.T) {
 		const empty = "None for this stack."
 		owners := []string{"test-patterns"}
 		templateRows := beforeCells(Read(t, filepath.Join(kitRoot, "templates", "pattern-skill", "SKILL.md")))
-		pointer := regexp.MustCompile("([^.]*)(?:[Ss]ee|as in) `?([a-z-]+\\.md)`?")
 		span := regexp.MustCompile("`([^`]+)`")
 		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
 		if err != nil {
@@ -562,15 +561,15 @@ func TestKitRepo(t *testing.T) {
 			}
 			refs, _ := filepath.Glob(filepath.Join(refDir, "*.md"))
 			for _, ref := range refs {
-				for _, m := range pointer.FindAllStringSubmatch(Read(t, ref), -1) {
-					target := m[2]
+				for _, m := range sentencePointers(Read(t, ref)) {
+					target := m[1]
 					if isEmpty(target) {
 						t.Errorf("%s: reference/%s points at %s, which is missing or says %q", name, filepath.Base(ref), target, empty)
 						continue
 					}
 					// The code the pointing sentence names is what the target must hold.
 					held := Read(t, filepath.Join(refDir, target))
-					for _, code := range span.FindAllStringSubmatch(m[1], -1) {
+					for _, code := range span.FindAllStringSubmatch(m[0], -1) {
 						if !strings.Contains(held, code[1]) {
 							t.Errorf("%s: reference/%s sends `%s` to %s, which never mentions it", name, filepath.Base(ref), code[1], target)
 						}
@@ -751,6 +750,24 @@ func tableColumn(text, heading, column string) []string {
 	return cells
 }
 
+// sentencePointers is each "see" or "as in" pointer to a reference file in
+// text, as the sentence before it and the file it names.
+func sentencePointers(text string) [][2]string {
+	pointer := regexp.MustCompile("\\b(?:[Ss]ee|as in) `?([a-z-]+\\.md)`?")
+	span := regexp.MustCompile("`[^`]*`")
+	var found [][2]string
+	for line := range strings.Lines(text) {
+		for _, at := range pointer.FindAllStringSubmatchIndex(line, -1) {
+			before := line[:at[0]]
+			// A period inside a code span doesn't end the sentence.
+			masked := span.ReplaceAllStringFunc(before, func(code string) string { return strings.Repeat("`", len(code)) })
+			start := strings.LastIndex(masked, ". ") + 1
+			found = append(found, [2]string{strings.TrimLeft(before[start:], " "), line[at[2]:at[3]]})
+		}
+	}
+	return found
+}
+
 // beforeCells maps each reference file a Before | Read table links to the
 // Before cell of its row.
 func beforeCells(text string) map[string]string {
@@ -873,4 +890,20 @@ func brokenPointers(t *testing.T) []string {
 		}
 	}
 	return bad
+}
+
+func TestSentencePointers(t *testing.T) {
+	cases := []struct {
+		name, text string
+		want       [][2]string
+	}{
+		{"a period inside a code span", "Use `os.Exit` and `defer`, see practices.md.", [][2]string{{"Use `os.Exit` and `defer`, ", "practices.md"}}},
+		{"a sentence on an earlier line", "Set it.\nUse `trap`, as in practices.md.", [][2]string{{"Use `trap`, ", "practices.md"}}},
+		{"see inside a word", "We foresee tooling.md growing.", nil},
+	}
+	for _, c := range cases {
+		if got := sentencePointers(c.text); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
 }
