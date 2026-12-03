@@ -19,4 +19,4 @@ The one set of numbers.
 | Co-change     | two files, neither importing the other, at change-coupling degree 0.5 or more                |
 
 - The project's static analysis already reports a metric (cyclomatic or cognitive complexity): its readings count as input alongside these.
-- Cyclomatic complexity adds one for each boolean operator as well as each branch, so the branch row reads as a cyclomatic limit of 15.
+- Cyclomatic complexity adds one for each short-circuit and/or operator as well as each branch, so a linter's cyclomatic limit sits above the branch row.

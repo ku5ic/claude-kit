@@ -4,9 +4,10 @@ linters:
   # dupl flags copied blocks before they drift. Threshold is in tokens: the
   # lowest that passes on today's tree; lower it as copies are removed.
   # errorlint: an error type assertion or == misses a wrapped error.
-  # funlen, cyclop, and revive hold the size, branch, and nesting numbers
+  # funlen and revive hold the size and nesting numbers
   # skills/engineering-fundamentals/reference/metric-thresholds.md owns;
-  # go/e2e TestLintMatchesTheThresholds keeps them equal.
+  # go/e2e TestLintMatchesTheThresholds keeps them equal. cyclop's 15 is
+  # that file's 7 branches, with each && and || counted as one more.
   # unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam,
   # gocritic, perfsprint, modernize, predeclared, and prealloc: each ran
   # clean, or nearly, when enabled; they keep it that way. nilerr stays off:

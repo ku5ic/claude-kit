@@ -12,7 +12,7 @@ import (
 )
 
 // go/.golangci.yml enforces the numbers metric-thresholds.md owns, so the
-// two can't drift: function size, nesting, file size, and the cyclomatic limit.
+// two can't drift: function size, nesting, and file size.
 func TestLintMatchesTheThresholds(t *testing.T) {
 	t.Parallel()
 	owner, err := os.ReadFile(filepath.Join(kitRoot, "skills", "engineering-fundamentals", "reference", "metric-thresholds.md"))
@@ -34,9 +34,6 @@ func TestLintMatchesTheThresholds(t *testing.T) {
 				Funlen struct {
 					Lines int `yaml:"lines"`
 				} `yaml:"funlen"`
-				Cyclop struct {
-					MaxComplexity int `yaml:"max-complexity"`
-				} `yaml:"cyclop"`
 				Revive struct {
 					Rules []reviveRule `yaml:"rules"`
 				} `yaml:"revive"`
@@ -67,7 +64,6 @@ func TestLintMatchesTheThresholds(t *testing.T) {
 		{"function size, funlen.lines", lint.Linters.Settings.Funlen.Lines, number(`\| Function size\s+\| over (\d+) lines`)},
 		{"nesting, revive max-control-nesting", toInt(rule("max-control-nesting")), number(`\| Nesting\s+\| conditionals nested deeper than (\d+)`)},
 		{"file size, revive file-length-limit", toInt(fileLimit["max"]), number(`\| File size\s+\| over (\d+) lines`)},
-		{"branches, cyclop.max-complexity", lint.Linters.Settings.Cyclop.MaxComplexity, number(`a cyclomatic limit of (\d+)`)},
 	} {
 		if c.lint != c.own {
 			t.Errorf("%s: .golangci.yml says %d, metric-thresholds.md %d", c.name, c.lint, c.own)

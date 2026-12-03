@@ -44,7 +44,7 @@ Applies to bug fixes, patches, and "make X work". Not to new features or to refa
 ## 6. Scope
 
 - A feature change refactors no unrelated code and restyles no working code.
-- A refactor that makes the change easy lands as its own commit before the behavior change, its tests unchanged.
+- A refactor that makes the change easy comes first, as its own plan step, its tests unchanged.
 - A refactor changes no behavior, so the existing tests pass unchanged. In UI, the look is behavior unless the user asked for a redesign.
 - A test that must change during a refactor follows `skills/kit-rules/reference/evidence.md` section 2.
 - A task that grows mid-way gets the new scope confirmed first.
