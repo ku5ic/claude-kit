@@ -11,7 +11,7 @@ Without these, Claude gives generic advice that ignores your stack and your proj
 - **`guard_skills: true`** makes a file type's skill required before its first edit ([configuration](configuration.md)).
 - **`kit-rules`** is required: every session and subagent loads it before any other tool call.
 
-Each stack skill's guidance comes from primary sources (official docs, changelogs, specs), listed with the date they were checked in its `sources.md`. `/meta-refresh` checks them against current releases. A stack skill on the standard holds only what the model lacks: recent changes, changed defaults, silent failures, and the kit's own choices. Changes from the last 3 years of releases go in `upgrades.md`, traps no default linter reports in `anti-patterns.md`, the kit's own choices and practices the model wouldn't follow unprompted in `practices.md`, and linters with the rules worth turning on in `tooling.md`. Every stack skill on the standard has all four.
+Each stack skill's guidance comes from primary sources (official docs, changelogs, specs), listed with the date they were checked in its `sources.md`. `/meta-refresh` checks them against current releases. A stack skill on the standard holds what a reviewer of its stack must remember on every edit, whether or not the model already knows it. Changes from the last 3 years of releases go in `upgrades.md`, traps in `anti-patterns.md`, official practices and the kit's own choices in `practices.md`, and linters with the rules worth turning on in `tooling.md`. Every stack skill on the standard has all four.
 
 ## Working skills
 
