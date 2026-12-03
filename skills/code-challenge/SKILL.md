@@ -2,7 +2,6 @@
 name: code-challenge
 description: Challenge a planned or finished change's decisions the way a senior reviewer would
 argument-hint: "[plan or report path | ticket or doc URL | PR number | branch | nothing]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh pr diff *)
   - Bash(gh pr view *)
@@ -76,7 +75,7 @@ Load the report-format skill and use its format, written to the path `kit scratc
   - Pre-change: `go` / `go after: <question>` / `let's discuss first: <decision>`
 - Findings from the decision pass come first, the check named after the severity (`warning: Blast radius, ...`). Severity is `failure` when the evidence shows a defect, `warning` for an open question that blocks. Convention-pass findings are `info`.
 - Each finding's location is a `file:line` post-change, or the artifact's section or step pre-change and in a doc review.
-- Each finding is shaped and worded per `skills/kit-rules/reference/output.md` section 4.
+- Each finding's text is worded per `skills/kit-rules/reference/output.md` section 4, which wins over this file on register: evidence first, the fix as a question. The report-format headings and labels stay, because they are the sections this report defines.
 
 ## Reply
 

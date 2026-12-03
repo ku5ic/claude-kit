@@ -2,7 +2,6 @@
 name: audit-infra
 description: Review a target's infrastructure files against the kit's checklists
 argument-hint: "<file, directory, or none for the whole repo>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
 ---
@@ -13,7 +12,7 @@ Review of the infrastructure files a target holds against the kit's own checklis
 
 ## Run
 
-Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then dispatch the auditor agent (subagent_type: kit:auditor, foreground) with this file's procedure and the resolved arguments. It writes the report. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
 
 ## Prerequisites
 
@@ -21,7 +20,7 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then di
 
 ## Procedure
 
-1. For each kind present, load its skill and read its `anti-patterns.md` first, then every reference its table names for what the files do:
+1. For each kind present, load its skill and read its `reference/anti-patterns.md` first, or its Anti-patterns section where it has none, then every reference its table names for what the files do:
 
 | Files                                                                                            | Skill               |
 | ------------------------------------------------------------------------------------------------ | ------------------- |
@@ -41,6 +40,8 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then di
 
 ## Severity
 
+A loaded reference's rating for the rule a file breaks wins. Where it rates none:
+
 - `failure`: a committed secret, a database or admin port open to every address, or a container that runs as root and takes network input.
 - `warning`: an unpinned base image or provider version, or a service with no health check or restart policy.
 - `info`: hygiene with no exposure, such as a missing `.dockerignore` entry for docs.
@@ -49,7 +50,7 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then di
 
 - What it is, with `file:line`
 - Evidence: the quoted lines and the reference rule they break
-- Severity: per the report-format skill's rubric
+- Severity: the loaded reference's rating, else the Severity section above, in the report-format skill's levels
 - Fix: the replacement lines
 
 ## Output file

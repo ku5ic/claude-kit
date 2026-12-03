@@ -114,7 +114,13 @@ func (e *contextEnv) writeCache(lines ...string) {
 	testutil.Write(e.t, e.stackCache("testproject", e.root), strings.Join(lines, "\n")+"\n")
 }
 
-func (e *contextEnv) useRealKitYML() { e.kitYML(testutil.Read(e.t, filepath.Join(kitRoot, "kit.yml"))) }
+// useRealKitYML copies the real kit.yml and kit.d/ into the plugin root.
+func (e *contextEnv) useRealKitYML() {
+	e.kitYML(testutil.Read(e.t, filepath.Join(kitRoot, "kit.yml")))
+	if err := os.CopyFS(e.paths.BaseDir(), os.DirFS(filepath.Join(kitRoot, "kit.d"))); err != nil {
+		e.t.Fatal(err)
+	}
+}
 
 // inject runs inject-context; an empty cwd is the project's root.
 func (e *contextEnv) inject(session, cwd string) result {
@@ -343,6 +349,24 @@ dependency_skills:
 		e.writeCache("root: "+e.root, "js: yes")
 		e.inject("s1", "").Has(t, "skip-dirs: node_modules, .venv\n")
 		e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root}).Has(t, "skip-dirs: node_modules, .venv")
+	})
+	t.Run("a subagent hears its report budget and the slack check-size allows before it writes, and none when there's no budget", func(t *testing.T) {
+		t.Parallel()
+		e := contextSetup(t)
+		e.kitYML("size_budgets: {report: 900}\n")
+		e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root}).Has(t, "Your report budget is 900 words, and it's sent back once past 1350")
+		none := contextSetup(t)
+		none.kitYML("size_budgets: {report: 900}\nreply_slack: none\n")
+		none.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": none.root}).Has(t, "sent back once past 900 words")
+		off := contextSetup(t)
+		off.kitYML("size_budgets: {report: 0}\n")
+		off.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": off.root}).Lacks(t, "Your report is sent back")
+	})
+	t.Run("a subagent hears the scratch rule it's given, inside the scratch block", func(t *testing.T) {
+		t.Parallel()
+		e := contextSetup(t)
+		out := e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root})
+		out.Has(t, `SCRATCH-RULE\n</scratch>`)
 	})
 	t.Run("repo-context names the scratch dir without creating it", func(t *testing.T) {
 		t.Parallel()

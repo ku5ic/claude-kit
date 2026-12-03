@@ -56,6 +56,9 @@ func TestReport(t *testing.T) {
 				"services/api/pyproject.toml": "[project]\nname = \"api\"\n", "services/api/uv.lock": "",
 			},
 			"js: yes (react) at ., packages/a\npython: yes at services/api\npackage-manager: pnpm (pnpm-lock.yaml)\npackage-manager [services/api]: uv (uv.lock)\n"},
+		{"each directory holding a .csproj reports csharp", "",
+			map[string]string{"App.slnx": "", "src/Api/Api.csproj": "<Project />\n", "src/Lib/Lib.csproj": "<Project />\n"},
+			"csharp: yes at src/Api, src/Lib\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()

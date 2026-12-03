@@ -2,7 +2,6 @@
 name: deps
 description: Merge open Dependabot or Renovate PRs and reconcile the code host's security alerts
 argument-hint: "<optional: ecosystem filter, PR number, or --fix-transitive>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git status *)
   - Bash(gh auth status *)
@@ -31,6 +30,8 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | ----------------------------------------- | ---------------------------------------------------------- |
 | Finding the bots, or asking one to rebase | [reference/bots.md](reference/bots.md)                     |
 | Phase 5, `--fix-transitive`               | [reference/fix-transitive.md](reference/fix-transitive.md) |
+| Resolving a conflict locally, Phase 3     | [reference/conflicts.md](reference/conflicts.md)           |
+| Writing the report, Phase 6               | [reference/report.md](reference/report.md)                 |
 
 ## Preconditions
 
@@ -58,7 +59,7 @@ The host's security alerts, with their package, ecosystem, severity, and fixed v
 
 ### 1c. Native audit (cross-check only, optional)
 
-A cross-check that may surface advisories the host has not yet alerted on. Using the injected package manager, run that ecosystem's native audit if one exists. If the manager has no native audit or its audit tool is not installed, note that and rely on the host's alerts alone. A missing audit tool is not an error.
+A cross-check that may surface advisories the host has not yet alerted on. Using the injected package manager, run that ecosystem's native audit if one exists. If the manager has no native audit or its audit tool is not installed, note that and rely on the host's alerts alone.
 
 If $ARGUMENTS scopes to an ecosystem or PR number, filter to it.
 
@@ -75,6 +76,7 @@ Group PRs:
 - Auto-merge candidates: patch/minor, mergeable per the host file.
 - Conflicted: conflicted per the host file.
 - Hold for confirmation: major bumps, and any runtime-scope bump whose advisory flags a breaking change.
+- Other: neither mergeable nor conflicted (behind, blocked, unknown, or CI still running). Listed with the host's status and the action `left for user`; a behind PR gets the rebase request from Phase 3, step 1.
 
 Flag open alerts with no PR. By default these are reported, not fixed (see Phase 5).
 
@@ -82,13 +84,8 @@ Present a table: severity, package, ecosystem, scope, relationship, current -> f
 
 ## Phase 3: resolve conflicts
 
-1. Ask the bot to rebase, its request from [reference/bots.md](reference/bots.md), then poll mergeability.
-2. If still conflicting, resolve locally:
-   - Check the PR out with the host's checkout (`skills/kit-rules/reference/workflow.md` section 1).
-   - `git rebase <base>` (base from Precondition 4)
-   - Lockfile conflict: take the incoming dependency change, then regenerate the lockfile with the injected manager's lockfile-only install. Never hand-merge a lockfile.
-   - Manifest conflict: merge both edits keeping the higher compatible version, then regenerate the lockfile.
-   - `git add` resolved files, `git rebase --continue`.
+1. Ask the bot to rebase, its request from [reference/bots.md](reference/bots.md), then poll mergeability up to 5 times, a minute apart. A PR still conflicting, or one whose bot can't rebase it (`reference/bots.md`), goes to step 2.
+2. If still conflicting, resolve locally per [reference/conflicts.md](reference/conflicts.md).
 3. Bot branches are bot-owned; force pushing one is `skills/kit-rules/reference/workflow.md` sections 1 and 2. Prefer the rebase request: a pushed commit stops some bots updating the branch (`reference/bots.md`).
 
 ## Phase 4: verify then merge
@@ -109,27 +106,7 @@ Runs only when $ARGUMENTS contains `--fix-transitive`; then follow [reference/fi
 
 ## Phase 6: report
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir deps` prints.
-
-Per PR/alert, report these fields:
-
-| Field         | Value                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------ |
-| package       | package name                                                                                                 |
-| ecosystem     | dependency ecosystem                                                                                         |
-| scope         | runtime or development, when the host gives it                                                               |
-| relationship  | direct or transitive, when the host gives it                                                                 |
-| version delta | current -> fixed                                                                                             |
-| bump          | patch / minor / major                                                                                        |
-| severity      | from the alert (or local audit if alerts were unavailable)                                                   |
-| action        | merged / held / failed checks / parent bumped / pinned / manual PR opened / no fix available / left for user |
-
-- If alerts were unavailable, state the severity source and name `<repo>`.
-- End with "Still open, needs you", listing:
-  - every major bump held
-  - every PR that failed checks
-  - every open alert with no PR
-  - if Phase 5 ran, every transitive pin applied (so the debt is visible)
+Load the report-format skill and use its format. Write to the path `kit scratch-dir deps` prints, with the fields in [reference/report.md](reference/report.md).
 
 ## Rules
 
@@ -150,6 +127,6 @@ Stop and hand back to the user, without proceeding further, when:
 - The alerts call says the token lacks scope (Phase 1b).
 - Phase 2's proposal table is presented. Wait for approval before any mutation.
 - A transitive-pin mechanism can't be confirmed for the ecosystem (Phase 5).
-- A merge would land on or push to a protected branch (Rules).
+- A push would land on a protected branch (Rules). The host's merge of a PR into it, as step 2 of the merge does, is allowed.
 
 A failed-checks PR (Phase 4) is not a full stop. Record it as held and continue to the next candidate.

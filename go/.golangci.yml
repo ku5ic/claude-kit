@@ -4,8 +4,21 @@ linters:
   # dupl flags copied blocks before they drift. Threshold is in tokens: the
   # lowest that passes on today's tree; lower it as copies are removed.
   # errorlint: an error type assertion or == misses a wrapped error.
-  enable: [dupl, errorlint]
+  # funlen and revive hold the size and nesting numbers
+  # skills/engineering-fundamentals/reference/metric-thresholds.md owns;
+  # go/e2e TestLintMatchesTheThresholds keeps them equal. cyclop's 15 is
+  # that file's 7 branches, with each && and || counted as one more.
+  # unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam,
+  # gocritic, perfsprint, modernize, predeclared, and prealloc: each ran
+  # clean, or nearly, when enabled; they keep it that way. nilerr stays off:
+  # hooks fail open, so returning nil on an error is the design.
+  enable: [dupl, errorlint, funlen, cyclop, revive, unconvert, usestdlibvars, nakedret, wastedassign, intrange, unparam, gocritic, perfsprint, modernize, predeclared, prealloc]
   settings:
+    gocritic:
+      disabled-checks:
+        # strings.HasPrefix("--target-directory", name) reads a GNU long
+        # option's prefix; the reversed order is the point.
+        - argOrder
     dupl:
       threshold: 32
     errcheck:
@@ -18,6 +31,19 @@ linters:
         - (*os.File).Close
         - (io.Closer).Close
         - os.Remove
+    funlen:
+      lines: 50
+      statements: -1
+      ignore-comments: true
+    cyclop:
+      max-complexity: 15
+    revive:
+      rules:
+        - name: max-control-nesting
+          arguments: [3]
+        - name: file-length-limit
+          arguments:
+            - max: 500
   exclusions:
     rules:
       # Test setup ignores errors on purpose; a failed step fails the assertion after it.
@@ -26,6 +52,22 @@ linters:
       # Table-driven tests repeat their shape on purpose.
       - path: _test\.go
         linters: [dupl]
+      # A test's length is its cases.
+      - path: _test\.go
+        linters: [funlen, cyclop, revive]
+      # A test helper names its input at each call, even when every call
+      # passes the same one, and a test's slices are too small to size.
+      - path: _test\.go
+        linters: [unparam, prealloc]
+      # Re-raising a signal ends the process; the deferred cleanup has
+      # nothing left to clean.
+      - path: internal/proc/proc\.go
+        text: exitAfterDefer
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  uniq-by-line: false
 
 # golangci-lint run reports gofmt findings too.
 formatters:

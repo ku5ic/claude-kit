@@ -9,6 +9,7 @@
 package rotate
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"io/fs"
@@ -28,33 +29,33 @@ import (
 // Run is `kit scratch-rotate [days] [--dry-run]`; it returns the exit status.
 // Registry entries must sit under home.
 func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.Writer) int {
-	r := newRotator(paths, dryRun, stdout)
-	r.home(paths.ScratchHome(), n)
+	r := newRotator(paths, dryRun, stdout, stderr)
+	r.pruneScratch(paths.ScratchHome(), n)
 	for _, d := range cache.Dirs {
 		if dir := filepath.Join(paths.CacheDir(), d.Name); fsx.IsDir(dir) {
-			removed, _ := r.prune(dir, d.Days, nil)
-			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, len(removed), d.What, d.Days, dir)
+			files, _, _ := r.prune(dir, d.Days)
+			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, len(files), d.What, d.Days, dir)
 		}
 	}
-	r.registry(paths.ScratchRegistry(), home, n, stderr)
+	r.registry(context.Background(), paths.ScratchRegistry(), home, n)
 	return 0
 }
 
-func newRotator(paths config.Paths, dryRun bool, stdout io.Writer) *rotator {
-	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", stdout: stdout}
+func newRotator(paths config.Paths, dryRun bool, stdout, stderr io.Writer) *rotator {
+	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", stdout: stdout, stderr: stderr}
 	if dryRun {
 		r.verb, r.pruned = "would-delete", "would prune"
 	}
 	return r
 }
 
-// home prunes the scratch home's files older than n days, and the folders
-// that leaves empty.
-func (r *rotator) home(scratch string, n int) {
+// pruneScratch prunes the files in scratch, the scratch home or a project
+// scratch dir, older than n days, and the folders that leaves empty.
+func (r *rotator) pruneScratch(scratch string, n int) {
 	if fsx.IsDir(scratch) {
-		removed, folders := r.prune(scratch, n, nil)
-		r.emptyFolders(folders, n, removed)
-		fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(removed), n, scratch)
+		files, checkouts, folders := r.prune(scratch, n)
+		r.emptyFolders(folders, n, slices.Concat(files, checkouts))
+		fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(files), n, scratch)
 	}
 }
 
@@ -78,9 +79,9 @@ func Daily(paths config.Paths, home string, now time.Time) {
 	// Stamped first: a walk the hook's timeout kills waits a day, not a session.
 	_ = os.MkdirAll(paths.CacheDir(), 0o755)
 	_ = os.WriteFile(stamp, []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o644)
-	r := newRotator(paths, false, io.Discard)
-	r.home(paths.ScratchHome(), DefaultDays)
-	r.registry(paths.ScratchRegistry(), home, DefaultDays, io.Discard)
+	r := newRotator(paths, false, io.Discard, io.Discard)
+	r.pruneScratch(paths.ScratchHome(), DefaultDays)
+	r.registry(context.Background(), paths.ScratchRegistry(), home, DefaultDays)
 }
 
 // due is whether the run stamp records is more than a day before now.
@@ -96,7 +97,7 @@ func due(stamp string, now time.Time) bool {
 // registry prunes every project scratch dir the registry lists by age
 // alone (project scratch holds test artifacts and POC files of any
 // extension), dropping entries whose directory is gone.
-func (r *rotator) registry(registry, home string, n int, stderr io.Writer) {
+func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 	data, err := os.ReadFile(registry)
 	if err != nil {
 		return
@@ -105,27 +106,44 @@ func (r *rotator) registry(registry, home string, n int, stderr io.Writer) {
 	if r.dryRun {
 		dropping = "would drop"
 	}
-	var keep []string
+	var keep, stale []string
 	for dir := range strings.SplitSeq(string(data), "\n") {
 		switch {
 		case dir == "":
 		case !fsx.IsDir(dir):
-			fmt.Fprintf(r.stdout, "scratch-rotate: %s stale registry entry %s (directory no longer exists)\n", dropping, dir)
+			stale = append(stale, dir)
 		case !validScratchDir(dir, home):
-			fmt.Fprintf(stderr, "scratch-rotate: REFUSING registry entry %s (not a plain scratch/ dir under $HOME)\n", dir)
+			fmt.Fprintf(r.stderr, "scratch-rotate: REFUSING registry entry %s (not a plain scratch/ dir under $HOME)\n", dir)
 			keep = append(keep, dir)
 		default:
-			r.worktrees(dir, min(n, 1), stderr)
-			removed, folders := r.prune(dir, n, nil)
-			r.emptyFolders(folders, n, removed)
-			fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(removed), n, dir)
+			r.pruneScratch(dir, n)
 			keep = append(keep, dir)
 		}
 	}
-	if !r.dryRun {
-		now, _ := os.ReadFile(registry)
-		writeLines(registry, withAddedSince(string(data), string(now), keep))
+	dropped := func() {
+		for _, dir := range stale {
+			fmt.Fprintf(r.stdout, "scratch-rotate: %s stale registry entry %s (directory no longer exists)\n", dropping, dir)
+		}
 	}
+	if r.dryRun {
+		dropped()
+		return
+	}
+	unlock, err := lockRegistry(ctx, registry)
+	if err != nil {
+		fmt.Fprintf(r.stderr, "scratch-rotate: left %s as it was, the next run rewrites it: %v\n", registry, err)
+		return
+	}
+	defer unlock()
+	now, err := os.ReadFile(registry)
+	if err == nil {
+		err = writeLines(registry, withAddedSince(string(data), string(now), keep))
+	}
+	if err != nil {
+		fmt.Fprintf(r.stderr, "scratch-rotate: can't rewrite %s: %v\n", registry, err)
+		return
+	}
+	dropped()
 }
 
 type rotator struct {
@@ -135,50 +153,20 @@ type rotator struct {
 	pruned string // the output's
 	log    string
 	stdout io.Writer
+	stderr io.Writer
 }
 
-// worktrees removes the review-* git worktrees directly under a project
-// scratch dir whose creation (their .git file) is more than days old: a
-// review that ended without cleaning up leaves one behind.
-func (r *rotator) worktrees(dir string, days int, stderr io.Writer) {
-	gitFiles, _ := filepath.Glob(filepath.Join(dir, "review-*", ".git"))
-	var removed []string
-	for _, gitFile := range gitFiles {
-		info, err := os.Lstat(gitFile)
-		if err != nil || !info.Mode().IsRegular() || !cache.Older(info.ModTime(), days, r.now) {
-			continue
-		}
-		wt := filepath.Dir(gitFile)
-		if why := keepWorktree(wt); why != "" {
-			fmt.Fprintf(r.stdout, "scratch-rotate: kept %s %s\n", why, wt)
-			continue
-		}
-		if !r.dryRun {
-			if out, err := git.Command(wt, "worktree", "remove", "--force", wt).CombinedOutput(); err != nil {
-				fmt.Fprintf(stderr, "scratch-rotate: can't remove review worktree %s: %s\n", wt, strings.TrimSpace(string(out)))
-				continue
-			}
-		}
-		fmt.Fprintf(r.stdout, "scratch-rotate: %s review worktree older than %dd %s\n", r.verb, days, wt)
-		removed = append(removed, wt)
+// removeWorktree deletes a linked worktree in scratch whatever it holds:
+// scratch is throwaway. git removes it, a second --force taking a locked
+// one, so its repo forgets it; when git can't, the folder goes anyway.
+func (r *rotator) removeWorktree(wt string) error {
+	if r.dryRun {
+		return nil
 	}
-	r.record(removed)
-}
-
-// keepWorktree is why a review worktree must stay, or "": git refuses to
-// remove a locked one, and --force would drop uncommitted work.
-func keepWorktree(wt string) string {
-	gitDir, err := git.Line(wt, "rev-parse", "--absolute-git-dir")
-	changes, statusErr := git.Status(wt, false)
-	switch {
-	case err != nil || statusErr != nil:
-		return "unreadable review worktree"
-	case fsx.IsFile(filepath.Join(gitDir, "locked")):
-		return "locked review worktree"
-	case len(changes) > 0:
-		return "review worktree with uncommitted changes"
+	if git.Command(wt, "worktree", "remove", "--force", "--force", wt).Run() == nil {
+		return nil
 	}
-	return ""
+	return os.RemoveAll(wt)
 }
 
 // folder is a folder under a pruned dir and its mtime before the prune:
@@ -188,18 +176,22 @@ type folder struct {
 	mod  time.Time
 }
 
-// prune deletes the regular files under dir matching keep (every one when
-// nil) whose modification is more than days whole days old, records each
-// in the rotate log, and returns them with the folders under dir, parents
-// before children. It never enters a nested git checkout: deleting its old
-// files would corrupt it.
-func (r *rotator) prune(dir string, days int, keep func(string) bool) (matched []string, folders []folder) {
+// prune deletes the regular files and symlinks under dir whose
+// modification is more than days whole days old, records each in the
+// rotate log, and returns them with the folders under dir, parents before
+// children. It never deletes part of a nested git checkout, which would
+// corrupt it: removeCheckout takes one whole once its newest entry is past
+// checkoutDays, and it's returned in checkouts, not files.
+func (r *rotator) prune(dir string, days int) (files, checkouts []string, folders []folder) {
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == dir {
 			return nil
 		}
 		if d.IsDir() {
 			if isCheckout(path) {
+				if r.removeCheckout(path, checkoutDays(dir, path, days)) {
+					checkouts = append(checkouts, path)
+				}
 				return filepath.SkipDir
 			}
 			if info, err := d.Info(); err == nil {
@@ -207,21 +199,81 @@ func (r *rotator) prune(dir string, days int, keep func(string) bool) (matched [
 			}
 			return nil
 		}
-		if !d.Type().IsRegular() || (keep != nil && !keep(d.Name())) {
-			return nil
+		if r.pruneFile(path, d, days) {
+			files = append(files, path)
 		}
-		info, err := d.Info()
-		if err != nil || !cache.Older(info.ModTime(), days, r.now) {
-			return nil
-		}
-		if !r.dryRun && os.Remove(path) != nil {
-			return nil
-		}
-		matched = append(matched, path)
 		return nil
 	})
-	r.record(matched)
-	return matched, folders
+	r.record(files)
+	return files, checkouts, folders
+}
+
+// pruneFile deletes the regular file or symlink at path when it is more
+// than days whole days old, and reports whether it went (would go, on a
+// dry run).
+func (r *rotator) pruneFile(path string, d fs.DirEntry, days int) bool {
+	if !d.Type().IsRegular() && d.Type()&fs.ModeSymlink == 0 {
+		return false
+	}
+	info, err := d.Info()
+	if err != nil || !cache.Older(info.ModTime(), days, r.now) {
+		return false
+	}
+	return r.dryRun || os.Remove(path) == nil
+}
+
+// reviewDays is the most a review-* checkout directly under a pruned dir
+// keeps: a review that ended without cleaning up leaves one behind.
+const reviewDays = 1
+
+// checkoutDays is the window for the checkout at path under dir: days, at
+// most reviewDays for a review-* one directly under dir.
+func checkoutDays(dir, path string, days int) int {
+	if filepath.Dir(path) == dir && strings.HasPrefix(filepath.Base(path), "review-") {
+		return min(days, reviewDays)
+	}
+	return days
+}
+
+// removeCheckout deletes a nested checkout whose newest entry is more than
+// days old, and reports whether it went (would go, on a dry run), with a
+// line of its own naming its window, and in the rotate log. A linked
+// worktree goes through removeWorktree; a repo of its own goes whole.
+func (r *rotator) removeCheckout(path string, days int) bool {
+	if changedWithin(path, days, r.now) {
+		return false
+	}
+	if fsx.IsFile(filepath.Join(path, ".git")) {
+		if err := r.removeWorktree(path); err != nil {
+			fmt.Fprintf(r.stderr, "scratch-rotate: can't remove worktree %s: %v\n", path, err)
+			return false
+		}
+	} else if !r.dryRun {
+		if err := os.RemoveAll(path); err != nil {
+			fmt.Fprintf(r.stderr, "scratch-rotate: can't remove checkout %s: %v\n", path, err)
+			return false
+		}
+	}
+	fmt.Fprintf(r.stdout, "scratch-rotate: %s checkout older than %dd %s\n", r.verb, days, path)
+	r.record([]string{path})
+	return true
+}
+
+// changedWithin is true when anything under dir, dir included, was modified
+// within days of now, symlinks read as links. The walk stops at the first.
+func changedWithin(dir string, days int, now time.Time) bool {
+	changed := false
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if info, err := d.Info(); err == nil && !cache.Older(info.ModTime(), days, now) {
+			changed = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return changed
 }
 
 // emptyFolders deletes, deepest first, each of folders past days by its
@@ -272,9 +324,15 @@ func isCheckout(dir string) bool {
 
 // validScratchDir treats a registry line as untrusted: absolute, no "..",
 // under home, named exactly scratch, a real directory and not a symlink,
-// and not a repository.
+// and not a repository. Under home is judged with links resolved, so a
+// link partway down can't lead out of it.
 func validScratchDir(dir, home string) bool {
-	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !strings.HasPrefix(dir, home+"/") || filepath.Base(dir) != "scratch" {
+	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
+		return false
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	realHome, homeErr := filepath.EvalSymlinks(home)
+	if err != nil || homeErr != nil || !strings.HasPrefix(resolved, realHome+"/") {
 		return false
 	}
 	info, err := os.Lstat(dir)
@@ -285,14 +343,62 @@ func validScratchDir(dir, home string) bool {
 	return os.IsNotExist(err)
 }
 
+// underHome is whether dir is under home, as $HOME spells it or as it
+// resolves: project.Root returns a physical path.
+func underHome(dir, home string) bool {
+	if strings.HasPrefix(dir, home+"/") {
+		return true
+	}
+	realHome, err := filepath.EvalSymlinks(home)
+	return err == nil && strings.HasPrefix(dir, realHome+"/")
+}
+
+// Register adds a project scratch dir to the registry, once, so the
+// cwd-less run can prune it. This package owns the registry: Register adds
+// to it and registry rewrites it. A dir validScratchDir refuses, as it
+// would on every run, is skipped, so dir must already exist.
+func Register(ctx context.Context, paths config.Paths, dir string) error {
+	if home, err := os.UserHomeDir(); err != nil || !validScratchDir(dir, home) {
+		return nil
+	}
+	registry := paths.ScratchRegistry()
+	unlock, err := lockRegistry(ctx, registry)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	data, err := os.ReadFile(registry)
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	if slices.Contains(strings.Split(string(data), "\n"), dir) {
+		return nil
+	}
+	return fsx.Append(registry, []byte(dir+"\n"))
+}
+
+// registryWait bounds how long a registry writer waits for another.
+const registryWait = 2 * time.Second
+
+// lockRegistry takes the lock every registry writer shares, waiting at
+// most registryWait.
+func lockRegistry(ctx context.Context, registry string) (unlock func(), err error) {
+	ctx, cancel := context.WithTimeout(ctx, registryWait)
+	defer cancel()
+	return cache.Lock(ctx, registryLock(registry))
+}
+
+// registryLock is the lock file beside the registry.
+func registryLock(registry string) string { return registry + ".lock" }
+
 // writeLines replaces path atomically with lines, one per line.
-func writeLines(path string, lines []string) {
+func writeLines(path string, lines []string) error {
 	var b strings.Builder
 	for _, l := range lines {
 		b.WriteString(l)
 		b.WriteByte('\n')
 	}
-	_ = fsx.WriteAtomic(path, []byte(b.String()), 0o600)
+	return fsx.WriteAtomic(path, []byte(b.String()), 0o600)
 }
 
 // Clean is `kit clean [--yes]`: it removes the kit's own state, for an
@@ -301,7 +407,8 @@ func writeLines(path string, lines []string) {
 // Project scratch folders sit in their repos, so they're listed for the
 // user to delete, never removed; --yes drops the registry that names them.
 func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
-	owned := []string{paths.ScratchRegistry(), rotateLog(paths), paths.ConfigCache(), dailyStamp(paths), paths.ScratchHome()}
+	owned := slices.Grow([]string{paths.ScratchRegistry(), registryLock(paths.ScratchRegistry()), rotateLog(paths), paths.ConfigCache(), dailyStamp(paths), paths.ScratchHome()},
+		len(kitlog.Logs)+len(cache.Dirs))
 	for _, name := range kitlog.Logs {
 		owned = append(owned, paths.LogFile(name))
 	}

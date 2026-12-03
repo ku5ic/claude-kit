@@ -2,7 +2,6 @@
 name: code-history
 description: A file or folder's git and PR history: turning points, recurring bugs, broken promises, who to ask
 argument-hint: "<file or folder path, or a component name>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh pr diff *)
   - Bash(gh pr view *)
@@ -23,12 +22,13 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Before                              | Read                                         |
 | ----------------------------------- | -------------------------------------------- |
 | Collecting commits or lines changed | [reference/git-log.md](reference/git-log.md) |
+| Writing the report                  | [reference/report.md](reference/report.md)   |
 
 ## Inputs
 
 1. Resolve the argument to a real path. A loose name ("Filter ds component") may not match one: search with `fd` and `rg`, pick the match, and state the substitution in the report header.
 2. Size the job: `git log --format='%h' -- <path> | wc -l`.
-3. Find the code host per `skills/kit-rules/reference/tooling.md` section 4, and resolve the repo's path and default branch through it. With no CLI or connector for the host, say so and work from commits alone.
+3. Find the code host per `skills/kit-rules/reference/tooling.md` section 4, and resolve the repo's path and default branch through it. With no CLI or connector for the host, say so, take the default branch from `kit git-base`, and work from commits alone.
 4. A docs or decision-log connector, found the same way, is optional. If one exists, search it for the component name and record whether any entry covers it.
 
 ## Collect
@@ -37,9 +37,9 @@ Read every commit and every PR description that touches the path. Don't sample.
 
 1. Commit list: `git log --format='%H%x09%ad%x09%an%x09%s' --date=short -- <path>`, saved to the raw folder.
 2. PR numbers from subjects, in each form the host writes: a squash suffix `(#1234)`, `Merge pull request #1234`, or `See merge request <path>!1234`.
-3. Fetch PRs in batches through the host's API, never one call per PR. On GitHub: GraphQL through `gh api graphql`, about 40 aliases per query (`pr1234: pullRequest(number: 1234) { number title body author { login } mergedAt url }`). Save the raw JSON.
+3. Fetch PRs in batches through the host's batched PR-bodies operation (`skills/code-host-patterns`), never one call per PR. Save the raw JSON.
 4. Lines changed on the path per commit (`git log --numstat -- <path>`), ranked. The top entries are the structural turning points, found faster than by title. When `difft` is installed, drop reformat-only ones first: `DFT_CHECK_ONLY=true GIT_EXTERNAL_DIFF=difft git show --ext-diff --format=%h <sha> -- <path>` prints `No syntactic changes.` for a file whose diff is only formatting. Prose files print `Has changes.` either way.
-5. For the biggest PRs with empty descriptions, read the squash commit body (it lists sub-commits) and the diffstat on the path. Label that "why" as inferred.
+5. For the biggest PRs with empty descriptions, read the squash commit body (it lists sub-commits) and the diffstat on the path. State what the diffstat and commit body show, not a why, and list the PR under Caveats as having no description.
 
 ## Digest
 
@@ -49,66 +49,9 @@ Read every commit and every PR description that touches the path. Don't sample.
 4. Group fixes by bug class to find the ones that keep coming back.
 5. For "Who to ask": `git shortlog -sn --no-merges -- <path>` for commits per author, and `git log --format='%ad %an' --date=short -- <path>` for each one's first and last commit there.
 
-## Report shape
+## Report
 
-```markdown
-# <Component>: how we got here
-
-Component: [path](link)
-<N> commits, <M> PRs, <first month> to <last month>. Raw descriptions in `digest.md`.
-
----
-
-## TL;DR
-
-<3 to 5 bullets: what shapes today's code>
-
----
-
-## Timeline
-
-### <year>: <one-word theme>
-
-- **<Mon>.** <what changed, one line>. [#123](link)
-
----
-
-## Bugs that keep coming back
-
-- **<class>.** <PR links>
-
----
-
-## Promised, never done
-
-- <quote of the promise>. [#123](link)
-
----
-
-## Who to ask
-
-- **[handle](link)**: <what they know> (<commit count>)
-
----
-
-## The story
-
-<5 to 8 short paragraphs, 2 to 3 sentences each, past tense, like a history lesson: why it was born, what reshaped it, what it's still carrying, where it stands today.>
-
----
-
-## Caveats
-
-- <empty descriptions, inferred rationale, gaps, decision log result>
-```
-
-## Writing rules
-
-- Every person named is an inline link too, besides the files, PRs, and docs Readability covers.
-- People link to their profile on the code host or to the path's commit history filtered by author. Handles, not guessed full names.
-- Readability follows the report-format skill's Readability section.
-- Every claim about why something changed cites its PR. One inferred from a diff is labelled per `skills/kit-rules/reference/evidence.md` section 1.
-- "The story" is the last content section before Caveats, at most about 300 words, and introduces no fact missing from the sections above.
+Shape and writing rules: [reference/report.md](reference/report.md).
 
 ## Output
 

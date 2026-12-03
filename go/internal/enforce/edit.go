@@ -91,7 +91,7 @@ func (b *builder) evidenceFixer(files []string) {
 	case 1:
 		b.add(claiming[0])
 	default:
-		var names []string
+		names := make([]string, 0, len(claiming))
 		for _, g := range claiming {
 			names = append(names, strings.TrimSuffix(strings.TrimPrefix(g.Label, "fix ("), ")"))
 		}

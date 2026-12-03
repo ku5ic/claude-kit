@@ -65,11 +65,11 @@ func GuardWrites(h *hook.Hook, paths []string) error {
 }
 
 // guardPath is guard-edit's rules for one path tool reads, or else writes:
-// a credential file blocks either way, and a write to a lockfile, .git, an
+// a credential file outside scratch blocks either way, and a write to a lockfile, .git, an
 // rc file, a CI workflow, or a kit switch blocks or asks.
 func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool) error {
 	h.SetContext(layout.KV("path", path))
-	if guard.IsSensitive(cfg, h.Home, path) {
+	if guard.SensitiveOutsideScratch(cfg, h.Paths, h.Home, path) {
 		reason, rule := "writing a credential or key file is not permitted", "sensitive-write"
 		if reading {
 			reason, rule = "reading a credential or key file is not permitted", "sensitive-read"
@@ -79,11 +79,17 @@ func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool
 		}
 	}
 
-	// Everything below guards writes only.
 	if reading {
 		return nil
 	}
-	if guard.IsGuardedLockfile(cfg, path) && !project.IsScratch(h.Paths, path) {
+	return guardWrite(h, cfg, tool, path)
+}
+
+// guardWrite is guardPath's rules for a write: a lockfile, .git, or an rc
+// file blocks, and a CI workflow, a gate config, a kit switch, or a new
+// report at the repo root asks.
+func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
+	if guard.IsGuardedLockfile(cfg, path) && !h.Paths.IsScratch(path) {
 		if err := h.Block("lockfile edit\n"+layout.KV("do", "use the package manager"), "lockfile-edit"); err != nil {
 			return err
 		}
@@ -98,18 +104,25 @@ func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool
 			return err
 		}
 	}
+	askWrite(h, cfg, tool, path)
+	return nil
+}
+
+// askWrite asks before a write that changes what runs (a CI workflow, a
+// gate's config), names a kit switch, or drops a new report at the repo
+// root.
+func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
 	if ciWorkflows.MatchString(path) {
-		h.Decide("ask", "this is a CI workflow, which changes what runs on every push; confirm the change")
+		h.Ask("this is a CI workflow, which changes what runs on every push; confirm the change", "ci-workflow")
 	} else if tasks := gateTasks(h, cfg, path); len(tasks) > 0 {
-		h.Decide("ask", "this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change")
+		h.Ask("this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change", "gate-config")
 	}
 	if what := guard.KitSwitch(h.Paths, h.Payload.Cwd(), path); what != "" {
-		h.Decide("ask", guard.KitSwitchAsk(what))
+		h.Ask(guard.KitSwitchAsk(what), "kit-switch")
 	}
 	if tool == "Write" && newRootArtifact(cfg, path) {
-		h.Decide("ask", "a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/output.md section 3 puts reports and logs in `kit scratch-dir`. Confirm only if it belongs in the repo")
+		h.Ask("a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/output.md section 3 puts reports and logs in `kit scratch-dir`. Confirm only if it belongs in the repo", "root-artifact")
 	}
-	return nil
 }
 
 // guardSearch blocks a Grep that can read a credential file. Its root is
@@ -120,7 +133,7 @@ func guardSearch(h *hook.Hook, cfg *config.Config) error {
 	root := searchRoot(h)
 	glob := h.Payload.String(hook.KeyInputGlob)
 	h.SetContext(layout.KV("path", root) + "\n" + layout.KV("glob", glob))
-	if guard.SearchesSensitive(cfg, h.Home, root, glob, h.Payload.String(hook.KeyInputPath) != "") {
+	if guard.SearchFindsSensitive(cfg, h.Paths, h.Home, root, glob, h.Payload.String(hook.KeyInputPath) != "") {
 		return h.Block("searching a credential or key file is not permitted", "sensitive-read")
 	}
 	// With a glob that matches every basename, a loose .env or *.pem under
@@ -134,7 +147,7 @@ func guardSearch(h *hook.Hook, cfg *config.Config) error {
 			input = maps.Clone(input)
 			input["glob"] = excluded
 			h.UpdateInput(input)
-			h.Decide("allow", "kit excluded credential files from a Grep inside the project")
+			h.Allow("kit excluded credential files from a Grep inside the project")
 		}
 	}
 	return nil
@@ -259,7 +272,7 @@ func unloadedSkills(h *hook.Hook, paths []string, skip func(skill string) bool) 
 	marker := func(skill string) string { return h.Paths.SessionFile(cache.SkillsLoaded, session, skill) }
 	var toCheck []string
 	for _, path := range paths {
-		if path == "" || project.IsScratch(h.Paths, path) {
+		if path == "" || h.Paths.IsScratch(path) {
 			continue
 		}
 		for _, skill := range stackctx.FileMapSkills(cfg.SkillFileMap, path) {
@@ -298,14 +311,24 @@ func notLoaded(h *hook.Hook, session string, toCheck []string, marker func(strin
 // loadedSkills streams skills.jsonl once for session's skill_file values,
 // skipping inject-context's required-skill and suggested-skill markers:
 // those mean "surfaced", not "loaded". With byAgent set, only lines whose
-// agent_id it accepts count; "" is the main session.
+// agent_id it accepts count, and none before their last compaction; "" is
+// the main session.
 func loadedSkills(logPath, session string, byAgent func(string) bool) (map[string]bool, error) {
 	if _, err := os.Stat(logPath); err != nil {
 		return nil, err
 	}
 	loaded := map[string]bool{}
 	err := eachSkillEntry(logPath, session, func(entry kitlog.Entry) {
-		if entry.SkillFile != nil && entry.Loads() && (byAgent == nil || byAgent(entry.AgentID)) {
+		if byAgent != nil && !byAgent(entry.AgentID) {
+			return
+		}
+		// A compaction drops what was loaded from context. Only the main
+		// session's is logged, so it voids the main session's loads, and a
+		// subagent's byAgent never sees it.
+		if entry.Event == kitlog.EventCompacted && entry.AgentID == "" {
+			clear(loaded)
+		}
+		if entry.SkillFile != nil && entry.Loads() {
 			loaded[*entry.SkillFile] = true
 			// A plugin's skills log as <plugin>:<skill>; kit.yml maps bare names.
 			if _, skill, ok := strings.Cut(*entry.SkillFile, ":"); ok && !strings.Contains(skill, "/") {

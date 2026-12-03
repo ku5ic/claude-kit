@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -105,6 +107,11 @@ printf "$bin" >"$2"`
 		if len(calls) != 2 {
 			t.Errorf("curl ran %d times, want twice, the .sha256 and the binary:\n%s", len(calls), strings.Join(calls, "\n"))
 		}
+		for _, call := range calls {
+			if !strings.Contains(call, "--proto =https --proto-redir =https ") {
+				t.Errorf("curl call isn't held to HTTPS: %s", call)
+			}
+		}
 		want := "releases/download/v9.9.9/kit-9.9.9-" + runtime.GOOS + "-" + runtime.GOARCH
 		if !strings.Contains(strings.Join(calls, "\n"), want+".sha256") {
 			t.Errorf("curl URL lacks %s.sha256:\n%s", want, strings.Join(calls, "\n"))
@@ -150,6 +157,154 @@ chmod +x "$2"
 		}
 	})
 
+	t.Run("KIT_DEV keeps the last good binary when a new build can't start", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		Write(t, filepath.Join(root, "bin/kit"), string(raw))
+		Write(t, filepath.Join(root, ".claude-plugin/plugin.json"), `{"name": "claude-kit", "version": "9.9.9"}`)
+		main := filepath.Join(root, "go/cmd/kit/main.go")
+		Write(t, main, "package main\n")
+		build, err := os.ReadFile(kitFile("go/build.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		Stub(t, filepath.Join(root, "go/build.sh"), string(build))
+		// gostub is a go whose build writes a binary that prints body's
+		// first word, or exits 2 at start, as a Go program that panics in
+		// init does.
+		gostub := func(body string) string {
+			dir := t.TempDir()
+			Stub(t, filepath.Join(dir, "go"), `[ "$1" = env ] && exit 0
+while [ "$1" != -o ]; do shift; done
+mkdir -p "$(dirname "$2")"
+printf '#!/bin/sh\n`+body+`\n' >"$2"
+chmod +x "$2"
+`)
+			return dir
+		}
+		run := func(stubs string) Result {
+			k := New(t)
+			k.Dir = root
+			k.PrependPath(stubs)
+			k.Setenv("KIT_DEV", "1")
+			return k.exec("bash", "", "bin/kit", "x")
+		}
+		run(gostub(`echo good "$@"`)).Has(t, "good x")
+		// The source changes, and the new build panics at start.
+		later := time.Now().Add(time.Minute)
+		if err := os.Chtimes(main, later, later); err != nil {
+			t.Fatal(err)
+		}
+		r := run(gostub(`echo panic: init >&2; exit 2`))
+		r.Want(t, 0)
+		r.Has(t, "good x", "the new build can't start")
+	})
+
+	t.Run("KIT_DEV says it runs the last good binary when go/ doesn't build, and rebuilds only once go/ changes", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		Write(t, filepath.Join(root, "bin/kit"), string(raw))
+		Write(t, filepath.Join(root, ".claude-plugin/plugin.json"), `{"name": "claude-kit", "version": "9.9.9"}`)
+		main := filepath.Join(root, "go/cmd/kit/main.go")
+		Write(t, main, "package main\n")
+		build, err := os.ReadFile(kitFile("go/build.sh"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		Stub(t, filepath.Join(root, "go/build.sh"), string(build))
+		good, broken := t.TempDir(), t.TempDir()
+		Stub(t, filepath.Join(good, "go"), `[ "$1" = env ] && exit 0
+while [ "$1" != -o ]; do shift; done
+printf '#!/bin/sh\necho good "$@"\n' >"$2"
+chmod +x "$2"
+`)
+		calls := filepath.Join(t.TempDir(), "go.calls")
+		testutil.FakeTool(t, filepath.Join(broken, "go"), calls, `[ "$1" = env ] && exit 0
+echo "syntax error" >&2
+exit 1`)
+		run := func(stubs string) Result {
+			k := New(t)
+			k.Dir = root
+			k.PrependPath(stubs)
+			k.Setenv("KIT_DEV", "1")
+			return k.exec("bash", "", "bin/kit", "x")
+		}
+		touch := func(path string, at time.Time) {
+			if err := os.Chtimes(path, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		run(good).Has(t, "good x")
+		// The source changes after the good build, and before the broken one.
+		touch(filepath.Join(root, "bin", "kit-dev-"+runtime.GOOS+"-"+runtime.GOARCH), time.Now().Add(-2*time.Minute))
+		touch(main, time.Now().Add(-time.Minute))
+		for range 2 {
+			r := run(broken)
+			r.Want(t, 0)
+			r.Has(t, "good x", "go/ doesn't build; running the last good one")
+		}
+		builds := func() int {
+			n := 0
+			for _, c := range testutil.Calls(t, calls) {
+				if _, args, _ := strings.Cut(c, "|"); strings.HasPrefix(args, "build") {
+					n++
+				}
+			}
+			return n
+		}
+		if n := builds(); n != 1 {
+			t.Errorf("go built %d times for one unchanged source, want once", n)
+		}
+		touch(main, time.Now().Add(time.Minute))
+		run(broken)
+		if n := builds(); n != 2 {
+			t.Errorf("go built %d times after the source changed, want twice", n)
+		}
+	})
+
+	// A file saved while go/build.sh runs is newer than the build's start,
+	// so the next call builds it, whether the build failed or not.
+	t.Run("KIT_DEV rebuilds a source saved during the last build", func(t *testing.T) {
+		t.Parallel()
+		for _, fails := range []bool{true, false} {
+			root := t.TempDir()
+			Write(t, filepath.Join(root, "bin/kit"), string(raw))
+			Write(t, filepath.Join(root, ".claude-plugin/plugin.json"), `{"name": "claude-kit", "version": "9.9.9"}`)
+			main := filepath.Join(root, "go/cmd/kit/main.go")
+			Write(t, main, "package main\n")
+			build, err := os.ReadFile(kitFile("go/build.sh"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			Stub(t, filepath.Join(root, "go/build.sh"), string(build))
+			end := "while [ \"$1\" != -o ]; do shift; done\nprintf '#!/bin/sh\\necho good \"$@\"\\n' >\"$2\"\nchmod +x \"$2\"\n"
+			if fails {
+				end = "echo \"syntax error\" >&2\nexit 1\n"
+			}
+			stubs, calls := t.TempDir(), filepath.Join(t.TempDir(), "go.calls")
+			// The save lands mid-build, a second before the build ends.
+			testutil.FakeTool(t, filepath.Join(stubs, "go"), calls, "[ \"$1\" = env ] && exit 0\ntouch "+strconv.Quote(main)+"\nsleep 1\n"+end)
+			run := func() {
+				k := New(t)
+				k.Dir = root
+				k.PrependPath(stubs)
+				k.Setenv("KIT_DEV", "1")
+				k.exec("bash", "", "bin/kit", "x")
+			}
+			run()
+			run()
+			n := 0
+			for _, c := range testutil.Calls(t, calls) {
+				if _, args, _ := strings.Cut(c, "|"); strings.HasPrefix(args, "build") {
+					n++
+				}
+			}
+			if n != 2 {
+				t.Errorf("build fails=%v: go built %d times, want twice: the save during the first build is newer than its start", fails, n)
+			}
+		}
+	})
+
 	t.Run("a failed download is not retried within a minute", func(t *testing.T) {
 		k, launcher, log := install(t, "exit 22")
 		k.exec("bash", "{}", launcher, "hook", "inject-context").Want(t, 0)
@@ -173,5 +328,70 @@ chmod +x "$2"
 		if calls := testutil.Calls(t, log); calls != nil {
 			t.Errorf("a status line ran curl:\n%s", strings.Join(calls, "\n"))
 		}
+	})
+
+	// marketplace is install in Claude Code's layout: the launcher under
+	// marketplaces/ku5ic/bin, with nothing beside it, and a fake binary in
+	// cache/ku5ic/kit/<version>/bin for each of versions.
+	marketplace := func(t *testing.T, extra string, versions ...string) (k *Kit, launcher, log string) {
+		k, from, log := install(t, extra)
+		plugins := filepath.Join(t.TempDir(), "plugins")
+		root := filepath.Join(plugins, "marketplaces/ku5ic")
+		testutil.Mkdir(t, filepath.Dir(root))
+		if err := os.Rename(filepath.Dir(filepath.Dir(from)), root); err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range versions {
+			name := "kit-" + v + "-" + runtime.GOOS + "-" + runtime.GOARCH
+			Stub(t, filepath.Join(plugins, "cache/ku5ic/kit", v, "bin", name), "echo cached "+v+" \"$@\"\n")
+		}
+		return k, filepath.Join(root, "bin/kit"), log
+	}
+	noCurl := func(t *testing.T, log string) {
+		t.Helper()
+		if calls := testutil.Calls(t, log); calls != nil {
+			t.Errorf("curl ran:\n%s", strings.Join(calls, "\n"))
+		}
+	}
+
+	t.Run("a marketplace launcher with no binary runs the same version's from the cache, with no download", func(t *testing.T) {
+		k, launcher, log := marketplace(t, "exit 22", "9.9.8", "9.9.9")
+		for _, args := range [][]string{{"statusline"}, {"hook", "guard-bash"}, {"version"}, {"hook", "inject-context"}} {
+			r := k.exec("bash", "{}", append([]string{launcher}, args...)...)
+			r.Want(t, 0)
+			if got, want := r.Stdout, "cached 9.9.9 "+strings.Join(args, " ")+"\n"; got != want {
+				t.Errorf("%v: stdout = %q, want %q", args, got, want)
+			}
+		}
+		noCurl(t, log)
+	})
+
+	t.Run("a marketplace launcher never runs another version's", func(t *testing.T) {
+		k, launcher, log := marketplace(t, release(`printf "$bin"`), "9.9.8")
+		r := k.exec("bash", "", launcher, "statusline")
+		r.Want(t, 127)
+		if r.Stdout != "" {
+			t.Errorf("a status line printed %q", r.Stdout)
+		}
+		r = k.exec("bash", "{}", launcher, "hook", "guard-bash")
+		r.Want(t, 0)
+		if r.Stdout != "" {
+			t.Errorf("a guard printed %q", r.Stdout)
+		}
+		noCurl(t, log)
+		k.exec("bash", "", launcher, "version").Has(t, "fetched version")
+	})
+
+	t.Run("a marketplace launcher with no cache downloads for the CLI alone", func(t *testing.T) {
+		k, launcher, log := marketplace(t, release(`printf "$bin"`))
+		k.exec("bash", "", launcher, "statusline").Want(t, 127)
+		noCurl(t, log)
+		k.exec("bash", "", launcher, "version").Has(t, "fetched version")
+	})
+
+	t.Run("its own binary comes before the cache's", func(t *testing.T) {
+		k, launcher, _ := marketplace(t, "exit 22", "9.9.9")
+		Stub(t, filepath.Join(filepath.Dir(launcher), "kit-9.9.9-"+runtime.GOOS+"-"+runtime.GOARCH), "echo own\n")
+		k.exec("bash", "", launcher, "version").Has(t, "own")
 	})
 }

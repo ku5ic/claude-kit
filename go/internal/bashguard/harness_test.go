@@ -2,7 +2,9 @@ package bashguard
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,6 +38,8 @@ type sandbox struct {
 	home       string // $HOME, and the cwd of a run that names none
 	claude     string // $HOME/.claude
 	transcript string // transcript_path of each run; none when ""
+	shell      string // $SHELL of each run; bash when ""
+	root       string // the plugin root of each run; the checkout when ""
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -99,7 +103,7 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 		Name:    check.Name,
 		Payload: hook.ParsePayload(raw),
 		Paths: config.Paths{
-			Root:      filepath.Dir(kitYML),
+			Root:      cmp.Or(k.root, filepath.Dir(kitYML)),
 			ClaudeDir: k.claude,
 			Base:      kitYML,
 			Overlay:   filepath.Join(k.claude, "claude-kit.local.yml"),
@@ -107,6 +111,7 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 		Stdout: &out,
 		Stderr: &out,
 		Home:   k.home,
+		Shell:  k.shell,
 	}
 	status := hook.Run(h, check)
 	return result{status, out.String()}
@@ -133,6 +138,21 @@ func (r result) Empty(t *testing.T) {
 	if r.Output != "" {
 		t.Errorf("want no output, got:\n%s", r.Output)
 	}
+}
+
+// verdict is the run's decision: block, ask, allow, pass, or error-N.
+func (r result) verdict() string {
+	switch {
+	case r.Status == 2:
+		return "block"
+	case r.Status != 0:
+		return fmt.Sprintf("error-%d", r.Status)
+	case strings.Contains(r.Output, `"allow"`):
+		return "allow"
+	case strings.Contains(r.Output, `"ask"`):
+		return "ask"
+	}
+	return "pass"
 }
 
 // gitRepo makes dir a repository on branch, with no commits.

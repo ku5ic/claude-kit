@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 )
@@ -31,7 +33,7 @@ func (p Paths) ConfigCache() string {
 }
 
 // cacheKey names the exact files behind Load's result: path, size, and
-// mtime of the base, the overlay, the manifest declaring the /config
+// mtime of kit.yml and each kit.d/ file, the overlay, the manifest declaring the /config
 // options, every preset file, and the running binary, whose Config struct
 // shapes what was stored, then settingsKey. Any edit or rebuild changes it;
 // "" when the base or binary can't be stat'ed, so Load skips the cache.
@@ -41,17 +43,17 @@ func cacheKey(p Paths) string {
 		return ""
 	}
 	presets, _ := filepath.Glob(filepath.Join(p.Root, "presets", "*.yml"))
-	key := ""
-	for _, path := range append([]string{exe, p.Base, p.Overlay, p.Manifest}, presets...) {
+	var key strings.Builder
+	for _, path := range slices.Concat([]string{exe, p.Overlay, p.Manifest}, p.BaseFiles(), presets) {
 		info, err := os.Stat(path)
 		switch {
 		case err == nil:
-			key += fmt.Sprintf("%s %d %d\n", path, info.Size(), info.ModTime().UnixNano())
+			fmt.Fprintf(&key, "%s %d %d\n", path, info.Size(), info.ModTime().UnixNano())
 		case path == exe || path == p.Base:
 			return ""
 		}
 	}
-	return key + settingsKey(p.Settings)
+	return key.String() + settingsKey(p.Settings)
 }
 
 // settingsKey is a hash of the two settings.json keys pluginOptions reads,
@@ -67,7 +69,7 @@ func settingsKey(path string) string {
 		PluginConfigs  json.RawMessage `json:"pluginConfigs"`
 	}
 	if json.Unmarshal(data, &settings) == nil {
-		data = append(settings.EnabledPlugins, settings.PluginConfigs...)
+		data = slices.Concat(settings.EnabledPlugins, settings.PluginConfigs)
 	}
 	return fmt.Sprintf("%s %x\n", path, sha256.Sum256(data))
 }

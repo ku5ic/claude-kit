@@ -286,6 +286,9 @@ func TestGuardBash(t *testing.T) {
 			{`echo "$(cd /tmp)" && echo x > out.txt`, `out.txt`},
 			{`(cd .claude/scratch) && echo x > out.txt`, `out.txt`},
 			{`for d in $(cd /tmp); do :; done; echo x > out.txt`, `out.txt`},
+			// A cd that may not run or work leaves the shell in the repo.
+			{`if cd /nonexistent; then cd /tmp; fi; echo x > out.txt`, `out.txt`},
+			{`cd /tmp/kit-no-such-dir; echo x > out.txt`, `out.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -293,6 +296,7 @@ func TestGuardBash(t *testing.T) {
 		}
 		for _, cmd := range []string{
 			`cd /tmp && echo x > a.log`,
+			`cd /tmp; echo x > a.log`,
 			`cd .claude/scratch && (echo x > www.log &)`,
 		} {
 			r := guardIn(k, repo, cmd)
@@ -516,6 +520,74 @@ func TestGuardBash(t *testing.T) {
 				r.Empty(t)
 			}
 		})
+	}
+	// Bundler, Cargo, and Composer, each with its shipped lookup's command
+	// swapped for a stub that knows one package.
+	type lookupCase struct {
+		name, cmd string
+		status    int
+		has       string
+	}
+	for _, eco := range []struct {
+		ext, manifest, manifestText, lockfile string
+		tool, script                          string
+		ecosystem, lookupArgs                 string
+		manager, addVerb                      string
+		cases                                 []lookupCase
+	}{
+		{
+			"rb", "Gemfile", "source \"https://rubygems.org\"\ngem \"rails\"\n", "Gemfile.lock",
+			"gem", `case "$*" in *" rails "*) exit 0;; esac; echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1`,
+			"rubygems", `specification, --remote, "{pkg}", name`,
+			"bundle", "bundle add",
+			[]lookupCase{
+				{"pm: bundle add of a known gem asks", `bundle add rails`, 0, "adds a dependency"},
+				{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
+				{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+				{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"rs", "Cargo.toml", "[package]\nname = \"app\"\n", "Cargo.lock",
+			"cargo", "case \"$*\" in *\" serde\"*) exit 0;; esac; echo 'error: could not find `'\"$2\"'` in registry'; exit 101",
+			"crates", `info, "{pkg}"`,
+			"cargo", "cargo add",
+			[]lookupCase{
+				{"pm: cargo add of a known crate asks", `cargo add serde`, 0, "adds a dependency"},
+				{"pm: cargo add of a crate crates.io doesn't know blocks", `cargo add made-up-crate`, 2, "made-up-crate isn't on its registry"},
+				{"pm: cargo add from a git source isn't looked up", `cargo add made-up-crate --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
+				{"pm: cargo add's features value isn't a crate", `cargo add serde -F derive`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"php", "composer.json", `{"require": {"laravel/framework": "^12.0"}}`, "composer.lock",
+			"composer", `case "$*" in *" laravel/framework"*) exit 0;; esac; echo "Package \"$3\" not found."; exit 1`,
+			"packagist", `show, --available, "{pkg}"`,
+			"composer", "composer require",
+			[]lookupCase{
+				{"pm: composer require of a known package asks", `composer require laravel/framework`, 0, "adds a dependency"},
+				{"pm: composer require of a package Packagist doesn't know blocks", `composer require made-up/package`, 2, "made-up/package isn't on its registry"},
+				{"pm: composer require's working-dir value isn't a package", `composer require -d app laravel/framework`, 0, "adds a dependency"},
+			},
+		},
+	} {
+		for _, c := range eco.cases {
+			t.Run(c.name, func(t *testing.T) {
+				t.Parallel()
+				k := newSandbox(t)
+				dir := guardBashRepo(k, t.TempDir(), eco.ext)
+				testutil.Write(k.t, filepath.Join(dir, eco.manifest), eco.manifestText)
+				testutil.Touch(k.t, filepath.Join(dir, eco.lockfile))
+				stub := filepath.Join(k.t.TempDir(), eco.tool)
+				testutil.FakeTool(k.t, stub, filepath.Join(k.t.TempDir(), "calls"), eco.script)
+				testutil.Write(k.t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    "+eco.ecosystem+":\n      cmd: ["+strconv.Quote(stub)+", "+eco.lookupArgs+"]\n")
+				testutil.Write(k.t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"),
+					`{"managers":[{"dir":".","cites":"`+eco.lockfile+`","manager":"`+eco.manager+`","add_verbs":["`+eco.addVerb+`"]}]}`)
+				r := guardIn(k, dir, c.cmd)
+				r.Want(t, c.status)
+				r.Has(t, c.has)
+			})
+		}
 	}
 	t.Run("pm: a cold cache says nothing", func(t *testing.T) {
 		t.Parallel()
@@ -766,7 +838,8 @@ func TestGuardBashMarksAReadOnlyCommand(t *testing.T) {
 }
 
 // rm -r goes through when every operand is scratch, or a variable the
-// command set to a scratch path or a fresh mktemp -d dir; anything else asks.
+// command set to a scratch path or a fresh mktemp -d dir, or a path below
+// one, or one variable set to a path below one; anything else asks.
 func TestRmRecursiveOnScratchPasses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ cmd, want string }{
@@ -818,10 +891,242 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`rm -rf "$(/tmp/kit scratch-dir)/x"`, "ask"},
 		{`rm -rf "$(ROOT/bin/kit scratch-dir prompt)/x"`, "ask"},
 		{`rm -rf "$PWD/x"`, "ask"},
+		{`S=$(mktemp -d) && rm -rf "$S/x"`, "pass"},
+		{`set -e; t=$(mktemp -d); rm -rf "$t/a"`, "pass"},
+		{`set -euo pipefail; S=$(mktemp -d); rm -rf "${S}/a/b"`, "pass"},
+		{`S=$(mktemp -d); rm -rf "${S:?}/x"`, "pass"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; rm -rf "$H"`, "pass"},
+		{`S=$(mktemp -d); H="${S:?}/x"; rm -rf "$H/y"`, "pass"},
+		{`set -e; S="$(kit scratch-dir)/x"; rm -rf "$S"`, "pass"},
+		// An empty S would make these /x: its $(...) failing doesn't stop them.
+		{`t=$(mktemp -d); rm -rf "$t/a"`, "ask"},
+		{`S=$(mktemp -d); H="$S/x"; rm -rf "$H"`, "ask"},
+		{`S=$(mktemp -d); set -e; rm -rf "$S/x"`, "ask"},
+		{`set -e; set +e; S=$(mktemp -d); rm -rf "$S/x"`, "ask"},
+		{`true && set -e; S=$(mktemp -d); rm -rf "$S/x"`, "ask"},
+		{`set -- -e; S=$(mktemp -d); rm -rf "$S/x"`, "ask"},
+		{`set -e; export S=$(mktemp -d); rm -rf "$S/x"`, "ask"},
+		{`S=$(mktemp -d) || rm -rf "$S/x"`, "ask"},
+		{`S=$(mktemp -d) && echo hi && rm -rf "$S/x"`, "pass"},
+		{`S=$(mktemp -d) && echo hi || rm -rf "$S/x"`, "ask"},
+		{`true || S=$(mktemp -d) && rm -rf "$S/x"`, "ask"},
+		{`true || S=$(mktemp -d) && rm -rf "$S"`, "ask"},
+		{`set -e; S=$(mktemp -d) || true; rm -rf "$S/x"`, "ask"},
+		{`set -e; S=$(mktemp -d) && echo hi; rm -rf "$S/x"`, "ask"},
+		{`set -e; ! S=$(mktemp -d); rm -rf "$S/x"`, "ask"},
+		{`! S=$(mktemp -d) && rm -rf "$S/x"`, "ask"},
+		{"set -e\nS=$(mktemp -d)\nrm -rf \"$S/x\"", "pass"},
+		{`S=$(mktemp -d); rm -rf "$S/../x"`, "ask"},
+		{`S=$(mktemp -d); rm -rf "$S/$x"`, "ask"},
+		{`S=$(mktemp -d); rm -rf $S/x`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/../x"; rm -rf "$H"`, "ask"},
+		{`set -e; H="$S/x"; S=$(mktemp -d); rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; I="$H/y"; rm -rf "$I"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; H=/; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H=$S/x; rm -rf "$H"`, "pass"},
+		{`set -e; S=$(mktemp -d); H='$S/x'; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H=\$S/x; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="\$S/x"; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H=$'\x24S/x'; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="${S}x"; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; rm -rf "$H/../.."`, "ask"},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			t.Parallel()
 			wantRm(t, "", tc.cmd, tc.want)
+		})
+	}
+}
+
+// A symlink in scratch that leads out of it takes rm -r below it out of
+// scratch too, while the link itself is still scratch's to remove. A link
+// the same command makes isn't there to check, so an ln that can run
+// before rm -r asks.
+func TestRmRecursiveThroughAScratchLinkAsks(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	proj, outside := filepath.Join(dir, "proj"), filepath.Join(dir, "outside")
+	testutil.Mkdir(t, filepath.Join(proj, ".git"))
+	testutil.Mkdir(t, filepath.Join(proj, ".claude", "scratch", "real"))
+	testutil.Mkdir(t, outside)
+	if err := os.Symlink(outside, filepath.Join(proj, ".claude", "scratch", "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ cmd, want string }{
+		{`rm -rf .claude/scratch/link/x`, "ask"},
+		{`rm -rf .claude/scratch/link/`, "ask"},
+		{`set -e; S="$(kit scratch-dir)"; rm -rf "$S/link/x"`, "ask"},
+		{`rm -rf "$(kit scratch-dir)/link/x"`, "ask"},
+		{`set -e; S=.claude/scratch; rm -rf "$S/link/x"`, "ask"},
+		{`set -e; S="$(kit scratch-dir)"; H="$S/link"; rm -rf "$H/x"`, "ask"},
+		// pwd -P prints the link's target, outside scratch.
+		{`set -e; T=.claude/scratch/link; D=$(cd "$T" && pwd -P); rm -rf "$D"`, "ask"},
+		{`set -e; T=.claude/scratch/link; D=$(cd "$T" && pwd -P); rm -rf "$D/x"`, "ask"},
+		{`set -e; T=.claude/scratch/real; D=$(cd "$T" && pwd -P); rm -rf "$D/x"`, "pass"},
+		{`ln -s ~ .claude/scratch/h && rm -rf .claude/scratch/h/x`, "ask"},
+		{`set -e; S=$(mktemp -d); ln -s ~ "$S/h"; rm -rf "$S/h/x"`, "ask"},
+		// A loop or a function can run the rm again after a later ln.
+		{`set -e; S=$(mktemp -d); for i in 1 2; do rm -rf "$S/p/x"; ln -s ~ "$S/p"; done`, "ask"},
+		{`set -e; S=$(mktemp -d); f() { rm -rf "$S/p/x"; }; ln -s ~ "$S/p"; f`, "ask"},
+		{`set -e; S=$(mktemp -d); rm -rf "$S/p/x" & ln -s ~ "$S/p"`, "ask"},
+		{`set -e; S=$(mktemp -d); rm -rf "$S/p"; ln -s ~ "$S/p/link"`, "pass"},
+		{`rm -rf .claude/scratch/link`, "pass"},
+		{`rm -rf .claude/scratch/real/x`, "pass"},
+		{`set -e; S="$(kit scratch-dir)"; rm -rf "$S/real/x"`, "pass"},
+		{`set -e; S=$(mktemp -d); rm -rf "$S/x"`, "pass"},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, proj, tc.cmd, tc.want)
+		})
+	}
+	// A download follows a final link, as any write does.
+	newSandbox(t).hook("", proj, "curl -o .claude/scratch/link https://example.com/f").Want(t, 2)
+	if r := newSandbox(t).hook("", proj, "curl -o .claude/scratch/real/f https://example.com/f"); r.Status != 0 || strings.Contains(r.Output, `"ask"`) {
+		t.Errorf("a download into scratch didn't pass: %s", r.Output)
+	}
+}
+
+// A variable the command sets once to a plain scratch path reads as that
+// path, quoted or not, and HOME set so moves ~ and $HOME; anything that
+// could set, split, or glob it unseen keeps the ask. S is the scratch dir.
+func TestPinnedScratchVariableReadsAsItsPath(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	proj := filepath.Join(dir, "proj")
+	testutil.Mkdir(t, filepath.Join(proj, ".git"))
+	scratch := filepath.Join(proj, ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
+	for _, tc := range []struct{ cmd, want string }{
+		{`V=SCR/rc; rm -rf $V`, "pass"},
+		{`V=SCR; rm -rf $V/rc $V/fakebin`, "pass"},
+		{`V="SCR"; mkdir -p "$V/rc"; rm -rf "$V/rc"`, "pass"},
+		{`V=SCR; W=$V/rc; rm -rf $W`, "pass"},
+		{`V=SCR; export HOME=$V/home; rm -rf ~/x`, "pass"},
+		{`V=SCR; cd $V && rm -rf rc`, "pass"},
+		{`V=SCR; printf '%s\n' x; rm -rf $V/rc`, "pass"},
+		// Its name as text, in its own value or a word passed as written,
+		// sets nothing.
+		{`rc=SCR/rc; rm -rf "$rc"`, "pass"},
+		{`V=SCR; echo V V=/; rm -rf $V/rc`, "pass"},
+		{`V=SCR; echo ${V:=/}; rm -rf $V/rc`, "ask"},
+		{`V=SCR; echo $[V=1]; rm -rf $V/rc`, "ask"},
+		{`V=SCR; [[ 1 -eq V=0 ]]; rm -rf $V/rc`, "ask"},
+		{`V=SCR; V+=/x; rm -rf $V/rc`, "ask"},
+		// A program at a path under it runs as a child, which can't set it.
+		{`V=SCR; rm -rf $V/rc; $V/run.sh x`, "pass"},
+		// A heredoc's commands sit at offsets into its body, not the command.
+		{"V=SCR; sh <<'EOF'\necho hi there\nEOF\nrm -rf $V/rc", "pass"},
+		{`V=SCR; rm -rf "$V/rc"; "$V/run.sh" x`, "pass"},
+		{`V=SCR; rm -rf $V/rc; $W/run.sh`, "ask"},
+		{`V=SCR; rm -rf $V/rc; $V/*.sh`, "ask"},
+		{`V=SCR; V=/; rm -rf $V/rc`, "ask"},
+		{`V=SCR & rm -rf "$V/rc"`, "ask"},
+		{`for V in SCR /; do rm -rf $V/rc; done`, "ask"},
+		{`V=SCR; f() { V=/; }; f; rm -rf $V/rc`, "ask"},
+		{`V="SCR/a b"; rm -rf $V`, "ask"},
+		{`V=~/x; rm -rf $V`, "ask"},
+		{`V=/tmp/x; rm -rf $V`, "ask"},
+		{`IFS=/; V=SCR; rm -rf $V`, "ask"},
+		{`V=SCR; source ./env; rm -rf $V/rc`, "ask"},
+		{`V=SCR; . ./env; rm -rf $V/rc`, "ask"},
+		{`V=SCR; declare -n R=V; R=/; rm -rf $V/rc`, "ask"},
+		{`V=SCR; declare -i N=1; rm -rf $V/rc`, "ask"},
+		{`V=SCR; printf -vV /; rm -rf $V/rc`, "ask"},
+		{`V='$X'; rm -rf $V/rc`, "ask"},
+		{`V=SCR; rm -rf $V*`, "ask"},
+		{`export HOME=SCR/home; HOME=/; rm -rf ~/x`, "ask"},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, proj, strings.ReplaceAll(tc.cmd, "SCR", scratch), tc.want)
+		})
+	}
+	k := newSandbox(t)
+	for cmd, want := range map[string]bool{
+		"export HOME=" + scratch + "/home; printf x > \"$HOME/.claude/claude-kit.local.yml\"":             false,
+		"export HOME=" + scratch + "/home; printf x > " + filepath.Join(k.claude, "claude-kit.local.yml"): true,
+		"printf x > \"$HOME/.claude/claude-kit.local.yml\"":                                               true,
+	} {
+		if r := k.hook("", proj, cmd); strings.Contains(r.Output, `"ask"`) != want {
+			t.Errorf("ask %v, want %v: %s\n%s", !want, want, cmd, r.Output)
+		}
+	}
+}
+
+// A relative rm counts as in scratch only where the shell surely is: a cd
+// before it ran and worked, by &&, set -e, or a directory that exists, and
+// no pushd, popd, or cd with an option moved it somewhere else.
+func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	proj := filepath.Join(dir, "proj")
+	testutil.Mkdir(t, filepath.Join(proj, ".git"))
+	scratch := filepath.Join(proj, ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
+	for _, tc := range []struct{ cwd, cmd, want string }{
+		{proj, `cd SCR && rm -rf rc`, "pass"},
+		{proj, `cd SCR; rm -rf rc`, "pass"},
+		{proj, `set -e; cd SCR/missing; rm -rf rc`, "pass"},
+		{proj, `mkdir -p SCR/n && cd SCR/n && rm -rf rc`, "pass"},
+		{proj, `cd /nonexistent; cd SCR; rm -rf rc`, "pass"},
+		{proj, `cd SCR/missing; rm -rf rc`, "ask"},
+		{proj, `if cd /nonexistent; then cd SCR; fi; rm -rf rc`, "ask"},
+		{proj, `cd /nonexistent || cd SCR; rm -rf rc`, "ask"},
+		{proj, `mkdir -p SCR/n && cd SCR/n; rm -rf rc`, "ask"},
+		{proj, `cd SCR & rm -rf rc`, "ask"},
+		{proj, `set -e; ! cd SCR/missing; rm -rf rc`, "ask"},
+		{proj, `cd SCR; trap 'rm -rf rc' EXIT`, "pass"},
+		{proj, `cd SCR; trap 'rm -rf rc' EXIT; cd /tmp`, "ask"},
+		{scratch, `trap 'cd /' DEBUG; rm -rf rc`, "ask"},
+		// A later trap on EXIT replaces the earlier one, so its cd never runs.
+		{proj, `trap 'cd SCR' EXIT; trap 'rm -rf rc' EXIT`, "ask"},
+		// A subshell's EXIT trap fires as the subshell ends, where it is then.
+		{proj, `(trap 'echo hi' EXIT)`, "pass"},
+		{scratch, `(trap 'rm -rf rc' EXIT)`, "pass"},
+		{scratch, `(trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
+		{scratch, `(trap 'rm -rf rc' EXIT); cd /tmp`, "pass"},
+		{proj, `cd SCR; (trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
+		{scratch, `(S=/tmp; trap 'rm -rf "$S"' EXIT)`, "ask"},
+		{scratch, `(trap 'rm -rf rc' INT; cd /tmp; sleep 9)`, "ask"},
+		{scratch, `bash -c "trap 'rm -rf rc' EXIT; cd /tmp"`, "ask"},
+		{scratch, `bash -c "trap 'rm -rf rc' EXIT"`, "pass"},
+		{proj, `cd SCR && echo hi & rm -rf rc`, "ask"},
+		{scratch, `pushd /tmp; rm -rf rc`, "ask"},
+		{scratch, `popd; rm -rf rc`, "ask"},
+		{scratch, `cd -P /tmp; rm -rf rc`, "ask"},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, tc.cwd, strings.ReplaceAll(tc.cmd, "SCR", scratch), tc.want)
+		})
+	}
+}
+
+// rsync deletes like rm -r: --delete in its destination, and
+// --remove-source-files in its sources. Each asks unless that side is
+// scratch, as does an option after an operand, which could hide which
+// word is the destination.
+func TestRsyncDeleteAsksOutsideScratch(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	proj := filepath.Join(dir, "proj")
+	testutil.Mkdir(t, filepath.Join(proj, ".git"))
+	scratch := filepath.Join(proj, ".claude", "scratch")
+	testutil.Mkdir(t, filepath.Join(scratch, "a"))
+	for _, tc := range []struct{ cmd, want string }{
+		{`rsync -a --delete /tmp/e/ go/`, "ask"},
+		{`rsync --del a/ go/`, "ask"},
+		{`rsync -a --delete-after a/ go/`, "ask"},
+		{`rsync --remove-source-files go/ SCR/x`, "ask"},
+		{`rsync -a --delete a/ SCR/x/ --temp-dir SCR`, "ask"},
+		{`rsync -a --delete a/ SCR/x/`, "pass"},
+		{`rsync --remove-source-files SCR/a b`, "pass"},
+		{`rsync -a a b`, "pass"},
+	} {
+		t.Run(tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, proj, strings.ReplaceAll(tc.cmd, "SCR", scratch), tc.want)
 		})
 	}
 }
@@ -832,6 +1137,8 @@ func TestRmRecursiveOnScratchInTheCheckoutPasses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ cmd, want string }{
 		{`D="$(bin/kit scratch-dir)/run"; rm -r "$D"`, "pass"},
+		{`S=$(bin/kit scratch-dir) && rm -rf "$S/x"`, "pass"},
+		{`S=$(bin/kit scratch-dir); rm -rf "$S/x"`, "ask"},
 		{`rm -rf "$PWD/.claude/scratch/x"`, "pass"},
 		{`rm -rf "${PWD}/.claude/scratch/x"`, "pass"},
 		{`cd go && rm -rf "$PWD/.claude/scratch/x"`, "pass"},
@@ -857,5 +1164,25 @@ func wantRm(t *testing.T, cwd, cmd, want string) {
 	}
 	if r.Status != 0 || got != want {
 		t.Errorf("status %d, got %s want %s: %s\n%s", r.Status, got, want, cmd, r.Output)
+	}
+}
+
+// A package command's repo is the one git finds: the walk up for .git
+// follows the physical path, as git does, not the link's parents.
+func TestRepoRootWalksThePhysicalPath(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	testutil.Mkdir(t, filepath.Join(a, ".git"))
+	testutil.Mkdir(t, filepath.Join(b, ".git"))
+	testutil.Mkdir(t, filepath.Join(b, "sub"))
+	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if got := repoRoot(filepath.Join(a, "link")); got != b {
+		t.Errorf("repoRoot through the link = %q, want %q", got, b)
+	}
+	if got := repoRoot(dir); got != "" {
+		t.Errorf("repoRoot outside a repo = %q, want none", got)
 	}
 }

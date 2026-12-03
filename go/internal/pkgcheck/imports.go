@@ -20,7 +20,9 @@ var (
 		"dgram", "diagnostics_channel", "dns", "domain", "events", "fs", "http", "http2", "https", "inspector", "module", "net",
 		"os", "path", "perf_hooks", "process", "punycode", "querystring", "readline", "repl", "stream", "string_decoder", "sys",
 		"timers", "tls", "trace_events", "tty", "url", "util", "v8", "vm", "wasi", "worker_threads", "zlib"}
-	depFields = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
+	// pluginManifest marks a Claude Code plugin's root.
+	pluginManifest = filepath.Join(".claude-plugin", "plugin.json")
+	depFields      = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
 	// aliasConfigs are the files that map an import prefix to a path.
 	aliasConfigs = []string{"tsconfig*.json", "jsconfig*.json", "vite.config.*", "vitest.config.*", "webpack.config.*",
 		"next.config.*", "nuxt.config.*", "svelte.config.*", "astro.config.*", "babel.config.*", ".babelrc*"}
@@ -32,7 +34,7 @@ var (
 // for Go. nil for any other file, under a skipDirs or testdata directory,
 // or with no manifest to check against.
 func Undeclared(skipDirs []string, path, before, after string) []string {
-	for _, dir := range strings.Split(filepath.ToSlash(filepath.Dir(path)), "/") {
+	for dir := range strings.SplitSeq(filepath.ToSlash(filepath.Dir(path)), "/") {
 		if dir == "testdata" || slices.Contains(skipDirs, dir) {
 			return nil
 		}
@@ -90,7 +92,7 @@ func directives(path string) map[string][]string {
 		return out
 	}
 	block := ""
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line, _, _ = strings.Cut(line, "//")
 		f := strings.Fields(line)
 		switch {
@@ -158,6 +160,12 @@ func jsUndeclared(path, before, after string) []string {
 	}
 	if len(roots) == 0 {
 		return nil
+	}
+	// Claude Code gives a plugin's hooks module this one, so no manifest does.
+	// A checkout nested in the plugin's tree is its own project: its .git
+	// ends the search.
+	if found := fsx.FindUp(filepath.Dir(path), "/", pluginManifest, ".git"); filepath.Base(found) == filepath.Base(pluginManifest) {
+		declared["claude-code"] = true
 	}
 	var out []string
 	for _, spec := range specs {

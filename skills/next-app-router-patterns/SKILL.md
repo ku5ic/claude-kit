@@ -5,27 +5,21 @@ description: Next.js App Router patterns for the server/client boundary, caching
 
 # Next.js App Router patterns
 
-Default assumption: Next.js 16 with the App Router.
+Default assumption: Next.js 16.5 with the App Router, per the Next.js blog and upgrade guides.
 
-- From 16, `cacheComponents: true` opts into Cache Components; with the flag off, the previous caching model applies.
-- The caching model and the `cacheComponents` flag differ between 15.x and 16.x, so check `next` in `package.json` and the lockfile first.
+A row applies when the `next` version in the project's `package.json` and lockfile is at least its version. With `cacheComponents: true` the Cache Components model applies, and with it off the previous caching model. Pages Router projects, with no `app/` directory, are out of scope, and react-patterns applies on top.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                               | Read                                                             |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Writing, changing, or reviewing Next.js code                                         | [reference/anti-patterns.md](reference/anti-patterns.md)         |
-| Adding `"use client"`, or passing props or data between server and client code       | [reference/server-and-client.md](reference/server-and-client.md) |
-| Fetching data, setting segment config, or caching or revalidating                    | [reference/caching.md](reference/caching.md)                     |
-| Writing or changing a server action or a `"use server"` function                     | [reference/server-actions.md](reference/server-actions.md)       |
-| Adding `loading.tsx`, an error boundary, a `<Suspense>` boundary, or PPR             | [reference/streaming.md](reference/streaming.md)                 |
-| Adding a route, a layout, `params`, a parallel or intercepting route, or metadata    | [reference/routing.md](reference/routing.md)                     |
-| Writing a proxy, reading environment variables, or choosing the Node or Edge runtime | [reference/runtime.md](reference/runtime.md)                     |
-| Adding `next/image`, `next/font`, or `next/dynamic`, or trimming the client bundle   | [reference/client-bundle.md](reference/client-bundle.md)         |
-
-## Out of scope
-
-- Pages Router projects (`pages/` only, no `app/` directory).
-- React projects without Next.js; use the React skill alone.
+| Before                                                                                                              | Read                                                       |
+| ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Writing Next.js code, or raising the `next` version                                                                 | [reference/upgrades.md](reference/upgrades.md)             |
+| Writing, changing, or reviewing Next.js code                                                                        | [reference/anti-patterns.md](reference/anti-patterns.md)   |
+| Adding `"use client"`, caching or revalidating, streaming, images, fonts, `next/dynamic`, or a `runtime` export     | [reference/practices.md](reference/practices.md)           |
+| Configuring or running ESLint, the type check, `next build`, or a bundle analyzer                                   | [reference/tooling.md](reference/tooling.md)               |
+| Writing or changing a `"use server"` file or a Server Function                                                      | [reference/server-actions.md](reference/server-actions.md) |
+| Writing or changing `proxy.ts` or `middleware.ts`                                                                   | [reference/proxy.md](reference/proxy.md)                   |
+| Writing or changing a `page`, `layout`, `loading`, `error`, `global-error`, `default`, `not-found`, or `route` file | [reference/segment-files.md](reference/segment-files.md)   |
+| Changing `next.config.ts`, `.js`, or `.mjs`                                                                         | [reference/next-config.md](reference/next-config.md)       |

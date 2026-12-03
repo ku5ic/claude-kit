@@ -1,0 +1,218 @@
+# Part of kit.yml, merged in by go/internal/config: kit.yml's header says how.
+
+# File-to-skills map consumed by guard-dispatch's skills gate or skills
+# nudge, and by <suggested-skills> for every file in the repo.
+# The gate checks every Edit/Write/MultiEdit target, the nudge every Read,
+# Grep, and Bash read target too; matching is
+# cumulative (a single file can satisfy multiple entries). Order matters:
+# test entries precede the per-language extension entries so a .test.tsx
+# file picks up test-patterns first.
+#
+# on: basename  -> match against basename only
+# on: path      -> match against the full file path
+# globs: [...]  -> shell-style globs (go/internal/guard Glob)
+skill_file_map:
+  - on: basename
+    globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.py", "*.rb", "*.go", "*.rs", "*.java", "*.sh", "*.vue", "*.svelte", "*.astro", "*.kt", "*.kts", "*.scala", "*.sc", "*.swift", "*.cs", "*.php", "*.dart", "*.lua", "*.ex", "*.exs",
+      "*.c", "*.h", "*.cc", "*.cpp", "*.cxx", "*.hpp", "*.hh", "*.hxx", "*.sql"]
+    skills: [engineering-fundamentals]
+  - on: basename
+    globs: ["*.test.*", "*.spec.*", "test_*.py", "*_test.py", "*_test.go", "*_spec.rb", "*_test.rb", "test_*.rb", "test.sh", "test_*.sh", "*_test.sh", "*.bats",
+      "Test[A-Z]*.java", "*Test.java", "*Tests.java", "*TestCase.java", "Test[A-Z]*.kt", "*Test.kt", "*Tests.kt", "*TestCase.kt", "*_test.exs", "*Test.php", "*_test.dart", "*_spec.lua",
+      "*_test.cc", "*_unittest.cc", "*.tests.cpp", "test_*.c"]
+    skills: [test-patterns]
+  - on: path
+    globs: ["*.Tests/*.cs", "tests/*.rs", "*/tests/*.rs"]
+    skills: [test-patterns]
+  - on: basename
+    globs: ["*.tsx"]
+    skills: [typescript-patterns, react-patterns]
+  - on: basename
+    globs: ["*.ts", "*.mts", "*.cts"]
+    skills: [typescript-patterns]
+  - on: basename
+    globs: ["*.jsx"]
+    skills: [javascript-patterns, react-patterns]
+  - on: basename
+    globs: ["*.js", "*.mjs", "*.cjs"]
+    skills: [javascript-patterns]
+  - on: basename
+    globs: ["*.vue"]
+    skills: [vue-patterns]
+  - on: basename
+    globs: ["*.svelte", "*.svelte.js", "*.svelte.ts"]
+    skills: [svelte-patterns]
+  - on: basename
+    globs: ["*.py"]
+    skills: [python-patterns]
+  - on: basename
+    globs: ["*.rb", "Gemfile", "*.gemspec"]
+    skills: [ruby-patterns]
+  - on: basename
+    globs: ["*.sql"]
+    skills: [sql-patterns]
+  - on: basename
+    globs: ["*.java", "pom.xml", "build.gradle", "settings.gradle"]
+    skills: [java-patterns]
+  - on: basename
+    globs: ["*.kt", "*.kts"]
+    skills: [kotlin-patterns]
+  - on: basename
+    globs: ["*.cs", "*.csproj"]
+    skills: [csharp-patterns]
+  - on: basename
+    globs: ["*.php", "composer.json"]
+    skills: [php-patterns]
+  - on: basename
+    globs: ["*.rs", "Cargo.toml"]
+    skills: [rust-patterns]
+  - on: basename
+    globs: ["*.c", "*.h"]
+    skills: [c-patterns]
+  - on: basename
+    globs: ["*.h", "*.cc", "*.cpp", "*.cxx", "*.c++", "*.hpp", "*.hh", "*.hxx", "*.ixx", "*.cppm"]
+    skills: [cpp-patterns]
+  - on: basename
+    globs: ["*.sh", "*.bash", "*.zsh"]
+    skills: [bash-patterns]
+  - on: basename
+    globs: ["Dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"]
+    skills: [docker-patterns]
+  - on: basename
+    globs: ["tailwind.config.js", "tailwind.config.ts", "tailwind.config.mjs", "tailwind.config.cjs"]
+    skills: [tailwind-patterns]
+  - on: basename
+    globs: ["next.config.js", "next.config.mjs", "next.config.ts"]
+    skills: [next-app-router-patterns]
+  - on: basename
+    globs: ["nuxt.config.js", "nuxt.config.ts"]
+    skills: [nuxt-patterns]
+  - on: basename
+    globs: ["manage.py"]
+    skills: [django-patterns]
+  - on: basename
+    globs: ["*.graphql", "*.gql", "codegen.ts"]
+    skills: [graphql-patterns]
+  - on: basename
+    globs: ["*.stories.*"]
+    skills: [storybook-patterns]
+  - on: basename
+    globs: ["*.go"]
+    skills: [go-patterns]
+  - on: basename
+    globs: ["*.tf", "*.tfvars"]
+    skills: [opentofu-patterns]
+  - on: basename
+    globs: ["*.mmd"]
+    skills: [mermaid-patterns]
+  - on: path
+    globs: ["*/hooks/hooks.json", "*/hooks/register.ts", "*/hooks/register.tsx", "*/mods/*.ts", "*/mods/*.tsx"]
+    skills: [claude-code-mods-patterns]
+
+# Declared-dependency-to-skills map for <suggested-skills>: a rule any of
+# whose deps a subproject's package.json, Python manifests, Gemfile.lock,
+# pom.xml, Gradle build files and version catalog, .csproj files,
+# packages.config, vcpkg.json, a conanfile, composer.json, or Cargo.toml and
+# Cargo.lock declare suggests its skills. Python names match normalized (PEP 503).
+# The stack report lists the deps it finds.
+dependency_skills:
+  - deps: [typescript]
+    skills: [typescript-patterns]
+  - deps: [next]
+    skills: [react-patterns, next-app-router-patterns]
+  - deps: [react]
+    skills: [react-patterns]
+  - deps: [nuxt]
+    skills: [vue-patterns, nuxt-patterns]
+  - deps: [vue]
+    skills: [vue-patterns]
+  - deps: [tailwindcss]
+    skills: [tailwind-patterns]
+  - deps: [graphql, "@apollo/client", urql, graphql-request]
+    skills: [graphql-patterns]
+  - deps: [storybook]
+    skills: [storybook-patterns]
+  - deps: [mermaid, "@mermaid-js/mermaid-cli"]
+    skills: [mermaid-patterns]
+  - deps: [vitest, jest, "@playwright/test", cypress, pytest]
+    skills: [test-patterns]
+  - deps: [django]
+    skills: [django-patterns]
+  - deps: [djangorestframework]
+    skills: [drf-patterns]
+  - deps: [fastapi]
+    skills: [fastapi-patterns]
+  - deps: [flask]
+    skills: [flask-patterns]
+  - deps: [rails]
+    skills: [rails-patterns]
+  - deps: [sinatra]
+    skills: [sinatra-patterns]
+  - deps: [grape]
+    skills: [grape-patterns]
+  - deps: [org.springframework.boot:spring-boot-starter-parent, org.springframework.boot:spring-boot-dependencies,
+      org.springframework.boot:spring-boot-starter, org.springframework.boot:spring-boot-starter-web,
+      org.springframework.boot:spring-boot-starter-webmvc, org.springframework.boot:spring-boot-starter-webflux,
+      org.springframework.boot:spring-boot-starter-actuator, org.springframework.boot:spring-boot-starter-test]
+    skills: [spring-boot-patterns]
+  - deps: [Microsoft.NET.Sdk.Web, Microsoft.AspNetCore.App, Microsoft.AspNetCore.OpenApi]
+    skills: [aspnet-core-patterns]
+  - deps: [laravel/framework]
+    skills: [laravel-patterns]
+  - deps: [express]
+    skills: [express-patterns]
+  - deps: ["@angular/cli", "@angular/build"]
+    skills: [angular-patterns]
+  - deps: [svelte]
+    skills: [svelte-patterns]
+  - deps: ["@nestjs/core", "@nestjs/cli"]
+    skills: [nestjs-patterns]
+
+# Action-conditioned trigger phrases for every skill skill_file_map and
+# dependency_skills suggest.
+# Consumed by the inject-context hook to build the <suggested-skills> block.
+# Phrases name a concrete action, not a topic, so the reader knows when to load.
+# global_skills entries, if any, are excluded; they are required, not
+# suggested.
+skill_triggers:
+  javascript-patterns: "before any edit to a .js, .mjs, .cjs, or .jsx file"
+  typescript-patterns: "before any edit to a .ts or .tsx file or tsconfig"
+  react-patterns: "before any edit to a .jsx or .tsx file"
+  next-app-router-patterns: "before writing or changing any file in a Next.js app"
+  vue-patterns: "before any edit to a .vue file or composable"
+  nuxt-patterns: "before writing or changing any file in a Nuxt app"
+  tailwind-patterns: "before writing or changing any class list, stylesheet, or Tailwind config"
+  graphql-patterns: "before any edit to a .graphql or .gql file, an operation, or codegen config"
+  storybook-patterns: "before any edit to a .stories.* file or Storybook config"
+  mermaid-patterns: "before drawing or editing a Mermaid diagram, in a .mmd file or a mermaid fence"
+  go-patterns: "before any edit to a .go file or go.mod"
+  test-patterns: "before writing or changing any test, test helper, or fixture, in any language"
+  engineering-fundamentals: "before planning a change, and before the first edit to any source file"
+  python-patterns: "before any edit to a .py file or pyproject.toml"
+  ruby-patterns: "before any edit to a .rb file, Gemfile, or gemspec"
+  rails-patterns: "before writing or changing any file in a Rails app"
+  sinatra-patterns: "before writing or changing any file in a Sinatra app"
+  grape-patterns: "before writing or changing any Grape API endpoint or params block"
+  sql-patterns: "before any edit to a .sql file"
+  java-patterns: "before any edit to a .java file, pom.xml, or build.gradle"
+  kotlin-patterns: "before any edit to a .kt or .kts file"
+  csharp-patterns: "before any edit to a .cs or .csproj file"
+  php-patterns: "before any edit to a .php file or composer.json"
+  rust-patterns: "before any edit to a .rs file or Cargo.toml"
+  express-patterns: "before writing or changing any Express route, router, or middleware"
+  angular-patterns: "before writing or changing any Angular component, template, service, or angular.json"
+  flask-patterns: "before writing or changing any Flask view, blueprint, template, or config"
+  svelte-patterns: "before any edit to a .svelte file or a .svelte.js or .svelte.ts module"
+  nestjs-patterns: "before writing or changing any NestJS module, controller, provider, guard, pipe, or DTO"
+  laravel-patterns: "before writing or changing any model, controller, route, Blade view, job, or config file in a Laravel app"
+  c-patterns: "before any edit to a .c or .h file"
+  cpp-patterns: "before any edit to a C++ source file or a .h header"
+  aspnet-core-patterns: "before writing or changing any endpoint, controller, middleware, or Program.cs in an ASP.NET Core app"
+  spring-boot-patterns: "before writing or changing any bean, controller, configuration, or properties file in a Spring Boot app"
+  django-patterns: "before writing or changing any file in a Django app"
+  drf-patterns: "before writing or changing any Django REST Framework serializer, viewset, or API view"
+  fastapi-patterns: "before writing or changing any FastAPI route, dependency, or Pydantic model"
+  docker-patterns: "before any edit to a Dockerfile or compose file"
+  opentofu-patterns: "before any edit to a .tf or .tfvars file"
+  claude-code-mods-patterns: "before any edit to a Claude Code mod: a plugin's hooks module, hooks.json, or mods/ file"
+  bash-patterns: "before writing or modifying shell scripts (.sh, .bash, .zsh)"

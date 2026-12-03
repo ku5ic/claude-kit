@@ -4,11 +4,11 @@
 
 ## How it's built
 
-Every command hook and helper is one Go binary (`bin/kit-<version>-<os>-<arch>`, darwin and linux, arm64 and amd64), run through the `bin/kit` launcher as `kit <subcommand>` or `kit hook <name>`. The first session start or `kit` command after an install or update downloads it from the matching GitHub release; until then the guards fail open.
+Every command hook and helper is one Go binary (`bin/kit-<version>-<os>-<arch>`, darwin and linux, arm64 and amd64), run through the `bin/kit` launcher as `kit <subcommand>` or `kit hook <name>`. The first session start, `/reload-plugins`, or `kit` command after an install or update downloads it from the matching GitHub release; until then the guards fail open. The status line never downloads. It runs the copy a session downloaded, only when that's the same version, and prints nothing until then.
 
 ## The kit CLI
 
-Every command hook runs through one `kit` binary, and the same binary answers the questions the hooks ask, so you can ask them too. `kit help` lists every command with its flags.
+Every command hook runs through one `kit` binary, and the same binary answers the questions the hooks ask, so you can ask them too. `kit help` lists every command with its flags, and `kit <command> --help` prints that command's lines.
 
 | I want to                                                        | Run                                                   |
 | ---------------------------------------------------------------- | ----------------------------------------------------- |
@@ -17,17 +17,22 @@ Every command hook runs through one `kit` binary, and the same binary answers th
 | See every check the project declares, and where each comes from  | `kit run-checks --plan`                               |
 | Run every quality gate on what changed                           | `kit run-checks`                                      |
 | See how often each rule fired, and what the claim checker caught | `kit stats [--rule r] [--since days]`                 |
+| See which rules haven't fired                                    | `kit stats --unused [--since days]`                   |
 | See what my project's configs say to run, and when               | `kit enforce --list`                                  |
 | Let a gate that changed files run again                          | `kit gates reset`                                     |
 | Find the files that import a file before I change it             | `kit blast-radius <file>`                             |
+| See which base branch a diff or the full gate is scoped to       | `kit git-base`                                        |
 | Run a git, `gh`, or `glab` read that can't turn into a write     | `kit read git log ...`, `kit read gh pr view ...`     |
 | See which accepted ADRs a file falls under                       | `kit adrs [path]`                                     |
 | Check my overlay for unknown keys and wrong types                | `kit config --check`                                  |
+| Check what's wrong with the kit's setup on this machine          | `kit doctor`                                          |
 | Scan a text for AI tells                                         | `kit slop <file>`                                     |
 | Check two colours' contrast against WCAG                         | `kit contrast <fg> <bg>`                              |
 | Prune old scratch files now, not at the next day's first session | `kit scratch-rotate`                                  |
 | Empty every scratch folder, whatever the files' age              | `kit scratch-rotate 0`                                |
 | Remove the kit's logs, caches, and scratch before uninstalling   | `kit clean`, then `kit clean --yes`                   |
+
+On a stacked branch, name its parent once, with the setting `gh pr create` reads: `git config branch.<child>.gh-merge-base <parent>`. `kit git-base` and the checks then count only the child's changes. Once the parent lands, merged into the default branch or squash-merged with the child rebased onto it, the setting is skipped and the base falls back to the default branch.
 
 ## In your own terminal
 

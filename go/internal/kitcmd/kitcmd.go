@@ -34,8 +34,9 @@ var Commands = []Command{
 	{Name: "blast-radius", Args: "<file> [symbol]", Desc: "the files that import <file>", Path: "file", ReadOnly: true},
 	{Name: "read", Args: "git|gh|glab <command> ...", Desc: "run a git log, show, blame, tag -l, rev-parse,\nor ls-files, or a gh or glab view, list, or\nGET api call; refuse any other", Words: []string{"git", "gh", "glab"}, ReadOnly: true},
 	{Name: "code-graph", Args: "imports|deps|coupling|model-dir|fingerprint|c4|check-c4 ...", Desc: "a repo's imports per file, the module edges,\nexternals, and upward imports they make, and\nthe files that change together (TSV); the\narchitecture model's folder, fingerprint,\nC4 skeleton, and its check against the code", Words: []string{"imports", "deps", "coupling", "model-dir", "fingerprint", "c4", "check-c4"}, Path: "dir"},
-	{Name: "slop", Args: "[--surface S] <file...|->", Desc: "AI tells in each file, or stdin, by tier;\nexits 1 when one blocks", Words: []string{"--surface"}, Path: "file", ReadOnly: true},
-	{Name: "stats", Args: "[--rule r] [--since days]", Desc: "per rule, blocks, shadow blocks, and sessions;\nper claim-checker model, its flags and how many\nthe text that went out dropped (last 30 days)", Words: []string{"--rule", "--since"}, ReadOnly: true},
+	{Name: "slop", Args: "[--surface S] <file...|->", Desc: "AI tells in each file, or stdin with\n--surface, by tier; exits 1 when one blocks", Words: []string{"--surface"}, Path: "file", ReadOnly: true},
+	{Name: "stats", Args: "[--rule r] [--since days] [--unused]", Desc: "per rule, blocks, shadow blocks, and sessions;\nper claim-checker model, its flags and how many\nthe text that went out dropped; and the calls\nauto mode denied (last 30 days);\n--unused lists the rules with no event instead", Words: []string{"--rule", "--since", "--unused"}, ReadOnly: true},
+	{Name: "doctor", Desc: "the binary, overlay, sandbox, attribution, tools,\nand scratch, a line each; exits 1 when one is a\nproblem", ReadOnly: true},
 	{Name: "contrast", Args: "<fg> <bg>", Desc: "the WCAG contrast ratio of two colors, and\nwhich AA and AAA levels it passes", ReadOnly: true},
 	{Name: "bundle", Args: "chat [--check]", Desc: "the claude.ai chat plugin zip, from the kit's\nown files; --check validates and writes nothing", Words: []string{"chat"}},
 	{Name: "scratch-rotate", Args: "[days] [--dry-run]", Desc: "prune old scratch artifacts and caches;\n0 empties every scratch folder", Words: []string{"--dry-run"}},
@@ -54,24 +55,41 @@ const descColumn = 29
 func Usage() string {
 	var b strings.Builder
 	b.WriteString("usage: kit <command> [args]\n\n")
-	indent := strings.Repeat(" ", descColumn)
 	for _, c := range Commands {
-		spec := "  " + strings.TrimSpace(c.Name+" "+c.Args)
-		lines := strings.Split(c.Desc, "\n")
-		if c.Desc == "" {
-			lines = nil
-		}
-		if len(spec)+2 <= descColumn && len(lines) > 0 {
-			b.WriteString(spec + strings.Repeat(" ", descColumn-len(spec)) + lines[0] + "\n")
-			lines = lines[1:]
-		} else {
-			b.WriteString(spec + "\n")
-		}
-		for _, l := range lines {
-			b.WriteString(indent + l + "\n")
-		}
+		writeUsage(&b, c)
 	}
 	return b.String()
+}
+
+// UsageOf is name's lines of the usage text, or "" for a name Commands
+// doesn't list.
+func UsageOf(name string) string {
+	for _, c := range Commands {
+		if c.Name == name {
+			var b strings.Builder
+			writeUsage(&b, c)
+			return b.String()
+		}
+	}
+	return ""
+}
+
+func writeUsage(b *strings.Builder, c Command) {
+	indent := strings.Repeat(" ", descColumn)
+	spec := "  " + strings.TrimSpace(c.Name+" "+c.Args)
+	lines := strings.Split(c.Desc, "\n")
+	if c.Desc == "" {
+		lines = nil
+	}
+	if len(spec)+2 <= descColumn && len(lines) > 0 {
+		b.WriteString(spec + strings.Repeat(" ", descColumn-len(spec)) + lines[0] + "\n")
+		lines = lines[1:]
+	} else {
+		b.WriteString(spec + "\n")
+	}
+	for _, l := range lines {
+		b.WriteString(indent + l + "\n")
+	}
 }
 
 // ReadOnly is true for a command a lone call of needs no prompt.

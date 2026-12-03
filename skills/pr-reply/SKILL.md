@@ -2,7 +2,6 @@
 name: pr-reply
 description: Draft replies to the review on your PR, each claim checked against the code
 argument-hint: "[PR number] [reviewer username] [--all]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh pr view *)
   - Bash(gh pr diff *)
@@ -27,6 +26,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Before                           | Read                                                       |
 | -------------------------------- | ---------------------------------------------------------- |
 | Deciding how to answer a comment | [reference/reply-practice.md](reference/reply-practice.md) |
+| Writing the draft                | [reference/structure.md](reference/structure.md)           |
 
 ## Procedure
 
@@ -35,7 +35,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 3. Parse `$ARGUMENTS`:
    - A bare number: PR number.
    - The other non-flag token: reviewer username.
-   - `--all`: include every review round, not just the newest (see step 6).
+   - `--all`: include every review round, not just the newest (see step 7).
 4. If no PR number was given, resolve the current branch's open PR. If that fails (not on a PR branch, no open PR), ask for the PR number or URL via the AskUserQuestion tool instead of guessing.
 5. If no reviewer username was given:
    - List distinct reviewers from the review threads, excluding the PR author and the current user.
@@ -54,48 +54,13 @@ Loading this skill isn't enough. Before the step a row names, read its file.
    - Trace the actual behavior: if the comment claims something is dead code, unreachable, redundant, or inconsistent, verify it by reading the code paths involved, not by re-reading the comment.
    - If the comment concerns a contract this repo doesn't own (e.g. a backend API, an external service), check whether a project-specific scout/backend agent is configured (`/agents` in this session) and use it; otherwise verify from what's available (schema files, generated types, docs in-repo) and say plainly what could not be confirmed.
    - Label what wasn't checked against the code, per `skills/kit-rules/reference/evidence.md` section 1.
-
-## Deciding the answer
-
-For each comment, once investigated:
-
-- **Confirmed defect**: agree, state what you verified (file/function), describe the fix in one or two lines. Don't paste a full patch.
-- **Style nit**: check for conflicting local precedent first (sibling files, project conventions in CLAUDE.md or loaded pattern skills). Agreeing blindly when it contradicts existing local pattern is a failure mode: name the conflict and let the user pick, don't silently comply or silently refuse.
-- **Incorrect premise**: push back with the evidence that contradicts the claim, per `skills/kit-rules/reference/workflow.md` section 4.
-- **Design/architecture question** ("why did you do X"): answer with the actual reasoning found in the code, tests, or related hooks. If the separation was accidental rather than intentional, say so; don't invent a rationale after the fact.
-- **Genuine open question**: say what you found, say what's still unresolved, and end with a specific decision the user needs to make.
+   - Then class the comment and answer per [reference/reply-practice.md](reference/reply-practice.md).
 
 ## Output
 
 Write to the path `kit scratch-dir pr-reply <n>` prints, opening with the draft header from `skills/pr-publish/SKILL.md` (`Head:` is the PR's head SHA).
 
-Structure:
-
-```markdown
-<draft header>
-
-Replies to <reviewer>. <One line noting the round scoped to, and what was excluded (older rounds, already-answered threads).>
-
-## Replies
-
-### [<path>:<line>](html_url) reply to <thread id>
-
-> <quoted original comment body>
-
-<The reply. One to three sentences; short bullets only when it answers more than one point.>
-
-### [review](html_url) review <review id>
-
-> <quoted review body>
-
-<The reply.>
-
-## Fixes to make
-
-<Numbered list of agreed action items, deduped where multiple comments point at the same fix. Omit if nothing was agreed to.>
-```
-
-One `###` section per comment, in the order the reviewer posted them. The id after "reply to" is the thread id the host's reply call takes, per `skills/code-host-patterns`. `publish` posts each section's text after the quote; the heading and the quote are not posted, and neither is "Fixes to make". A `review` section answers a review-level body, which has no thread to reply in.
+Under it, the structure in [reference/structure.md](reference/structure.md).
 
 ## Rules
 

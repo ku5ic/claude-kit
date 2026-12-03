@@ -8,12 +8,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
+	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
@@ -107,6 +109,143 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("each stack's test-file globs name its test files, not sources", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		notCode := func(path string) bool { return !weaken.IsCode(cfg.WeakenedChecks, path) }
+		isTest := func(path string) bool { return weaken.IsTest(cfg.WeakenedChecks, path) }
+		for _, stack := range []struct {
+			name   string
+			isTest func(string) bool
+			paths  map[string]bool
+		}{
+			{"Kotlin: Surefire's test classes, not production files that start with Test", notCode, map[string]bool{
+				"src/test/kotlin/com/acme/TestStrings.kt":      true,
+				"src/test/kotlin/com/acme/StringsTest.kt":      true,
+				"src/test/kotlin/com/acme/StringsTests.kt":     true,
+				"src/commonTest/kotlin/com/acme/IoTestCase.kt": true,
+				"src/main/kotlin/com/acme/Testimonial.kt":      false,
+				"build.gradle.kts":                             false,
+			}},
+			{"C#: files in a .Tests project, not a project named for tests", isTest, map[string]bool{
+				"PrimeService.Tests/PrimeService_IsPrimeShould.cs": true,
+				"tests/PrimeService.Tests/Services/UnitTest1.cs":   true,
+				"src/PrimeService/PrimeService.cs":                 false,
+				"src/TestsRunner/Program.cs":                       false,
+				"PrimeService.Tests/PrimeService.Tests.csproj":     false,
+			}},
+			{"C and C++: GoogleTest, Catch2, and Ceedling files, not sources", isTest, map[string]bool{
+				"src/hello_test.cc":              true,
+				"samples/sample1_unittest.cc":    true,
+				"tests/SelfTest/Misc.tests.cpp":  true,
+				"test/test_some_functionality.c": true,
+				"src/contest.c":                  false,
+				"src/latest.cc":                  false,
+				"include/test_utils.h":           false,
+			}},
+			{"Rust: integration tests, not sources", isTest, map[string]bool{
+				"tests/integration.rs":        true,
+				"crates/core/tests/parse.rs":  true,
+				"src/lib.rs":                  false,
+				"src/contests/score.rs":       false,
+				"crates/core/src/tests_ui.rs": false,
+			}},
+			{"Ruby: RSpec and Minitest files, not lib files ending in test", notCode, map[string]bool{
+				"spec/models/user_spec.rb": true,
+				"test/models/user_test.rb": true,
+				"test/test_user.rb":        true,
+				"lib/contest.rb":           false,
+				"lib/testing.rb":           false,
+			}},
+		} {
+			for path, test := range stack.paths {
+				if stack.isTest(path) != test {
+					t.Errorf("%s: weakened_checks: %s is a test file = %v, want %v", stack.name, path, !test, test)
+				}
+				if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
+					t.Errorf("%s: skill_file_map: %s loads test-patterns = %v, want %v", stack.name, path, !test, test)
+				}
+			}
+		}
+	})
+
+	t.Run("a .svelte component loads svelte-patterns", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stackctx.FileMapSkills(cfg.SkillFileMap, "src/lib/Counter.svelte"); !slices.Contains(got, "svelte-patterns") {
+			t.Errorf("Counter.svelte loads %v, want svelte-patterns among them", got)
+		}
+	})
+
+	t.Run("a .h header loads both the C and the C++ pack", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for path, want := range map[string][]string{
+			"include/app.h": {"c-patterns", "cpp-patterns"},
+			"src/app.c":     {"c-patterns"},
+			"src/app.cpp":   {"cpp-patterns"},
+		} {
+			got := stackctx.FileMapSkills(cfg.SkillFileMap, path)
+			for _, pack := range []string{"c-patterns", "cpp-patterns"} {
+				if slices.Contains(got, pack) != slices.Contains(want, pack) {
+					t.Errorf("%s loads %v, want %v among them", path, got, want)
+				}
+			}
+		}
+	})
+
+	t.Run("a .sql file loads engineering-fundamentals and sql-patterns", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := stackctx.FileMapSkills(cfg.SkillFileMap, "db/migrate/001_init.sql")
+		for _, want := range []string{"engineering-fundamentals", "sql-patterns"} {
+			if !slices.Contains(got, want) {
+				t.Errorf("skill_file_map: a .sql file loads %v, missing %s", got, want)
+			}
+		}
+	})
+
+	t.Run("a framework's declared dependency suggests its skill", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tc := range []struct{ manifest, body, skill string }{
+			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (8.1.4.1)\n", "rails-patterns"},
+			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    sinatra (4.2.2)\n", "sinatra-patterns"},
+			{"Gemfile.lock", "GEM\n  remote: https://rubygems.org/\n  specs:\n    grape (4.1.0)\n", "grape-patterns"},
+			{"pom.xml", "<project><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId></parent></project>", "spring-boot-patterns"},
+			{"build.gradle.kts", "dependencies {\n  implementation(\"org.springframework.boot:spring-boot-starter-webmvc\")\n}\n", "spring-boot-patterns"},
+			{"Api.csproj", "<Project Sdk=\"Microsoft.NET.Sdk.Web\">\n</Project>\n", "aspnet-core-patterns"},
+			{"composer.json", `{"require": {"php": "^8.4", "laravel/framework": "^12.0"}}`, "laravel-patterns"},
+			{"package.json", `{"dependencies": {"express": "^5.1.0"}}`, "express-patterns"},
+			{"package.json", `{"devDependencies": {"@angular/build": "^22.0.0", "@angular/cli": "^22.0.0"}}`, "angular-patterns"},
+			{"pyproject.toml", "[project]\nname = \"app\"\ndependencies = [\"Flask>=3.1\"]\n", "flask-patterns"},
+			{"package.json", `{"devDependencies": {"svelte": "^5.40.0"}}`, "svelte-patterns"},
+			{"package.json", `{"dependencies": {"@nestjs/core": "^11.0.0", "@nestjs/common": "^11.0.0"}}`, "nestjs-patterns"},
+			{"Lib.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><FrameworkReference Include=\"Microsoft.AspNetCore.App\" /></ItemGroup></Project>\n", "aspnet-core-patterns"},
+		} {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, tc.manifest), []byte(tc.body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			declared := sources.Declared(dir)
+			if !slices.ContainsFunc(cfg.DependencySkills, func(r config.DependencyRule) bool {
+				return slices.Contains(r.Skills, tc.skill) && slices.ContainsFunc(r.Deps, declared.Has)
+			}) {
+				t.Errorf("%s declaring %q suggests no %s", tc.manifest, tc.body, tc.skill)
+			}
+		}
+	})
+
 	t.Run("every skill kit.yml names exists, and every suggested skill has a trigger", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
@@ -174,36 +313,55 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("every agent caps its turns and has a color Claude Code draws", func(t *testing.T) {
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		if len(agents) == 0 {
+			t.Fatal("no agents found")
+		}
+		// code.claude.com/docs/en/sub-agents, Supported frontmatter fields.
+		colors := []string{"red", "blue", "green", "yellow", "purple", "orange", "pink", "cyan"}
+		for _, file := range agents {
+			rel, _ := filepath.Rel(kitRoot, file)
+			front, _ := frontmatter(Read(t, file))
+			if n, err := strconv.Atoi(front["maxTurns"]); err != nil || n < 1 {
+				t.Errorf("%s: maxTurns %q isn't a number of turns", rel, front["maxTurns"])
+			}
+			if !slices.Contains(colors, front["color"]) {
+				t.Errorf("%s: color %q isn't one Claude Code documents", rel, front["color"])
+			}
+		}
+	})
+
+	// Set from the sizes after sources moved out; step 18's rewrite lowers them.
+	const maxDescription, maxSkill = 200, 5 * 1024
+	// The skills that aren't reference skills, so keep no sources.md;
+	// skills/meta-refresh/SKILL.md points here for the list.
+	// A procedure skill (isProcedure) keeps its sources too
+	// (skills/meta-skill/SKILL.md, Rules), and its SKILL.md loads only
+	// when it's started, so no size budget holds it.
+	exempt := []string{"investigate", "report-format", "kit-rules", "slop-patterns"}
 	t.Run("a reference skill keeps its sources in sources.md and fits its budget", func(t *testing.T) {
-		// The skills that aren't reference skills, so keep no sources.md;
-		// skills/meta-refresh/SKILL.md points here for the list.
-		// A skill only the user invokes (disable-model-invocation) is a
-		// procedure skill. It keeps its sources too (skills/meta-skill/SKILL.md,
-		// Rules), but its description and SKILL.md load only when the user
-		// types it, so no budget holds them.
-		exempt := []string{"investigate", "report-format", "kit-rules", "slop-patterns"}
 		// Reference skills with no version-dependent content: no sources.md,
 		// and /meta-refresh takes them only when named.
 		unversioned := []string{
 			"engineering-fundamentals",
 			// Procedure skills whose practice another skill owns: the stack
 			// pattern skills, wcag-audit, slop-patterns, code-host-patterns,
-			// or engineering-fundamentals' thresholds.
-			"audit-a11y", "audit-debt", "audit-infra", "audit-slop", "audit-tests", "pr-publish", "unslop",
+			// engineering-fundamentals' thresholds, or meta-skill's and
+			// meta-prompt's criteria.
+			"audit-a11y", "audit-debt", "audit-infra", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
 			// Procedure skills that run only the kit's own steps, with no
 			// outside practice to cite.
 			"audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
 			"write-devnote", "write-explainer",
 		}
-		// Set from the sizes after sources moved out; step 18's rewrite lowers them.
-		const maxDescription, maxSkill = 200, 5 * 1024
 		url := regexp.MustCompile(`https?://`)
 		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
 		for _, skill := range dirs {
 			dir := filepath.Dir(skill)
 			text := Read(t, skill)
 			front, _ := frontmatter(text)
-			procedure := front["disable-model-invocation"] == "true"
+			procedure := isProcedure(filepath.Base(dir))
 			refs, _ := filepath.Glob(filepath.Join(dir, "reference", "*.md"))
 			if slices.Contains(exempt, filepath.Base(dir)) {
 				continue
@@ -231,6 +389,12 @@ func TestKitRepo(t *testing.T) {
 					}
 				}
 			}
+		}
+	})
+
+	t.Run("kit-rules' SKILL.md, whose hard rules a compaction carries over, fits the same budget", func(t *testing.T) {
+		if n := len(Read(t, filepath.Join(kitRoot, "skills", "kit-rules", "SKILL.md"))); n > maxSkill {
+			t.Errorf("skills/kit-rules/SKILL.md: %d bytes, over the %d-byte budget", n, maxSkill)
 		}
 	})
 
@@ -272,6 +436,21 @@ func TestKitRepo(t *testing.T) {
 		}
 		for skill, exts := range bySkill {
 			covers("skill_file_map for "+skill, exts)
+		}
+	})
+
+	// The guard blocks these, so the text every session loads lists them;
+	// the lexicon stays their owner.
+	t.Run("slop-patterns' SKILL.md lists every rule a block tier holds", func(t *testing.T) {
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		skill := Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md"))
+		for _, rule := range cfg.Slop.Rules {
+			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && !strings.Contains(skill, "| `"+rule.ID+"`") {
+				t.Errorf("skills/slop-patterns/SKILL.md has no row for blocking rule %s (kit.d/slop.yml)", rule.ID)
+			}
 		}
 	})
 
@@ -318,6 +497,129 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("a pattern skill holds the four standard files, each linked from its table", func(t *testing.T) {
+		// Its topic files own a row in CLAUDE.md's table, so it keeps them.
+		owners := []string{"test-patterns"}
+		standard := []string{"upgrades.md", "anti-patterns.md", "practices.md", "tooling.md"}
+		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, skillMD := range skills {
+			name := filepath.Base(filepath.Dir(skillMD))
+			if slices.Contains(exempt, name) || slices.Contains(owners, name) {
+				continue
+			}
+			var rows []string
+			for line := range strings.Lines(Read(t, skillMD)) {
+				if strings.HasPrefix(line, "|") {
+					rows = append(rows, line)
+				}
+			}
+			var missing []string
+			for _, file := range standard {
+				_, statErr := os.Stat(filepath.Join(filepath.Dir(skillMD), "reference", file))
+				link := "](reference/" + file + ")"
+				inTable := slices.ContainsFunc(rows, func(row string) bool { return strings.Contains(row, link) })
+				if statErr != nil || !inTable {
+					missing = append(missing, file)
+				}
+			}
+			if len(missing) > 0 {
+				t.Errorf("%s: no linked reference/%s", name, strings.Join(missing, ", reference/"))
+			}
+		}
+	})
+
+	t.Run("a pattern skill points only at files that hold entries", func(t *testing.T) {
+		const empty = "None for this stack."
+		owners := []string{"test-patterns"}
+		templateRows := beforeCells(Read(t, filepath.Join(kitRoot, "templates", "pattern-skill", "SKILL.md")))
+		span := regexp.MustCompile("`([^`]+)`")
+		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, skillMD := range skills {
+			name := filepath.Base(filepath.Dir(skillMD))
+			if slices.Contains(exempt, name) || slices.Contains(owners, name) {
+				continue
+			}
+			refDir := filepath.Join(filepath.Dir(skillMD), "reference")
+			isEmpty := func(file string) bool {
+				text, err := os.ReadFile(filepath.Join(refDir, file))
+				return err != nil || strings.Contains(string(text), empty)
+			}
+			text := Read(t, skillMD)
+			_, h1, _ := strings.Cut(text, "\n# ")
+			stack, _, _ := strings.Cut(h1, " patterns")
+			for file, before := range beforeCells(text) {
+				want, standard := templateRows[file]
+				if standard && isEmpty(file) && before != strings.ReplaceAll(want, "<Stack>", stack) {
+					t.Errorf("%s: the row for reference/%s names topics, but the file says %q; use the template's row", name, file, empty)
+				}
+			}
+			refs, _ := filepath.Glob(filepath.Join(refDir, "*.md"))
+			for _, ref := range refs {
+				for _, m := range sentencePointers(Read(t, ref)) {
+					target := m[1]
+					if isEmpty(target) {
+						t.Errorf("%s: reference/%s points at %s, which is missing or says %q", name, filepath.Base(ref), target, empty)
+						continue
+					}
+					// The code the pointing sentence names is what the target must hold.
+					held := Read(t, filepath.Join(refDir, target))
+					for _, code := range span.FindAllStringSubmatch(m[0], -1) {
+						if !strings.Contains(held, code[1]) {
+							t.Errorf("%s: reference/%s sends `%s` to %s, which never mentions it", name, filepath.Base(ref), code[1], target)
+						}
+					}
+				}
+			}
+		}
+	})
+
+	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes", func(t *testing.T) {
+		const rule = "skills/kit-rules/reference/subagents.md"
+		text := Read(t, filepath.Join(kitRoot, rule))
+		tasks := tableColumn(text, "## 4. Fan-out", "Task")
+		models := tableColumn(text, "## 4. Fan-out", "Model")
+		efforts := tableColumn(text, "## 4. Fan-out", "Effort")
+		if !slices.Equal(tasks, []string{"Collect", "Check", "Judge"}) || len(models) != 3 || len(efforts) != 3 {
+			t.Fatalf("%s section 4: tasks %v, models %v, efforts %v", rule, tasks, models, efforts)
+		}
+		for i, task := range tasks {
+			// The aliases the Agent tool's model parameter takes.
+			if !slices.Contains([]string{"haiku", "sonnet", "opus", "fable"}, models[i]) {
+				t.Errorf("%s: model %q isn't one the Agent call takes", task, models[i])
+			}
+			unset := efforts[i] == "unset" && models[i] == "haiku"
+			if !unset && !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, efforts[i]) {
+				t.Errorf("%s: effort %q isn't a level, or unset with haiku", task, efforts[i])
+			}
+		}
+	})
+
+	t.Run("no skill hands its whole procedure to one auditor", func(t *testing.T) {
+		skills, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
+		local, _ := filepath.Glob(filepath.Join(kitRoot, ".claude", "skills", "*", "SKILL.md"))
+		for _, skill := range append(skills, local...) {
+			text := Read(t, skill)
+			rel, _ := filepath.Rel(kitRoot, skill)
+			// Section 4 of skills/kit-rules/reference/subagents.md decides the split.
+			for _, old := range []string{"It writes the report", "with this file's procedure"} {
+				if strings.Contains(text, old) {
+					t.Errorf("%s still says %q", rel, old)
+				}
+			}
+			for n, line := range strings.Split(text, "\n") {
+				if strings.Contains(strings.ToLower(line), "dispatch the auditor agent") && !strings.Contains(line, "one per") {
+					t.Errorf("%s:%d dispatches one auditor for everything", rel, n+1)
+				}
+			}
+		}
+	})
+
 	t.Run("docs/dependencies.md has a row for every kit.yml tool", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
@@ -337,9 +639,8 @@ func TestKitRepo(t *testing.T) {
 		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
 		for _, skill := range dirs {
 			name := filepath.Base(filepath.Dir(skill))
-			front, _ := frontmatter(Read(t, skill))
 			page, row, rel := skills, "`"+name+"`", "docs/skills.md"
-			if front["disable-model-invocation"] == "true" {
+			if isProcedure(name) {
 				page, row, rel = commands, "`/"+name+"`", "docs/commands.md"
 			}
 			if !regexp.MustCompile("(?m)^\\| " + regexp.QuoteMeta(row) + " +\\|").MatchString(page) {
@@ -399,6 +700,88 @@ func TestKitRepo(t *testing.T) {
 			}
 		}
 	})
+}
+
+// isProcedure is true for a procedure skill: one of the names
+// skills/kit-rules/reference/workflow.md section 3 lists, the *-patterns
+// skills aside.
+func isProcedure(name string) bool {
+	if strings.HasSuffix(name, "-patterns") {
+		return false
+	}
+	for _, prefix := range []string{"audit-", "code-", "write-", "pr-", "meta-"} {
+		if strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return name == "deps" || name == "unslop"
+}
+
+// tableColumn is the cells under column in the first table of the section
+// heading opens, without backticks; none when that table lacks the column.
+// An escaped \| stays inside its cell.
+func tableColumn(text, heading, column string) []string {
+	_, section, ok := strings.Cut(text, "\n"+heading+"\n")
+	if !ok {
+		return nil
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	at, header := -1, false
+	var cells []string
+	for line := range strings.SplitSeq(section, "\n") {
+		row, isRow := strings.CutPrefix(line, "|")
+		if !isRow {
+			if header {
+				break
+			}
+			continue
+		}
+		cols := strings.Split(strings.ReplaceAll(row, `\|`, "\x00"), "|")
+		for i := range cols {
+			cols[i] = strings.Trim(strings.TrimSpace(strings.ReplaceAll(cols[i], "\x00", "|")), "`")
+		}
+		switch {
+		case !header:
+			at, header = slices.Index(cols, column), true
+		case at >= 0 && at < len(cols) && !strings.HasPrefix(cols[at], "--"):
+			cells = append(cells, cols[at])
+		}
+	}
+	return cells
+}
+
+// sentencePointers is each "see" or "as in" pointer to a reference file in
+// text, as the sentence before it and the file it names.
+func sentencePointers(text string) [][2]string {
+	pointer := regexp.MustCompile("\\b(?:[Ss]ee|as in) `?([a-z-]+\\.md)`?")
+	span := regexp.MustCompile("`[^`]*`")
+	var found [][2]string
+	for line := range strings.Lines(text) {
+		for _, at := range pointer.FindAllStringSubmatchIndex(line, -1) {
+			before := line[:at[0]]
+			// A period inside a code span doesn't end the sentence.
+			masked := span.ReplaceAllStringFunc(before, func(code string) string { return strings.Repeat("`", len(code)) })
+			start := strings.LastIndex(masked, ". ") + 1
+			found = append(found, [2]string{strings.TrimLeft(before[start:], " "), line[at[2]:at[3]]})
+		}
+	}
+	return found
+}
+
+// beforeCells maps each reference file a Before | Read table links to the
+// Before cell of its row.
+func beforeCells(text string) map[string]string {
+	link := regexp.MustCompile(`\]\(reference/([^)]+)\)`)
+	cells := map[string]string{}
+	for line := range strings.SplitSeq(text, "\n") {
+		m := link.FindStringSubmatch(line)
+		if m == nil || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		before, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), " | ")
+		cells[m[1]] = strings.TrimSpace(before)
+	}
+	return cells
 }
 
 // proseLines is text's lines by 1-based number, without fenced code and
@@ -507,4 +890,20 @@ func brokenPointers(t *testing.T) []string {
 		}
 	}
 	return bad
+}
+
+func TestSentencePointers(t *testing.T) {
+	cases := []struct {
+		name, text string
+		want       [][2]string
+	}{
+		{"a period inside a code span", "Use `os.Exit` and `defer`, see practices.md.", [][2]string{{"Use `os.Exit` and `defer`, ", "practices.md"}}},
+		{"a sentence on an earlier line", "Set it.\nUse `trap`, as in practices.md.", [][2]string{{"Use `trap`, ", "practices.md"}}},
+		{"see inside a word", "We foresee tooling.md growing.", nil},
+	}
+	for _, c := range cases {
+		if got := sentencePointers(c.text); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
 }

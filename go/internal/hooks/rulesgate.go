@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
@@ -29,9 +30,10 @@ const rulesSkill = "kit-rules"
 // load one, and a subagent's hand-back is its reply, so those pass. A
 // missing skills log shows nothing loaded, unless the transcript shows a
 // Skill call; then, or when the log can't be read, it fails open, told
-// to the user. A fork counts its parent's loads. An
-// agent whose transcript shows Claude Code gave it neither Skill nor Read
-// passes, logged; one whose tools can't be read is gated.
+// to the user. A fork counts its parent's loads. A compaction voids the main
+// session's own (rearmRulesGate). An agent whose transcript shows Claude Code
+// gave it neither Skill nor Read passes, logged; one whose tools can't be
+// read is gated.
 func RulesGate(h *hook.Hook) error {
 	p := h.Payload
 	if p.Err != nil {
@@ -45,80 +47,140 @@ func RulesGate(h *hook.Hook) error {
 	if cfg == nil {
 		return nil
 	}
-	required := []string{rulesSkill}
-	for _, skill := range cfg.GlobalSkills {
-		if skill != "" && !slices.Contains(required, skill) {
-			required = append(required, skill)
-		}
+	required := requiredSkills(cfg)
+	agent := p.String(hook.KeyAgentID)
+	if rulesMarker(h, agent, rulesSkill) == "" {
+		return errors.New("no session_id, so no skill load can be told apart")
 	}
+	missing := unmarked(h, agent, required)
+	if len(missing) == 0 {
+		return nil
+	}
+	// Reading a required skill's own files is how it loads. Checked only now:
+	// finding the skill dirs spawns git, which a loaded session never needs.
 	if tool == "Read" && slices.ContainsFunc(required, func(skill string) bool { return inSkill(h, skill, p.FilePath()) }) {
 		return nil
 	}
-	agent := p.String(hook.KeyAgentID)
-	marker := func(skill string) string {
-		parts := []string{skill}
-		if agent != "" {
-			parts = append(parts, agent)
+	missing, start, pass, err := notLoadedByAgent(h, agent, missing)
+	if err != nil || pass {
+		return err
+	}
+	for _, skill := range required {
+		if !slices.Contains(missing, skill) && !h.DryRun {
+			_ = fsx.WriteAtomic(rulesMarker(h, agent, skill), nil, 0o600)
 		}
-		return h.Paths.SessionFile(cache.SkillsLoaded, p.SessionID(), parts...)
 	}
-	if marker(rulesSkill) == "" {
-		return errors.New("no session_id, so no skill load can be told apart")
+	if len(missing) > 0 {
+		denyUnloaded(h, missing, start)
 	}
+	return nil
+}
+
+// unmarked is each of required with no load marker for agent. A skill
+// nothing can load (a typo, a removed skill) would deny every call for
+// good, so it's logged and left out.
+func unmarked(h *hook.Hook, agent string, required []string) []string {
 	var missing []string
 	for _, skill := range required {
-		if _, err := os.Stat(marker(skill)); err != nil {
+		if _, err := os.Stat(rulesMarker(h, agent, skill)); err != nil {
 			missing = append(missing, skill)
 		}
 	}
-	// A skill nothing can load (a typo, a removed skill) would deny every
-	// call for good, so it's logged and left out.
-	missing = slices.DeleteFunc(missing, func(skill string) bool {
+	return slices.DeleteFunc(missing, func(skill string) bool {
 		if skill == rulesSkill || skillExists(h, skill) {
 			return false
 		}
 		h.Log(kitlog.Guards, "rules-gate-unknown-skill", "skill", skill)
 		return true
 	})
-	if len(missing) == 0 {
-		return nil
+}
+
+// notLoadedByAgent is missing less what agent's log or transcript shows
+// loaded, and the subagent's start. A fork counts its parent's loads; pass
+// is true for a subagent Claude Code gave neither Skill nor Read, logged.
+func notLoadedByAgent(h *hook.Hook, agent string, missing []string) (_ []string, start transcript.AgentStart, pass bool, err error) {
+	if missing, err = notLoadedBy(h, agent, missing); err != nil || len(missing) == 0 || agent == "" {
+		return missing, start, false, err
 	}
-	missing, err := notLoadedBy(h, agent, missing)
-	if err != nil {
-		return err
+	start = subagentStart(h.Payload)
+	switch {
+	case start.Fork:
+		missing, err = notLoadedBy(h, "", missing)
+	case withoutTools(start, "Skill", "Read"):
+		h.Log(kitlog.Guards, "rules-gate-unloadable", "agent_type", h.Payload.String(hook.KeyAgentType), "tools", strings.Join(start.Tools, ","))
+		return missing, start, true, nil
 	}
-	if len(missing) > 0 && agent != "" {
-		start := subagentStart(p)
-		switch {
-		case start.Fork:
-			if missing, err = notLoadedBy(h, "", missing); err != nil {
-				return err
-			}
-		case withoutTools(start, "Skill", "Read"):
-			h.Log(kitlog.Guards, "rules-gate-unloadable", "agent_type", p.String(hook.KeyAgentType), "tools", strings.Join(start.Tools, ","))
-			return nil
-		}
-	}
-	for _, skill := range required {
-		if !slices.Contains(missing, skill) && !h.DryRun {
-			_ = fsx.WriteAtomic(marker(skill), nil, 0o600)
-		}
-	}
-	if len(missing) == 0 {
-		return nil
-	}
+	return missing, start, false, err
+}
+
+// denyUnloaded denies the call until missing load, naming only the way
+// the agent was given: a gatherer has Read, not Skill.
+func denyUnloaded(h *hook.Hook, missing []string, start transcript.AgentStart) {
 	files := make([]string, len(missing))
 	for i, skill := range missing {
 		files[i] = h.Paths.Root + "/skills/" + skill + "/SKILL.md"
+		if path, ok := skillFile(h, skill); ok {
+			files[i] = path
+		}
 	}
 	noun := "skill isn't"
 	if len(missing) > 1 {
 		noun = "skills aren't"
 	}
-	h.Deny("the "+strings.Join(missing, " and ")+" "+noun+" loaded yet\n"+
-		layout.KV("do", "call the Skill tool now, or Read "+strings.Join(files, " and ")+" if the Skill tool is unavailable")+"\n"+
+	read := "Read " + strings.Join(files, " and ")
+	do := "call the Skill tool now, or " + read + " if the Skill tool is unavailable"
+	switch {
+	case withoutTools(start, "Skill"):
+		do = read + " now"
+	case withoutTools(start, "Read"):
+		do = "call the Skill tool now"
+	}
+	h.Deny("the "+strings.Join(missing, " and ")+" "+noun+" loaded yet\n"+layout.KV("do", do)+"\n"+
 		layout.KV("then", "retry this call; every tool call stays blocked until you do, so don't stop to ask"), "rules-gate")
-	return nil
+}
+
+// requiredSkills is kit-rules and every global_skills skill.
+func requiredSkills(cfg *config.Config) []string {
+	required := []string{rulesSkill}
+	for _, skill := range cfg.GlobalSkills {
+		if skill != "" && !slices.Contains(required, skill) {
+			required = append(required, skill)
+		}
+	}
+	return required
+}
+
+// rulesMarker is the gate's marker that agent ("" for the main session)
+// loaded skill, or "" when the session can't be named. Only the gate writes
+// it, so no other check's load can lift the gate.
+func rulesMarker(h *hook.Hook, agent, skill string) string {
+	parts := []string{skill}
+	if agent != "" {
+		parts = append(parts, agent)
+	}
+	return h.Paths.SessionFile(cache.RulesLoaded, h.Payload.SessionID(), parts...)
+}
+
+// rearmRulesGate makes the gate ask the main session for every required
+// skill again after a compaction, and each pattern skill's gate and nudge
+// apply again. The log line goes first: a marker removed before it could
+// be written again from the loads it voids.
+func rearmRulesGate(h *hook.Hook, cfg *config.Config) {
+	h.Log(kitlog.Skills, kitlog.EventCompacted, "cwd", h.Payload.String(hook.KeyCwd))
+	if h.DryRun {
+		return
+	}
+	for _, skill := range requiredSkills(cfg) {
+		_ = os.Remove(rulesMarker(h, "", skill)) // a missing marker is already rearmed
+	}
+	// The nudges and pattern skill loads left context too, so each edit
+	// reads the log again, and the compacted line voids the loads.
+	for _, kind := range []string{cache.SkillsNudged, cache.SkillsLoaded} {
+		markers, _ := filepath.Glob(h.Paths.SessionFile(kind, h.Payload.SessionID(), "*"))
+		for _, marker := range markers {
+			_ = os.Remove(marker) // one left only skips its nudge or gate
+		}
+	}
 }
 
 // notLoadedBy is the skills of want the skills log doesn't show agent (""
@@ -173,16 +235,26 @@ func notIn(h *hook.Hook, loaded map[string]bool, want []string) []string {
 // skills, or the project's, or names another plugin's skill, which the kit
 // can't look up.
 func skillExists(h *hook.Hook, name string) bool {
-	if plugin, skill, ok := strings.Cut(name, ":"); ok {
-		if plugin != "kit" {
-			return true
+	if plugin, _, ok := strings.Cut(name, ":"); ok && plugin != "kit" {
+		return true
+	}
+	_, ok := skillFile(h, name)
+	return ok
+}
+
+// skillFile is the SKILL.md of name, kit: or bare, in the first skills dir
+// that holds it: the kit's, the user's, then the project's.
+func skillFile(h *hook.Hook, name string) (string, bool) {
+	name = strings.TrimPrefix(name, "kit:")
+	if name == "" || strings.ContainsAny(name, `/\:`) {
+		return "", false
+	}
+	for _, dir := range skillDirs(h) {
+		if path := filepath.Join(dir, name, "SKILL.md"); fsx.IsFile(path) {
+			return path, true
 		}
-		name = skill
 	}
-	if name == "" || strings.ContainsAny(name, `/\`) {
-		return false
-	}
-	return slices.ContainsFunc(skillDirs(h), func(dir string) bool { return fsx.IsFile(filepath.Join(dir, name, "SKILL.md")) })
+	return "", false
 }
 
 // skillDirs are where a skill may live: the kit's, the user's, and the
@@ -207,9 +279,10 @@ func inSkill(h *hook.Hook, skill, path string) bool {
 }
 
 // gatePasses is true for a tool rules-gate lets through: the Skill tool is
-// how a skill loads, and a subagent's hand-back is its reply.
+// how a skill loads, and a subagent's hand-back, or a workflow agent's
+// StructuredOutput when its call has a schema, is its reply.
 func gatePasses(tool string) bool {
-	return tool == "Skill" || tool == "SubagentHandback"
+	return tool == "Skill" || tool == "SubagentHandback" || tool == "StructuredOutput"
 }
 
 // subagentStart is how the subagent making a tool call started; zero for

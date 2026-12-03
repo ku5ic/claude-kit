@@ -15,8 +15,27 @@ Checked: <YYYY-MM-DD> against <source URL>
 
 - <version> (<release date>): <what changed for the guidance in this skill>
 
+## reference/upgrades.md
+
+### Claims
+
+- <version> row, <the change's first words>: <source URL>
+
 ## reference/anti-patterns.md
 
 ### Claims
 
-- <Pattern heading>, <the claim's first words>: <source URL>
+- <Construct heading>, <the claim's first words>: <source URL>
+
+## reference/practices.md
+
+### Claims
+
+- <Construct heading>, <the claim's first words>: <source URL>
+- <Kit choice heading>, <the claim's first words>: <kit rule file or commit>
+
+## reference/tooling.md
+
+### Claims
+
+- <Tool> row, <the rule's name>: <source URL>

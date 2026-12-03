@@ -70,7 +70,8 @@ func parseRule(text string) (rule, error) {
 func (b *bundle) transform(c config.ChatBundle) []error {
 	var errs []error
 	rules := map[string]rule{}
-	texts := []string{b.rulesHead}
+	texts := make([]string, 0, 1+len(c.Rules))
+	texts = append(texts, b.rulesHead)
 	for _, name := range c.Rules {
 		text, err := applyMarkers(b.rules[name])
 		if err == nil {

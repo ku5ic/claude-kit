@@ -9,7 +9,7 @@
 
 Claude Code treats your rules as advice. A rule in CLAUDE.md, a skill, or a prompt is something it can skip, and you find out in review. claude-kit runs those rules as hooks on every command, edit, plan, subagent report, and stop, and sends Claude back when it breaks one. What reaches you has been checked: its code against your project's own checks, its prose for AI filler, and, with the `strict` preset, its claims against what Claude read. Claude stops for your review after every step, so each review is one step long.
 
-It also brings 48 commands for the work around the code (audits, ADRs, runbooks, PR reviews, dependency PRs, retros) and 7 agents, each detecting your stack, your code host, and the tools you've connected.
+It also brings commands for the work around the code (audits, ADRs, runbooks, PR reviews, dependency PRs, retros) and 7 agents, each detecting your stack, your code host, and the tools you've connected.
 
 ```sh
 claude plugin marketplace add ku5ic/claude-kit
@@ -27,7 +27,7 @@ Each row is a correction round you no longer spend. The mechanism, and every exc
 | You get                                                         | How                                                                                                                                                                                                                                   |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Plans, reports, and posts that state only what Claude read      | Each prompt reminds Claude to verify every claim against the code or source itself, or cut it. With the `strict` preset, a second model checks each claim against the session's tool results and sends back the ones nothing confirms |
-| A plan checked against the repo before you approve it           | `kit:plan-critic` reads it, sending its fact questions to `kit:gatherer` runs in parallel; a resubmit lists what changed                                                                                                              |
+| A plan checked against the repo before you approve it           | `kit:plan-critic` reads it, sending its fact questions to `kit:gatherer` runs in parallel; a changed plan waits for your answer                                                                                                       |
 | One step to review at a time                                    | Claude stops after every plan step, with a review sheet that puts lockfiles, configs, and unplanned files first                                                                                                                       |
 | The say in which review findings get fixed                      | After a `/code-review`, code edits wait until you answer                                                                                                                                                                              |
 | "Done" that means your checks pass                              | Your git hooks' checks run on the files Claude edited. A failure that also shows on the git base doesn't block, and Claude runs the full gate when you ask                                                                            |
@@ -74,7 +74,7 @@ Nothing to learn up front. After install:
 | A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                            |
 | Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                         |
 | Claude edits a file   | Keeps credential files off limits to every file tool, wants a reason for a skipped test, runs your formatter |
-| Claude plans          | Has plan-critic read it against the repo before you approve; a resubmit lists what changed                   |
+| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer            |
 | A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                             |
 | A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                           |
 | A `/code-review` ends | Holds code edits until you pick which findings to fix                                                        |
@@ -113,11 +113,11 @@ Only you start a command, by typing it. Each detects your stack, your code host 
 
 | Group  | Count | For                                                                                                               | For example                       |
 | ------ | ----- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Audit  | 14    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes      | `/audit-security`, `/audit-tests` |
+| Audit  | 15    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes      | `/audit-security`, `/audit-tests` |
 | Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR                  | `/code-impact`, `/code-challenge` |
 | Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                        | `/write-adr`, `/write-runbook`    |
 | PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read                 | `/pr-description`, `/pr-review`   |
-| Meta   | 6     | The kit and your sessions: retros on transcripts, new pattern skills, how often each rule fired                   | `/meta-retro`, `/kit-stats`       |
+| Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts           | `/meta-retro`, `/kit-stats`       |
 | Others | 2     | Dependency PRs and security alerts, and AI tells in a text                                                        | `/deps`, `/unslop`                |
 | Agents | 7     | One job each, with a boundary: the debugger hands the fix back, the tester never changes code to make a test pass | `kit:plan-critic`, `kit:debugger` |
 
@@ -136,7 +136,7 @@ Eight dials are rows in Claude Code's `/config`, each titled `Kit:`:
 | Kit: /kit-stats command    | on, off                            |
 | Kit: subagent rows         | on, off                            |
 
-`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type and checks the claims in plans, reports, and posts. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
+`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
 
 ## What it costs
 

@@ -1,5 +1,7 @@
 # Design slop
 
+Contents: 1 what design slop is, 2 the brief wins, 3 color, 4 typography, 5 layout, 6 surfaces and effects, 7 motion, 8 icons and imagery, 9 template chrome, 10 copy in the UI, 11 what the scan catches, 12 review, 13 false positives, 14 sources.
+
 Visual and interface output: React and JSX, Vue, HTML, CSS, Tailwind, and the copy inside them. Prose tells are in [content-and-grammar.md](content-and-grammar.md); accessibility is a separate WCAG audit.
 
 <!-- chat: skip -->
@@ -139,7 +141,7 @@ Interface copy follows [content-and-grammar.md](content-and-grammar.md). The UI-
 
 <!-- chat: skip -->
 
-`kit slop` reads UI files (`.tsx`, `.jsx`, `.vue`, `.svelte`, `.html`, `.css`, `.scss`) line by line with the `on: [ui]` rules in `kit.yml`: `ui-placeholder`, `ui-emoji-label`, `ui-default-gradient`, `ui-gradient-text`, `ui-marketing`, and the tier 3 `ui-glass`, `ui-eyebrow`, `ui-chrome-glyph`.
+`kit slop` reads UI files line by line with the `on: [ui]` rules in `kit.d/slop.yml` (the file types are set in `go/internal/slop`): `ui-placeholder`, `ui-emoji-label`, `ui-default-gradient`, `ui-gradient-text`, `ui-marketing`, and the tier 3 `ui-glass`, `ui-eyebrow`, `ui-chrome-glyph`.
 
 `guard-tokens` blocks an edit that uses a token the project never defines: a `var(--x)` with no fallback, or a Tailwind v4 color shade outside the default palette and the project's `@theme`. A contrast claim needs a number, and `kit contrast <fg> <bg>` prints the ratio and the WCAG levels it passes. The claim verifier sends back a contrast, "matches the design", or "responsive" claim that no measurement or screenshot backs.
 
@@ -167,9 +169,17 @@ For `/unslop` on UI work, or before calling a UI change done:
 In claude.ai chat, nothing renders, so review the code. Check the pasted code against the project's design system or tokens, asking for them if they aren't in the conversation, then walk sections 3 to 9 against it. For each hit, ask the section 1 question; replace the default with a choice tied to the subject, or remove it. Name anything only a render could settle.
 -->
 
-5. Spend boldness in one place. One element is memorable; the rest is quiet. Remove one more decoration than feels necessary.
-6. Copy pass with section 10.
-7. Quality floor: visible keyboard focus, WCAG AA contrast (gradient text and gray on color fail most), reduced motion, ordered headings, line length, layout down to 320px. The full check is a WCAG 2.2 AA audit.
+5. Answer the four questions below, design quality and originality first. Claude scores well on the other two by default.
+6. Spend boldness in one place. One element is memorable; the rest is quiet. Remove one more decoration than feels necessary.
+7. Copy pass with section 10.
+8. Quality floor: visible keyboard focus, WCAG AA contrast (gradient text and gray on color fail most), reduced motion, ordered headings, line length, layout down to 320px. The full check is a WCAG 2.2 AA audit.
+
+| Criterion      | Question                                                                                                                      | On a no                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Design quality | "Does the design feel like a coherent whole rather than a collection of parts?"                                               | Name the parts that don't belong together     |
+| Originality    | "Is there evidence of custom decisions, or is this template layouts, library defaults, and AI-generated patterns?"            | Sections 3 to 9                               |
+| Craft          | "Technical execution: typography hierarchy, spacing consistency, color harmony, contrast ratios." Does each hold up?          | Sections 3 to 5, and the quality floor        |
+| Functionality  | "Can users understand what the interface does, find primary actions, and complete tasks without guessing?" Use it to find out | Name the task and where the user has to guess |
 
 Don't fix wave 1 by reaching for wave 2. Purple to cream is the same mistake.
 
@@ -185,4 +195,5 @@ Don't fix wave 1 by reaching for wave 2. Purple to cream is the same mistake.
 ## 14. Sources
 
 - Anthropic, frontend-design skill (github.com/anthropics/skills): the wave 2 looks, the eyebrow, the arrow after link labels, and gradient washes.
+- Anthropic, "Harness design for long-running apps": the four criteria in section 12, quoted, and their order.
 - Wikipedia, "Signs of AI writing": emoji in headings and promotional language (`ui-emoji-label`, `ui-marketing`).

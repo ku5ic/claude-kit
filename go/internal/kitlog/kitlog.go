@@ -16,7 +16,10 @@ import (
 )
 
 // The kit's logs, the skills log's events that mark a skill as only
-// surfaced or a Read of a skill reference, and a line's ts layout.
+// surfaced, a Read of a skill reference, or a compaction, the guards log's
+// event for a call auto mode denied, and a line's ts layout. An
+// injected-skill line is a load: SubagentStart put the SKILL.md in the
+// subagent's context.
 const (
 	Skills              = "skills"
 	Guards              = "guards"
@@ -24,6 +27,9 @@ const (
 	EventRequiredSkill  = "required-skill"
 	EventSuggestedSkill = "suggested-skill"
 	EventReferenceRead  = "reference-read"
+	EventCompacted      = "compacted"
+	EventInjectedSkill  = "injected-skill"
+	EventAutoDenied     = "auto-denied"
 	TimeLayout          = "2006-01-02T15:04:05Z"
 )
 
@@ -51,9 +57,9 @@ func (e Entry) Surfaced() bool {
 }
 
 // Loads is true for a skills log line that says a skill was loaded: not
-// surfaced, nor a reference read.
+// surfaced, a reference read, or a compaction.
 func (e Entry) Loads() bool {
-	return !e.Surfaced() && e.Event != EventReferenceRead
+	return !e.Surfaced() && e.Event != EventReferenceRead && e.Event != EventCompacted
 }
 
 // Line is one log line: a JSON object of pairs' keys and values in order,

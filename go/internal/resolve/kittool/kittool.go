@@ -51,6 +51,6 @@ func prints(path, want string) bool {
 // isNewgrp is true for an sg that links to shadow-utils' newgrp, which is
 // told apart without running it.
 func isNewgrp(path string) bool {
-	real, err := filepath.EvalSymlinks(path)
-	return err == nil && filepath.Base(real) == "newgrp"
+	resolved, err := filepath.EvalSymlinks(path)
+	return err == nil && filepath.Base(resolved) == "newgrp"
 }

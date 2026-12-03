@@ -20,7 +20,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/hooks"
-	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
@@ -36,7 +35,7 @@ const usage = `usage: kit explain <what> ...
 `
 
 // Run dispatches kit explain.
-func Run(paths config.Paths, cfg *config.Config, cwd, home string, args []string, stdout, stderr io.Writer) int {
+func Run(paths config.Paths, cfg *config.Config, cwd, home, shell string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -47,7 +46,7 @@ func Run(paths config.Paths, cfg *config.Config, cwd, home string, args []string
 			fmt.Fprint(stderr, usage)
 			return 2
 		}
-		return bash(paths, cfg, cwd, home, args[1], stdout)
+		return bash(paths, cfg, cwd, home, shell, args[1], stdout)
 	case "edit":
 		if len(args) < 2 || len(args) > 4 || len(args) == 4 && args[2] != "Grep" {
 			fmt.Fprint(stderr, usage)
@@ -101,12 +100,12 @@ func verdict(w io.Writer, name string, err error, h *hook.Hook) {
 	fmt.Fprintf(w, "%s: pass\n", name)
 }
 
-func bash(paths config.Paths, cfg *config.Config, cwd, home, command string, w io.Writer) int {
+func bash(paths config.Paths, cfg *config.Config, cwd, home, shell, command string, w io.Writer) int {
 	fmt.Fprintln(w, "parsed (inner substitutions first, as they run):")
-	for i, seg := range bashguard.Segments(command) {
-		var calls []string
+	for i, seg := range bashguard.Segments(command, shell) {
+		calls := make([]string, 0, len(seg.Calls))
 		for _, c := range seg.Calls {
-			var words []string
+			words := make([]string, 0, len(c.Words)+len(c.Redirs))
 			for _, word := range c.Words {
 				words = append(words, fmt.Sprintf("%q", word.Value))
 			}
@@ -121,6 +120,7 @@ func bash(paths config.Paths, cfg *config.Config, cwd, home, command string, w i
 		h := dryHook(paths, cfg, home, s.Name, map[string]any{
 			"tool_name": "Bash", "cwd": cwd, "tool_input": map[string]any{"command": command},
 		})
+		h.Shell = shell
 		verdict(w, s.Name, s.Check(h), h)
 	}
 	return 0
@@ -159,15 +159,7 @@ func stop(paths config.Paths, cfg *config.Config, cwd, home string, files []stri
 		return 1
 	}
 	if len(files) == 0 {
-		// The hook is silent on a pass: its last report says what ran and what was skipped.
-		for _, last := range []struct{ name, path string }{
-			{"stop-checks", cache.StopReport(paths.CacheDir(), root)},
-			{"per-edit", cache.EditReport(paths.CacheDir(), root)},
-		} {
-			if report, err := os.ReadFile(last.path); err == nil {
-				fmt.Fprintf(w, "last %s run:\n%s\n\n", last.name, strings.TrimRight(string(report), "\n"))
-			}
-		}
+		lastReports(w, paths.CacheDir(), root)
 		files = changedFiles(root)
 		if len(files) == 0 {
 			fmt.Fprintln(w, "no changed files; name some: kit explain stop <file>...")
@@ -181,37 +173,56 @@ func stop(paths config.Paths, cfg *config.Config, cwd, home string, files []stri
 	p := enforce.Stop(cfg, enforce.Options{Root: root, CacheDir: paths.CacheDir(), Home: home}, abs)
 	claimed := map[string]bool{}
 	for _, g := range p.Gates {
-		fmt.Fprintln(w, g.Label)
-		if g.Skip != "" {
-			fmt.Fprintf(w, "  skip     %s\n", g.Skip)
-			continue
-		}
-		fmt.Fprintf(w, "  runs in  %s\n", fsx.Rel(root, g.Dir))
-		for _, f := range g.Files {
-			claimed[f] = true
-			fmt.Fprintf(w, "  file     %s\n", fsx.Rel(root, f))
-		}
-		fmt.Fprintf(w, "  command  %s\n", g.Command())
-		for _, bin := range g.Bins {
-			fmt.Fprintf(w, "  source   %s (%s)\n", bin.Path, bin.Source)
-		}
-		blocks := "any failure"
-		if g.LintLike() {
-			blocks = "findings on changed lines"
-		}
-		fmt.Fprintf(w, "  blocks   %s\n", blocks)
-		fmt.Fprintf(w, "  verdict  %s\n", g.Verdict)
+		printGate(w, root, g, claimed)
 	}
 	for i, f := range files {
 		switch {
 		case claimed[fsx.PhysicalPath(abs[i])]:
-		case project.IsScratch(paths, abs[i]):
+		case paths.IsScratch(abs[i]):
 			fmt.Fprintf(w, "unclaimed  %s (in scratch: no check or formatter runs there)\n", f)
 		default:
 			fmt.Fprintf(w, "unclaimed  %s (no check applies, or the file is ignored, deleted, or outside the repo)\n", f)
 		}
 	}
 	return 0
+}
+
+// lastReports writes the Stop hook's and the per-edit check's last
+// reports: the hook is silent on a pass, so they say what ran and what was
+// skipped.
+func lastReports(w io.Writer, cacheDir, root string) {
+	for _, last := range []struct{ name, path string }{
+		{"stop-checks", cache.StopReport(cacheDir, root)},
+		{"per-edit", cache.EditReport(cacheDir, root)},
+	} {
+		if report, err := os.ReadFile(last.path); err == nil {
+			fmt.Fprintf(w, "last %s run:\n%s\n\n", last.name, strings.TrimRight(string(report), "\n"))
+		}
+	}
+}
+
+// printGate writes how g runs, and marks its files in claimed.
+func printGate(w io.Writer, root string, g enforce.Gate, claimed map[string]bool) {
+	fmt.Fprintln(w, g.Label)
+	if g.Skip != "" {
+		fmt.Fprintf(w, "  skip     %s\n", g.Skip)
+		return
+	}
+	fmt.Fprintf(w, "  runs in  %s\n", fsx.Rel(root, g.Dir))
+	for _, f := range g.Files {
+		claimed[f] = true
+		fmt.Fprintf(w, "  file     %s\n", fsx.Rel(root, f))
+	}
+	fmt.Fprintf(w, "  command  %s\n", g.Command())
+	for _, bin := range g.Bins {
+		fmt.Fprintf(w, "  source   %s (%s)\n", bin.Path, bin.Source)
+	}
+	blocks := "any failure"
+	if g.LintLike() {
+		blocks = "findings on changed lines"
+	}
+	fmt.Fprintf(w, "  blocks   %s\n", blocks)
+	fmt.Fprintf(w, "  verdict  %s\n", g.Verdict)
 }
 
 // changedFiles is every modified or untracked file in the working tree.

@@ -1,6 +1,6 @@
 ---
 name: report-format
-description: Load before writing an audit, review, or dependency report.
+description: Report format for audits, reviews, and dependency runs: sections, finding shape, severity rubric, and runtime checks. Load before writing one.
 user-invocable: false
 ---
 
@@ -78,7 +78,7 @@ The reader skims and may stop after the TL;DR. This section holds for every repo
 
 ## Runtime checks
 
-An `audit-*` skill that dispatched `kit:auditor` runs these after its report, in the main session, since the auditor can't ask. A report with nothing under "Needs a runtime check" skips them.
+An `audit-*` skill runs these after its report, in the main session, since an auditor can't ask. A report with nothing under "Needs a runtime check" skips them.
 
 1. Name the command that runs each item: the project's own first (a test task, its axe or Storybook a11y run, a benchmark script), then the one the audit's references or the stack's pattern skill name.
 2. Offer only a check that reads: `tofu plan`, axe on a page already running, `actionlint`, a benchmark on this machine. Never an `apply`, an install, a config change, a deploy, or load on a shared target.

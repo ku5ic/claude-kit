@@ -38,15 +38,23 @@ func rootKey(cfg *config.Config, root string) string {
 	return cache.RootKey(root) + "." + cfg.Tag
 }
 
-// configTime is the newest mtime of kit.yml, the overlay, and settings.json
-// (the /config options): a cache older than it was built from a stale config.
+// configTime is the newest mtime of kit.yml, kit.d/ and each file in it,
+// the overlay, and settings.json (the /config options): a cache older than
+// it was built from a stale config. kit.d/'s own mtime counts a deleted file.
 func configTime(paths config.Paths) int64 {
-	return max(mtime(paths.Base), mtime(paths.Overlay), mtime(paths.Settings))
+	newest := max(mtime(paths.Overlay), mtime(paths.Settings))
+	for _, f := range paths.BaseFiles() {
+		newest = max(newest, mtime(f))
+	}
+	if info, err := os.Stat(paths.BaseDir()); err == nil {
+		newest = max(newest, info.ModTime().Unix())
+	}
+	return newest
 }
 
 // refresh regenerates the cache when it is missing, empty, or older than
-// a language manifest at root, kit.yml itself (its dependency_skills name
-// what the report lists), or the gap-fill cache its package managers come
+// a language manifest at root, the config (kit.d/skills.yml's
+// dependency_skills name what the report lists), or the gap-fill cache its package managers come
 // from. Times compare in whole seconds, as stat(1) did, so a cache written
 // in the same second as kit.yml still counts as fresh; gap-fill's answers,
 // which land in the background moments after a session starts, compare in
@@ -55,7 +63,9 @@ func refresh(paths config.Paths, cfg *config.Config, root, file string) bool {
 	newest := configTime(paths)
 	for _, lang := range sources.Languages {
 		for _, name := range lang.Manifests {
-			newest = max(newest, mtime(filepath.Join(root, name)))
+			for _, path := range fsx.FilesIn(root, name) {
+				newest = max(newest, mtime(path))
+			}
 		}
 	}
 
@@ -260,7 +270,7 @@ func (c Context) RequiredBlock(gated bool) string {
 	}
 	how := "Each loads through the Skill tool."
 	if gated {
-		how = "The rules gate denies every other tool call until each loads through the Skill tool."
+		how = "The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md."
 	}
 	return "\n<required-skills>\nThis session's rules are in these skills: " + strings.Join(c.Required, ", ") + ". " + how + "\n" +
 		requiredReferences + "\n</required-skills>\n"
@@ -299,7 +309,7 @@ func SkillsEnforced(cfg *config.Config) bool {
 func FileMapSkills(rules []config.SkillFileRule, path string) []string {
 	var out []string
 	for _, rule := range rules {
-		target := ""
+		var target string
 		switch rule.On {
 		case "basename":
 			target = filepath.Base(path)

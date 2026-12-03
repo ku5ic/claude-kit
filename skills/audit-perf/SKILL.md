@@ -2,7 +2,6 @@
 name: audit-perf
 description: Performance audit of a file, directory, or area, for costs a static read can find
 argument-hint: "<file, directory, area name, or a link to an external tracker/doc>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
 ---
@@ -20,7 +19,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then dispatch the auditor agent (subagent_type: kit:auditor, foreground) with this file's procedure and the resolved arguments. It writes the report. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
 
 ## Procedure
 
@@ -48,13 +47,6 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 - Missing indexes on filtered or ordered columns (static inference from query shape)
 - Serialization cost: deep nesting, recursive expansion
 - Cache misuse: caching with key collisions, caching before query filtering
-
-### General
-
-- Unbounded loops
-- Accidental O(n^2) via nested iteration over the same collection
-- Reading a whole file when streaming is possible
-- Blocking operations in request path
 
 ## Proof
 
@@ -92,8 +84,6 @@ Load the report-format skill and use its format. Write to the path `kit scratch-
 
 - The static review runs nothing. Only the Runtime checks run measurements, after the user's yes, and a claim of a measured cost cites its run.
 - A finding whose cost a measurement could confirm names that measurement under "Needs a runtime check".
-- Flag what to measure, not what to assume.
-- Ignore micro-optimizations that change code without measurable benefit.
-- A pattern that repeats across the codebase as an established choice is not N separate findings; note it once against the shared source and list the consuming locations.
+- A pattern that repeats across the codebase and is a finding under line 30 is one finding against the shared source, with the consuming locations listed, never N separate ones.
 
 Arguments: `$ARGUMENTS`

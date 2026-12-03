@@ -13,6 +13,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
@@ -46,25 +47,32 @@ func VerifyClaims(h *hook.Hook) error {
 	}
 	switch p.String(hook.KeyHookEventName) {
 	case "SubagentStop":
-		// The marker, not stop_hook_active, ends the retry: a stop that
-		// follows subagent-slop's block is this check's first.
-		marker := handbackMarker(h, cache.Claims)
-		if marker == "" && p.Bool(hook.KeyStopHookActive) || marker != "" && fsx.IsFile(marker) {
-			return nil
-		}
-		u := unconfirmed(h, p.String(hook.KeyLastAssistantMessage), agentTranscript(p), "subagent report")
-		if len(u) == 0 {
-			// Best effort: without it, the next stop checks again.
-			if marker != "" && !h.DryRun {
-				_ = fsx.WriteAtomic(marker, []byte(seenMark), 0o644)
-			}
-			return nil
-		}
-		if marker == "" || markOnce(h, marker, []byte(seenMark), "claims") {
-			return h.Block(claimsMessage("your report", u, sendBack), "claims")
-		}
+		return verifyStop(h)
 	case "PreToolUse":
 		return verifyToolInput(h)
+	}
+	return nil
+}
+
+// verifyStop checks a subagent's report at its stop. The marker, not
+// stop_hook_active, ends the retry: a stop that follows subagent-slop's
+// block is this check's first. A clean report's marker is best effort:
+// without it, the next stop checks again.
+func verifyStop(h *hook.Hook) error {
+	p := h.Payload
+	marker := handbackMarker(h, cache.Claims)
+	if marker == "" && p.Bool(hook.KeyStopHookActive) || marker != "" && fsx.IsFile(marker) {
+		return nil
+	}
+	u := unconfirmed(h, p.String(hook.KeyLastAssistantMessage), agentTranscript(p), "subagent report")
+	if len(u) == 0 {
+		if marker != "" && !h.DryRun {
+			_ = fsx.WriteAtomic(marker, []byte(seenMark), 0o644)
+		}
+		return nil
+	}
+	if marker == "" || markOnce(h, marker, []byte(seenMark), "claims") {
+		return h.Block(claimsMessage("your report", u, sendBack), "claims")
 	}
 	return nil
 }
@@ -98,7 +106,7 @@ func verifyToolInput(h *hook.Hook) error {
 		}
 	case slices.Contains(filePathTools, tool):
 		path := p.FilePath()
-		if !scratchReport(h, path, checkedReports...) || !atScratchRoot(h, path) {
+		if !scratchReport(h, path, checkedReports...) || !atScratchRoot(h.Paths, path) {
 			return nil
 		}
 		_, after, ok := written(p, path)
@@ -158,7 +166,7 @@ func CheckBashReports(h *hook.Hook, written []string) error {
 	var reasons []string
 	seen := map[string]bool{}
 	for _, path := range written {
-		if seen[path] || !scratchReport(h, path, checkedReports...) || !atScratchRoot(h, path) {
+		if seen[path] || !scratchReport(h, path, checkedReports...) || !atScratchRoot(h.Paths, path) {
 			continue
 		}
 		seen[path] = true
@@ -266,7 +274,7 @@ func bashEdits(h *hook.Hook) map[string][]string {
 // isCode is true for a file a claim can be about: outside scratch and the
 // plan dir.
 func isCode(h *hook.Hook, file string) bool {
-	return file != "" && !project.IsScratch(h.Paths, file) && !fsx.Within(project.PlanDir(h.Paths, h.Payload.Cwd()), file)
+	return file != "" && !h.Paths.IsScratch(file) && !fsx.Within(project.PlanDir(h.Paths, h.Payload.Cwd()), file)
 }
 
 // statementKey is a checked statement's line in the session's record.
@@ -387,11 +395,12 @@ func agentTranscript(p *hook.Payload) string {
 }
 
 // checkedReports are the scratch report kinds whose claims are checked:
-// every skill's but unslop's, the user's own draft, and prompt's.
+// every skill's and agent's but unslop's, the user's own draft, prompt's,
+// and skill's, a folder of research reports below the scratch root.
 var checkedReports = []string{
-	"explore", "debug", "review", "session", "deps", "pr-review", "plan-critique",
+	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
 	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",
-	"flags", "readiness", "tests", "tokens",
+	"flags", "readiness", "skills", "tests", "tokens",
 	"challenge", "contract", "evaluate", "from-design", "history", "impact", "migrate", "tour", "visual",
 	"incident", "launch", "pr-description", "pr-reply", "queue", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
 }
@@ -399,9 +408,10 @@ var checkedReports = []string{
 // atScratchRoot is true for a file directly in a scratch dir, where
 // `kit scratch-dir <kind> <slug>` puts a report; a report's raw files sit
 // a level down.
-func atScratchRoot(h *hook.Hook, path string) bool {
+func atScratchRoot(paths config.Paths, path string) bool {
 	dir := filepath.Dir(filepath.Clean(path))
-	return dir == h.Paths.ScratchHome() || strings.HasSuffix(dir, "/.claude/scratch")
+	root, ok := paths.ScratchRoot(dir)
+	return ok && root == dir
 }
 
 // scratchReport is true for a report of one of kinds in scratch, the files
@@ -409,6 +419,6 @@ func atScratchRoot(h *hook.Hook, path string) bool {
 func scratchReport(h *hook.Hook, path string, kinds ...string) bool {
 	base := filepath.Base(path)
 	name := strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
-	return path != "" && project.IsScratch(h.Paths, path) && strings.EqualFold(filepath.Ext(base), ".md") &&
+	return path != "" && h.Paths.IsScratch(path) && strings.EqualFold(filepath.Ext(base), ".md") &&
 		slices.ContainsFunc(kinds, func(kind string) bool { return name == kind || strings.HasPrefix(name, kind+"-") })
 }

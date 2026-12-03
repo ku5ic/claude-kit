@@ -305,15 +305,54 @@ func TestStopPlanDone(t *testing.T) {
 		e.turn("Edit", e.plan(done))
 		e.stop(false).Want(t, 0)
 	})
-	t.Run("a review that was stopped, or hasn't finished, doesn't count", func(t *testing.T) {
+	t.Run("a review still running since the last edit counts; one that was stopped doesn't", func(t *testing.T) {
 		t.Parallel()
 		e := stopSetup(t)
 		e.turn("Edit", e.path("a.ts"))
 		e.review()
 		e.turn("Edit", e.plan(done))
-		e.stop(false).Want(t, 2)
+		e.stop(false).Want(t, 0)
 		e.finish("<tool-use-id>toolu_r1</tool-use-id>", "killed")
 		e.turn("Edit", e.plan(done))
+		e.stop(false).Want(t, 2)
+	})
+	t.Run("a review cut off at its turn limit doesn't count, though its notice says completed", func(t *testing.T) {
+		t.Parallel()
+		e := stopSetup(t)
+		e.turn("Edit", e.path("a.ts"))
+		e.review()
+		e.line(map[string]any{"type": "attachment", "attachment": map[string]any{"type": "queued_command",
+			"prompt": "<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_r1</tool-use-id>\n<status>completed</status>\n" +
+				"<result>NOTE: this agent stopped at its 40-turn limit before finishing.</result>\n</task-notification>"}})
+		e.turn("Edit", e.plan(done))
+		e.stop(false).Want(t, 2)
+	})
+	t.Run("a stopped review's notice is read when another agent's notice comes first in the same entry", func(t *testing.T) {
+		t.Parallel()
+		e := stopSetup(t)
+		e.turn("Edit", e.path("a.ts"))
+		e.review()
+		e.line(map[string]any{"type": "attachment", "attachment": map[string]any{"type": "queued_command",
+			"prompt": "<task-notification>\n<task-id>b2</task-id>\n<tool-use-id>toolu_other</tool-use-id>\n<status>completed</status>\n</task-notification>\n" +
+				"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_r1</tool-use-id>\n<status>killed</status>\n</task-notification>"}})
+		e.turn("Edit", e.plan(done))
+		e.stop(false).Want(t, 2)
+	})
+	t.Run("edits to the files a review's report cites are its fixes; one to another file isn't", func(t *testing.T) {
+		t.Parallel()
+		e := stopSetup(t)
+		e.turn("Edit", e.path("a.ts"))
+		e.review()
+		e.finish("<tool-use-id>toolu_r1</tool-use-id>", "completed")
+		report := e.path(".claude/scratch/review-x.md")
+		testutil.Write(t, report, "1. `a.ts:1` drops the error.\n")
+		e.edit("Write", report, false)
+		e.turn("Edit", e.path("a.ts"))
+		e.start()
+		e.bash("toolu_b1", e.repo, func() { testutil.Write(t, e.path("a.ts"), "fixed\n") })
+		e.turn("Edit", e.plan(done))
+		e.stop(false).Want(t, 0)
+		e.turn("Edit", e.path("b.ts"), e.plan(done))
 		e.stop(false).Want(t, 2)
 	})
 	t.Run("an edit made while the review ran needs a new one", func(t *testing.T) {
@@ -489,6 +528,18 @@ func TestStopReadsTheTranscriptOnce(t *testing.T) {
 			t.Fatal("the other transcript isn't longer than the read")
 		}
 		e.stop(false).Want(t, 2)
+	})
+	t.Run("a mid-turn read for review-pick leaves Stop the whole turn", func(t *testing.T) {
+		t.Parallel()
+		e := stopSetup(t)
+		e.turn("Edit", e.path("a.ts"))
+		e.k.run("review-pick", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": e.repo,
+			"transcript_path": e.transcript, "tool_name": "Edit", "tool_input": map[string]any{"file_path": e.path("b.ts")}}).Allowed(t)
+		e.edit("Edit", e.path("b.ts"), false)
+		e.stop(false).Want(t, 0)
+		if got := e.checked(); !strings.Contains(got, "a.ts") || !strings.Contains(got, "b.ts") {
+			t.Errorf("Stop checked %q, want both the turn's early a.ts and its later b.ts", got)
+		}
 	})
 	t.Run("a garbled saved read is read whole", func(t *testing.T) {
 		t.Parallel()
@@ -923,6 +974,14 @@ func TestReviewReport(t *testing.T) {
 		stop(e, false).Want(t, 0)
 		ask(e, "AskUserQuestion").Allowed(t)
 	})
+	t.Run("a report Write sent beside the AskUserQuestion, its result not in yet, lets it through", func(t *testing.T) {
+		t.Parallel()
+		e := finished(t)
+		e.line(testutil.UserPrompt("write it up"))
+		e.line(testutil.ToolUse("toolu_w", "Write", map[string]any{"file_path": report(e)}))
+		e.line(testutil.ToolUse("toolu_q", "AskUserQuestion", map[string]any{}))
+		ask(e, "AskUserQuestion").Allowed(t)
+	})
 	t.Run("a report Write another guard denied doesn't count", func(t *testing.T) {
 		t.Parallel()
 		e := finished(t)
@@ -1039,8 +1098,14 @@ func TestReviewPick(t *testing.T) {
 		agent("general-purpose").Denied(t)
 		agent("kit:claim-checker").Allowed(t)
 		agent("Explore").Allowed(t)
+		workflow := func() result {
+			return e.k.run("review-pick", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": e.repo,
+				"transcript_path": e.transcript, "tool_name": "Workflow", "tool_input": map[string]any{"script": "await agent('fix it')"}})
+		}
+		workflow().Denied(t)
 		typed(e, "fix the first one")
 		agent("kit:tester").Allowed(t)
+		workflow().Allowed(t)
 	})
 	t.Run("a --fix review holds nothing, typed or by the Skill tool", func(t *testing.T) {
 		t.Parallel()

@@ -5,33 +5,17 @@ description: Git patterns for Conventional Commits, rebase, reflog recovery, bis
 
 # Git Patterns
 
-Review checklist and the git behaviors that are easy to get wrong. Command syntax is in the man pages.
+Default assumption: Git 2.56 and Conventional Commits 1.0.0, per the Git release notes and the Conventional Commits specification.
 
-## Conventional Commits
+A row applies when `git --version` is at least its version. A 3.0 row is scheduled and applies once 3.0 ships.
 
-- Match the project's existing style before assuming Conventional Commits (`skills/kit-rules/reference/workflow.md`).
-- Message shape: `<type>[optional scope]: <description>`, then an optional body and optional footers, each after a blank line.
-- `feat` bumps MINOR, `fix` bumps PATCH, and every other type (`docs`, `style`, `refactor`, `perf`, `test`, `chore`, `ci`) bumps nothing.
-- A breaking change: put `!` after the type or scope, or add a `BREAKING CHANGE:` footer. Either one bumps MAJOR.
+## Reference files
 
-## Reach for these
+Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Situation                                | Tool                                                                                   |
-| ---------------------------------------- | -------------------------------------------------------------------------------------- |
-| Commits lost after a bad rebase or reset | `git reflog`, then branch off `HEAD@{n}`                                               |
-| Each commit in a series must build       | `exec` lines in the `rebase -i` todo, such as `exec make test`                         |
-| Hunting the commit that broke something  | `git bisect run <cmd>`; exit 0 means good, 125 means skip                              |
-| Reviewing a branch mid-edit on another   | `git worktree add <dir> <branch>`                                                      |
-| Fixups for already-staged hunks          | `git absorb` (`skills/kit-rules/reference/tooling.md`), not a hand-written `rebase -i` |
-| A file is ignored and you can't see why  | `git check-ignore -v <path>`, which names the rule and its source line                 |
-| Force-pushing your own remote branch     | `git push --force-with-lease --force-if-includes`                                      |
-
-## Anti-patterns
-
-- Force-pushing to a shared branch: `failure`. Follow `skills/kit-rules/reference/workflow.md` section 1.
-- A committed secret: `failure`. Rotate it, per security-patterns' `reference/secrets.md`; `git rm` leaves it in history.
-- Merging `main` into a feature branch again and again to stay current: `warning`. Run `git rebase main` on the feature branch.
-- Squashing a merge commit into a feature commit: `warning`. Rebase onto `main` first, without `--rebase-merges`, then squash.
-- Committing with `--no-verify`: `warning`. Use it only when you know which hook blocks you and why skipping it is safe this once.
-- `git reset --hard` as a routine undo: `warning`. Use `git reset --soft HEAD~1`, which keeps the changes staged.
-- A new repo with no `.gitignore` patterns for secret files: `info`. Add patterns such as `.env` and `*.key` before any other work.
+| Before                                                                                                                                                                                         | Read                                                     |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Upgrading git, or scripting a git command                                                                                                                                                      | [reference/upgrades.md](reference/upgrades.md)           |
+| Any commit, rebase, push, reset, stash, or history rewrite, or reading history across a path                                                                                                   | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a commit message, fixing up or testing commits in a rebase, force-pushing your own branch, finding the ignore rule for a path, recovering lost commits, bisecting, or using a worktree | [reference/practices.md](reference/practices.md)         |
+| Configuring commitlint, gitleaks, or git's own safety settings                                                                                                                                 | [reference/tooling.md](reference/tooling.md)             |

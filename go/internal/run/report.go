@@ -131,7 +131,7 @@ func passLine(labels []string) string {
 		}
 		kinds[sub] = append(kinds[sub], l)
 	}
-	var parts []string
+	parts := make([]string, 0, len(subs))
 	for _, sub := range subs {
 		var names []string
 		count := map[string]int{}

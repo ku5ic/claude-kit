@@ -2,6 +2,7 @@ package enforce
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -83,9 +84,7 @@ func (e *env) answer() {
 	for _, entry := range entries {
 		if v, ok := e.verdicts[entry.Name]; ok {
 			a := map[string]any{"id": gapfill.Key(entry), "mutates": false}
-			for k, val := range v {
-				a[k] = val
-			}
+			maps.Copy(a, v)
 			answers = append(answers, a)
 		}
 	}

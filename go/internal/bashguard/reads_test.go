@@ -39,7 +39,7 @@ func TestReadTargets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := ReadTargets(tc.cmd, "/home/nobody", dir); !slices.Equal(got, tc.want) {
+			if got := ReadTargets(tc.cmd, "/home/nobody", dir, ""); !slices.Equal(got, tc.want) {
 				t.Errorf("ReadTargets(%q) = %q, want %q", tc.cmd, got, tc.want)
 			}
 		})
@@ -78,7 +78,7 @@ func TestOnlyReads(t *testing.T) {
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			t.Parallel()
-			segs, _ := parseAll(tc.cmd)
+			segs, _ := parseAll(tc.cmd, "")
 			if got := onlyReads(segs); got != tc.want {
 				t.Errorf("onlyReads(%q) = %v, want %v", tc.cmd, got, tc.want)
 			}
@@ -100,6 +100,9 @@ func TestWriteTargets(t *testing.T) {
 	}{
 		{"a > target", "echo K=1 > .env", []string{at(".env")}},
 		{"a >> target, ~ expanded", "echo k >> ~/.ssh/authorized_keys", []string{"/home/nobody/.ssh/authorized_keys"}},
+		{"a pinned HOME moves $HOME", "export HOME=/s/h; printf x > \"$HOME/.k.yml\"", []string{"/s/h/.k.yml"}},
+		{"a pinned variable is its path", "V=/s; cd $V && echo x > $V/a", []string{"/s/a"}},
+		{"a HOME set twice isn't pinned", "HOME=/s/h; HOME=/t; echo x > ~/.k.yml", []string{"/home/nobody/.k.yml"}},
 		{"a redirect alone", "> .env", []string{at(".env")}},
 		{"a compound command's redirect", "{ echo x; } > ci.yml", []string{at("ci.yml")}},
 		{"an fd duplication is no file", "echo x >&2", nil},
@@ -118,11 +121,16 @@ func TestWriteTargets(t *testing.T) {
 		{"sed -f's script file is no write", "sed -i -e s/a/b/ -f fix.sed a.txt b.txt", []string{at("a.txt"), at("b.txt")}},
 		{"sed --expression= is no file", "sed -i --expression=s/a/b/ a.txt", []string{at("a.txt")}},
 		{"a write after cd lands in the new directory", "cd / && echo x > /tmp/w", []string{"/tmp/w"}},
+		{"a cd in a subshell moves the rest of it", "(cd wf && echo x > a)", []string{at("wf/a")}},
+		{"a subshell's cd ends with it", "(cd wf); echo x > a", []string{at("a")}},
+		{"a nested subshell's cd ends before its parent's write", "(cd wf; (cd /tmp); echo x > a)", []string{at("wf/a")}},
+		{"a backgrounded cd moves nothing after it", "cd wf & echo x > a", []string{at("a")}},
+		{"a cd ending a pipeline moves zsh, not bash: both count", "echo | cd wf; echo x > a", []string{at("a"), at("wf/a")}},
 		{"a reader writes nothing", "cat .env.example", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := WriteTargets(tc.cmd, "/home/nobody", dir); !slices.Equal(got, tc.want) {
+			if got := WriteTargets(tc.cmd, "/home/nobody", dir, ""); !slices.Equal(got, tc.want) {
 				t.Errorf("WriteTargets(%q) = %q, want %q", tc.cmd, got, tc.want)
 			}
 		})

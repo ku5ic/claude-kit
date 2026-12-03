@@ -2,7 +2,6 @@
 name: pr-review
 description: Turn this session's review findings on someone else's PR into a draft review with inline comments
 argument-hint: "<PR number or URL> [report path]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(gh pr view *)
   - Bash(gh pr diff *)
@@ -29,6 +28,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Before                                 | Read                                                   |
 | -------------------------------------- | ------------------------------------------------------ |
 | Deciding which findings earn a comment | [reference/review-scope.md](reference/review-scope.md) |
+| Write the draft file                   | [reference/draft.md](reference/draft.md)               |
 
 ## Inputs
 
@@ -53,7 +53,7 @@ For every finding, before drafting:
 
 ## Anchor each point
 
-- Line: an inline comment on the new side, on a line inside the diff. Take the line number from `git show <sha>:<file>`, never from hunk offsets, since a new or renamed file shows as "new file" in a pathspec-limited `git diff`. Confirm the line falls inside a hunk of the PR's diff.
+- Line: an inline comment on the new side, on a line inside the diff. Take the line number from `git show <sha>:<file>`, never from hunk offsets, since a new or renamed file shows as "new file" in a pathspec-limited `git diff`. Confirm the line falls inside a hunk of the PR's diff. A point on a line outside every hunk goes in the summary comment, naming `file:line`, and isn't anchored.
 - File: a point about a file's location or name is a file-level comment.
 - None: a point with no line, like cases to try, goes in the summary comment.
 
@@ -65,28 +65,10 @@ The summary comment opens with one line pointing at the inline comments, then on
 
 ## Write the draft file
 
-Write it to the path `kit scratch-dir pr-review <n>` prints. Inline comments go most important first.
+Write it to the path `kit scratch-dir pr-review <n>` prints. Inline comments go most important first. The shape is [reference/draft.md](reference/draft.md).
 
-```markdown
-<draft header from `skills/pr-publish/SKILL.md`>
-
-## Summary comment (main thread)
-
-<summary body>
-
-## Inline comments
-
-### [<path>:<line>](<link to the line at the head>)
-
-<body>
-
-### [<path> (file)](<link to the file at the head>)
-
-<body>
-```
-
-The links take the shape `skills/code-host-patterns` gives. Reply with the file path, the comment count, the dropped points with the reason, and one next action: review the file, then `/pr-publish <n>`. Post nothing.
+The template's links take the shape `skills/code-host-patterns` gives. Reply with the file path, the comment count, the dropped points with the reason, and one next action: review the file, then `/pr-publish <n>`. Post nothing.
 
 ## Review loop
 
-The user edits the file or asks for changes; apply them with Edit. Deleting a section skips that comment. The file is ready for `publish` once the user says it's approved.
+The user edits the file or asks for changes; apply them with Edit. Deleting a section skips that comment. The file is ready for `/pr-publish` once the user says it's approved.

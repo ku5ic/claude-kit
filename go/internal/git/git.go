@@ -3,10 +3,13 @@
 package git
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -91,6 +94,78 @@ func Ignored(dir string, paths []string) map[string]bool {
 	return ignored
 }
 
+// Blobs is the content of each blob spec, "<tree>:<path>" as cat-file names
+// one, read by a single git process; a spec git can't find has no entry.
+// A spec holding a newline, which the batch protocol can't carry, and every
+// spec past a failed batch read are read on their own.
+func Blobs(dir string, specs []string) map[string]string {
+	blobs := map[string]string{}
+	var batch []string
+	for _, spec := range specs {
+		if !strings.Contains(spec, "\n") {
+			batch = append(batch, spec)
+		} else {
+			readBlob(dir, spec, blobs)
+		}
+	}
+	if len(batch) == 0 {
+		return blobs
+	}
+	cmd := Command(dir, "cat-file", "--batch")
+	cmd.Stdin = strings.NewReader(strings.Join(batch, "\n") + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		out = nil
+	}
+	r := bufio.NewReader(bytes.NewReader(out))
+	for i, spec := range batch {
+		if !readBatched(r, spec, blobs) {
+			for _, rest := range batch[i:] {
+				readBlob(dir, rest, blobs)
+			}
+			break
+		}
+	}
+	return blobs
+}
+
+// readBlob puts spec's blob in blobs, read by its own git call; a spec git
+// can't find gets no entry.
+func readBlob(dir, spec string, blobs map[string]string) {
+	if out, err := Output(dir, "cat-file", "blob", spec); err == nil {
+		blobs[spec] = out
+	}
+}
+
+// readBatched reads spec's entry from a cat-file --batch output into blobs;
+// false when the output ends or breaks before it.
+func readBatched(r *bufio.Reader, spec string, blobs map[string]string) bool {
+	header, err := r.ReadString('\n')
+	if err != nil {
+		return false
+	}
+	if strings.HasSuffix(header, " missing\n") || strings.HasSuffix(header, " ambiguous\n") {
+		return true
+	}
+	// "<oid> <type> <size>", then the content and a newline.
+	fields := strings.Fields(header)
+	if len(fields) != 3 {
+		return false
+	}
+	size, err := strconv.Atoi(fields[2])
+	if err != nil {
+		return false
+	}
+	data := make([]byte, size+1)
+	if _, err := io.ReadFull(r, data); err != nil {
+		return false
+	}
+	if fields[1] == "blob" {
+		blobs[spec] = string(data[:size])
+	}
+	return true
+}
+
 var toplevels sync.Map // dir -> its work tree's root, "" outside one
 
 // Toplevel is the root of the git work tree holding dir, "" outside one;
@@ -150,13 +225,18 @@ func Status(dir string, allUntracked bool) ([]Change, error) {
 	return changes, nil
 }
 
+// GitDir is the absolute git dir of the repo holding dir, as git finds it.
+func GitDir(dir string) (string, error) {
+	return Line(dir, "rev-parse", "--absolute-git-dir")
+}
+
 // Snapshot is a tree object holding dir's working tree as it is now,
 // tracked and untracked files alike, ignored ones left out: two snapshots
 // are equal only when no such file's content changed. It stages into a temp
 // index seeded from the real one, so only changed files are rehashed, and
 // the real index is never touched.
 func Snapshot(dir string) (string, error) {
-	gitDir, err := Line(dir, "rev-parse", "--absolute-git-dir")
+	gitDir, err := GitDir(dir)
 	if err != nil {
 		return "", err
 	}
@@ -168,15 +248,15 @@ func Snapshot(dir string) (string, error) {
 	// No index yet (a repo with nothing staged) leaves none to seed: git
 	// reads a missing index as empty, and an empty file as corrupt.
 	tmp := filepath.Join(tmpDir, "index")
-	real := filepath.Join(gitDir, "index")
-	switch index, err := os.ReadFile(real); {
+	resolved := filepath.Join(gitDir, "index")
+	switch index, err := os.ReadFile(resolved); {
 	case err == nil:
 		if err := os.WriteFile(tmp, index, 0o600); err != nil {
 			return "", err
 		}
 		// Git rehashes an entry no older than the index file (a racy one);
 		// a copy dated now would make it trust a same-size rewrite's stat.
-		info, err := os.Stat(real)
+		info, err := os.Stat(resolved)
 		if err == nil {
 			err = os.Chtimes(tmp, info.ModTime(), info.ModTime())
 		}
@@ -212,13 +292,16 @@ func Verify(dir, ref string) bool {
 
 // Base is the base ref for the repository at dir ("" is the working
 // directory), as kit git-base finds it: explicit when it resolves, else the
-// upstream unless that's only this branch's own push target, else
-// origin/HEAD, else main, master, develop, or trunk. False when nothing
-// resolves.
+// branch's stackParent, else the upstream unless that's only this branch's
+// own push target, else origin/HEAD, else main, master, develop, or trunk.
+// False when nothing resolves.
 func Base(dir, explicit string) (string, bool) {
 	run := func(args ...string) (string, error) { return Line(dir, args...) }
 	if explicit != "" && Verify(dir, explicit) {
 		return explicit, true
+	}
+	if parent, ok := stackParent(dir); ok {
+		return parent, true
 	}
 	if upstream, err := run("rev-parse", "--abbrev-ref", "@{upstream}"); err == nil {
 		current, _ := run("rev-parse", "--abbrev-ref", "HEAD")
@@ -226,8 +309,13 @@ func Base(dir, explicit string) (string, bool) {
 			return upstream, true
 		}
 	}
-	if _, err := run("symbolic-ref", "refs/remotes/origin/HEAD"); err == nil {
-		if resolved, err := run("symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil && Verify(dir, resolved) {
+	return defaultBranch(dir)
+}
+
+// defaultBranch is origin/HEAD, else main, master, develop, or trunk.
+func defaultBranch(dir string) (string, bool) {
+	if _, err := Line(dir, "symbolic-ref", "refs/remotes/origin/HEAD"); err == nil {
+		if resolved, err := Line(dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil && Verify(dir, resolved) {
 			return resolved, true
 		}
 	}
@@ -235,6 +323,48 @@ func Base(dir, explicit string) (string, bool) {
 		if Verify(dir, b) {
 			return b, true
 		}
+	}
+	return "", false
+}
+
+// stackParent is the branch that gh's own setting for a branch's base
+// (branch.<current>.gh-merge-base, gh pr create --help) says the current one
+// is stacked on, local or else on origin, while HEAD still builds on it. False
+// on a detached HEAD, when the setting names no other branch, or when the
+// parent landed: HEAD left it, as after a squash merge and a rebase onto
+// main, or the default branch holds it.
+func stackParent(dir string) (string, bool) {
+	parent, ok := namedParent(dir)
+	if !ok {
+		return "", false
+	}
+	if _, err := Line(dir, "merge-base", "--is-ancestor", parent, "HEAD"); err != nil {
+		return "", false
+	}
+	if def, ok := defaultBranch(dir); ok {
+		if _, err := Line(dir, "merge-base", "--is-ancestor", parent, def); err == nil {
+			return "", false
+		}
+	}
+	return parent, true
+}
+
+// namedParent is the branch gh-merge-base names for the current one, local
+// or else on origin.
+func namedParent(dir string) (string, bool) {
+	current, err := Branch(dir)
+	if err != nil || current == "" {
+		return "", false
+	}
+	parent, err := Line(dir, "config", "--get", "branch."+current+".gh-merge-base")
+	if err != nil || parent == "" || parent == current {
+		return "", false
+	}
+	switch {
+	case Verify(dir, "refs/heads/"+parent):
+		return parent, true
+	case Verify(dir, "refs/remotes/origin/"+parent):
+		return "origin/" + parent, true
 	}
 	return "", false
 }

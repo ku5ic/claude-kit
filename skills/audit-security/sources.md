@@ -10,7 +10,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the OWASP cheat sheet.
+Checked: 2026-12-02 against the OWASP cheat sheet.
 
 ## reference/scanners.md
 
@@ -20,4 +20,4 @@ Checked: 2026-11-16 against the OWASP cheat sheet.
 
 ### Version notes
 
-Checked: 2026-11-16 against the trufflehog README.
+Checked: 2026-12-02 against the trufflehog README.

@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -93,6 +95,30 @@ func TestUndeclaredJS(t *testing.T) {
 			t.Errorf("Undeclared = %q, want [made-up-lib]", got)
 		}
 	})
+	t.Run("claude-code is Claude Code's own, in a plugin alone", func(t *testing.T) {
+		t.Parallel()
+		plugin := t.TempDir()
+		testutil.Write(t, filepath.Join(plugin, ".claude-plugin", "plugin.json"), `{"name":"p"}`)
+		testutil.Write(t, filepath.Join(plugin, "mods", "package.json"), `{"private":true}`)
+		testutil.Git(t, plugin, "init", "-q")
+		nested := filepath.Join(plugin, "scratch", "app")
+		testutil.Write(t, filepath.Join(nested, "package.json"), `{"private":true}`)
+		testutil.Git(t, nested, "init", "-q")
+		mod := "import type { On } from 'claude-code'\nimport { test } from 'claude-code/testing'"
+		for _, tc := range []struct {
+			path, src string
+			want      []string
+		}{
+			{filepath.Join(plugin, "mods", "a", "index.ts"), mod, nil},
+			{filepath.Join(plugin, "mods", "a", "index.ts"), mod + "\nimport x from 'claude-code-extra'", []string{"claude-code-extra"}},
+			{path, mod, []string{"claude-code"}},
+			{filepath.Join(nested, "src", "x.ts"), mod, []string{"claude-code"}},
+		} {
+			if got := Undeclared(nil, tc.path, "", tc.src); !slices.Equal(got, tc.want) {
+				t.Errorf("Undeclared(%s) = %q, want %q", tc.path, got, tc.want)
+			}
+		}
+	})
 	t.Run("a skipped directory", func(t *testing.T) {
 		t.Parallel()
 		if got := Undeclared([]string{"node_modules"}, filepath.Join(app, "node_modules", "x", "i.js"), "", "import 'made-up-lib'"); got != nil {
@@ -107,12 +133,13 @@ func registry(t *testing.T, exists ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
 	stub := filepath.Join(dir, "lookup")
-	script := `case "$1" in`
+	var script strings.Builder
+	script.WriteString(`case "$1" in`)
 	for _, e := range exists {
-		script += fmt.Sprintf("\n  %q) echo found; exit 0;;", e)
+		fmt.Fprintf(&script, "\n  %q) echo found; exit 0;;", e)
 	}
-	script += "\n  offline*) echo 'getaddrinfo ENOTFOUND registry'; exit 1;;\n  slow*) sleep 5; exit 0;;\n  *) echo 'npm error code E404'; echo 'no matching versions'; exit 1;;\nesac"
-	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), script)
+	script.WriteString("\n  offline*) echo 'getaddrinfo ENOTFOUND registry'; exit 1;;\n  slow*) sleep 5; exit 0;;\n  *) echo 'npm error code E404'; echo 'no matching versions'; exit 1;;\nesac")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), script.String())
 	return []string{stub, "{pkg}"}
 }
 
@@ -172,6 +199,13 @@ func TestLookupsMissing(t *testing.T) {
 		if NewLookups(conf(cmd), root, root).Missing("pnpm", "my-app") {
 			t.Error("a workspace package counted as missing")
 		}
+		// An overlay may name the JS ecosystem otherwise.
+		node := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{
+			"node": {Managers: []string{"pnpm"}, Name: `^(@[a-z0-9][\w.-]*/)?[a-z0-9][\w.-]*$`, Cmd: cmd, Missing: `\bE404\b`},
+		}}
+		if NewLookups(node, root, root).Missing("pnpm", "my-app") {
+			t.Error("a workspace package counted as missing under another ecosystem key")
+		}
 	})
 	// The shipped private patterns, from the root's file or the command's dir.
 	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
@@ -225,4 +259,213 @@ func TestLookupsMissing(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The shipped RubyGems lookup, its command swapped for a stub that prints
+// what gem specification --remote prints for a gem that exists and one
+// that doesn't.
+func TestShippedRubyGemsLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gems, ok := shipped.PackageLookups.Ecosystems["rubygems"]
+	if !ok || len(gems.Cmd) == 0 {
+		t.Fatal("kit.yml has no rubygems lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "gem")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), `case "$*" in
+  *" rails "*|*" net-http-digest_auth "*) echo "--- rails"; exit 0;;
+  *) echo "ERROR:  No gem matching '$3 (>= 0)' found"; exit 1;;
+esac`)
+	gems.Cmd = append([]string{stub}, gems.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"rubygems": gems}}
+	for operand, want := range map[string]bool{
+		"rails":                  false,
+		"net-http-digest_auth":   false,
+		"made_up_gem":            true,
+		"./vendor/gems/local":    false, // a path, not a name
+		"https://acme.dev/x.git": false,
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("bundle", operand); got != want {
+			t.Errorf("Missing(bundle, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a gem a Gemfile source block sends elsewhere is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, "Gemfile"), "source \"https://rubygems.org\"\n\nsource \"https://gems.acme.dev\" do\n  gem \"acme-ui\"\nend\n")
+		if NewLookups(c, root, root).Missing("bundle", "made_up_gem") {
+			t.Error("a gem was looked up on rubygems.org with a private source in the Gemfile")
+		}
+	})
+}
+
+// The shipped Packagist lookup, its command swapped for a stub that prints
+// what composer show --available prints for a package it can't find.
+func TestShippedPackagistLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	packagist, ok := shipped.PackageLookups.Ecosystems["packagist"]
+	if !ok || len(packagist.Cmd) == 0 {
+		t.Fatal("kit.yml has no packagist lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "composer")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), `case "$*" in
+  *" laravel/framework"*) echo "name     : laravel/framework"; exit 0;;
+  *) echo "In ShowCommand.php line 1:"; echo "  Package \"$3\" not found."; exit 1;;
+esac`)
+	packagist.Cmd = append([]string{stub}, packagist.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"packagist": packagist}}
+	for operand, want := range map[string]bool{
+		"laravel/framework":    false,
+		"made-up/package":      true,
+		"made-up/package:^2.0": false, // a constraint makes it no plain name
+		"ext-json":             false, // a platform package, never on Packagist
+		"Made-Up/Package":      false, // Composer names are lowercase
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("composer", operand); got != want {
+			t.Errorf("Missing(composer, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a composer.json with its own repositories is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, "composer.json"), `{"repositories": [{"type": "vcs", "url": "git@github.com:acme/ui.git"}]}`)
+		if NewLookups(c, root, root).Missing("composer", "made-up/package") {
+			t.Error("a package was looked up on Packagist with a private repository in composer.json")
+		}
+	})
+}
+
+// The shipped crates.io lookup, its command swapped for a stub that prints
+// what cargo info prints for a crate no registry has.
+func TestShippedCratesLookup(t *testing.T) {
+	t.Parallel()
+	shipped, _, err := config.Load(config.Paths{Base: "../../../kit.yml", Overlay: filepath.Join(t.TempDir(), "none.yml")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crates, ok := shipped.PackageLookups.Ecosystems["crates"]
+	if !ok || len(crates.Cmd) == 0 {
+		t.Fatal("kit.yml has no crates lookup")
+	}
+	dir := t.TempDir()
+	stub := filepath.Join(dir, "cargo")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), "case \"$*\" in\n"+
+		"  *\" serde\"*) echo \"serde #serde #serialization\"; exit 0;;\n"+
+		"  *) echo 'error: could not find `'\"$2\"'` in registry `https://github.com/rust-lang/crates.io-index`'; exit 101;;\n"+
+		"esac")
+	crates.Cmd = append([]string{stub}, crates.Cmd[1:]...)
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"crates": crates}}
+	for operand, want := range map[string]bool{
+		"serde":         false,
+		"serde@1.0":     false,
+		"made-up-crate": true,
+		"9lives":        false, // a crates.io name starts with a letter
+	} {
+		if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("cargo", operand); got != want {
+			t.Errorf("Missing(cargo, %s) = %v, want %v", operand, got, want)
+		}
+	}
+	t.Run("a project with its own registry or source replacement is never looked up", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		testutil.Write(t, filepath.Join(root, ".cargo", "config.toml"), "[source.crates-io]\nreplace-with = \"vendored\"\n")
+		if NewLookups(c, root, root).Missing("cargo", "made-up-crate") {
+			t.Error("a crate was looked up on crates.io with a source replacement in .cargo/config.toml")
+		}
+	})
+}
+
+// A package the registry found is remembered per manager for a day: a
+// second command adding it runs no lookup. A miss is asked again.
+func TestAFoundPackageIsCachedAndAMissIsNot(t *testing.T) {
+	t.Parallel()
+	cmd := registry(t, "react")
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: cmd, Missing: `\bE404\b`},
+	}}
+	cacheDir := t.TempDir()
+	for range 2 {
+		l := NewLookups(c, t.TempDir(), t.TempDir())
+		l.CacheDir = cacheDir
+		if l.Missing("pnpm", "react") || !l.Missing("pnpm", "made-up-lib") {
+			t.Fatal("wrong verdicts")
+		}
+	}
+	calls := strings.Count(testutil.Read(t, filepath.Join(filepath.Dir(cmd[0]), "calls")), "\n")
+	if calls != 3 {
+		t.Errorf("%d lookups, want react once and made-up-lib twice", calls)
+	}
+}
+
+// FirstMissing looks every operand up at once and names the first missing
+// one in operand order.
+func TestFirstMissingNamesTheFirstInOrder(t *testing.T) {
+	t.Parallel()
+	cmd := registry(t, "react", "vue")
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: cmd, Missing: `\bE404\b`},
+	}}
+	l := NewLookups(c, t.TempDir(), t.TempDir())
+	l.CacheDir = t.TempDir()
+	if got := l.FirstMissing("pnpm", []string{"react", "made-up-a", "vue", "made-up-b"}); got != "made-up-a" {
+		t.Errorf("FirstMissing = %q, want made-up-a", got)
+	}
+	if got := l.FirstMissing("pnpm", []string{"react", "vue"}); got != "" {
+		t.Errorf("FirstMissing = %q, want none", got)
+	}
+}
+
+// A panic in a lookup's goroutine fails open: it names nothing missing,
+// since the hook's own recover can't reach that goroutine.
+func TestFirstMissingFailsOpenOnAPanic(t *testing.T) {
+	t.Parallel()
+	var l *Lookups // Missing dereferences it, inside the goroutine
+	if got := l.FirstMissing("pnpm", []string{"react"}); got != "" {
+		t.Errorf("FirstMissing = %q, want none", got)
+	}
+}
+
+// A lookup runs in an empty dir under the kit's cache, never the shared
+// temp dir, where a go.mod or .npmrc anyone left would be read.
+func TestALookupRunsInADirOfItsOwn(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stub, where := filepath.Join(dir, "lookup"), filepath.Join(dir, "cwd")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), "pwd -P > "+where+"; echo found")
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: []string{stub, "{pkg}"}, Missing: `\bE404\b`},
+	}}
+	l := NewLookups(c, t.TempDir(), t.TempDir())
+	l.CacheDir = testutil.Physical(t, t.TempDir())
+	l.Missing("pnpm", "react")
+	if got := strings.TrimSpace(testutil.Read(t, where)); !strings.HasPrefix(got, l.CacheDir+string(filepath.Separator)) {
+		t.Errorf("the lookup ran in %s, want a dir under %s", got, l.CacheDir)
+	}
+}
+
+// A found package is looked up again once its day is up.
+func TestAFoundPackageIsLookedUpAgainAfterADay(t *testing.T) {
+	t.Parallel()
+	cmd := registry(t, "react")
+	c := config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: cmd, Missing: `\bE404\b`},
+	}}
+	cacheDir := t.TempDir()
+	stale := time.Now().Add(-25 * time.Hour).Format(time.RFC3339Nano)
+	testutil.Write(t, filepath.Join(cacheDir, cache.Packages, "pnpm.json"), `{"react":"`+stale+`"}`)
+	l := NewLookups(c, t.TempDir(), t.TempDir())
+	l.CacheDir = cacheDir
+	l.Missing("pnpm", "react")
+	if calls := strings.Count(testutil.Read(t, filepath.Join(filepath.Dir(cmd[0]), "calls")), "\n"); calls != 1 {
+		t.Errorf("%d lookups, want the stale entry looked up again", calls)
+	}
 }

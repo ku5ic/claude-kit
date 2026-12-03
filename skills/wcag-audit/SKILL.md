@@ -18,8 +18,8 @@ Validate accessibility work against WCAG 2.2 AA explicitly. A conformance claim 
 
 ## Severity rubric
 
-- `failure`: a direct Level AA violation that blocks certification or causes a usability defect.
-- `warning`: likely to cause issues in some assistive tech configurations, or a Level A violation that AA relies on.
+- `failure`: a direct violation of a Level A or AA criterion that blocks certification or causes a usability defect.
+- `warning`: likely to cause issues in some assistive tech configurations.
 - `info`: a best practice AA doesn't require, or a pattern likely to regress if not fixed now.
 
 ## Reference files

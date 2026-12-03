@@ -2,7 +2,6 @@ package bashguard
 
 import (
 	"cmp"
-	"iter"
 	"maps"
 	"path/filepath"
 	"regexp"
@@ -13,130 +12,40 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/gapfill"
-	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
-	"github.com/ku5ic/claude-kit/go/internal/project"
 )
-
-// dirs is where a command line's next command runs: cwd, which each cd
-// moves, and prev, the cwd before the last cd, for cd -.
-type dirs struct {
-	home, cwd, prev string
-}
-
-// tracks is true when cd with args moves d to a directory d can name: not
-// with an option, nor cd - before any cd.
-func (d *dirs) tracks(args []Word) bool {
-	switch {
-	case len(args) == 0:
-		return true
-	case args[0].Value == "-":
-		return d.prev != ""
-	default:
-		return !strings.HasPrefix(args[0].Value, "-")
-	}
-}
-
-// cd moves d as cd with args would.
-func (d *dirs) cd(args []Word) {
-	if !d.tracks(args) {
-		return
-	}
-	prev := d.cwd
-	switch {
-	case len(args) == 0:
-		d.cwd = d.home
-	case args[0].Value == "-":
-		d.cwd = d.prev
-	default:
-		d.cwd = resolveDir(d.home, d.cwd, args[0].Value)
-	}
-	d.prev = prev
-}
-
-// walked is one parsed call as walk yields it: its segment, the call, the
-// index of its real command word, that command's base name, and the
-// directory it runs in.
-type walked struct {
-	seg  Segment
-	call Call
-	i    int
-	name string
-	cwd  string
-}
-
-// walk yields each call of segs with a command word, run from cwd, a cd
-// moving the directory for the calls after it.
-func walk(segs []Segment, home, cwd string) iter.Seq[walked] {
-	return func(yield func(walked) bool) {
-		d := dirs{home: home, cwd: cwd}
-		for _, seg := range segs {
-			for _, call := range seg.Calls {
-				i := lead(call.Words)
-				if i >= len(call.Words) {
-					continue
-				}
-				name := baseName(call.Words[i].Value)
-				// In a pipeline or a subshell, cd moves nothing after it.
-				if name == "cd" && len(seg.Calls) == 1 && !seg.subshell {
-					d.cd(call.Words[i+1:])
-				}
-				if !yield(walked{seg, call, i, name, d.cwd}) {
-					return
-				}
-			}
-		}
-	}
-}
 
 // state is one command's evaluation: the first ask reason wins, and the
 // directory tracks cd segments so a later push or install checks the right
 // repo.
 type state struct {
 	dirs
-	// session is the hook payload's cwd, which a cd in the command doesn't move.
-	session string
-	h       *hook.Hook
-	cfg     *config.Config
-	pending string
+	shellVars
+	h   *hook.Hook
+	cfg *config.Config
+	// pending is the command's first ask reason, and pendingRule its rule.
+	pending, pendingRule string
 	// shadowed is true once the command logged its kit-switch shadow.
 	shadowed bool
-	// segs is the whole command parsed, inner substitutions included.
-	segs []Segment
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
-	// vars is what the command's own bare assignments set (R=rm; $R -rf ~),
-	// as of the segment being checked.
-	vars map[string]string
-	// loopVars is every value each loop's assignments set, by loop id.
-	loopVars map[int]map[string][]string
-	// sure is vars as the current shell surely has them: set by a lone
-	// command outside any subshell and any part that may not run.
-	sure map[string]string
-	// exported is every name an export in the command names.
-	exported map[string]bool
 }
 
-// setVars is vars as NAME=value words, in no set order, split into those
-// the command exports and the bare rest, which reach a child process only
-// if the environment already exported them.
-func (st *state) setVars() (exported, bare []string) {
-	for name, value := range st.vars {
-		if st.exported[name] {
-			exported = append(exported, name+"="+value)
-		} else {
-			bare = append(bare, name+"="+value)
-		}
+// pinnedHome is the HOME the command pinned to an absolute path, else the
+// session's.
+func (st *state) pinnedHome() string {
+	if home, ok := st.pinned("HOME", 2); ok && strings.HasPrefix(home, "/") {
+		return home
 	}
-	return exported, bare
+	return st.home
 }
 
-func (st *state) ask(reason string) {
+func (st *state) ask(reason, rule string) {
 	if st.pending == "" {
-		st.pending = reason
+		st.pending, st.pendingRule = reason, rule
 	}
 }
 
@@ -157,48 +66,61 @@ func Check(h *hook.Hook) error {
 		return err
 	}
 	session := resolveDir(home, "/", h.Payload.Cwd())
-	st := &state{dirs: dirs{home: home, cwd: session}, session: session, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}}
+	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}}
 	// The raw command, not norm: <<- strips tabs only, and norm would turn a
 	// tab-indented terminator into spaces that no longer close the heredoc.
-	segs, unparsed := parseAll(cmd)
-	if unparsed {
-		st.ask("guard-bash could not parse part of this command, so it went unchecked; confirm it")
-	}
-	st.vars, st.sure, st.loopVars, st.segs = map[string]string{}, map[string]string{}, loopAssigned(segs), segs
-	st.exported = exportedNames(segs)
-	for _, seg := range segs {
+	p := parseFull(cmd, h.Shell)
+	st.askUnchecked(p)
+	st.begin(cmd, p.segs)
+	for i, seg := range p.segs {
+		st.at = i
+		st.enter(p.segs, i)
 		if err := st.segment(seg); err != nil {
 			return err
 		}
-		vars := assigned(seg)
-		maps.Copy(st.vars, vars)
-		for name, value := range vars {
-			if seg.subshell || seg.conditional || len(seg.Calls) > 1 {
-				delete(st.sure, name)
-			} else {
-				st.sure[name] = value
-			}
-		}
+		st.track(i, seg)
 	}
-	runs := cmd
+	st.decide(p, cmd, norm)
+	return nil
+}
+
+// askUnchecked asks when part of the command went unchecked: a line that
+// didn't parse, a trap the guard can't place, or a zsh expansion that runs
+// code.
+func (st *state) askUnchecked(p parsed) {
+	switch {
+	case p.unparsed:
+		st.ask("guard-bash could not parse part of this command, so it went unchecked; confirm it", "unparsed")
+	case p.unplaced:
+		st.ask("guard-bash can't place this trap's action in the command (an expansion, a signal like DEBUG or ERR, a directory change with a mid-command signal, or a nested scope), so where it runs went unchecked; confirm it", "trap-unplaced")
+	case p.runsCode:
+		st.ask("a zsh glob qualifier or expansion flag here can run a command as it expands (e:, +, ${(e)...}, ${~...}), which guard-bash can't check; confirm it", "zsh-expansion")
+	}
+}
+
+// decide gives the command's verdict once every segment passed: the first
+// ask, an allow for a kit script that only reads, or the rewrite that
+// excludes credential files. bash-edits reads the marker of the command
+// that runs, the rewrite when there is one; a rewrite only reads, rg piped
+// into sort included.
+func (st *state) decide(p parsed, cmd, norm string) {
+	h, runs := st.h, cmd
 	switch {
 	case st.pending != "":
-		h.Decide("ask", st.pending)
+		h.Ask(st.pending, st.pendingRule)
 	case readonlyCall(cmd, norm):
-		h.Decide("allow", "side-effect-free claude-kit script")
+		h.Allow("side-effect-free claude-kit script")
 	default:
-		if rewritten := st.excludeSensitive(segs, cmd); rewritten != "" {
+		if rewritten := st.excludeSensitive(p.segs, cmd); rewritten != "" {
 			runs = rewritten
 		}
 	}
-	// bash-edits reads the marker of the command that runs, the rewrite
-	// when there is one. A rewrite only reads, rg piped into sort included.
-	if !unparsed && (onlyReads(segs) || runs != cmd) && !h.DryRun {
-		if marker := cache.ReadOnlyBash(h.Paths.CacheDir(), h.Payload.SessionID(), runs); marker != "" {
-			_ = fsx.WriteAtomic(marker, nil, 0o600)
-		}
+	if p.unparsed || p.unplaced || p.runsCode || h.DryRun || !onlyReads(p.segs) && runs == cmd {
+		return
 	}
-	return nil
+	if marker := cache.ReadOnlyBash(h.Paths.CacheDir(), h.Payload.SessionID(), runs); marker != "" {
+		_ = fsx.WriteAtomic(marker, nil, 0o600)
+	}
 }
 
 // wholeString runs the checks on the whole command string, distinctive
@@ -255,7 +177,7 @@ func withoutQuotedHeredocs(cmd string) string {
 
 // rcRedirect matches a > or >> into a shell rc file under home.
 func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
-	var alts []string
+	alts := make([]string, 0, len(cfg.RCFiles))
 	for _, rc := range cfg.RCFiles {
 		alts = append(alts, regexp.QuoteMeta(strings.TrimPrefix(rc, "~/")))
 	}
@@ -269,8 +191,8 @@ func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
 // physically when it exists, so it compares equal to git's toplevel.
 func resolveDir(home, base, dir string) string {
 	dir = fsx.Abs(base, guard.ExpandHome(home, dir))
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		return real
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
 	}
 	return dir
 }
@@ -300,23 +222,35 @@ func (st *state) pipeToShell(seg Segment) error {
 			continue
 		}
 		name := baseName(words[0].Value)
-		if fetched && (interpreters[name] || strings.HasPrefix(name, "python") || rootShell(call.Words[:start+1])) {
-			return st.h.Block("piping network content into an interpreter", "pipe-to-shell")
-		}
 		heredoc = heredoc || len(call.Heredocs) > 0
-		if fed && startsRootShell(call.Words) {
-			return st.h.Block(wrapReason, "interpreter-c-wrap")
+		if err := st.pipedInto(call, start, fetched, fed, heredoc); err != nil {
+			return err
 		}
-		if runsC(name) && (fed || name == "fish" && heredoc) {
-			shell := command{args: words[1:]}
-			if wrap, script := shellMode(shell.values()); !wrap && !script {
-				return st.h.Block(wrapReason, "interpreter-c-wrap")
-			}
-		}
-		if name == "curl" || name == "wget" {
-			fetched = true
-		}
+		fetched = fetched || name == "curl" || name == "wget"
 		fed = fed || !catsHeredoc(name, words[1:], call.Heredocs)
+	}
+	return nil
+}
+
+// pipedInto blocks call, its command at start, when what the pipeline
+// before it feeds it runs as code: fetched content into an interpreter,
+// any output into a root shell or a shell reading stdin, or a heredoc into
+// fish.
+func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) error {
+	words := call.Words[start:]
+	name := baseName(words[0].Value)
+	if fetched && (interpreters[name] || strings.HasPrefix(name, "python") || rootShell(call.Words[:start+1])) {
+		return st.h.Block("piping network content into an interpreter", "pipe-to-shell")
+	}
+	if fed && startsRootShell(call.Words) {
+		return st.h.Block(wrapReason, "interpreter-c-wrap")
+	}
+	if !runsC(name) || !fed && (name != "fish" || !heredoc) {
+		return nil
+	}
+	shell := command{args: words[1:]}
+	if wrap, script := shellMode(shell.values()); !wrap && !script {
+		return st.h.Block(wrapReason, "interpreter-c-wrap")
 	}
 	return nil
 }
@@ -345,49 +279,61 @@ func (st *state) segment(seg Segment) error {
 		if runsString(call.Words) {
 			return st.h.Block(wrapReason, "interpreter-c-wrap")
 		}
-		start := lead(call.Words)
-		if start >= len(call.Words) {
-			// A redirect with no command still reads its input: x=$(<.env).
-			if err := (&command{st: st}).readsSensitive(call.Inputs); err != nil {
-				return err
-			}
-			continue
-		}
-		// $(echo rm) -rf ~ names its command only at runtime, as does
-		// sh <<< "$(echo rm -rf ~)" once its body is parsed.
-		if raw := call.Words[start].Raw; strings.Contains(raw, "$(") || strings.Contains(raw, "`") {
-			st.ask("the command name comes from a substitution, so guard-bash can't check it; confirm it")
-		}
-		// One check per value $R may hold; a plain name is checked once.
-		expansions := st.varFields(seg, call.Words[start])
-		if len(expansions) == 0 {
-			expansions = [][]string{nil}
-		}
-		plain := command{
-			st: st, name: baseName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs,
-			rest: seg.Rest(ci, start), alone: len(seg.Calls) == 1 && !seg.subshell,
-			assigns: append(slices.Clone(call.Assigns), slices.DeleteFunc(values(call.Words[:start]), func(w string) bool { return !assignment.MatchString(w) })...),
-		}
-		for _, fields := range expansions {
-			c := plain
-			if len(fields) > 0 {
-				// The shell splits an unquoted $R into the name and leading args.
-				lifted := make([]Word, 0, len(fields)-1+len(c.args))
-				for _, f := range fields[1:] {
-					lifted = append(lifted, Word{Value: f, Raw: f, literal: true})
-				}
-				if len(lifted) > 0 {
-					c.rest = " " + strings.Join(fields[1:], " ") + c.rest
-				}
-				c.name, c.args = baseName(fields[0]), append(lifted, c.args...)
-			}
-			c.text = c.name + c.rest
-			if err := c.check(); err != nil {
-				return err
-			}
+		if err := st.call(seg, ci, call); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// call checks one command of seg, the ci-th, once per value its name may
+// expand to; a plain name is checked once.
+func (st *state) call(seg Segment, ci int, call Call) error {
+	start := lead(call.Words)
+	if start >= len(call.Words) {
+		// A redirect with no command still reads its input: x=$(<.env).
+		return (&command{st: st}).readsSensitive(call.Inputs)
+	}
+	// $(echo rm) -rf ~ names its command only at runtime, as does
+	// sh <<< "$(echo rm -rf ~)" once its body is parsed.
+	if raw := call.Words[start].Raw; strings.Contains(raw, "$(") || strings.Contains(raw, "`") {
+		st.ask("the command name comes from a substitution, so guard-bash can't check it; confirm it", "computed-command")
+	}
+	expansions := st.varFields(seg, call.Words[start])
+	if len(expansions) == 0 {
+		expansions = [][]string{nil}
+	}
+	plain := command{
+		st: st, name: baseName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs,
+		rest: seg.Rest(ci, start), alone: len(seg.Calls) == 1 && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
+		assigns: append(slices.Clone(call.Assigns), slices.DeleteFunc(values(call.Words[:start]), func(w string) bool { return !assignment.MatchString(w) })...),
+	}
+	for _, fields := range expansions {
+		c := plain.as(fields)
+		if err := c.check(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// as is c with its name expanded to fields, one value of a variable: the
+// shell splits an unquoted $R into the name and leading args. The parser
+// never saw that name, so it read no -c string. With no fields c keeps its
+// name.
+func (c command) as(fields []string) command {
+	if len(fields) > 0 {
+		lifted := make([]Word, 0, len(fields)-1+len(c.args))
+		for _, f := range fields[1:] {
+			lifted = append(lifted, Word{Value: f, Raw: f, literal: true})
+		}
+		if len(lifted) > 0 {
+			c.rest = " " + strings.Join(fields[1:], " ") + c.rest
+		}
+		c.name, c.args, c.shellString = baseName(fields[0]), append(lifted, c.args...), false
+	}
+	c.text = c.name + c.rest
+	return c
 }
 
 // redirects blocks a write to a shell rc file, and asks before a write to
@@ -413,131 +359,6 @@ func (st *state) redirects(call Call) error {
 	return nil
 }
 
-// looseWrite asks before a write (op is > or tee) that lands loose in the
-// current directory, unless git tracks the target: that file is the
-// project's already.
-func (st *state) looseWrite(op, target string) {
-	if (!strings.Contains(target, "/") || strings.HasPrefix(target, "./")) && looseWriteTarget(target) && st.inWorktree() && !st.tracked(target) {
-		st.ask("'" + op + " " + target + "' writes into the current directory; skills/kit-rules/reference/tooling.md wants " + op + " \"$(kit scratch-dir)/" + baseName(target) + "\". Confirm only if this file belongs in the project tree.")
-	}
-}
-
-// inWorktree is true when the tracked cwd (after any cd) is in a git work
-// tree and not under a scratch directory: cd /tmp or cd .claude/scratch
-// makes a bare > name harmless.
-func (st *state) inWorktree() bool { return st.worktreeTop() != "" }
-
-// worktreeTop is the toplevel of the work tree cwd is in, "" outside one
-// or in scratch.
-func (st *state) worktreeTop() string {
-	if st.cwd == "" || project.IsScratch(st.h.Paths, st.cwd) {
-		return ""
-	}
-	return git.Toplevel(st.cwd)
-}
-
-// tracked is true when git tracks target, a path relative to the tracked
-// cwd; a failed lookup reads as untracked, so the ask stays.
-func (st *state) tracked(target string) bool {
-	// literal: a glob in target ('main*') would match other tracked files.
-	paths, err := git.Paths(st.cwd, "ls-files", "-z", "--cached", "--", ":(literal)"+target)
-	return err == nil && len(paths) > 0
-}
-
-// looseWriteTarget is true for a relative target that would land loose in
-// the repo instead of scratch. Unresolvable targets (variables,
-// substitutions, fd duplications) are false: $(kit scratch-dir) is the
-// sanctioned form.
-func looseWriteTarget(p string) bool {
-	switch {
-	case p == "", p == "-", strings.HasPrefix(p, "$"), strings.Contains(p, "$("),
-		strings.HasPrefix(p, `"`), strings.HasPrefix(p, "'"), strings.HasPrefix(p, "&"), strings.HasPrefix(p, "("):
-		return false
-	case p == "scratch", strings.HasPrefix(p, "scratch/"), strings.HasSuffix(p, "/scratch"), strings.Contains(p, "/scratch/"):
-		return false
-	case strings.HasPrefix(p, "/"), strings.HasPrefix(p, "~"):
-		return false
-	}
-	return true
-}
-
-// scratchTarget is true when a download target is stdout, /dev/null, an fd,
-// or inside a .claude/scratch directory. $(kit scratch-dir), the kit's own
-// bin/kit by any path included, and $PWD count; any other unexpanded
-// variable, and any "..", doesn't, since it can't be checked.
-func (st *state) scratchTarget(p string) bool {
-	p = unquote(p)
-	if strings.Contains(p, "..") {
-		return false
-	}
-	switch {
-	case p == "-", p == "/dev/null", len(p) == 2 && p[0] == '&' && p[1] >= '0' && p[1] <= '9', st.kitScratchDir(p):
-		return true
-	}
-	for _, pwd := range []string{"$PWD", "${PWD}"} {
-		if st.cwd != "" && (p == pwd || strings.HasPrefix(p, pwd+"/")) {
-			p = st.cwd + p[len(pwd):]
-			break
-		}
-	}
-	p = st.abs(p)
-	if strings.ContainsAny(p, "$`") {
-		return false
-	}
-	return project.IsScratch(st.h.Paths, p)
-}
-
-// kitScratchSub matches a path that starts with a kit scratch-dir call,
-// $(K scratch-dir) or `K scratch-dir`, capturing K.
-var kitScratchSub = regexp.MustCompile("^(?:\\$\\(([^\\s$`()]+) scratch-dir\\)|`([^\\s$`()]+) scratch-dir`)(?:/|$)")
-
-// kitScratchDir is true when p starts with a scratch-dir call to kit on
-// PATH or to this kit's bin/kit by any path; a kit anywhere else could
-// print any directory.
-func (st *state) kitScratchDir(p string) bool {
-	m := kitScratchSub.FindStringSubmatch(p)
-	if m == nil {
-		return false
-	}
-	kit := m[1] + m[2]
-	return kit == "kit" || st.h.Paths.Root != "" && filepath.Clean(st.abs(kit)) == filepath.Join(st.h.Paths.Root, "bin", "kit")
-}
-
-// unquote strips one pair of surrounding quotes, single or double.
-func unquote(p string) string {
-	p = strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(p, `"`), `'`), `"`)
-	return strings.TrimSuffix(p, `'`)
-}
-
-// abs is p with ~ or $HOME expanded, joined to the segment's cwd when relative.
-func (st *state) abs(p string) string {
-	p = guard.ExpandHome(st.home, p)
-	if !strings.HasPrefix(p, "/") {
-		p = st.cwd + "/" + p
-	}
-	return p
-}
-
-// askKitSwitch asks, and is true, when a word (quoted, ~- or
-// $HOME-prefixed, or relative to the segment's cwd) names a path
-// guard.KitSwitch protects, through a symlink or not. Only a writer's
-// operands and a redirect's target get here, so resolving each is cheap.
-// The plugin-root exemption takes the session's cwd: a cd into the root
-// within the command isn't work on the kit.
-func (st *state) askKitSwitch(arg string) bool {
-	what := st.kitSwitch(arg)
-	if what != "" {
-		st.ask(guard.KitSwitchAsk(what))
-	}
-	return what != ""
-}
-
-// kitSwitch is what guard.KitSwitch names for arg, resolved as
-// askKitSwitch resolves it, or "".
-func (st *state) kitSwitch(arg string) string {
-	return guard.KitSwitch(st.h.Paths, st.session, st.abs(unquote(arg)))
-}
-
 // readonlyCall is true for a lone `kit <read-only subcommand>` call
 // (kitcmd.ReadOnly). Plugins can't ship allow rules, so the hook allows
 // them itself; settings deny and ask rules still win over a hook allow. No
@@ -554,9 +375,13 @@ func readonlyCall(cmd, norm string) bool {
 	return words[1] != "git-base" || gitBaseFlagsSafe(words[2:])
 }
 
+// statWidths is --stat with its widths and count, which only shape the output.
+var statWidths = regexp.MustCompile(`^--stat=\d+(,\d+){0,2}$`)
+
 // gitBaseFlagsSafe is false when `kit git-base` would hand git a flag that can
 // write files (--output) or run programs (--ext-diff): only the flags the
-// kit's own skills pass go through without a prompt.
+// kit's own skills pass, and help, go through without a prompt. Words after
+// -- are pathspecs git gets after its own -- (gitbase.Run).
 func gitBaseFlagsSafe(words []string) bool {
 	// The shell drops quotes, backslashes, and $'': '--output=x' and
 	// \--output=x reach git as --output=x.
@@ -564,9 +389,12 @@ func gitBaseFlagsSafe(words []string) bool {
 	for _, w := range words {
 		w = unquote.Replace(w)
 		switch {
+		case w == "--":
+			return true
 		case !strings.HasPrefix(w, "-"):
 		case len(w) > 1 && w[1] >= '0' && w[1] <= '9':
-		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat"}, w):
+		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat", "--help", "-h"}, w),
+			statWidths.MatchString(w):
 		default:
 			return false
 		}

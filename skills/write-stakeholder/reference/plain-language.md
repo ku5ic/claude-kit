@@ -10,7 +10,5 @@
 ## Sentences
 
 - Split a sentence over about 25 words.
-- Active voice: name who acts.
 - Present tense, unless accuracy needs another.
-- Verbs as verbs: "we analyze the data", not "we conduct an analysis of the data".
 - Avoid semicolons; readers misread them.

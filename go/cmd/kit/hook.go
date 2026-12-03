@@ -56,9 +56,11 @@ var hookChecks = map[string]hook.Check{
 	"chat-slop":               hooks.ChatSlop,
 	"chat-claims":             hooks.ChatClaims,
 	"log-skills":              hooks.LogSkills,
+	"log-denied":              hooks.LogDenied,
 	"sanitize-output":         hooks.SanitizeOutput,
 	"inject-context":          hooks.InjectContext,
-	"inject-subagent-context": hooks.InjectSubagentContext,
+	"compact-note":            hooks.CompactNote,
+	"inject-subagent-context": injectSubagentContext,
 	"format-dispatch":         hooks.FormatDispatch,
 	"plan-tick":               hooks.PlanTick,
 	"plan-changes":            hooks.PlanChanges,
@@ -83,12 +85,14 @@ var registry = map[string]hookDef{
 	"edit-seen":          {},
 	"bash-edits":         {events: []string{"PostToolUse"}, steps: []string{"bash-edits", "bash-reports"}},
 	"log-skills":         {events: []string{"PostToolUse", "UserPromptExpansion"}},
+	"log-denied":         {events: []string{"PermissionDenied"}},
 	"plan-mode-context":  {events: []string{"PostToolUse"}},
 	"prompt-dispatch":    {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "chat-slop", "chat-claims"}},
 	// stop-checks runs before review-report: the first block ends a run, and
 	// stop-checks skips a retried Stop, which review-report still gates.
 	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report"}},
 	"inject-context":          {events: []string{"SessionStart"}},
+	"compact-note":            {events: []string{"PreCompact"}},
 	"inject-subagent-context": {events: []string{"SubagentStart"}},
 	"review-checks":           {events: []string{"SubagentStop"}},
 	"reply-length":            {},
@@ -101,7 +105,7 @@ var registry = map[string]hookDef{
 	"guard-plan":              {},
 	// verify-claims runs last, so a cheap guard's block saves its model run.
 	"handback-dispatch":  {events: []string{"PreToolUse"}, steps: []string{"guard-handback", "check-size", "check-citations", "verify-claims"}},
-	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"plan-changes", "check-size", "check-citations", "guard-plan", "verify-claims"}},
+	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"check-size", "check-citations", "guard-plan", "verify-claims", "plan-changes"}},
 	"connector-dispatch": {events: []string{"PreToolUse"}, steps: []string{"guard-connector", "check-size", "verify-claims"}},
 	"subagent-dispatch":  {events: []string{"SubagentStop"}, steps: []string{"subagent-slop", "check-size", "check-citations", "verify-claims"}},
 	"check-citations":    {},
@@ -168,6 +172,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 		Stdout:  e.stdout,
 		Stderr:  e.stderr,
 		Home:    e.home,
+		Shell:   e.shell,
 	}
 	if limit := hookTimeout(e.paths.Root, name, h.Payload.String(hook.KeyHookEventName), h.Payload.String(hook.KeyToolName)); limit > 0 {
 		git.SetDeadline(start.Add(limit - hookMargin))
@@ -175,7 +180,12 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 	if def.run != nil {
 		return def.run(h)
 	}
-	steps := def.steps
+	return hook.Run(h, namedChecks(name, def.steps)...)
+}
+
+// namedChecks is each of steps' check by name; with none, the hook name's
+// own.
+func namedChecks(name string, steps []string) []hook.NamedCheck {
 	if steps == nil {
 		steps = []string{name}
 	}
@@ -183,7 +193,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 	for i, s := range steps {
 		named[i] = hook.NamedCheck{Name: s, Check: hookChecks[s]}
 	}
-	return hook.Run(h, named...)
+	return named
 }
 
 // The bash guards come from bashguard.Steps, which kit explain reads too.
@@ -210,7 +220,7 @@ func bashPost(h *hook.Hook) error {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
 		return nil
 	}
-	text, where := bashguard.PostText(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd())
+	text, where := bashguard.PostText(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell)
 	return hooks.CheckPost(h, text, where)
 }
 
@@ -223,8 +233,15 @@ func onBashWrites(check func(*hook.Hook, []string) error) hook.Check {
 		if h.Payload.String(hook.KeyToolName) != "Bash" {
 			return nil
 		}
-		return check(h, bashguard.WriteTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd()))
+		return check(h, bashguard.WriteTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
 	}
+}
+
+// injectSubagentContext is inject-subagent-context, naming what a throwaway
+// commit's command may run and export. hooks and bashguard share a layer,
+// so the two meet here.
+func injectSubagentContext(h *hook.Hook) error {
+	return hooks.InjectSubagentContext(h, bashguard.ScratchRule())
 }
 
 // skillsNudge is skills-nudge, a Bash command's reads included. hooks and
@@ -233,7 +250,7 @@ func skillsNudge(h *hook.Hook) error {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
 		return hooks.SkillsNudge(h)
 	}
-	return hooks.NudgeFiles(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd()))
+	return hooks.NudgeFiles(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
 }
 
 // hookMargin is the time a hook keeps past its last git call to answer.

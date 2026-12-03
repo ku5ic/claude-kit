@@ -5,20 +5,20 @@ description: Nuxt 3+ patterns for rendering modes, useFetch and useAsyncData, se
 
 # Nuxt patterns
 
-Default assumption: Nuxt 4 (current stable, latest 4.6.x) with Universal Rendering (SSR).
+Default assumption: Nuxt 4.7 with universal rendering, per the Nuxt blog and upgrade guide. Nuxt 3 reached end of life on 2026-07-31.
 
-- A Nuxt 3 project: most patterns here apply. Flag that Nuxt 3 reached end-of-life on 2026-07-31.
-- Before a version-sensitive call, check the installed version with `nuxt --version` or `package.json`. Minor versions can change module resolution and Nitro config.
+A row applies when the `nuxt` version in the project's `package.json` and lockfile is at least its version. vue-patterns applies on top.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                         | Read                                                     |
-| ------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Writing, changing, or reviewing Nuxt code                                      | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Choosing a rendering mode, or setting `routeRules` or prerendering             | [reference/rendering.md](reference/rendering.md)         |
-| Fetching data with `$fetch`, `useFetch`, or `useAsyncData`                     | [reference/data-fetching.md](reference/data-fetching.md) |
-| Adding shared state, `useState`, a Pinia store, or a composable                | [reference/state.md](reference/state.md)                 |
-| Adding a page, a layout, route middleware, or `definePageMeta`                 | [reference/routing.md](reference/routing.md)             |
-| Writing a server route, Nitro or h3 code, `runtimeConfig`, or reading env vars | [reference/server.md](reference/server.md)               |
+| Before                                                                                             | Read                                                                   |
+| -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Writing Nuxt code, or raising the `nuxt` version                                                   | [reference/upgrades.md](reference/upgrades.md)                         |
+| Writing, changing, or reviewing Nuxt code                                                          | [reference/anti-patterns.md](reference/anti-patterns.md)               |
+| Fetching data, adding state, a composable, or a plugin, or choosing a rendering mode               | [reference/practices.md](reference/practices.md)                       |
+| Configuring or running ESLint or `nuxt typecheck`                                                  | [reference/tooling.md](reference/tooling.md)                           |
+| Writing or changing a file under `server/`                                                         | [reference/server.md](reference/server.md)                             |
+| Writing or changing a page, layout, or route middleware, under `app/` or, on a v3 layout, the root | [reference/pages-and-middleware.md](reference/pages-and-middleware.md) |
+| Changing `nuxt.config.ts`, `.js`, or `.mjs`, or reading `useRuntimeConfig()`                       | [reference/nuxt-config.md](reference/nuxt-config.md)                   |

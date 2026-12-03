@@ -86,7 +86,7 @@ func leadingFile(line, dir string) string {
 func located(line, dir string) (Finding, bool) {
 	for _, m := range position.FindAllStringSubmatchIndex(line, -1) {
 		n, _ := strconv.Atoi(line[m[2]:m[3]])
-		for start := 0; start < m[0]; start++ {
+		for start := range m[0] {
 			if start > 0 && !unicode.IsSpace(rune(line[start-1])) {
 				continue
 			}

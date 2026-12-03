@@ -60,7 +60,7 @@ func (c ChangedLines) Touches(file string, line int) bool {
 // working tree changed against rev. A file tracked and unchanged maps to no
 // lines.
 func LinesChanged(root, rev string, files []string) ChangedLines {
-	var rel []string
+	rel := make([]string, 0, len(files))
 	for _, f := range files {
 		rel = append(rel, fsx.Rel(root, f))
 	}

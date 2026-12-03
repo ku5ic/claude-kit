@@ -7,7 +7,7 @@
 
 ## GraphQL, graphql-inspector
 
-- `graphql-inspector diff <old-schema> <new-schema>` classes each change breaking, dangerous, or safe. Breaking is major, dangerous a review item.
+- `graphql-inspector diff <old-schema> <new-schema>` classes each change breaking, dangerous, or non-breaking. Breaking is major, dangerous a review item.
 - A new type or field isn't a break, since a client gets only what it asks for.
 - A field marked `@deprecated` stays legal in a query, so the deprecation is minor.
 

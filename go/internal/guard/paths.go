@@ -4,7 +4,9 @@
 package guard
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -91,6 +93,51 @@ func anyCase(glob string) string {
 // grep -r or a chained rg, catching it means walking the tree.
 func SearchesSensitive(cfg *config.Config, home, root, glob string, holds bool) bool {
 	return root != "" && matchSensitive(cfg, home, root, holds) || namesSensitive(cfg, glob)
+}
+
+// SearchFindsSensitive is SearchesSensitive, but a glob that names a
+// credential file counts only when a file under root it picks out is one:
+// a Grep for *12* over docs/ reads no *.p12 when docs/ holds none. A glob
+// holding a "/", which rg matches against the whole path, or a walk past
+// walkLimit entries keeps the name test. A file under scratch counts as
+// SensitiveOutsideScratch says.
+func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, glob string, holds bool) bool {
+	if root != "" && matchSensitive(cfg, home, root, holds) {
+		return true
+	}
+	if !namesSensitive(cfg, glob) {
+		return false
+	}
+	alts, ok := Braces(glob)
+	if !ok || root == "" || strings.Contains(glob, "/") {
+		return true
+	}
+	found, seen := false, 0
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if seen++; err != nil || seen > walkLimit {
+			return errWalkLimit
+		}
+		if !d.IsDir() && slices.ContainsFunc(alts, func(alt string) bool { return Glob(alt, d.Name()) }) && SensitiveOutsideScratch(cfg, paths, home, path) {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found || err != nil
+}
+
+// walkLimit caps the entries SearchFindsSensitive reads, inside the hook's
+// timeout, which fails open.
+const walkLimit = 20000
+
+var errWalkLimit = errors.New("walk limit")
+
+// SensitiveOutsideScratch is IsSensitive for a path outside every scratch
+// root: a fixture .env or .pem a test wrote under scratch holds no
+// credential. Its symlinks resolve first, so a scratch link to
+// ~/.ssh/id_rsa stays sensitive.
+func SensitiveOutsideScratch(cfg *config.Config, paths config.Paths, home, path string) bool {
+	return IsSensitive(cfg, home, path) && !paths.IsScratch(fsx.PhysicalPath(ExpandHome(home, path)))
 }
 
 // matchSensitive is IsSensitive past the quotes and ~, and with holds, also
@@ -231,7 +278,9 @@ func IsGuardedLockfile(cfg *config.Config, path string) bool {
 // KitSwitch names what path is when a write to it can turn the kit off or
 // rewrite its record, so the write gets a prompt: the overlay, a Claude
 // Code settings file, the kit's logs and state, and the installed plugin.
-// "" for any other path. cwd inside the plugin is work on the kit itself.
+// "" for any other path. A plugin root that's a checkout someone works on
+// isn't an install for a session whose cwd is inside it; from anywhere
+// else a write there could turn the running kit's guards off.
 //
 // path is judged twice, with symlinks resolved and as written, each against
 // the guarded paths in the same form, so a link in either direction is
@@ -253,16 +302,28 @@ func kitSwitch(paths config.Paths, cwd, p string, norm func(string) string) stri
 	switch {
 	case paths.Overlay != "" && p == norm(paths.Overlay):
 		return "the claude-kit overlay"
-	case (base == "settings.json" || base == "settings.local.json") && (filepath.Base(dir) == ".claude" || dir == norm(paths.ClaudeDir)):
+	case (base == "settings.json" || base == "settings.local.json") && (filepath.Base(dir) == ".claude" || dir == norm(paths.ClaudeDir)) &&
+		!paths.IsScratch(p):
+		// One under scratch is a test fixture no session reads.
 		return "a Claude Code settings file"
 	case in(paths.LogDir()):
 		return "the kit's logs"
 	case in(paths.CacheDir()):
 		return "the kit's state"
-	case paths.Root != "" && in(paths.Root) && !fsx.Within(norm(paths.Root), norm(cwd)) && !in(filepath.Join(paths.Root, ".claude", "scratch")):
+	case paths.Root != "" && in(paths.Root) && !in(filepath.Join(paths.Root, ".claude", "scratch")) &&
+		(!checkout(paths) || !fsx.Within(norm(paths.Root), norm(cwd))):
 		return "the installed claude-kit plugin"
 	}
 	return ""
+}
+
+// checkout is whether the plugin root is a repository's own top, outside
+// Claude's config dir, where installs live: a git init above an install,
+// or in one under that dir, doesn't turn it into a checkout.
+func checkout(paths config.Paths) bool {
+	root := fsx.PhysicalPath(paths.Root)
+	dotGit := filepath.Join(root, ".git")
+	return (fsx.IsDir(dotGit) || fsx.IsFile(dotGit)) && (paths.ClaudeDir == "" || !fsx.Within(fsx.PhysicalPath(paths.ClaudeDir), root))
 }
 
 // KitSwitchAsk is the prompt for a write to what, as KitSwitch names it.
@@ -312,26 +373,13 @@ func globRegexp(pattern string) (*regexp.Regexp, error) {
 				b.WriteString(`\\`)
 			}
 		case '[':
-			end := strings.IndexByte(pattern[i+1:], ']')
+			class, end := globClass(pattern[i:])
 			if end < 0 {
 				b.WriteString(`\[`)
 				continue
 			}
-			// A ] right after [ or [! is a literal member, not the close.
-			if end == 0 || (end == 1 && (pattern[i+1] == '!' || pattern[i+1] == '^')) {
-				next := strings.IndexByte(pattern[i+end+2:], ']')
-				if next < 0 {
-					b.WriteString(`\[`)
-					continue
-				}
-				end += next + 1
-			}
-			class := pattern[i+1 : i+1+end]
-			if class[0] == '!' {
-				class = "^" + class[1:]
-			}
-			fmt.Fprintf(&b, "[%s]", strings.ReplaceAll(class, `\`, `\\`))
-			i += end + 1
+			fmt.Fprintf(&b, "[%s]", class)
+			i += end
 		default:
 			b.WriteString(regexp.QuoteMeta(string(c)))
 		}
@@ -342,4 +390,26 @@ func globRegexp(pattern string) (*regexp.Regexp, error) {
 		globCache.Store(pattern, re)
 	}
 	return re, err
+}
+
+// globClass is the regexp class body of the bracket expression s starts
+// with, and the index of its closing ]; -1 when s has no closing ].
+func globClass(s string) (string, int) {
+	end := strings.IndexByte(s[1:], ']')
+	if end < 0 {
+		return "", -1
+	}
+	// A ] right after [ or [! is a literal member, not the close.
+	if end == 0 || (end == 1 && (s[1] == '!' || s[1] == '^')) {
+		next := strings.IndexByte(s[end+2:], ']')
+		if next < 0 {
+			return "", -1
+		}
+		end += next + 1
+	}
+	class := s[1 : 1+end]
+	if class[0] == '!' {
+		class = "^" + class[1:]
+	}
+	return strings.ReplaceAll(class, `\`, `\\`), end + 1
 }

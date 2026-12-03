@@ -23,7 +23,7 @@ const maxFileBytes = 64 << 10
 // verdictGate is a gate in dir carrying what v says of e: its verdict, its
 // forms, its coverer, and what else its run covers.
 func (b *builder) verdictGate(e sources.Entry, v gapfill.Verdict, dir string) Gate {
-	var reaches []string
+	reaches := make([]string, 0, len(v.Reaches))
 	for _, rel := range v.Reaches {
 		reaches = append(reaches, filepath.Join(b.root, rel))
 	}

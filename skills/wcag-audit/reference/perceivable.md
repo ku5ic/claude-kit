@@ -10,11 +10,8 @@
 - 1.4.12 Text Spacing (AA): content survives line-height 1.5 and letter spacing 0.12em.
 - 1.4.13 Content on Hover or Focus (AA): it's dismissible, hoverable, and persistent.
 
-## Color contrast tooling and APCA
+## Color contrast and APCA
 
 - WCAG 2.x contrast is the luminance ratio (L1 + 0.05) / (L2 + 0.05).
-- The Chrome and Firefox DevTools color picker shows the WCAG 2 ratio for an inspected color and flags AA and AAA pass or fail.
-- The axe DevTools browser extension runs the checks across a page and lists every failing element.
-- The Stark and Contrast design plugins catch contrast issues during design, before code.
 - APCA (Advanced Perceptual Contrast Algorithm) is a contrast model from outside the W3C process. It's not part of WCAG 2.2, not normative in any published WCAG version, and not named in the WCAG 3 introduction; treat it as research literature.
 - When a stakeholder cites APCA scores, ask whether the certification target is WCAG 2.2, where the L1/L2 ratio counts, or another policy.

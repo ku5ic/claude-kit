@@ -9,6 +9,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/gapfill"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -24,7 +25,7 @@ func TestSuggestedSkipsGlobalAndDedupes(t *testing.T) {
 // gate's denial only while the gate is on to deny.
 func TestRequiredBlockStatesTheRulesAndTheGate(t *testing.T) {
 	ctx := Context{Required: []string{"kit-rules", "slop-patterns"}}
-	gated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. The rules gate denies every other tool call until each loads through the Skill tool.\n" + requiredReferences + "\n</required-skills>\n"
+	gated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md.\n" + requiredReferences + "\n</required-skills>\n"
 	if got := ctx.RequiredBlock(true); got != gated {
 		t.Errorf("gated:\n%s\nwant\n%s", got, gated)
 	}
@@ -109,5 +110,86 @@ func TestCachedDependencySkillsFollowSubprojects(t *testing.T) {
 	}
 	if got := cachedDependencySkills(cfg, added, file, false); !slices.Equal(got, []string{"django-patterns"}) {
 		t.Errorf("after a subproject was added: got %q", got)
+	}
+}
+
+// A gap-fill read touches its answers at most once a day, so it leaves the
+// stack report fresh until then; the answers themselves are unchanged.
+func TestAGapFillReadRebuildsTheStackReportAtMostDaily(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		age     time.Duration
+		rebuilt bool
+	}{
+		{"read an hour after the last touch", time.Hour, false},
+		{"read two days after the last touch", 48 * time.Hour, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root := fsx.PhysicalPath(t.TempDir())
+			testutil.Put(t, root, "go.mod", "module x\n")
+			paths := config.Paths{ClaudeDir: t.TempDir()}
+			cfg := testutil.KitConfig(t)
+			answered := gapfill.CacheFile(paths.CacheDir(), root)
+			testutil.Put(t, filepath.Dir(answered), filepath.Base(answered), "{}")
+			touched := time.Now().Add(-tc.age)
+			if err := os.Chtimes(answered, touched, touched); err != nil {
+				t.Fatal(err)
+			}
+			file := filepath.Join(t.TempDir(), "stack.txt")
+			refresh(paths, cfg, root, file)
+			gapfill.Run(cfg, gapfill.Options{Root: root, CacheDir: paths.CacheDir()})
+			if got := refresh(paths, cfg, root, file); got != tc.rebuilt {
+				t.Errorf("rebuilt = %v, want %v", got, tc.rebuilt)
+			}
+		})
+	}
+}
+
+func TestAProjectFileNewerThanTheStackReportRebuildsIt(t *testing.T) {
+	t.Parallel()
+	root := fsx.PhysicalPath(t.TempDir())
+	testutil.Put(t, root, "go.mod", "module x\n")
+	paths := config.Paths{ClaudeDir: t.TempDir()}
+	cfg := testutil.KitConfig(t)
+	file := filepath.Join(t.TempDir(), "stack.txt")
+	refresh(paths, cfg, root, file)
+	testutil.Age(t, time.Hour, file, filepath.Join(root, "go.mod"))
+	if refresh(paths, cfg, root, file) {
+		t.Fatal("a report as new as go.mod was rebuilt")
+	}
+	testutil.Put(t, root, "Api.csproj", "<Project />\n")
+	if !refresh(paths, cfg, root, file) {
+		t.Error("a report older than Api.csproj wasn't rebuilt")
+	}
+}
+
+// A kit.d/ file edited or removed makes the config newer than a stack
+// cache built before it.
+func TestConfigTimeFollowsKitD(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(t *testing.T, topic string){
+		"a kit.d file edited": func(t *testing.T, topic string) { testutil.Write(t, topic, "tools: [jq]\n") },
+		"a kit.d file removed": func(t *testing.T, topic string) {
+			if err := os.Remove(topic); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			paths := config.Paths{Base: filepath.Join(root, "kit.yml")}
+			topic := filepath.Join(paths.BaseDir(), "guards.yml")
+			testutil.Write(t, paths.Base, "protected_branches: [main]\n")
+			testutil.Write(t, topic, "tools: [rg]\n")
+			testutil.Age(t, time.Hour, paths.Base, topic, paths.BaseDir())
+			before := configTime(paths)
+			change(t, topic)
+			if after := configTime(paths); after <= before {
+				t.Errorf("configTime %d, not after %d", after, before)
+			}
+		})
 	}
 }

@@ -2,7 +2,6 @@
 name: audit-tokens
 description: Design token audit, hard-coded values a token covers, unused, undefined, and duplicate tokens, and token color contrast
 argument-hint: "<path, or nothing for the project root>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
   - Bash(kit contrast *)
@@ -21,7 +20,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-Resolve the target, the arguments or the project root, then dispatch the auditor agent (subagent_type: kit:auditor, foreground) with this file's procedure. It writes the report. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Resolve the target, the arguments or the project root, then work this file's procedure per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
 
 ## Procedure
 

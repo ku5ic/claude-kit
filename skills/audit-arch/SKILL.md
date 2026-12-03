@@ -2,7 +2,6 @@
 name: audit-arch
 description: Judge a codebase's structure against the architecture the project says it has
 argument-hint: "<repo path or subdirectory, or none for the whole repo>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
 ---
@@ -19,7 +18,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then dispatch the auditor agent (subagent_type: kit:auditor, foreground) with this file's procedure and the resolved arguments. It writes the report. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
 
 ## Sources
 
@@ -31,7 +30,7 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then di
 ## Evidence
 
 1. Raw folder: the path `kit scratch-dir arch <target-slug>` prints, without `.md`.
-2. `kit code-graph imports <root> > <raw>/imports.tsv` (without ast-grep, `skills/code-visual/SKILL.md` Collect step 4's fallback, said in the report), then `kit code-graph deps <root> <raw>/imports.tsv <raw> [split dir]`, the split dir from the model dir's `split.txt` as `visual.md` Collect step 4 says, then `git -C <root> -c core.quotePath=false log --since=12.months --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt` and `kit code-graph coupling <raw>/gitlog.txt <raw>/imports-resolved.tsv <root> > <raw>/coupling.tsv`.
+2. `kit code-graph imports <root> > <raw>/imports.tsv` (without ast-grep, `skills/code-visual/SKILL.md` Collect step 4's fallback, said in the report), then `kit code-graph deps <root> <raw>/imports.tsv <raw> [split dir]`, the split dir from the model dir's `split.txt` as `skills/code-visual/SKILL.md` Collect step 4 says, then `git -C <root> -c core.quotePath=false log --since=12.months --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt` and `kit code-graph coupling <raw>/gitlog.txt <raw>/imports-resolved.tsv <root> > <raw>/coupling.tsv`.
 3. Fan-out per module: `cut -f2 <raw>/deps.tsv | sort | uniq -c`. Fan-in: the same on `-f3`.
 4. Read the code behind every candidate before calling it a finding: the import lines of an upward edge, both files of a coupled pair, the call site of an integration.
 
@@ -45,7 +44,7 @@ Skip a category with no findings. Each names what proves a finding.
 - **ADR drift.** Proof: an accepted ADR's decision quoted next to code that does otherwise. A superseded ADR is history, not drift.
 - **Data and state ownership.** Proof: two modules writing the same table, store, or file, quoted at both write sites.
 - **Integration seams.** Proof: one external service called from more than one module with no shared client, found with `rg` for its SDK import or base URL.
-- **Failure isolation.** Proof: an external call on a request path with no timeout, retry bound, or fallback, quoted. What each needs: [reference/failure-isolation.md](reference/failure-isolation.md).
+- **Failure isolation.** Proof: an external call on a request path with no timeout, retry bound, or fallback, quoted. Two limits on timeouts and retries: [reference/failure-isolation.md](reference/failure-isolation.md).
 
 Each finding names the pattern `skills/engineering-fundamentals/reference/design-patterns.md` gives for its signal, and the question from `skills/engineering-fundamentals/reference/design-integrity.md` it fails.
 

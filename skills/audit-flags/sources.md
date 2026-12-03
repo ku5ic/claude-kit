@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against each source.
+Checked: 2026-12-02 against each source.
 
 ## reference/sdk-detection.md
 
@@ -25,4 +25,4 @@ Checked: 2026-11-16 against each source.
 
 ### Version notes
 
-Checked: 2026-11-16 against each source.
+Checked: 2026-12-02 against each source.

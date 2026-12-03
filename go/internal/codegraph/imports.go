@@ -63,8 +63,7 @@ func scanError(bin string, cmd *proc.Cmd, err error) error {
 	if cmd.TimedOut() {
 		return fmt.Errorf("%s scan timed out after %s", bin, scanTimeout)
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		var lines []string
 		for line := range strings.Lines(string(exit.Stderr)) {
 			if line = strings.TrimSpace(line); line != "" && len(lines) < 3 {
@@ -111,8 +110,9 @@ func Ecosystem(file string) string { return ecosystems[path.Ext(file)] }
 
 // JSSpecs is every literal module specifier src imports, in order.
 func JSSpecs(src string) []string {
-	var out []string
-	for _, m := range jsImport.FindAllStringSubmatch(src, -1) {
+	matches := jsImport.FindAllStringSubmatch(src, -1)
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
 		out = append(out, m[1])
 	}
 	return out
@@ -202,7 +202,7 @@ func scanImports(root string, skipDirs []string, stderr io.Writer) ([]found, err
 // testdata holds fixtures, not the repo's code, and the go tool skips it
 // too.
 func skipped(file string, skipDirs []string) bool {
-	for _, dir := range strings.Split(path.Dir(file), "/") {
+	for dir := range strings.SplitSeq(path.Dir(file), "/") {
 		if dir == "testdata" || slices.Contains(skipDirs, dir) {
 			return true
 		}

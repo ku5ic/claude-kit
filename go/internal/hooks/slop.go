@@ -12,9 +12,23 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
-	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
 )
+
+// slopSurface is what path's text is read as: a file, or in scratch a
+// report, or a PR draft for a pr- file. A scratch file that isn't Markdown
+// isn't read.
+func slopSurface(h *hook.Hook, path string) (string, bool) {
+	switch {
+	case !h.Paths.IsScratch(path):
+		return "file", true
+	case !strings.EqualFold(filepath.Ext(path), ".md"):
+		return "", false
+	case strings.HasPrefix(filepath.Base(path), "pr-"):
+		return "pr", true
+	}
+	return "report", true
+}
 
 // GuardSlop denies a Write, Edit, or MultiEdit that adds AI tells in a
 // slop.block_tiers tier, naming each with its line and fix, and logs every
@@ -30,15 +44,9 @@ func GuardSlop(h *hook.Hook) error {
 	if path == "" || cfg == nil {
 		return nil
 	}
-	surface := "file"
-	if project.IsScratch(h.Paths, path) {
-		if !strings.EqualFold(filepath.Ext(path), ".md") {
-			return nil
-		}
-		surface = "report"
-		if strings.HasPrefix(filepath.Base(path), "pr-") {
-			surface = "pr"
-		}
+	surface, ok := slopSurface(h, path)
+	if !ok {
+		return nil
 	}
 	// The path decides these, so a skipped or unread type costs no file
 	// read and no regexp compile.
@@ -61,6 +69,9 @@ func GuardSlop(h *hook.Hook) error {
 	if len(hits) > 0 {
 		slopDeny(h, path, hits)
 		return nil
+	}
+	if notes := d.Notes(res); len(notes) > 0 {
+		h.AddContext("PreToolUse", "Not blocked. "+slop.Message(filepath.Base(path), notes, ""))
 	}
 	if res.Dense {
 		h.AddContext("PreToolUse", d.DensityNote(filepath.Base(path), res))

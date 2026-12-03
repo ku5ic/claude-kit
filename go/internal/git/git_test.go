@@ -2,6 +2,7 @@ package git_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -59,6 +60,99 @@ func TestBaseFallsBackToMain(t *testing.T) {
 	if base, ok := git.Base(repo(t), ""); !ok || base != "main" {
 		t.Errorf("base=%q ok=%v", base, ok)
 	}
+}
+
+// stacked is a clone whose child branch is one commit past parent, and
+// parent one past main, all pushed, with child checked out and tracking its
+// own push target.
+func stacked(t *testing.T) string {
+	t.Helper()
+	tmp := t.TempDir()
+	origin, work := filepath.Join(tmp, "origin.git"), filepath.Join(tmp, "work")
+	testutil.Git(t, repo(t), "clone", "-q", "--bare", ".", origin)
+	testutil.Git(t, origin, "symbolic-ref", "HEAD", "refs/heads/main")
+	testutil.Git(t, tmp, "clone", "-q", origin, work)
+	for _, branch := range []string{"feat/parent", "feat/child"} {
+		testutil.Git(t, work, "checkout", "-q", "-b", branch)
+		testutil.GitID(t, work, "commit", "-q", "--allow-empty", "-m", branch)
+		testutil.Git(t, work, "push", "-q", "-u", "origin", branch)
+	}
+	return work
+}
+
+// A stacked branch's base is the parent gh's own gh-merge-base setting
+// names: a pushed child's upstream is only its push target, and origin/HEAD
+// would count the parent's commits as its own.
+func TestBaseOfAStackedBranch(t *testing.T) {
+	t.Parallel()
+	key := func(t *testing.T, dir, branch, value string) {
+		testutil.Git(t, dir, "config", "branch."+branch+".gh-merge-base", value)
+	}
+	for _, c := range []struct {
+		name, explicit, want string
+		arrange              func(t *testing.T, dir string)
+	}{
+		{"with no key, origin/HEAD", "", "origin/main", nil},
+		{"the parent the key names", "", "feat/parent", func(t *testing.T, dir string) { key(t, dir, "feat/child", "feat/parent") }},
+		{"the key beats an upstream", "", "feat/parent", func(t *testing.T, dir string) {
+			key(t, dir, "feat/child", "feat/parent")
+			testutil.Git(t, dir, "branch", "-q", "--set-upstream-to=origin/main")
+		}},
+		{"a parent only on origin", "", "origin/feat/parent", func(t *testing.T, dir string) {
+			key(t, dir, "feat/child", "feat/parent")
+			testutil.Git(t, dir, "branch", "-q", "-D", "feat/parent")
+		}},
+		{"a key naming no branch", "", "origin/main", func(t *testing.T, dir string) { key(t, dir, "feat/child", "gone") }},
+		{"a key naming a tag", "", "origin/main", func(t *testing.T, dir string) {
+			testutil.Git(t, dir, "tag", "v1", "feat/parent")
+			key(t, dir, "feat/child", "v1")
+		}},
+		{"a key naming the branch itself", "", "origin/main", func(t *testing.T, dir string) { key(t, dir, "feat/child", "feat/child") }},
+		{"another branch's key", "", "origin/main", func(t *testing.T, dir string) { key(t, dir, "feat/parent", "feat/child") }},
+		{"a detached HEAD", "", "origin/main", func(t *testing.T, dir string) {
+			key(t, dir, "feat/child", "feat/parent")
+			key(t, dir, "HEAD", "feat/parent")
+			testutil.Git(t, dir, "checkout", "-q", "--detach")
+		}},
+		{"an explicit base wins", "main", "main", func(t *testing.T, dir string) { key(t, dir, "feat/child", "feat/parent") }},
+		{"a parent named like a flag", "", "origin/main", func(t *testing.T, dir string) {
+			testutil.Git(t, dir, "update-ref", "refs/heads/--output=x", "HEAD")
+			key(t, dir, "feat/child", "--output=x")
+		}},
+		{"a parent squash-merged, the child rebased onto main", "", "origin/main", func(t *testing.T, dir string) {
+			key(t, dir, "feat/child", "feat/parent")
+			testutil.Git(t, dir, "checkout", "-q", "main")
+			testutil.GitID(t, dir, "commit", "-q", "--allow-empty", "-m", "squash of feat/parent")
+			testutil.Git(t, dir, "push", "-q", "origin", "main")
+			testutil.Git(t, dir, "checkout", "-q", "feat/child")
+			testutil.Git(t, dir, "reset", "-q", "--hard", "main")
+			testutil.GitID(t, dir, "commit", "-q", "--allow-empty", "-m", "feat/child")
+		}},
+		{"a parent merged into main", "", "origin/main", func(t *testing.T, dir string) {
+			key(t, dir, "feat/child", "feat/parent")
+			testutil.Git(t, dir, "push", "-q", "origin", "feat/parent:main")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := stacked(t)
+			if c.arrange != nil {
+				c.arrange(t, dir)
+			}
+			if base, ok := git.Base(dir, c.explicit); !ok || base != c.want {
+				t.Errorf("base=%q ok=%v, want %q", base, ok, c.want)
+			}
+		})
+	}
+	t.Run("ForkPoint is the parent's tip", func(t *testing.T) {
+		t.Parallel()
+		dir := stacked(t)
+		key(t, dir, "feat/child", "feat/parent")
+		want, err := git.Line(dir, "rev-parse", "feat/parent")
+		if sha, ok := git.ForkPoint(dir); err != nil || !ok || sha != want {
+			t.Errorf("sha=%q ok=%v, want %q (%v)", sha, ok, want, err)
+		}
+	})
 }
 
 // ForkPoint is where HEAD left its base, and HEAD itself only on another
@@ -181,5 +275,70 @@ func TestADeadlineCutsAGitCall(t *testing.T) {
 	}
 	if _, err := git.Output(dir, "--version"); err != nil {
 		t.Errorf("with no deadline: %v", err)
+	}
+}
+
+// One process reads every blob; a missing one and a tree have no entry, an
+// empty file or a name with spaces reads as written, and one with a newline,
+// which the batch can't carry, is read on its own.
+func TestBlobsReadsSeveralInOneCall(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	testutil.Put(t, dir, "b c.txt", "two\nlines\n")
+	testutil.Put(t, dir, "empty.txt", "")
+	testutil.Put(t, dir, "sub/x.txt", "x\n")
+	testutil.Put(t, dir, "n\nl.txt", "nl\n")
+	testutil.Git(t, dir, "add", ".")
+	testutil.Git(t, dir, "-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "more")
+	got := git.Blobs(dir, []string{"HEAD:a.txt", "HEAD:nope.txt", "HEAD:b c.txt", "HEAD:empty.txt", "HEAD:sub", "HEAD:n\nl.txt"})
+	want := map[string]string{"HEAD:a.txt": "one\n", "HEAD:b c.txt": "two\nlines\n", "HEAD:empty.txt": "", "HEAD:n\nl.txt": "nl\n"}
+	if len(got) != len(want) {
+		t.Fatalf("Blobs = %q, want %q", got, want)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("Blobs[%q] = %q, want %q", k, got[k], v)
+		}
+	}
+}
+
+// A batch read that fails falls back to one read per spec, as before the
+// batch: a lost blob reads as a file HEAD doesn't hold, and a deleted
+// test's assertions would go uncounted.
+func TestBlobsReadsEachWhenTheBatchFails(t *testing.T) {
+	dir := repo(t)
+	resolved, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \"$*\" in *--batch*) exit 1;; esac\nexec " + resolved + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if got := git.Blobs(dir, []string{"HEAD:a.txt", "HEAD:nope.txt"}); len(got) != 1 || got["HEAD:a.txt"] != "one\n" {
+		t.Errorf("Blobs = %q, want only HEAD:a.txt", got)
+	}
+}
+
+// A batch whose output breaks, a header or size git didn't write or a body
+// cut short, falls back to one read per spec from that spec on.
+func TestBlobsReadsEachPastABrokenBatch(t *testing.T) {
+	dir := repo(t)
+	resolved, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, out := range map[string]string{"bad header": `garbage\n`, "bad size": `0000 blob x\n`, "short body": `0000 blob 100\nshort`} {
+		bin := t.TempDir()
+		script := "#!/bin/sh\ncase \"$*\" in *--batch*) printf '" + out + "'; exit 0;; esac\nexec " + resolved + " \"$@\"\n"
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		if got := git.Blobs(dir, []string{"HEAD:a.txt", "HEAD:nope.txt"}); len(got) != 1 || got["HEAD:a.txt"] != "one\n" {
+			t.Errorf("%s: Blobs = %q, want only HEAD:a.txt", name, got)
+		}
 	}
 }

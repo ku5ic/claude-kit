@@ -2,7 +2,6 @@
 name: write-explainer
 description: Explain a bug, feature, or module to someone new to the codebase, with file:line citations
 argument-hint: "<what to explain: a bug/ticket, a debug report path, a feature or module name, a file/directory, or blank to use what's already been discussed in this conversation>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git status *)
   - Bash(git diff *)
@@ -26,6 +25,12 @@ In claude.ai chat, the arguments are the user's message and the material is what
 The subject is already understood well enough to explain (root cause from `investigate`, a feature just built or reviewed, or a module/section of code someone needs oriented to), and the goal is understanding, not a change. Produces a citation-heavy walkthrough for a reader unfamiliar with the code. Use `/write-devnote` instead for a short peer-to-peer note on a completed change. Use a direct edit or `/plan` instead when the goal is to change code, not explain it.
 
 ## Procedure
+
+<!-- chat: skip -->
+
+A linked ticket or doc in the arguments is resolved as `skills/investigate` step 0 describes, before step 1 checks the conversation and memory.
+
+<!-- chat: end -->
 
 1. Establish the subject and source.
    - The arguments may name a debug report or bug ticket, a feature or module name, a file or directory path, or nothing at all, in which case default to whatever's already been discussed in this conversation.

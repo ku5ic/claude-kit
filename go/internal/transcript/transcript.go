@@ -54,7 +54,10 @@ type Entry struct {
 	Origin struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
-	Timestamp string `json:"timestamp"`
+	// CompactSummary marks the user entry a compaction writes: Claude
+	// Code's summary of the session so far, which no person typed.
+	CompactSummary bool   `json:"isCompactSummary"`
+	Timestamp      string `json:"timestamp"`
 	// Cwd is the session's directory when the entry was written.
 	Cwd string `json:"cwd"`
 	// Content is a system entry's content: raw, since its shape isn't fixed.
@@ -75,6 +78,33 @@ type Entry struct {
 	// it's a plain string: where forked-skill launches and task
 	// notifications land besides the user's own messages.
 	Notice string `json:"-"`
+	// ToolUseResult is a tool result's structured record, of which only an
+	// AskUserQuestion's answers are kept.
+	ToolUseResult ToolUseResult `json:"toolUseResult"`
+}
+
+// ToolUseResult is the part of a toolUseResult record the kit reads.
+type ToolUseResult struct {
+	// Answers is an AskUserQuestion's, each question to the label the user
+	// picked or the text they typed.
+	Answers map[string]string
+}
+
+// UnmarshalJSON keeps the answers of an AskUserQuestion's record, and
+// nothing of another tool's: a string, or an object of another shape.
+func (r *ToolUseResult) UnmarshalJSON(data []byte) error {
+	// A Read or Bash record holds whole outputs: a byte scan skips a second
+	// parse of them.
+	if !bytes.Contains(data, []byte(`"answers"`)) {
+		return nil
+	}
+	var aux struct {
+		Answers map[string]string `json:"answers"`
+	}
+	if json.Unmarshal(data, &aux) == nil {
+		r.Answers = aux.Answers
+	}
+	return nil
 }
 
 // Block is one content block.
@@ -148,6 +178,10 @@ func (e Entry) FromUser() bool {
 	return e.Origin.Kind == "" || e.Origin.Kind == "human"
 }
 
+// UserTurn is true for a prompt the user wrote: a turn start that no task
+// notification, other session, or compaction summary sent.
+func (e Entry) UserTurn() bool { return e.StartsTurn() && e.FromUser() && !e.CompactSummary }
+
 // PromptText is the entry's text: its string content, or its text blocks joined.
 func (e Entry) PromptText() string {
 	if e.Text != "" {
@@ -181,14 +215,33 @@ func (e Entry) ToolUses() []Block {
 // Each calls fn for every entry in the transcript at path, in order;
 // unparseable lines are skipped.
 func Each(path string, fn func(Entry)) error {
+	return EachMatching(path, func([]byte) bool { return true }, fn)
+}
+
+// EachMatching is Each over only the lines keep accepts: a byte test that
+// spares parsing the rest, which in a long session is most of it.
+func EachMatching(path string, keep func(line []byte) bool, fn func(Entry)) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	scanner := bufio.NewScanner(f)
+	return eachLine(f, keep, fn)
+}
+
+// EachIn is Each over data, a transcript already read.
+func EachIn(data []byte, fn func(Entry)) error {
+	return eachLine(bytes.NewReader(data), func([]byte) bool { return true }, fn)
+}
+
+// eachLine is EachMatching over r.
+func eachLine(r io.Reader, keep func(line []byte) bool, fn func(Entry)) error {
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 1024*1024), 64*1024*1024)
 	for n := 1; scanner.Scan(); n++ {
+		if !keep(scanner.Bytes()) {
+			continue
+		}
 		if e, ok := parse(scanner.Bytes()); ok {
 			e.Line = n
 			fn(e)

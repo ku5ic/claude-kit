@@ -1,19 +1,47 @@
 # Admin
 
-## ModelAdmin
+Traps and practices for `admin.py`.
 
-- Every user-facing model: an explicit `ModelAdmin` via `@admin.register(Product)`. A bare `admin.site.register(Model)` is only acceptable for developer-only debug models.
-- `list_display`: only the columns that are useful in operations.
-- `list_select_related`: a list of the related field names the changelist shows, so it doesn't run N+1 queries. `True` is deprecated since Django 6.1.
-- `search_fields`: the default lookup is `icontains`. On a large table, list only indexed fields.
-- A large table: `show_facets = admin.ShowFacets.NEVER` skips the COUNT query per filter, and `show_full_result_count = False` skips the `COUNT(*)` behind the "X results" indicator.
-- Computed fields, timestamps, and fields admin mustn't change: `readonly_fields`. They also need to appear in `fields` or `fieldsets` to display.
+## `has_module_permission` or an object-level view permission as access control
 
-## Permissions
+`failure`. Overriding `has_module_permission` doesn't restrict the view, add, change, or delete views, and object-level view permissions don't hide objects from the changelist, related choices, or autocomplete. Restrict the querysets, such as `get_queryset()` returning `qs.filter(owner=request.user)` for a non-superuser.
 
-- `has_add_permission`, `has_change_permission`, `has_delete_permission`, and `has_view_permission` mirror the application's own authorization rules. Never rely on admin to enforce what the application doesn't.
-- Non-superusers: filter in `get_queryset()` explicitly, such as `qs.filter(owner=request.user)` when `request.user.is_superuser` is false.
+## `has_change_permission` as the only enforcement of a rule
 
-## Production use
+`warning`. `has_add_permission`, `has_change_permission`, `has_delete_permission`, and `has_view_permission` mirror the application's own rules, never replace them.
 
-- Admin is for incident investigation. Keep it simple and readable, and never use it as a workflow UI for business processes.
+## Query-string lookups through `lookup_allowed()`
+
+`warning`. Sanitize them to prevent unauthorized data exposure.
+
+## A `save_model` or `delete_model` override that vetoes
+
+`warning`. It must save or delete the object. These hooks aren't for veto.
+
+## Mutating what a `get_*` hook returns
+
+`warning`. The hooks return the class attribute itself, not a copy.
+
+## Untrusted text in `fieldsets` descriptions, or HTML in `list_display`
+
+`warning`. `fieldsets` descriptions aren't escaped. `list_display` output is escaped; build your own markup with `format_html()`.
+
+## Custom URLs in `get_urls()`
+
+`warning`. Admin URL patterns are very permissive, so prepend custom ones.
+
+## `admin.site.register(Model)` with no `ModelAdmin`
+
+`info`. Register a `ModelAdmin` with `@admin.register(Product)`, with `list_display` and `search_fields`.
+
+## `search_fields`, `show_facets`, and `show_full_result_count` on a large table
+
+`info`. `search_fields` uses `icontains` by default, so search only indexed fields on a large table. `show_facets = admin.ShowFacets.NEVER` skips the facet queries, which grow with the number of filters, and `show_full_result_count = False` skips the full-table count.
+
+## `readonly_fields`
+
+`info`. With `fields` or `fieldsets` set, a read-only field shows only when it's listed there too.
+
+## `admin.site` as the product's front end
+
+`info`. The admin is an internal management tool. A process-centric interface needs your own views.

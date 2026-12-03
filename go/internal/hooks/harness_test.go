@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -67,6 +68,7 @@ var entries = map[string]func(*hook.Hook) int{
 	"chat-slop":         single("chat-slop", ChatSlop),
 	"chat-claims":       single("chat-claims", ChatClaims),
 	"log-skills":        single("log-skills", LogSkills),
+	"log-denied":        single("log-denied", LogDenied),
 	"sanitize-output":   single("sanitize-output", SanitizeOutput),
 	"format-dispatch":   single("format-dispatch", FormatDispatch),
 	"plan-tick":         single("plan-tick", PlanTick),
@@ -84,10 +86,14 @@ var entries = map[string]func(*hook.Hook) int{
 	"bash-edits":    single("bash-edits", func(h *hook.Hook) error { return BashEdits(h, nil) }),
 	"bash-baseline": single("bash-baseline", BashBaseline),
 	// cmd/kit reads the post's text and where from the command; args name them.
-	"check-post":              single("check-post", func(h *hook.Hook) error { return CheckPost(h, h.Args[0], h.Args[1]) }),
-	"edit-seen":               single("edit-seen", MarkEditSeen),
-	"inject-context":          single("inject-context", InjectContext),
-	"inject-subagent-context": single("inject-subagent-context", InjectSubagentContext),
+	"check-post":     single("check-post", func(h *hook.Hook) error { return CheckPost(h, h.Args[0], h.Args[1]) }),
+	"edit-seen":      single("edit-seen", MarkEditSeen),
+	"inject-context": single("inject-context", InjectContext),
+	"compact-note":   single("compact-note", CompactNote),
+	// cmd/kit passes bashguard's ScratchRule; this stands in.
+	"inject-subagent-context": single("inject-subagent-context", func(h *hook.Hook) error {
+		return InjectSubagentContext(h, "SCRATCH-RULE")
+	}),
 	// As cmd/kit's registry composes them.
 	"gate-dispatch": func(h *hook.Hook) int {
 		return hook.Run(h, hook.NamedCheck{Name: "rules-gate", Check: RulesGate})
@@ -100,8 +106,8 @@ var entries = map[string]func(*hook.Hook) int{
 		return hook.Run(h, hook.NamedCheck{Name: "guard-connector", Check: GuardConnector}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 	"plan-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
-			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
+		return hook.Run(h, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
+			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims}, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges})
 	},
 	"subagent-dispatch": func(h *hook.Hook) int {
 		return hook.Run(h, hook.NamedCheck{Name: "subagent-slop", Check: SubagentSlop}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
@@ -220,9 +226,7 @@ var envelope = testutil.Envelope
 // verdict is one entry's answer: its key, and the fields v sets.
 func verdict(e sources.Entry, v map[string]any) map[string]any {
 	a := map[string]any{"id": gapfill.Key(e), "mutates": false}
-	for key, val := range v {
-		a[key] = val
-	}
+	maps.Copy(a, v)
 	return a
 }
 

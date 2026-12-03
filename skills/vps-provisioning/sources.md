@@ -13,15 +13,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-10 against https://ubuntu.com/about/release-cycle, https://www.debian.org/releases/, https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html, https://github.com/fail2ban/fail2ban/blob/master/ChangeLog and https://letsencrypt.org/2025/12/02/from-90-to-45
+Checked: 2026-12-02 against https://ubuntu.com/about/release-cycle, https://www.debian.org/releases/, https://nginx.org/en/CHANGES, https://eff-certbot.readthedocs.io/en/latest/using.html, https://github.com/mvo5/unattended-upgrades and https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy
 
-- 2026-11-11, four corrections. Production firewall said `Nginx HTTPS` only, which closes the port 80 redirect and HTTP-01 renewal the other files rely on. systemd units paired `After=` with `Wants=network.target`; https://systemd.io/NETWORK_ONLINE/ says `network.target` is for shutdown ordering and a unit that needs the network uses `network-online.target`. `X-XSS-Protection` is gone from the nginx headers; MDN marks it deprecated and says to use CSP. `Protocol 2` is gone from sshd_config; https://man.openbsd.org/sshd_config has no such keyword.
+- 2026-12-02: Debian 13.8, Ubuntu 26.04 and 24.04 LTS, nginx 1.31.10 mainline and 1.30.8 stable, certbot 5.10.0. `Referrer-Policy` moved to `strict-origin-when-cross-origin`, the browser default per MDN. nginx 1.29.7 made `proxy_http_version 1.1` and the empty `Connection` header defaults. `certbot revoke` asks before deleting. unattended-upgrades uses `MailReport` over `MailOnlyOnError`.
 
 Check distribution LTS support windows before provisioning.
 
-- Debian 13 and Ubuntu 26.04 LTS (2026-11-10): the new baseline. Corrected `Restart=always` (a `systemctl stop` is never restarted) and the fail2ban `sshd` backend on Debian.
+- Debian 13 (2025-08-09) and Ubuntu 26.04 LTS (2026-04-23): the new baseline. Corrected `Restart=always` (a `systemctl stop` is never restarted) and the fail2ban `sshd` backend on Debian.
 - Ubuntu 24.04 LTS support ends May 2029 (standard), May 2034 (ESM), May 2039 (Legacy add-on). Corrected from April.
-- Certbot 4.0.0: renewal threshold moved from a fixed 30 days to 1/3 of certificate lifetime; see ssl-tls.md.
+  Older guidance removed 2026-12-02; see git history.
 - Certbot version and plugin names change; verify `certbot --version` and available plugins.
 
 ### Left to linters

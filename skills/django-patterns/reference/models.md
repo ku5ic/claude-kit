@@ -1,25 +1,87 @@
 # Models
 
-## Fields
+Traps and practices for `models.py`.
 
-- `null=True` is database-level (stores NULL) and `blank=True` is validation-level (allows empty in forms). They're independent.
-- A char field: `blank=True` without `null=True`, so "no value" has one representation.
-- `ForeignKey` and `OneToOneField` require `on_delete`. Choose it deliberately:
-  - `CASCADE` deletes the child with the parent.
-  - `SET_NULL` sets the FK to NULL and needs `null=True`.
-  - `PROTECT` blocks deleting a parent that still has children.
-  - `DO_NOTHING` leaves the FK dangling, and the DB constraint is yours to handle.
-- `ForeignKey` and `ManyToManyField`: always set an explicit `related_name`, never rely on the default `<model>_set`.
-- Give every field used in admin or forms a `help_text`.
+## `CharField(null=True)`
 
-## Constraints and indexes
+`warning`. A string field with `null=True` has two values for "no data". The Django convention is an empty string: `blank=True` without `null=True`. The exception is `unique=True` with `blank=True`, which needs `null=True`.
 
-- A cross-field rule: a `Meta.constraints` entry, not model `clean()` alone. For example `models.UniqueConstraint(fields=["person", "group"], name="unique_person_group")` or `models.CheckConstraint(condition=models.Q(quantity__gte=0), name="non_negative_quantity")`.
-- A field in `filter()`, `order_by()`, or `exclude()` on a large table gets a `Meta.indexes` entry, such as `models.Index(fields=["status", "created_at"])`. Profile before adding one; every index costs on write.
+Enforced by: `ruff` `DJ001`, off by default.
 
-## Managers
+## `default={}`, `default=[]`, or `default=lambda: ...`
 
-- A custom manager subclasses `models.Manager`. Override `get_queryset()` for a default filter, or add named methods for named queries.
-- A filtering manager such as `active = ActiveManager()` sits beside `objects = models.Manager()`, the default.
-- Table-level queries go in manager methods and row-level computation in model methods. Never mix them.
-- Business logic: model methods and service functions, never views. Views handle request and response shape only.
+`failure`. A mutable default is shared, and a lambda can't be serialized by migrations. Wrap the default in a named callable.
+
+## `on_delete=models.SET_NULL` on a field without `null=True`
+
+`failure`. `SET_NULL` is possible only when `null` is `True`.
+
+Enforced by: `manage.py check` `fields.E320`, on by default.
+
+## `on_delete=models.DO_NOTHING`
+
+`warning`. It raises `IntegrityError` unless you add an SQL `ON DELETE` constraint yourself.
+
+## `help_text` from untrusted users
+
+`warning`. `help_text` isn't HTML-escaped, so untrusted text is a cross-site scripting hole. Escape it.
+
+## `auto_now` timestamps and `QuerySet.update()`
+
+`warning`. `auto_now` updates only through `Model.save()`, not `QuerySet.update()`.
+
+## `unique_for_date`
+
+`info`. `Model.validate_unique()` enforces it, the database doesn't.
+
+## A `FileField` on a deleted model
+
+`info`. Deleting the model doesn't delete its files.
+
+## `ForeignKey(db_constraint=False)`
+
+`warning`. The docs call it very bad for data integrity.
+
+## `on_delete`
+
+`info`. `ForeignKey` and `OneToOneField` take it. `CASCADE` deletes the children without calling their `delete()`, though it sends `pre_delete` and `post_delete`. `PROTECT` raises `ProtectedError`. `RESTRICT` is the other blocking option.
+
+## `null` and `blank`
+
+`info`. `null` is database-level and `blank` is validation-level. `blank=True` on a `null=False` field needs `clean()` to supply a value.
+
+## `related_name` on an abstract model
+
+`failure`. It must include `'%(app_label)s'` and `'%(class)s'`, or the system checks raise errors. The default reverse name is `<model>_set`.
+
+## A cross-field rule in `clean()` alone
+
+`info`. Add a `Meta.constraints` entry, such as `models.CheckConstraint(condition=models.Q(quantity__gte=0), name="non_negative_quantity")` or `models.UniqueConstraint(fields=["person", "group"], name="unique_person_group")`.
+
+## `Meta.indexes` for a filtered, ordered, or excluded field
+
+`info`. Use `Meta.indexes`, such as `models.Index(fields=["status", "created_at"])`, not `db_index`, which may be deprecated. Add it after profiling, since maintaining an index can cost more than it saves.
+
+## `choices` that change
+
+`info`. Reordering `choices` creates a migration. Choices that need to be dynamic belong in a table with a `ForeignKey`.
+
+## `class ActiveManager(models.Manager)`
+
+`info`. Subclass `models.Manager` and override `get_queryset()` for a default filter, or add methods. Manager methods hold table-level queries, and model methods hold row-level work. The first manager defined is the default, so declare `objects = models.Manager()` first when a filtering manager sits beside it.
+
+## A `save()` override
+
+`info`. Call `super().save(**kwargs)`, and add any field the override sets to `update_fields`.
+
+## A field named `clean`, `save`, `delete`, or `check`, or with a double underscore
+
+`failure`. Field names mustn't collide with model methods or contain `__`.
+
+## A `ManyToManyField` on both models
+
+`info`. Put it on one model only.
+
+## Authorization inside a manager's `get_queryset()`
+
+`warning`. Put authorization in permissions or in the view's queryset filter. A base manager that filters rows out makes Django return incomplete results.

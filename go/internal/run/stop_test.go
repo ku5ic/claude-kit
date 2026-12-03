@@ -238,7 +238,7 @@ func TestChecksRunAtMostOnePerCPU(t *testing.T) {
 		gates = append(gates, r.check(strconv.Itoa(i), "test", fmt.Sprintf("touch %s; sleep 0.3; ls %s | wc -l > %s; rm %s", me, running, count, me)))
 	}
 	r.stop(gates...)
-	for i := range len(gates) {
+	for i := range gates {
 		data, err := os.ReadFile(filepath.Join(r.aside, "count-"+strconv.Itoa(i)))
 		if err != nil {
 			t.Fatal(err)

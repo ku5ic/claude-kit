@@ -1,7 +1,6 @@
 package hooks
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/doctor"
 	"github.com/ku5ic/claude-kit/go/internal/enforce"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/gapfill"
@@ -21,7 +21,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/project"
-	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/run"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
@@ -46,28 +45,58 @@ func projectOf(cwd, home string) (name, root string, ok bool) {
 // Plain stdout on SessionStart becomes context. Install problems switch it to
 // one JSON object, since a hook's stdout is either JSON or text, never both:
 // systemMessage shows them to the user, additionalContext carries them and
-// the context to Claude.
+// the context to Claude. After a compaction it also rearms the rules gate
+// and repeats the compaction note.
 func InjectContext(h *hook.Hook) error {
 	if missing := prerequisites(h.Paths); missing != "" {
 		h.Notify("claude-kit guards fail open until this is fixed. Missing: " + missing)
 		return nil
 	}
 	if !h.DryRun {
-		now := time.Now()
-		cache.Prune(h.Paths.CacheDir(), now)
-		if !h.RuleDisabled("scratch-rotate") {
-			rotate.Daily(h.Paths, h.Home, now)
-		}
-		if top := git.Toplevel(h.Payload.Cwd()); top != "" {
-			run.PruneRestorePoints(top, now)
-		}
+		housekeeping(h, time.Now())
 	}
 	var out strings.Builder
 	cfg := h.Config()
+	compacted := h.Payload.String(hook.KeySource) == "compact"
+	if cfg != nil && compacted {
+		rearmRulesGate(h, cfg)
+	}
 	if cfg != nil {
 		writeContext(h, cfg, &out)
 		out.WriteString(chatCeiling(cfg.ReplyLimits))
 	}
+	notice, text := installNotice(h), out.String()
+	if notice != "" {
+		text = notice + "\n" + text
+	}
+	if compacted {
+		text += compactNote(h, "From before the compaction.", contextRoom-len(text))
+	}
+	if notice == "" {
+		h.Print(text)
+		return nil
+	}
+	h.Notify(notice)
+	h.AddContext("SessionStart", text)
+	return nil
+}
+
+// housekeeping prunes the cache, rotates scratch once a day, and drops
+// old restore points in the cwd's repo.
+func housekeeping(h *hook.Hook, now time.Time) {
+	cache.Prune(h.Paths.CacheDir(), now)
+	if !h.RuleDisabled("scratch-rotate") {
+		rotate.Daily(h.Paths, h.Home, now)
+	}
+	if top := git.Toplevel(h.Payload.Cwd()); top != "" {
+		run.PruneRestorePoints(top, now)
+	}
+}
+
+// installNotice is what the user sees about the install: config warnings,
+// a leftover rules link, and Claude Code's attribution being on; "" for
+// none.
+func installNotice(h *hook.Hook) string {
 	var lines []string
 	for _, w := range h.Warnings() {
 		lines = append(lines, w.String())
@@ -79,18 +108,11 @@ func InjectContext(h *hook.Hook) error {
 	if len(lines) > 0 {
 		notices = append(notices, "claude-kit install problems:\n"+strings.Join(lines, "\n"))
 	}
-	if file := attributionOn(h.Paths, h.Payload.Cwd()); file != "" {
+	if file := doctor.AttributionOn(h.Paths, h.Payload.Cwd()); file != "" {
 		notices = append(notices, "Claude Code's attribution is on ("+file+"): it adds a co-author trailer, a PR footer, and a session link, which the kit's guards then block. "+
 			`Set "attribution": false in your settings, or commit and pr to "" and sessionUrl to false.`)
 	}
-	if len(notices) == 0 {
-		h.Print(out.String())
-		return nil
-	}
-	notice := strings.Join(notices, "\n\n")
-	h.Notify(notice)
-	h.AddContext("SessionStart", notice+"\n"+out.String())
-	return nil
+	return strings.Join(notices, "\n\n")
 }
 
 func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
@@ -123,28 +145,76 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 
 // agentContext is the subagent counterpart: the resolved scratch path (which
 // overrides the harness's /tmp scratchpad line), then the same repo context
-// and skill blocks, unlogged.
-func agentContext(h *hook.Hook, cfg *config.Config) string {
+// and skill blocks, unlogged. rule is what bashguard lets pass in scratch.
+// While the rules gate is on, the required skills come in whole
+// (injectRequired), so the subagent's first call isn't denied.
+func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 	paths, cwd := h.Paths, h.Payload.Cwd()
 	var b strings.Builder
 	if scratch, err := project.ScratchDir(paths, cwd, true); err == nil {
 		fmt.Fprintf(&b, "<scratch>\npath: %s\n", scratch)
 		b.WriteString("Write every file you produce here - reports, previews, logs, downloads, test artifacts, POC scripts.\n" +
 			`This overrides the "Scratchpad directory" line in your system prompt: use this path, never the /private/tmp session scratchpad.` + "\n" +
-			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path with a real timestamp.\n" +
-			"</scratch>\n")
+			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path with a real timestamp.\n")
+		if cfg != nil && cfg.SizeBudgets.Report > 0 {
+			budget := cfg.SizeBudgets.Report
+			if limit := cfg.ReplyLimits.Allowance(budget); limit > budget {
+				fmt.Fprintf(&b, "Your report budget is %d words, and it's sent back once past %d, fenced code excluded.\n", budget, limit)
+			} else {
+				fmt.Fprintf(&b, "Your report is sent back once past %d words, fenced code excluded.\n", budget)
+			}
+		}
+		b.WriteString(rule + "\n</scratch>\n")
 	}
-	name, root, ok := projectOf(cwd, h.Home)
-	if !ok {
-		return b.String()
+	injected, required := injectRequired(h, cfg)
+	var repo, fallback, suggested string
+	if name, root, ok := projectOf(cwd, h.Home); ok {
+		ctx := stackctx.Build(paths, cfg, name, root, h.Payload.SessionID())
+		if ctx.Report != "" {
+			repo = fmt.Sprintf("<repo-context>\n%s%sbranch: %s\ndirty-files: %s\n</repo-context>\n", ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root))
+		}
+		fallback, suggested = ctx.RequiredBlock(h.RuleEnforced("rules-gate")), stackctx.SuggestedBlock(cfg, ctx.Suggested)
 	}
-	ctx := stackctx.Build(paths, cfg, name, root, h.Payload.SessionID())
-	if ctx.Report != "" {
-		fmt.Fprintf(&b, "<repo-context>\n%s%sbranch: %s\ndirty-files: %s\n</repo-context>\n", ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root))
+	// Past contextRoom Claude Code cuts the context, so the rules would be
+	// logged as loaded without reaching the subagent.
+	if injected != "" && b.Len()+len(injected)+len(repo)+len(suggested) > contextRoom {
+		injected = ""
 	}
-	b.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate")))
-	b.WriteString(stackctx.SuggestedBlock(cfg, ctx.Suggested))
-	return b.String()
+	if injected == "" {
+		return b.String() + repo + fallback + suggested
+	}
+	if !h.DryRun {
+		for _, skill := range required {
+			h.Log(kitlog.Skills, kitlog.EventInjectedSkill, "skill_file", skill)
+		}
+	}
+	return b.String() + injected + repo + suggested
+}
+
+// injectRequired is each required skill's SKILL.md under the base directory
+// line the Skill tool gives it, and the skills, for agentContext to log as
+// loaded by the subagent's agent_id, which the rules gate reads, so its
+// first call passes. It's "" while the gate is off, with no agent_id to log
+// the load under, or when a required skill can't be read.
+func injectRequired(h *hook.Hook, cfg *config.Config) (string, []string) {
+	if cfg == nil || h.Payload.String(hook.KeyAgentID) == "" || !h.RuleEnforced("rules-gate") {
+		return "", nil
+	}
+	required := requiredSkills(cfg)
+	var bodies strings.Builder
+	for _, skill := range required {
+		path, ok := skillFile(h, skill)
+		if !ok {
+			return "", nil
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return "", nil
+		}
+		fmt.Fprintf(&bodies, "<required-skill name=%q>\nBase directory for this skill: %s\n\n%s\n</required-skill>\n", skill, filepath.Dir(path), strings.TrimSpace(string(body)))
+	}
+	return fmt.Sprintf("\n<required-skills>\nThis subagent's rules are in these skills, loaded below: %s. Read the files each \"Before | Read\" table links before the work they cover.\n</required-skills>\n%s",
+		strings.Join(required, ", "), bodies.String()), required
 }
 
 // skipDirsLine names kit.yml's skip_dirs, the dirs tooling.md says a search
@@ -158,13 +228,14 @@ func skipDirsLine(cfg *config.Config) string {
 
 // InjectSubagentContext is the SubagentStart hook. SubagentStart ignores
 // plain stdout and a top-level additionalContext: it reads only
-// hookSpecificOutput.additionalContext.
-func InjectSubagentContext(h *hook.Hook) error {
+// hookSpecificOutput.additionalContext. cmd/kit passes bashguard's
+// ScratchRule as rule.
+func InjectSubagentContext(h *hook.Hook, rule string) error {
 	cfg := h.Config()
 	if cfg == nil {
 		return nil
 	}
-	context := strings.TrimRight(agentContext(h, cfg), "\n")
+	context := strings.TrimRight(agentContext(h, cfg, rule), "\n")
 	if context == "" {
 		return nil
 	}
@@ -186,85 +257,6 @@ func dirtyCount(root string) string {
 		return "unknown"
 	}
 	return strconv.Itoa(len(changes))
-}
-
-// guidance follows the gates when gap-fill has verified a package manager.
-const guidance = "The commands above are the project's own, and each directory's scripts run through the package manager <repo-context> names for it."
-
-// tooling is the <tooling> block: what kit run-checks runs, planned from
-// the gap-fill cache (a session start never waits on the classifier), then
-// kit.yml's tools split by whether PATH has them.
-func tooling(cfg *config.Config, o enforce.Options) string {
-	p := enforce.Build(cfg, o)
-	return toolingBlock(p, p.Managed, cliLines(cfg))
-}
-
-// toolingBlock is p's gates, its unclassified entries or discovery
-// instruction, and cli, with guidance when managed; "" when there's none
-// of it.
-func toolingBlock(p enforce.Plan, managed bool, cli []string) string {
-	body := gateLines(p)
-	if p.Unclassified > 0 {
-		body = append(body, fmt.Sprintf("unclassified: %d (config entries gap-fill hasn't answered; it asks in the background and at Stop, and waits an hour after a failed answer)", p.Unclassified))
-	}
-	if len(body) > 0 {
-		body = append(body, "`kit run-checks --plan` lists them, with where each comes from, without running them")
-	}
-	if p.Discovery != "" {
-		body = append(body, "discovery: "+p.Discovery)
-	}
-	body = append(body, cli...)
-	if len(body) == 0 {
-		return ""
-	}
-	var out strings.Builder
-	out.WriteString("\n<tooling>\n")
-	for _, line := range body {
-		out.WriteString(line + "\n")
-	}
-	if managed {
-		out.WriteString("\nguidance: " + guidance + "\n")
-	}
-	out.WriteString("</tooling>\n")
-	return out.String()
-}
-
-// gateLines are the commands p runs under a header per directory, the
-// root's first, past 20 subprojects capped with a note. A body of several
-// lines shows as its gate's label.
-func gateLines(p enforce.Plan) []string {
-	dirs := []string{"."}
-	byDir := map[string][]string{}
-	for _, g := range p.Gates {
-		if g.Skip != "" {
-			continue
-		}
-		dir := fsx.Rel(p.Root, g.Dir)
-		if !slices.Contains(dirs, dir) {
-			dirs = append(dirs, dir)
-		}
-		cmd := strings.TrimSpace(g.Body)
-		if strings.Contains(cmd, "\n") {
-			cmd = g.Label
-		}
-		byDir[dir] = append(byDir[dir], "  "+cmd)
-	}
-	var out []string
-	shown := 0
-	for _, dir := range dirs {
-		if len(byDir[dir]) == 0 {
-			continue
-		}
-		if dir != "." {
-			if shown == 20 {
-				return append(out, "(subprojects capped at 20; kit run-checks covers all)")
-			}
-			shown++
-		}
-		out = append(out, "run-checks runs"+project.SubLabel(dir)+":")
-		out = append(out, byDir[dir]...)
-	}
-	return out
 }
 
 // classifyInBackground starts `kit enforce classify` at root, detached, so
@@ -307,61 +299,6 @@ func unanswered(cfg *config.Config, cacheDir, path string) (string, bool) {
 		return root, false
 	}
 	return root, gapfill.Run(cfg, gapfill.Options{Root: root, CacheDir: cacheDir, Entries: mine}).Unclassified() > 0
-}
-
-// cliLines says which of kit.yml's CLI tools are on PATH.
-func cliLines(cfg *config.Config) []string {
-	var available, missing, out []string
-	for _, tool := range cfg.Tools {
-		if path, err := kittool.Path(tool); err == nil {
-			if name := filepath.Base(path); name != tool {
-				tool += " (as " + name + ")"
-			}
-			available = append(available, tool)
-		} else {
-			missing = append(missing, tool)
-		}
-	}
-	if len(available) > 0 {
-		out = append(out, "available: "+strings.Join(available, ", "))
-	}
-	if len(missing) > 0 {
-		out = append(out, "missing: "+strings.Join(missing, ", "))
-	}
-	return out
-}
-
-// attributionOn names the settings file whose attribution leaves Claude
-// Code's attribution on, "default" when none sets it. The highest file
-// setting attribution (the project's local, then shared, then the user's)
-// must turn off all of it on its own: the docs don't say whether a file
-// replaces the object or merges into it. Managed settings aren't read.
-func attributionOn(paths config.Paths, cwd string) string {
-	files := []string{filepath.Join(paths.ClaudeDir, "settings.json")}
-	if root, _ := project.Root(cwd); root != "" {
-		files = append([]string{filepath.Join(root, ".claude", "settings.local.json"), filepath.Join(root, ".claude", "settings.json")}, files...)
-	}
-	for _, file := range files {
-		var settings struct {
-			Attribution json.RawMessage `json:"attribution"`
-		}
-		data, err := os.ReadFile(file)
-		if err != nil || json.Unmarshal(data, &settings) != nil || settings.Attribution == nil {
-			continue
-		}
-		var parts struct {
-			Commit, PR *string
-			SessionURL *bool `json:"sessionUrl"`
-		}
-		off := string(settings.Attribution) == "false" ||
-			json.Unmarshal(settings.Attribution, &parts) == nil &&
-				parts.Commit != nil && *parts.Commit == "" && parts.PR != nil && *parts.PR == "" && parts.SessionURL != nil && !*parts.SessionURL
-		if off {
-			return ""
-		}
-		return file
-	}
-	return "default"
 }
 
 // prerequisites names what the install is missing, "" when nothing is: a

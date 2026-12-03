@@ -12,6 +12,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -594,19 +595,25 @@ func TestClaimsMessageClipsByCharacter(t *testing.T) {
 	}
 }
 
-// A new skill's report kind would otherwise skip the check. unslop's is
-// the user's own draft, and prompt's a prompt, neither a set of claims.
+// A new skill's or agent's report kind would otherwise skip the check.
+// unslop's is the user's own draft, and prompt's a prompt, neither a set of
+// claims. skill's names a folder of research reports, not a report. A kind
+// ends at any character a kind can't hold, a backtick included.
 func TestCheckedReportsCoverEverySkillsReport(t *testing.T) {
-	kind := regexp.MustCompile("kit scratch-dir ([a-z0-9-]+) ")
+	kind := regexp.MustCompile("kit scratch-dir ([a-z0-9-]+)(?:[^a-z0-9-]|$)")
 	skills, _ := filepath.Glob(filepath.Join("..", "..", "..", "skills", "*", "SKILL.md"))
-	for _, skill := range skills {
-		name := filepath.Base(filepath.Dir(skill))
+	agents, _ := filepath.Glob(filepath.Join("..", "..", "..", "agents", "*.md"))
+	for _, skill := range append(skills, agents...) {
+		name := strings.TrimSuffix(filepath.Base(skill), ".md")
+		if name == "SKILL" {
+			name = filepath.Base(filepath.Dir(skill))
+		}
 		text, err := os.ReadFile(skill)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, m := range kind.FindAllStringSubmatch(string(text), -1) {
-			if m[1] != "unslop" && m[1] != "prompt" && !slices.Contains(checkedReports, m[1]) {
+			if !slices.Contains([]string{"unslop", "prompt", "skill"}, m[1]) && !slices.Contains(checkedReports, m[1]) {
 				t.Errorf("%s writes a %q report, missing from checkedReports", name, m[1])
 			}
 		}
@@ -626,5 +633,25 @@ func TestACachedVerdictIsTheOwnersAlone(t *testing.T) {
 	}
 	if info, err := os.Stat(verdicts[0]); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v, %v; want 0600", info.Mode(), err)
+	}
+}
+
+// A report sits directly in a scratch dir, the session scratchpad
+// included; a raw file a level down isn't one.
+func TestAtScratchRootTakesEveryScratchDir(t *testing.T) {
+	t.Parallel()
+	paths := config.Paths{ClaudeDir: "/home/u/.claude"}
+	pad := fmt.Sprintf("/tmp/claude-%d/proj/sess/scratchpad", os.Getuid())
+	for path, want := range map[string]bool{
+		"/home/u/.claude/scratch/review-x.md":     true,
+		"/repo/.claude/scratch/review-x.md":       true,
+		pad + "/review-x.md":                      true,
+		"/repo/.claude/scratch/review-x/notes.md": false,
+		pad + "/raw/review-x.md":                  false,
+		"/repo/docs/review-x.md":                  false,
+	} {
+		if got := atScratchRoot(paths, path); got != want {
+			t.Errorf("atScratchRoot(%s) = %v, want %v", path, got, want)
+		}
 	}
 }

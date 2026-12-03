@@ -15,6 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 )
 
 // Paths are the kit's fixed locations, resolved by ResolvePaths.
@@ -31,6 +32,36 @@ func (p Paths) LogDir() string      { return filepath.Join(p.ClaudeDir, "logs") 
 func (p Paths) CacheDir() string    { return filepath.Join(p.ClaudeDir, "cache") }
 func (p Paths) ScratchHome() string { return filepath.Join(p.ClaudeDir, "scratch") }
 func (p Paths) PlansHome() string   { return filepath.Join(p.ClaudeDir, "plans") }
+
+// IsScratch is true for a path in, or at, a project's .claude/scratch, the
+// home scratch, which $CLAUDE_CONFIG_DIR can move, or this user's Claude
+// Code session scratchpad. Any other directory named scratch is project
+// code and gets every check.
+func (p Paths) IsScratch(path string) bool {
+	_, ok := p.ScratchRoot(path)
+	return ok
+}
+
+// ScratchRoot is the scratch directory path is in or at, as IsScratch finds
+// it, written as path writes it.
+func (p Paths) ScratchRoot(path string) (string, bool) {
+	clean := filepath.Clean(path)
+	if fsx.Within(p.ScratchHome(), clean) {
+		return p.ScratchHome(), true
+	}
+	if i := strings.Index(clean+"/", "/.claude/scratch/"); i >= 0 {
+		return clean[:i+len("/.claude/scratch")], true
+	}
+	if m := sessionScratchpad.FindString(clean); m != "" {
+		return strings.TrimSuffix(m, "/"), true
+	}
+	return "", false
+}
+
+// sessionScratchpad is the throwaway folder Claude Code gives each session,
+// /tmp/claude-<uid>/<project>/<session>/scratchpad, as macOS's /private/tmp
+// too.
+var sessionScratchpad = regexp.MustCompile(fmt.Sprintf(`^(?:/private)?/tmp/claude-%d/[^/]+/[^/]+/scratchpad(?:/|$)`, os.Getuid()))
 
 // LogFile is the JSONL log called name.
 func (p Paths) LogFile(name string) string { return filepath.Join(p.LogDir(), name+".jsonl") }
@@ -57,11 +88,11 @@ func ResolvePaths(exe string) (Paths, error) {
 // must read the checkout: a hook's process has CLAUDE_PLUGIN_ROOT set to the
 // installed plugin.
 func ResolveCheckout(exe string) (Paths, error) {
-	real, err := filepath.EvalSymlinks(exe)
+	resolved, err := filepath.EvalSymlinks(exe)
 	if err != nil {
 		return Paths{}, fmt.Errorf("resolve kit root from %s: %w", exe, err)
 	}
-	return pathsAt(filepath.Dir(filepath.Dir(real)))
+	return pathsAt(filepath.Dir(filepath.Dir(resolved)))
 }
 
 func pathsAt(root string) (Paths, error) {
@@ -121,11 +152,10 @@ func LoadBase(p Paths) (*Config, []Warning, error) {
 }
 
 func load(p Paths) (*Config, []Warning, error) {
-	base, err := readNode(p.Base)
+	base, parts, warnings, err := readBase(p)
 	if err != nil {
-		return nil, nil, err
+		return nil, warnings, err
 	}
-	warnings := validate(p.Base)
 
 	merged := base
 	tag := "base"
@@ -147,43 +177,77 @@ func load(p Paths) (*Config, []Warning, error) {
 		if tag != "merged" {
 			return nil, warnings, fmt.Errorf("decode %s: %w", p.Base, err)
 		}
-		// mergeNode rewrote base in place, so it is read again: losing the
-		// overlay beats losing every guard's lists.
-		if merged, err = readNode(p.Base); err != nil {
+		var ignored []Warning
+		if cfg, ignored, err = decodeBaseOnly(p, layers); err != nil {
 			return nil, warnings, err
 		}
-		tag = "base"
-		cfg = Config{}
-		if err := merged.Decode(&cfg); err != nil {
-			return nil, warnings, fmt.Errorf("decode %s: %w", p.Base, err)
-		}
-		for _, l := range layers {
-			if l.path == p.Overlay || l.path == p.Settings {
-				warnings = append(warnings, Warning{l.path, errors.New("ignored, with the preset: the overlay and /config options don't merge with kit.yml, so only kit.yml applies")})
-			}
-		}
-		from = p.Base
+		warnings, tag, from = append(warnings, ignored...), "base", p.Base
 	}
 	applyDefaults(&cfg)
 	cfg.resolveReply()
 	if tag == "merged" {
-		// mergeNode appends the overlay's list to kit.yml's, after the
-		// preset's; the /config options hold no list.
-		if i := slices.IndexFunc(layers, func(l layer) bool { return l.path == p.Overlay }); i >= 0 {
-			if seq := mappingValue(layers[i].node, "global_installs"); seq != nil && seq.Kind == yaml.SequenceNode {
-				cfg.OverlayInstalls = len(seq.Content)
-			}
-		}
+		cfg.OverlayInstalls = overlayInstalls(p, layers)
 	}
 	patterns, bad := cfg.compileInstalls(p)
 	cfg.installs = &installPatterns{patterns, bad}
-	for _, err := range slices.Concat(cfg.unknownDisables(), cfg.ReplyLimits.negatives(), cfg.Slop.problems(), cfg.Attribution.problems(), cfg.Claims.problems(), cfg.SizeBudgets.problems(), cfg.WeakenedChecks.problems(), cfg.PackageLookups.problems(), cfg.dropEmptyEditCmds(), cfg.pickerProblems()) {
-		warnings = append(warnings, Warning{from, err})
+	for _, err := range cfg.keyProblems() {
+		file := from
+		if from == p.Base {
+			file = baseOwner(parts, err)
+		}
+		warnings = append(warnings, Warning{file, err})
 	}
 	warnings = append(warnings, bad...)
 	cfg.Tag = tag
 	cfg.From = from
 	return &cfg, warnings, nil
+}
+
+// decodeBaseOnly is kit.yml and kit.d/ decoded alone, when the merged
+// layers don't decode: mergeNode rewrote base in place, so it is read again, since
+// losing the overlay beats losing every guard's lists. Each user layer it
+// leaves out gets a warning.
+func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
+	var cfg Config
+	base, _, _, err := readBase(p)
+	if err != nil {
+		return cfg, nil, err
+	}
+	if err := base.Decode(&cfg); err != nil {
+		return cfg, nil, fmt.Errorf("decode %s: %w", p.Base, err)
+	}
+	user := func(l layer) bool { return l.path == p.Overlay || l.path == p.Settings }
+	ignored := "ignored"
+	if slices.ContainsFunc(layers, func(l layer) bool { return !user(l) }) {
+		ignored += ", with the preset"
+	}
+	var warnings []Warning
+	for _, l := range layers {
+		if user(l) {
+			warnings = append(warnings, Warning{l.path, errors.New(ignored + ": the overlay and /config options don't merge with kit.yml, so only kit.yml applies")})
+		}
+	}
+	return cfg, warnings, nil
+}
+
+// overlayInstalls is how many global_installs entries the user's overlay
+// adds: mergeNode appends its list to kit.yml's, after the preset's, and
+// the /config options hold no list.
+func overlayInstalls(p Paths, layers []layer) int {
+	i := slices.IndexFunc(layers, func(l layer) bool { return l.path == p.Overlay })
+	if i < 0 {
+		return 0
+	}
+	if seq := mappingValue(layers[i].node, "global_installs"); seq != nil && seq.Kind == yaml.SequenceNode {
+		return len(seq.Content)
+	}
+	return 0
+}
+
+// keyProblems is every key's own validation problem.
+func (c *Config) keyProblems() []error {
+	return slices.Concat(c.unknownDisables(), c.ReplyLimits.negatives(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
+		c.SizeBudgets.problems(), c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
 }
 
 // userFile is the file a merged config's warnings name: the overlay when
@@ -207,12 +271,8 @@ type layer struct {
 // preset is the one /config picks, else the overlay's. A file that's missing
 // adds nothing, and one that can't be read is a warning.
 func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
-	var warnings []Warning
-	overlay, err := readNode(p.Overlay)
-	switch {
-	case err == nil:
-		warnings = validate(p.Overlay)
-	case !errors.Is(err, os.ErrNotExist):
+	overlay, warnings, err := readNode(p.Overlay)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		warnings = append(warnings, Warning{p.Overlay, fmt.Errorf("ignored: %w", err)})
 	}
 	options, optionWarnings := pluginOptions(p, base)
@@ -241,10 +301,10 @@ func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
 // presetLayer is the preset called name, which the file from picked.
 func presetLayer(p Paths, from, name string) ([]layer, []Warning) {
 	path := p.presetFile(name)
-	preset, err := readNode(path)
+	preset, warnings, err := readNode(path)
 	switch {
 	case err == nil:
-		return []layer{{path, preset}}, validate(path)
+		return []layer{{path, preset}}, warnings
 	case path == "" || errors.Is(err, os.ErrNotExist):
 		return nil, []Warning{{from, fmt.Errorf("preset: no preset %q under %s", name, filepath.Join(p.Root, "presets"))}}
 	default:
@@ -267,27 +327,32 @@ func (p Paths) presetFile(name string) string {
 // top-level key carries a line comment naming the files that set it, and a
 // picker key shows the value in force.
 func Merged(p Paths) (*yaml.Node, error) {
-	base, err := readNode(p.Base)
+	base, parts, _, err := readBase(p)
 	if err != nil {
 		return nil, err
 	}
 	layers, _ := overlays(p, base)
-	sources := map[string][]string{}
-	for _, l := range append([]layer{{p.Base, base}}, layers...) {
-		name := filepath.Base(l.path)
-		if filepath.Base(filepath.Dir(l.path)) == "presets" {
-			name = "presets/" + name
-		}
-		for i := 0; i+1 < len(l.node.Content); i += 2 {
-			key := l.node.Content[i].Value
-			sources[key] = append(sources[key], name)
-		}
-	}
 	for _, l := range layers {
 		mergeNode(base, l.node)
 	}
 	var cfg Config
-	if base.Decode(&cfg) == nil {
+	decodeErr := base.Decode(&cfg)
+	if decodeErr != nil && len(layers) > 0 {
+		// As in Load: layers that break the merge are dropped, and
+		// mergeNode rewrote base in place.
+		if base, parts, _, err = readBase(p); err != nil {
+			return nil, err
+		}
+		layers, decodeErr = nil, base.Decode(&cfg)
+	}
+	sources := map[string][]string{}
+	for _, l := range append(parts, layers...) {
+		for i := 0; i+1 < len(l.node.Content); i += 2 {
+			key := l.node.Content[i].Value
+			sources[key] = append(sources[key], baseName(l.path))
+		}
+	}
+	if decodeErr == nil {
 		for _, p := range cfg.pickers() {
 			if value := mappingValue(base, p.key); value != nil && p.value != p.pick() {
 				value.Value = p.pick()
@@ -381,35 +446,32 @@ func applyDefaults(cfg *Config) {
 	}
 }
 
-// readNode returns the top-level mapping of a YAML file.
-func readNode(path string) (*yaml.Node, error) {
+// readNode returns the top-level mapping of a YAML file, and what
+// validate warns of in it.
+func readNode(path string) (*yaml.Node, []Warning, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
+		return nil, nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	if len(doc.Content) == 0 {
-		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, nil
+		return &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}, validate(path, data), nil
 	}
 	root := doc.Content[0]
 	if root.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("parse %s: top level is not a mapping", path)
+		return nil, nil, fmt.Errorf("parse %s: top level is not a mapping", path)
 	}
-	return root, nil
+	return root, validate(path, data), nil
 }
 
-func validate(path string) []Warning {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil
-	}
+func validate(path string, data []byte) []Warning {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var cfg Config
-	err = dec.Decode(&cfg)
+	err := dec.Decode(&cfg)
 	var typeErr *yaml.TypeError
 	switch {
 	case err == nil, errors.Is(err, io.EOF): // io.EOF: empty or only comments
@@ -423,90 +485,4 @@ func validate(path string) []Warning {
 	default:
 		return []Warning{{path, err}}
 	}
-}
-
-// mergeNode merges src into dst in place, as yq's `*+`: mappings merge key by
-// key in dst's order with src's new keys after, sequences append, and any
-// other pairing takes src's value. Three exceptions: a replacedLists key
-// takes src's list, an item with an id (a slop rule) replaces dst's item of
-// that id in place, and a "!x" item removes dst's item x. It returns each
-// "!x" that removed nothing, as "<key>: !x"; in an exceptionLists list, one
-// stays as an exception instead.
-func mergeNode(dst, src *yaml.Node) []string { return merge(dst, src, "") }
-
-func merge(dst, src *yaml.Node, key string) []string {
-	var unmatched []string
-	switch {
-	case dst.Kind == yaml.MappingNode && src.Kind == yaml.MappingNode:
-		for i := 0; i+1 < len(src.Content); i += 2 {
-			key, value := src.Content[i], src.Content[i+1]
-			switch existing := mappingValue(dst, key.Value); {
-			case existing == nil:
-				dst.Content = append(dst.Content, key, value)
-			case replacedLists[key.Value]:
-				*existing = *value
-			default:
-				unmatched = append(unmatched, merge(existing, value, key.Value)...)
-			}
-		}
-	case dst.Kind == yaml.SequenceNode && src.Kind == yaml.SequenceNode:
-		for _, item := range src.Content {
-			if removed, ok := strings.CutPrefix(item.Value, "!"); ok && item.Kind == yaml.ScalarNode {
-				before := len(dst.Content)
-				dst.Content = slices.DeleteFunc(dst.Content, func(n *yaml.Node) bool { return n.Kind == yaml.ScalarNode && n.Value == removed })
-				if len(dst.Content) < before {
-					continue
-				}
-				if !exceptionLists[key] {
-					unmatched = append(unmatched, key+": "+item.Value)
-					continue
-				}
-			}
-			if i := itemWithID(dst, item); i >= 0 {
-				dst.Content[i] = item
-				continue
-			}
-			dst.Content = append(dst.Content, item)
-		}
-	default:
-		*dst = *src
-	}
-	return unmatched
-}
-
-// exceptionLists are the pattern lists where a "!x" that removes no item
-// narrows the patterns before it, as sensitive_paths' !.env.example does.
-var exceptionLists = map[string]bool{"sensitive_paths": true}
-
-// replacedLists are the lists that are a setting, not a set to add to:
-// block_tiers, and the argv lists.
-var replacedLists = map[string]bool{"block_tiers": true, "cmd": true, "private_cmd": true, "command": true}
-
-// itemWithID is the index of seq's mapping with item's id, -1 when item has
-// no id or seq none with it.
-func itemWithID(seq, item *yaml.Node) int {
-	if item.Kind != yaml.MappingNode {
-		return -1
-	}
-	id := mappingValue(item, "id")
-	if id == nil {
-		return -1
-	}
-	for i, existing := range seq.Content {
-		if existing.Kind == yaml.MappingNode {
-			if other := mappingValue(existing, "id"); other != nil && other.Value == id.Value {
-				return i
-			}
-		}
-	}
-	return -1
-}
-
-func mappingValue(m *yaml.Node, key string) *yaml.Node {
-	for i := 0; i+1 < len(m.Content); i += 2 {
-		if m.Content[i].Value == key {
-			return m.Content[i+1]
-		}
-	}
-	return nil
 }

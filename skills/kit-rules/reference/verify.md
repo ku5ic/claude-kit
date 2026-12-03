@@ -3,7 +3,7 @@
 What must happen before a change is called done. This file is the one definition of "done" and "verify".
 
 - After an edit, run nothing. The Stop hook checks the edited files and shows its receipt.
-- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/reference/red-green-refactor.md`), then name in one line what it changed.
+- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug), then name in one line what it changed.
 - At the end of a plan, or when the user asks, run `/code-review` (section 1). Its hook runs the full gate.
 - At the same moment, a change with observable behavior (a response, output, an exit code, data written, a side effect) gets the runtime pass (section 2).
 - When the user asks for the full gate on its own, run `kit run-checks`.

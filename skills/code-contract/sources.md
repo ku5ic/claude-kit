@@ -10,7 +10,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against semver.org.
+Checked: 2026-12-02 against semver.org.
 
 ## reference/schemas.md
 
@@ -19,13 +19,13 @@ Checked: 2026-11-16 against semver.org.
 - oasdiff breaking changes: https://github.com/oasdiff/oasdiff/blob/main/docs/BREAKING-CHANGES.md
 - graphql-inspector diff: https://the-guild.dev/graphql/inspector/docs/commands/diff
 - GraphQL schema design: https://graphql.org/learn/schema-design/
-- GraphQL spec, field deprecation: https://spec.graphql.org/October2021/
+- GraphQL spec, field deprecation: https://spec.graphql.org/September2026/
 - buf breaking: https://buf.build/docs/breaking/
 - Protocol Buffers proto3 guide: https://protobuf.dev/programming-guides/proto3/
 
 ### Version notes
 
-Checked: 2026-11-16 against each tool's docs.
+Checked: 2026-12-02 against each tool's docs.
 
 ## reference/ecosystem-tools.md
 
@@ -42,7 +42,7 @@ Checked: 2026-11-16 against each tool's docs.
 
 ### Version notes
 
-Checked: 2026-11-16 against each tool's docs. No tool version checked.
+Checked: 2026-12-02 against each tool's docs. No tool version checked.
 
 ## reference/behavioral.md
 
@@ -55,4 +55,4 @@ Checked: 2026-11-16 against each tool's docs. No tool version checked.
 
 ### Version notes
 
-Checked: 2026-11-16 against each source.
+Checked: 2026-12-02 against each source.

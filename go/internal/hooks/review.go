@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -23,8 +24,9 @@ import (
 // reviewSkill is the skill whose forks the review hooks track.
 const reviewSkill = "code-review"
 
-// reviewBudget bounds the full gate inside review-checks' 1200s in
-// hooks.json, leaving room for planning and the snapshot: a gate starting
+// reviewBudget bounds the full gate inside review-checks' timeout in
+// hooks.json (TestBudgetsFitTheirHooks), leaving room for planning and the
+// snapshot: a gate starting
 // past it is skipped, so the user always gets the receipt.
 const reviewBudget = 1050 * time.Second
 
@@ -66,7 +68,20 @@ func forkedSkill(agentTranscript, parent string) string {
 		return fork.SkillName
 	}
 	pending := map[string]bool{}
-	_ = transcript.Each(parent, func(e transcript.Entry) {
+	// Only a line naming the skill, or a pending call's id, can change
+	// pending: a result always comes after its call.
+	keep := func(line []byte) bool {
+		if bytes.Contains(line, []byte(reviewSkill)) {
+			return true
+		}
+		for id := range pending {
+			if bytes.Contains(line, []byte(id)) {
+				return true
+			}
+		}
+		return false
+	}
+	_ = transcript.EachMatching(parent, keep, func(e transcript.Entry) {
 		for _, b := range e.Blocks {
 			switch {
 			case b.Type == "tool_use" && b.Name == "Skill" && b.Input.Skill == reviewSkill:
@@ -116,7 +131,7 @@ func ReviewChecks(h *hook.Hook) error {
 		h.Log(kitlog.Guards, "gapfill", plan.Classifier.Pairs()...)
 	}
 	var report strings.Builder
-	res, receipt := run.Gates(plan, cacheDir, &report, deadline)
+	res, receipt := run.Gates(plan, &report, deadline)
 	notifyReceipt(h, cfg, receipt, "")
 	if res.Fail == 0 {
 		// Only a whole pass lets Stop skip the tree: a known failure must

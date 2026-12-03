@@ -2,7 +2,6 @@
 name: write-stakeholder
 description: Reframe a technical finding or proposal for a non-technical audience
 argument-hint: "<technical content, or path to a file with it>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git status *)
   - Bash(git diff *)
@@ -26,6 +25,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Before                                                 | Read                                                       |
 | ------------------------------------------------------ | ---------------------------------------------------------- |
 | Rewriting technical content for a non-technical reader | [reference/plain-language.md](reference/plain-language.md) |
+| Writing the output                                     | [reference/layout.md](reference/layout.md)                 |
 
 ## Procedure
 
@@ -41,23 +41,11 @@ Write to the path `kit scratch-dir stakeholder <topic-slug>` prints.
 
 <!-- chat: end -->
 
-Plain paragraphs in this order, no headers or labels (`skills/kit-rules/reference/output.md` section 4):
-
-```text
-<Topic, one line.>
-
-<What is going on, in plain language. No jargon unless defined.>
-
-<Business or user impact. Not the technical mechanism.>
-
-<Only if there is a decision to make: one line per option with its tradeoff. Otherwise omit.>
-
-<What you propose, in one or two sentences, with the core reason.>
-```
+Plain paragraphs in this order, no headers or labels (`skills/kit-rules/reference/output.md` section 4): [reference/layout.md](reference/layout.md).
 
 ## Length guidance
 
-- CEO brief: one screen, read standing up. Situation, impact, recommendation. Nothing else.
+- CEO brief: one screen, read standing up. The topic line, situation, impact, and recommendation, plus the options line only when the CEO has a decision to make.
 - PM writeup: enough to act on without a follow-up meeting. Options and their tradeoffs survive; mechanism does not.
 - Client note: as short as the CEO brief on the problem, longer on what happens next and when.
 

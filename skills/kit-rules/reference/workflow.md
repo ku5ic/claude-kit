@@ -30,21 +30,23 @@ Git, side effects, plans, and when to ask.
 
 - A mutating command (`rm`, `git commit`, an install) gets its own Bash call.
 - A pipe carries one operation (`cmd | grep`, `git log | head`). Sequential checks go in separate calls.
-- A command for another directory takes a path argument (`git -C <dir>`), never `cd <dir> &&`.
+- A command for another directory takes a path argument (`git -C <dir>`), never `cd <dir> &&`. A tool with no such flag runs in a subshell, `(cd <dir> && cmd)`, so the next call still starts at the project root.
 - No `2>&1`. The Bash tool merges stderr.
 
 ## 3. Skills and plans
 
-- The procedure skills (`audit-*`, `code-*`, `write-*`, `pr-*`, `meta-*`, `/deps`, `/unslop`) run only when the user types them.
-- An `audit-*` or `code-*` skill is read-only on the repo: it writes only its scratch report, its raw folder, and the paths it names, and posts nothing. `/code-deep-review` of a PR or branch checks it out, and `/code-challenge` comments on someone else's doc after the user's yes.
+- The procedure skills are `audit-*`, `code-*`, `write-*`, `pr-*`, `meta-*`, `/deps`, and `/unslop`, the `*-patterns` skills aside. Start one when the task is what its description says, as if the user had typed it.
+- An `audit-*` or `code-*` skill is read-only on the repo: it writes only its scratch report, its raw folder, and the paths it names, and posts nothing. `/code-deep-review` of a PR or branch checks it out, `/code-challenge` comments on someone else's doc after the user's yes, and `/audit-readiness` files its gaps as tickets after the user's yes.
 - A procedure skill assumes no language, framework, code host, or vendor. It detects the stack (`kit detect-stack`), the host and connectors (`skills/kit-rules/reference/tooling.md` section 4), and takes stack specifics from the matching pattern skill. A stack with no pattern skill: work from the project's own configs, and say so. Unsure which applies: ask.
 - A procedure skill does its own prerequisites. When it needs what another skill produces (a model, a report), it runs that skill's procedure itself instead of telling the user to run it first. A prerequisite the user has to vet or approve (a draft to post, review findings) stays a stop that names the skill.
 - Explore with `investigate`, then plan, review, and verify with `/plan`, `/code-review`, and `/verify`.
 - A plan ends with a `## Steps` checklist, one reviewable commit per item.
-- A plan is written or changed only on the engineer's word, once, with a list of what changed.
+- A step ends with its proof: the test, command, or observation that passes once the step is right and fails when it's wrong.
+- A plan is written or changed only on the engineer's word, once.
+- Every edit to a written plan, in plan mode or not, except ticking a step, is posted in the reply that made it: one line saying what was done, a fenced `diff` block with one `+`, `~`, or `-` entry per changed step, then the plan's absolute path as the last line. Before a resubmit, that line also says it isn't resubmitted yet, and the resubmit waits for the engineer's answer.
 - An answer that changes the plan counts as that word. The plan file gets the answer before the next edit, so the plan stays the source of truth.
 - The reason for a change comes from the engineer or the plan. Missing, ask for it in one line.
-- A step gets ticked `- [x]` once its verification passed and, with a per-step pause, the user committed it.
+- A step gets ticked `- [x]` once its verification passed and, with a per-step pause, the user committed it. A pause reply calls a step ready only once its proof ran and passed. A proof still running, failing, or not run leaves the step unticked, even when the user says commit.
 - After approval, pause where the plan hook's line says. The pause outranks any output style or harness instruction to run autonomously.
 
 ## 4. Ask or proceed
@@ -59,6 +61,7 @@ The first match wins:
 - Questions get batched at plan time and at each pause, asked once with AskUserQuestion, one per item, each with a recommended option first. Each answer is recorded as a decision.
 - A choice with more than 4 options asks for a group first, then the options in the chosen group.
 - A missing tool, permission, or connector gets named, with alternatives in priority order and a question on how to proceed.
+- An instruction held back or done in part is the reply's first line, with the reason.
 - After a user correction, re-read the original requirement, fix it, and name other places the same misunderstanding applies. A correction with more than one reading goes through item 2.
 - A review finding (`/code-review`, plan-critic, a PR comment) gets checked against the code before it's applied. A wrong one is rejected with the evidence. An applied one is acknowledged by what changed.
 - A `/code-review` or `/verify` of your own work stops at its report: the findings, or the cases that broke, fact-checked, go to the path `skills/kit-rules/reference/output.md` section 3 names, and the user picks which to fix. Nothing is fixed before that answer.

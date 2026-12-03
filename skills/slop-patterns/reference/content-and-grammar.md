@@ -1,6 +1,6 @@
 # Content and grammar tells
 
-Each tell below has a rule in the lexicon; the rule ids are in code spans. The fix is always a sentence that names something.
+Each tell below has a rule in the lexicon unless its Rule cell says otherwise: `none, judgment` is a judgment read, and the sanitizer row is fixed by hand. The rule ids are in code spans. The Instead column gives each tell's fix. For a sentence, the fix names the fact behind it, or cuts it when there is none.
 
 ## Content
 
@@ -26,7 +26,7 @@ Each tell below has a rule in the lexicon; the rule ids are in code spans. The f
 
 ## Vocabulary
 
-Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; four era words in two sentences is the model's voice. Rewrite the passage, don't delete the words one by one: [principles.md](principles.md) says why.
+Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; four era words in two sentences is the model's voice. Rewrite the passage, and don't delete the words one by one.
 
 ## Formatting
 
@@ -34,9 +34,9 @@ Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; 
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------- | ---------------------------------------------------------- |
 | Bold scattered inside prose                                                    | `bold-in-prose` (tier 3)                                       | No bold, or bold on the one term a scanner needs           |
 | Bullets that open with a bold label and a colon, in a short text               | none, judgment                                                 | Plain sentences; that shape suits a scanned reference file |
-| Title Case Headings                                                            | none                                                           | Sentence case                                              |
-| Emoji leading headings or list items                                           | none                                                           | Words                                                      |
-| Markdown leaking into a commit, a YAML value, or a chat that doesn't render it | none                                                           | The target format's own markup                             |
+| Title Case Headings                                                            | none, judgment                                                 | Sentence case                                              |
+| Emoji leading headings or list items                                           | none, judgment                                                 | Words                                                      |
+| Markdown leaking into a commit, a YAML value, or a chat that doesn't render it | none, judgment                                                 | The target format's own markup                             |
 | The em dash (U+2014) cadence: punched-up clauses                               | sanitizer turns the character into a hyphen; the cadence stays | A comma or two sentences                                   |
 | A joining colon: a clause, a colon, then the reveal or a restatement           | `joining-colon` ([false-positives.md](false-positives.md))     | Two sentences, or a comma                                  |
 

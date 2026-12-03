@@ -2,7 +2,6 @@
 name: write-release-notes
 description: Release notes from a branch's commits since its base
 argument-hint: "<optional: explicit range like main..HEAD, or base branch name>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git status *)
   - Bash(git diff *)
@@ -19,15 +18,15 @@ Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins ove
 In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
 -->
 
+Loading this skill isn't enough. Before the step a row names, read its file.
+
+| Before                                           | Read                                                               |
+| ------------------------------------------------ | ------------------------------------------------------------------ |
+| Grouping, wording, dating, or writing the output | [reference/changelog-practice.md](reference/changelog-practice.md) |
+
 <!-- chat: skip -->
 
 Generate release notes from commits unique to the current branch vs its base.
-
-Loading this skill isn't enough. Before the step a row names, read its file.
-
-| Before                                   | Read                                                               |
-| ---------------------------------------- | ------------------------------------------------------------------ |
-| Grouping, wording, or dating the entries | [reference/changelog-practice.md](reference/changelog-practice.md) |
 
 ## Context
 
@@ -59,42 +58,7 @@ Write to the path `kit scratch-dir release-notes <branch-or-range-slug>` prints.
 
 <!-- chat: end -->
 
-Structure:
-
-```markdown
-# Release <branch or range>
-
-Base: <detected base branch or explicit range>
-Range: <base>..HEAD (N commits)
-
-## Added
-
-<Omit if empty.>
-
-## Changed
-
-<Omit if empty.>
-
-## Fixed
-
-<Omit if empty.>
-
-## Deprecated
-
-<Omit if empty.>
-
-## Removed
-
-<Omit if empty.>
-
-## Security
-
-<CVE references if any. Omit if empty.>
-
-## Internal
-
-<Infrastructure, tooling, refactors that do not affect users. Keep short or omit.>
-```
+Structure: [reference/changelog-practice.md](reference/changelog-practice.md), Template.
 
 ## Rules
 

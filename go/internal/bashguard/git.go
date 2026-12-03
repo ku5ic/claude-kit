@@ -34,11 +34,11 @@ func (c *command) git() error {
 				return err
 			}
 		case hooksOffByEnv(bare):
-			c.st.ask("a shell variable sets core.hooksPath, which skips the repo's hooks if the variable is already exported; confirm")
+			c.st.ask("a shell variable sets core.hooksPath, which skips the repo's hooks if the variable is already exported; confirm", "git-no-verify")
 		}
 	}
 	if reason := historyLoss(sub, args); reason != "" {
-		c.st.ask(reason)
+		c.st.ask(reason, "git-history-loss")
 	}
 	if check, ok := gitChecks[sub]; ok {
 		if err := check(c, args, dir); err != nil {
@@ -120,7 +120,7 @@ func historyLoss(sub string, args []string) string {
 // the whole tree. restore --staged without --worktree only unstages, which
 // discards nothing.
 func treeDiscard(sub string, args []string) bool {
-	if sub != "restore" && sub != "checkout" {
+	if !slices.Contains([]string{"restore", "checkout"}, sub) {
 		return false
 	}
 	// Git reads options after the pathspec too (restore . --staged), so
@@ -189,7 +189,7 @@ func (c *command) gitAdd(args []string, _ string) error {
 	if slices.ContainsFunc(nonOptions(args), func(p string) bool {
 		return guard.IsSensitive(c.st.cfg, c.st.home, c.st.abs(unquote(p)))
 	}) {
-		c.st.ask("git add stages a credential file, and a commit would carry it into history; confirm it belongs in the repo")
+		c.st.ask("git add stages a credential file, and a commit would carry it into history; confirm it belongs in the repo", "git-add-credential")
 	}
 	return nil
 }
@@ -205,14 +205,14 @@ func (c *command) gitReset(args []string, _ string) error {
 			}
 		}
 	}
-	c.st.ask("git reset --hard discards uncommitted changes; confirm")
+	c.st.ask("git reset --hard discards uncommitted changes; confirm", "git-reset-hard")
 	return nil
 }
 
 func (c *command) gitClean(args []string, _ string) error {
 	dryRun := slices.Contains(args, "--dry-run") || slices.ContainsFunc(args, func(a string) bool { return shortCluster(a, "n") })
 	if !dryRun {
-		c.st.ask("git clean deletes untracked files; confirm, or run it with -n first")
+		c.st.ask("git clean deletes untracked files; confirm, or run it with -n first", "git-clean")
 	}
 	return nil
 }
@@ -220,16 +220,33 @@ func (c *command) gitClean(args []string, _ string) error {
 // gitDelete asks before git branch or git tag deletes one.
 func (c *command) gitDelete(sub string, args []string) error {
 	if slices.ContainsFunc(args, func(a string) bool { return a == "--delete" || shortCluster(a, "dD") }) {
-		c.st.ask("git " + sub + " deletion; confirm the name")
+		c.st.ask("git "+sub+" deletion; confirm the name", "git-ref-delete")
 	}
 	return nil
 }
 
 func (c *command) gitConfig(args []string, _ string) error {
-	if slices.Contains(args, "--global") {
+	if slices.Contains(args, "--global") && !configReads(args) {
 		return c.block("git config --global from a project session", "git-config-global")
 	}
 	return nil
+}
+
+// configReads is true when a git config call only reads: the get or list
+// subcommand, or a --get or --list flag, with no flag that writes. A bare
+// `git config --global key` reads too, but a stray value makes it a write,
+// so only the explicit forms count.
+func configReads(args []string) bool {
+	reads := len(args) > 0 && (args[0] == "get" || args[0] == "list")
+	for _, a := range args {
+		switch a {
+		case "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list", "-l":
+			reads = true
+		case "--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section", "--edit", "-e":
+			return false
+		}
+	}
+	return reads
 }
 
 // push is git push's arguments as the guard reads them.
@@ -269,12 +286,19 @@ func parsePush(args []string) push {
 			wantValue = strings.HasSuffix(a, "o")
 		}
 	}
-	for _, ref := range p.refspecs {
+	p.forced = append(p.forced, plusRefspecs(p.refspecs)...)
+	return p
+}
+
+// plusRefspecs is a force-push reason for each +refspec in refspecs.
+func plusRefspecs(refspecs []string) []string {
+	var reasons []string
+	for _, ref := range refspecs {
 		if strings.HasPrefix(ref, "+") {
-			p.forced = append(p.forced, "force push via a +refspec"+leaseInstead)
+			reasons = append(reasons, "force push via a +refspec"+leaseInstead)
 		}
 	}
-	return p
+	return reasons
 }
 
 func (c *command) gitPush(args []string, dir string) error {
@@ -302,7 +326,7 @@ func (c *command) gitPush(args []string, dir string) error {
 			}
 		}
 	}
-	c.st.ask("git push publishes commits to a remote; confirm the destination")
+	c.st.ask("git push publishes commits to a remote; confirm the destination", "git-push")
 	return nil
 }
 
@@ -341,25 +365,29 @@ func commitOptions(args []string, fn func(opt, value string)) {
 			name, value, _ := strings.Cut(a, "=")
 			fn(name, value)
 		case strings.HasPrefix(a, "-"):
-			for j := 1; j < len(a); j++ {
-				opt := "-" + a[j:j+1]
-				switch a[j] {
-				case 'm', 'F', 'C', 'c', 't':
-					value := a[j+1:]
-					if value == "" {
-						value = next()
-					}
-					fn(opt, value)
-					j = len(a)
-				case 'u', 'S':
-					// Optional values, only ever attached: -uno, -S<keyid>.
-					fn(opt, a[j+1:])
-					j = len(a)
-				default:
-					fn(opt, "")
-				}
-			}
+			commitCluster(a, next, fn)
 		}
+	}
+}
+
+// commitCluster calls fn with each letter of a short cluster, up to the
+// first that takes a value: the rest of the word, or next's word when
+// nothing follows. -u and -S take only an attached value (-uno, -S<keyid>).
+func commitCluster(a string, next func() string, fn func(opt, value string)) {
+	for j := 1; j < len(a); j++ {
+		opt, rest := "-"+a[j:j+1], a[j+1:]
+		switch a[j] {
+		case 'm', 'F', 'C', 'c', 't':
+			if rest == "" {
+				rest = next()
+			}
+			fn(opt, rest)
+			return
+		case 'u', 'S':
+			fn(opt, rest)
+			return
+		}
+		fn(opt, "")
 	}
 }
 

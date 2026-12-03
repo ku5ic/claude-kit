@@ -6,20 +6,57 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### References
 
-- https://docs.python.org/3/library/logging.html
-- https://docs.python.org/3/howto/logging.html
-- https://www.structlog.org/en/stable/getting-started.html
+- OWASP Logging Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+- OWASP Logging Vocabulary: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html
+- CWE-117: https://cwe.mitre.org/data/definitions/117.html; CWE-532: https://cwe.mitre.org/data/definitions/532.html
+- Twelve-Factor logs: https://12factor.net/logs
+- OpenTelemetry logs: https://opentelemetry.io/docs/specs/otel/logs/
+- Specification releases: https://github.com/open-telemetry/opentelemetry-specification/releases
+- Semantic conventions releases: https://github.com/open-telemetry/semantic-conventions/releases
 
 ### Version notes
 
-Checked: 2026-11-10 against https://pypi.org/project/structlog/, https://www.structlog.org/en/stable/api.html, https://docs.python.org/3/library/logging.html, https://www.python.org/downloads/
+Checked: 2026-12-02 against https://github.com/open-telemetry/semantic-conventions/releases, https://github.com/open-telemetry/opentelemetry-specification/releases and https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 
-- structlog 26.1.0 (2026-06-06) still current: requires Python >= 3.10; no change to the processors used here. Python 3.15.2 current, 3.14.10 the latest 3.14.
+- Semantic conventions 1.45.0 (2026-11-02), specification 1.63.0 (2026-11-23). The logs data model is stable.
+- Rewritten for every language on 2026-12-02; the Python stdlib `logging` and structlog entries moved to python-patterns.
+- OWASP Top 10 2025 files logging under A09:2025, Security Logging and Alerting Failures.
 
-### Left to linters
+### Claims
 
-Checked: 2026-11-11 with ruff 0.17.4 defaults (`uvx ruff check --isolated`, no config, no `--select`) on a probe file. No rule here was dropped, because no default rule reports one in every form it covers.
+- Default semconv 1.45 and the stable data model: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0, https://opentelemetry.io/docs/specs/otel/logs/data-model/
 
-Not caught by defaults, so kept: an f-string in a log call (`G004` is off), `print()` in server code (`T201` is off), library code calling `basicConfig`, `addHandler`, or `setLevel` at module level, and an error log with no identifiers.
+## reference/upgrades.md
 
-Two rules stay even though a default rule fires on one form of them, because the rule also covers forms the check misses. `E722` reports a bare `except:` in a logging loop, but not `except Exception:` with `logger.exception`, and `BLE001` doesn't report that form either. `LOG015` reports `logging.info(...)`, but not `logging.getLogger().info(...)`.
+### Claims
+
+- semconv rows: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.40.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.31.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.30.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.24.0
+- Specification rows: https://github.com/open-telemetry/opentelemetry-specification/releases/tag/v1.42.0, https://github.com/open-telemetry/opentelemetry-specification/releases/tag/v1.41.0
+
+## reference/anti-patterns.md
+
+### Claims
+
+- Secrets and session IDs: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html, https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html, https://cwe.mitre.org/data/definitions/532.html
+- Log injection: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html, https://cwe.mitre.org/data/definitions/117.html
+- Plain-text format: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html, https://opentelemetry.io/docs/concepts/signals/logs/
+- Interaction identifier, web-accessible logs: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+- Debug logging in production: https://cwe.mitre.org/data/definitions/532.html
+- Rules: https://codeql.github.com/codeql-query-help/python/py-clear-text-logging-sensitive-data/, https://codeql.github.com/codeql-query-help/csharp/cs-log-forging/, https://codeql.github.com/codeql-query-help/python/py-log-injection/, https://codeql.github.com/codeql-query-help/java/java-sensitive-log/
+
+## reference/practices.md
+
+### Claims
+
+- Security events and their vocabulary: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html, https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html
+- stdout: https://12factor.net/logs
+- Trace context: https://opentelemetry.io/docs/specs/otel/logs/data-model/, https://opentelemetry.io/docs/specs/otel/compatibility/logging_trace_context/
+- ISO 8601 with UTC offset: https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html
+- Severities: https://opentelemetry.io/docs/specs/otel/logs/data-model/
+- Exceptions: https://opentelemetry.io/docs/specs/semconv/exceptions/exceptions-logs/
+
+## reference/tooling.md
+
+### Claims
+
+- CodeQL suites: https://raw.githubusercontent.com/github/codeql/main/misc/suite-helpers/code-scanning-selectors.yml, https://docs.github.com/en/code-security/code-scanning/managing-your-code-scanning-configuration/codeql-query-suites, and each query's help page under https://codeql.github.com/codeql-query-help/

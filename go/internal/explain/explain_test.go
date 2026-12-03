@@ -29,6 +29,10 @@ func TestExplain(t *testing.T) {
 		t.Fatal(err)
 	}
 	testutil.Git(t, repo, "init", "-q", "-b", "main")
+	// A Grep for .env* blocks only when the walk finds one.
+	if err := os.WriteFile(filepath.Join(repo, ".env"), []byte("TOKEN=x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	for _, c := range []struct {
 		name string
@@ -49,7 +53,7 @@ func TestExplain(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var stdout, stderr strings.Builder
-			if status := Run(paths, cfg, repo, home, c.args, &stdout, &stderr); status != 0 {
+			if status := Run(paths, cfg, repo, home, "", c.args, &stdout, &stderr); status != 0 {
 				t.Fatalf("status %d, want 0; stderr:\n%s", status, stderr.String())
 			}
 			if !strings.Contains(stdout.String(), c.want) {

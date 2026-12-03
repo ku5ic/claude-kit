@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against Figma's docs; the connector itself wasn't called.
+Checked: 2026-12-02 against Figma's docs; the connector itself wasn't called.
 
 ## reference/mapping.md
 
@@ -23,15 +23,4 @@ Checked: 2026-11-16 against Figma's docs; the connector itself wasn't called.
 
 ### Version notes
 
-Checked: 2026-11-16 against the Tailwind docs.
-
-## reference/states-and-gaps.md
-
-### References
-
-- GOV.UK Design System, text input: https://design-system.service.gov.uk/components/text-input/
-- GOV.UK Design System, button: https://design-system.service.gov.uk/components/button/
-
-### Version notes
-
-Checked: 2026-11-16 against the GOV.UK pages.
+Checked: 2026-12-02 against the Tailwind docs.

@@ -2,6 +2,18 @@
 
 The sources and version notes behind this skill, for `/meta-refresh`. Nothing links here, so a session never loads it.
 
+## SKILL.md
+
+### References
+
+- gh releases: https://github.com/cli/cli/releases
+- glab releases: https://gitlab.com/gitlab-org/cli/-/releases
+
+### Claims
+
+- gh 2.106.0 (2026-11-25) and glab 1.134.0 (2026-12-01): https://github.com/cli/cli/releases/tag/v2.106.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.134.0
+- Row gating: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
+
 ## reference/github.md
 
 ### References
@@ -18,6 +30,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 - Code search API limits: https://docs.github.com/en/rest/search/search
 - gh issue create: https://cli.github.com/manual/gh_issue_create
 - Issue templates: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/configuring-issue-templates-for-your-repository
+- GitHub GraphQL limits: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
 
 ## reference/gitlab.md
 
@@ -38,8 +51,47 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
+Checked: 2026-12-02 against https://github.com/cli/cli/releases, https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases, the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
 
+- gh 2.106.0, glab 1.133.0 (2026-11-25): a withdrawn Dependabot alert returns 410 Gone. https://github.blog/changelog/2026-10-13-improved-detection-for-withdrawn-dependabot-alerts/
 - glab `mr create` pushes by default with `--fill`; `--push=false` skips it.
 - glab `mr merge` sets `--auto-merge` by default; `--auto-merge=false` turns it off.
+- glab 1.118 (2026-09-15) rejects bracketed field names in a JSON body, so the review rows send `position` as one JSON field. https://docs.gitlab.com/cli/api/
 - glab `api graphql --paginate` needs an `$endCursor` variable and `pageInfo { hasNextPage endCursor }`.
+
+## reference/upgrades.md
+
+### Claims
+
+- glab rows: https://gitlab.com/gitlab-org/cli/-/releases/v1.122.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.118.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.108.0, https://docs.gitlab.com/cli/api/
+- gh rows: https://github.com/cli/cli/releases/tag/v2.99.0, https://github.com/cli/cli/releases/tag/v2.94.0, https://github.com/cli/cli/releases/tag/v2.87.0, https://github.com/cli/cli/releases/tag/v2.69.0
+- GitHub REST versions: https://docs.github.com/en/rest/about-the-rest-api/api-versions, https://docs.github.com/en/rest/about-the-rest-api/breaking-changes
+- Dependabot pagination: https://github.blog/changelog/2025-10-14-dependabot-alerts-api-pagination-parameters-deprecated/
+- GitLab deprecations: https://docs.gitlab.com/api/rest/deprecations/, https://docs.gitlab.com/api/merge_requests/
+- gh 2.106, `gh auth logout` revokes the account's CLI OAuth token and removes saved HTTPS credentials from git credential helpers: https://github.com/cli/cli/releases/tag/v2.106.0
+
+## reference/anti-patterns.md
+
+### Claims
+
+- `position`: https://docs.github.com/en/rest/pulls/comments
+- Script injection: https://raw.githubusercontent.com/rhysd/actionlint/main/docs/checks.md, https://docs.zizmor.sh/audits/
+- `changes_count`: https://docs.gitlab.com/api/merge_requests/
+- `has_conflicts`: https://docs.gitlab.com/cli/mr/view/
+
+## reference/practices.md
+
+### Claims
+
+- GitHub rate limits: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+- GitLab 429s: https://docs.gitlab.com/user/gitlab_com/rate_limits/
+- `--slurp`: https://cli.github.com/manual/gh_api
+
+## reference/tooling.md
+
+### Claims
+
+- actionlint: https://github.com/rhysd/actionlint/releases/tag/v1.7.12, https://raw.githubusercontent.com/rhysd/actionlint/main/docs/checks.md
+- zizmor: https://github.com/zizmorcore/zizmor/releases/tag/v1.33.1, https://docs.zizmor.sh/audits/
+- ShellCheck: https://github.com/koalaman/shellcheck/releases/tag/v0.11.0, https://www.shellcheck.net/wiki/SC2016, https://www.shellcheck.net/wiki/SC1071
+- `glab ci lint`: https://docs.gitlab.com/cli/ci/lint/

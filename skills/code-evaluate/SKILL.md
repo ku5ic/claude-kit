@@ -2,7 +2,6 @@
 name: code-evaluate
 description: Whether to adopt a package, or which of several: need, health, security, license, footprint, fit, and exit cost
 argument-hint: "<package[@version]> [vs <package> ...] [ecosystem]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
   - Bash(kit detect-stack)
@@ -20,7 +19,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Step 3, the assessment                      | [reference/assessment.md](reference/assessment.md) |
 | Step 2, querying the registries and scorers | [reference/data.md](reference/data.md)             |
 
-Supply-chain checks also follow security-patterns' `reference/dependencies.md`, and the ecosystem's own conventions its pattern skill.
+Supply-chain checks also follow security-patterns' `reference/practices.md`, and the ecosystem's own conventions its pattern skill.
 
 ## Procedure
 

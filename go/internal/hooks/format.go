@@ -15,7 +15,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
-	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 	"github.com/ku5ic/claude-kit/go/internal/run"
 )
@@ -30,7 +29,7 @@ func FormatDispatch(h *hook.Hook) error {
 		return h.Payload.Err
 	}
 	path := h.Payload.FilePath()
-	if path == "" || !fsx.IsFile(path) || project.IsScratch(h.Paths, path) {
+	if path == "" || !fsx.IsFile(path) || h.Paths.IsScratch(path) {
 		return nil
 	}
 	dir, err := filepath.EvalSymlinks(filepath.Dir(path))
@@ -63,7 +62,8 @@ func FormatDispatch(h *hook.Hook) error {
 }
 
 // formatBudget bounds everything one edit runs, fixers, on_edit, and notes
-// together, inside post-edit-dispatch's 20s in hooks.json.
+// together, inside post-edit-dispatch's timeout in hooks.json
+// (TestBudgetsFitTheirHooks).
 const formatBudget = 15 * time.Second
 
 // onEdit formats path with the first of chain whose binary is on PATH, by

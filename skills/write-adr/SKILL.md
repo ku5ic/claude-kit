@@ -2,7 +2,6 @@
 name: write-adr
 description: An architecture decision record in the project's own format, every sentence traced to a source
 argument-hint: "<the decision, or a thread, ticket, or doc URL> [supersedes: <number>]"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
   - Bash(git show *)
@@ -61,7 +60,7 @@ A linked thread, ticket, or doc is resolved as `skills/investigate` step 0 descr
 ## Output file
 
 - With an `.adr-dir` and `adr` on PATH: `VISUAL=true adr new <title>`, with `-s <n>` for each ADR it supersedes, then fill the file it prints with Edit.
-- Otherwise: the next number in the ADR folder, named the way its files are.
+- Otherwise: the next number in the ADR folder, named the way its files are. With no ADR folder, ask where it goes. For each ADR it supersedes, change only its status line, marked superseded and pointing at the new number the way the project's ADRs mark it, and name the new ADR as superseding it in its own header or status.
 - The date follows the project's rule, else today.
 
 Reply with the path, and one line per sentence still lacking a source.

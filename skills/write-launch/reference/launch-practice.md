@@ -24,10 +24,8 @@
 
 - The key points go in the first two paragraphs.
 - Use about half the words of conventional prose, one idea per paragraph.
-- Bullets for lists, and link text that names its target.
 
 ## Landing page
 
 - The first screen says what it is, what the reader can do with it, and what's different. The tagline states the offering, with no jargon and no "Welcome to".
-- The most important content sits highest. Don't animate the headline.
-- A page title runs 60 characters or less, keywords first.
+- A page title runs 40 to 60 characters, keywords first.

@@ -2,12 +2,14 @@ package design
 
 import (
 	"bytes"
+	"encoding/gob"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -81,7 +83,7 @@ func TestUndefinedTokens(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			root := project(t, tc.files)
-			got := UndefinedTokens(filepath.Join(root, "src", "Card.tsx"), tc.before, tc.after)
+			got := UndefinedTokens("", filepath.Join(root, "src", "Card.tsx"), tc.before, tc.after)
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("UndefinedTokens = %q, want %q", got, tc.want)
 			}
@@ -90,7 +92,7 @@ func TestUndefinedTokens(t *testing.T) {
 	t.Run("not a UI file", func(t *testing.T) {
 		t.Parallel()
 		root := project(t, tw)
-		if got := UndefinedTokens(filepath.Join(root, "main.go"), "", `var(--x)`); got != nil {
+		if got := UndefinedTokens("", filepath.Join(root, "main.go"), "", `var(--x)`); got != nil {
 			t.Errorf("UndefinedTokens = %q, want none", got)
 		}
 	})
@@ -103,22 +105,114 @@ func TestReadProjectReadsARootOnce(t *testing.T) {
 	listed := testutil.Physical(t, t.TempDir())
 	testutil.Git(t, listed, "init", "-q")
 	testutil.Write(t, filepath.Join(listed, "app.css"), ":root { --gap: 1rem; }\n")
-	if p, ok := readProject(listed); !ok || !p.defined["--gap"] {
+	if p, ok := readProject(listed, ""); !ok || !p.defined["--gap"] {
 		t.Fatalf("first read = %v, %v; want --gap defined", p.defined, ok)
 	}
 	if err := os.RemoveAll(filepath.Join(listed, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if p, ok := readProject(listed); !ok || !p.defined["--gap"] {
+	if p, ok := readProject(listed, ""); !ok || !p.defined["--gap"] {
 		t.Errorf("second read = %v, %v; want the memo's --gap", p.defined, ok)
 	}
 
 	unlisted := testutil.Physical(t, t.TempDir())
-	if _, ok := readProject(unlisted); ok {
+	if _, ok := readProject(unlisted, ""); ok {
 		t.Fatal("a root git can't list read ok")
 	}
 	testutil.Git(t, unlisted, "init", "-q")
-	if _, ok := readProject(unlisted); ok {
+	if _, ok := readProject(unlisted, ""); ok {
 		t.Error("a failed read was retried")
 	}
+}
+
+// scanProject reads again only a UI file whose size or mtime changed since
+// the last scan: a changed file redefines its tokens, and an unchanged one
+// keeps what the cache holds, even when its bytes were swapped behind the
+// same size and mtime.
+func TestScanProjectRereadsOnlyChangedFiles(t *testing.T) {
+	t.Parallel()
+	root := testutil.Physical(t, t.TempDir())
+	cacheDir := t.TempDir()
+	testutil.Git(t, root, "init", "-q")
+	testutil.Write(t, filepath.Join(root, "app.css"), "@import \"tailwindcss\";\n")
+	testutil.Write(t, filepath.Join(root, "vars.css"), ":root { --gap: 1rem; }\n")
+	if p, ok := scanProject(root, cacheDir); !ok || !p.tailwind || !p.defined["--gap"] {
+		t.Fatalf("first scan = %+v, %v", p, ok)
+	}
+
+	app := filepath.Join(root, "app.css")
+	info, err := os.Stat(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.Write(t, app, "@import \"tailwindxss\";\n")
+	if err := os.Chtimes(app, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Write(t, filepath.Join(root, "vars.css"), ":root { --pad: 2rem; --x: 0; }\n")
+
+	p, ok := scanProject(root, cacheDir)
+	if !ok || !p.tailwind {
+		t.Errorf("an unchanged Tailwind file lost its flag: %+v, %v", p, ok)
+	}
+	if !p.defined["--pad"] || p.defined["--gap"] {
+		t.Errorf("a changed file kept its old tokens: %v", p.defined)
+	}
+}
+
+// An index the scan can't trust costs a full read, never a wrong answer:
+// one that doesn't decode, one an older kit wrote, and a deleted file's
+// entry, which the next write drops.
+func TestScanProjectDistrustsAStaleIndex(t *testing.T) {
+	t.Parallel()
+	setup := func(t *testing.T) (root, cacheDir string) {
+		root, cacheDir = testutil.Physical(t, t.TempDir()), t.TempDir()
+		testutil.Git(t, root, "init", "-q")
+		testutil.Write(t, filepath.Join(root, "vars.css"), ":root { --gap: 1rem; }\n")
+		return root, cacheDir
+	}
+	// stale is an index entry for vars.css that matches its size and mtime
+	// but names a token the file doesn't define.
+	stale := func(t *testing.T, root string) []byte {
+		info, err := os.Stat(filepath.Join(root, "vars.css"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var buf bytes.Buffer
+		if err := gob.NewEncoder(&buf).Encode(map[string]fileTokens{"vars.css": {Size: info.Size(), MTime: info.ModTime().UnixNano(), Defined: []string{"--stale"}}}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	t.Run("an index that doesn't decode", func(t *testing.T) {
+		t.Parallel()
+		root, cacheDir := setup(t)
+		testutil.Write(t, indexFile(cacheDir, root), "not gob")
+		if p, ok := scanProject(root, cacheDir); !ok || !p.defined["--gap"] {
+			t.Errorf("scan = %+v, %v, want --gap from a full read", p, ok)
+		}
+	})
+	t.Run("an index an older kit wrote", func(t *testing.T) {
+		t.Parallel()
+		root, cacheDir := setup(t)
+		testutil.Write(t, filepath.Join(cacheDir, cache.Tokens, cache.RootKey(root)+".gob"), string(stale(t, root)))
+		if p, _ := scanProject(root, cacheDir); p.defined["--stale"] || !p.defined["--gap"] {
+			t.Errorf("an unversioned index answered: %v", p.defined)
+		}
+	})
+	t.Run("a deleted file's entry", func(t *testing.T) {
+		t.Parallel()
+		root, cacheDir := setup(t)
+		testutil.Write(t, filepath.Join(root, "app.css"), "a {}\n")
+		scanProject(root, cacheDir)
+		if err := os.Remove(filepath.Join(root, "vars.css")); err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := scanProject(root, cacheDir); p.defined["--gap"] {
+			t.Errorf("a deleted file's tokens are still defined: %v", p.defined)
+		}
+		if _, kept := loadIndex(indexFile(cacheDir, root))["vars.css"]; kept {
+			t.Error("the index still holds the deleted file")
+		}
+	})
 }

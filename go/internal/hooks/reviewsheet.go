@@ -1,7 +1,9 @@
 package hooks
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -30,7 +32,7 @@ const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 var (
 	// configFiles are the project configs and manifests a sheet points at
-	// first, by base name.
+	// first, by base name; kit.d/'s files count as kit.yml.
 	configFiles = []string{".env*", "tsconfig*.json", "eslint.config.*", "prettier.config.*", "next.config.*", "vite.config.*", "package.json", "go.mod", "pyproject.toml", "Cargo.toml", "kit.yml"}
 	anyStep     = regexp.MustCompile(`(?m)^\s*[-*] \[[ xX]\]`)
 	allowMarker = regexp.MustCompile(`kit: allow\b`)
@@ -69,13 +71,13 @@ func treeChanges(root, from, to string) ([]fileChange, error) {
 
 // lookReasons are the facts about c that put it first on a sheet, from git
 // alone: what kind of file it is, and what its diff adds or removes.
-func lookReasons(cfg *config.Config, root, from, to, plan string, c fileChange) []string {
+func lookReasons(cfg *config.Config, blobs map[string]string, from, to, plan string, c fileChange) []string {
 	var why []string
 	base := filepath.Base(c.path)
 	switch {
 	case guard.IsGuardedLockfile(cfg, c.path):
 		why = append(why, "lockfile")
-	case guard.GlobAny(configFiles, base):
+	case guard.GlobAny(configFiles, base) || strings.HasPrefix(c.path, "kit.d/"):
 		why = append(why, "config file")
 	case ciWorkflows.MatchString("/"+c.path) || base == ".gitlab-ci.yml":
 		why = append(why, "CI workflow")
@@ -83,8 +85,7 @@ func lookReasons(cfg *config.Config, root, from, to, plan string, c fileChange) 
 	if c.deleted {
 		why = append(why, "deleted")
 	}
-	before, _ := git.Output(root, "cat-file", "-p", from+":"+c.path)
-	after, _ := git.Output(root, "cat-file", "-p", to+":"+c.path)
+	before, after := blobs[from+":"+c.path], blobs[to+":"+c.path]
 	if len(allowMarker.FindAllString(after, -1)) > len(allowMarker.FindAllString(before, -1)) {
 		why = append(why, `"kit: allow" marker added`)
 	}
@@ -123,11 +124,16 @@ func lookGroups(cfg *config.Config, root, from, to, plan string, changes []fileC
 	for _, c := range changes {
 		width = max(width, len(c.path))
 	}
+	specs := make([]string, 0, 2*len(changes))
+	for _, c := range changes {
+		specs = append(specs, from+":"+c.path, to+":"+c.path)
+	}
+	blobs := git.Blobs(root, specs)
 	var groups []*sheetGroup
 	byHead := map[string]*sheetGroup{}
 	rest := &sheetGroup{head: "other files"}
 	for _, c := range changes {
-		why := lookReasons(cfg, root, from, to, plan, c)
+		why := lookReasons(cfg, blobs, from, to, plan, c)
 		if len(why) == 0 {
 			rest.files = append(rest.files, fmt.Sprintf("%-*s  +%d -%d", width, c.path, c.add, c.del))
 			continue
@@ -193,14 +199,11 @@ func sheet(cfg *config.Config, root, from, to, plan, title, more string) []strin
 // finished. Under step_pause step, that's the active plan's first open
 // step, as the tree against HEAD: each step is committed before the next.
 // Otherwise it's each step ticked since the last sheet, between the
-// snapshots planTick took.
-func reviewSheets(h *hook.Hook, cfg *config.Config, cwd, root string) {
-	path, err := os.ReadFile(planFile(h, cache.PlanActive, root))
-	if err != nil {
-		return
-	}
-	plan, err := os.ReadFile(string(path))
-	if err != nil {
+// snapshots planTick took. tree is the work tree's snapshot, "" when git
+// couldn't take one.
+func reviewSheets(h *hook.Hook, cfg *config.Config, cwd, root, tree string) {
+	_, plan := activePlan(h, root)
+	if plan == nil {
 		return
 	}
 	more := func(label string) string {
@@ -221,12 +224,11 @@ func reviewSheets(h *hook.Hook, cfg *config.Config, cwd, root string) {
 		if err != nil {
 			from = emptyTree
 		}
-		to, err := git.Snapshot(root)
-		if err != nil {
+		if tree == "" {
 			return
 		}
 		label := fmt.Sprintf("step %d of %d", n, total)
-		if lines := sheet(cfg, root, from, to, string(plan), label, more(label)); lines != nil {
+		if lines := sheet(cfg, root, from, tree, string(plan), label, more(label)); lines != nil {
 			h.Notify(strings.Join(lines, "\n"))
 		}
 		return
@@ -301,20 +303,38 @@ func markTicks(h *hook.Hook, root string, plan []byte) {
 
 // PlanTick is the PostToolUse step on an edit: when the file is the
 // session's active plan, it marks the work tree for each step ticked, so a
-// batched pause can show one review sheet per step.
+// batched pause can show one review sheet per step. With no active plan, a
+// picked-up one becomes it.
 func PlanTick(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return nil
 	}
-	// The plan's own work tree, or for a plan outside one (~/.claude/plans)
-	// the session's: the one its approval keyed the marker by.
+	// The plan's own work tree, or for a plan outside one the session's: the
+	// one its approval keyed the marker by. ~/.claude/plans counts as
+	// outside even when it's under git, as in a dotfiles repo.
 	path := h.Payload.FilePath()
-	root := git.Toplevel(filepath.Dir(path))
+	// Only a .md becomes an active plan (activatePlan's callers), so any
+	// other edit ends here, before git runs.
+	if filepath.Ext(path) != ".md" {
+		return nil
+	}
+	root := ""
+	if !fsx.Within(h.Paths.PlansHome(), path) {
+		root = git.Toplevel(filepath.Dir(path))
+	}
 	if root == "" {
 		root = git.Toplevel(h.Payload.Cwd())
 	}
-	active, err := os.ReadFile(planFile(h, cache.PlanActive, root))
-	if err != nil || root == "" || string(active) != path {
+	marker := planFile(h, cache.PlanActive, root)
+	if root == "" || marker == "" {
+		return nil
+	}
+	active, err := os.ReadFile(marker)
+	if errors.Is(err, fs.ErrNotExist) && pickedUp(h, path) {
+		activatePlan(h, root, path)
+		return nil
+	}
+	if err != nil || string(active) != path {
 		return nil
 	}
 	plan, err := os.ReadFile(path)

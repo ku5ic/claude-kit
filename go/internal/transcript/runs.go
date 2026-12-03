@@ -12,7 +12,7 @@ type RunStatus int
 const (
 	RunGoing  RunStatus = iota // no result yet, or a background run with no notice
 	RunDone                    // a result, or a notice saying completed
-	RunFailed                  // an error result, or a notice saying anything else
+	RunFailed                  // an error result, one cut off at maxTurns, or a notice saying anything else
 )
 
 // Pos is a block's place in a transcript: its entry's index, then the
@@ -57,6 +57,10 @@ const asyncLaunched = "Async agent launched"
 // both a finished run's report and a background launch.
 var agentIDLine = regexp.MustCompile(`\bagentId: ([\w-]+)`)
 
+// cutOff opens the result of a run that reached its maxTurns, in the Agent
+// tool's result or a notice, which says completed all the same.
+var cutOff = regexp.MustCompile(`(?:^|<result>)\s*NOTE: this agent stopped at its \d+-turn limit`)
+
 // AgentRuns is every Agent call of agentType in entries, in order, each
 // with how it ended. Once a run is done, a later notice doesn't undo it.
 func AgentRuns(entries []Entry, agentType string) []Run {
@@ -85,17 +89,8 @@ func AgentRuns(entries []Entry, agentType string) []Run {
 					continue
 				}
 				delete(waiting, b.ToolUseID)
-				text := b.ResultText()
-				if m := agentIDLine.FindStringSubmatch(text); m != nil {
-					runs[r].Agent = m[1]
-				}
-				switch {
-				case b.IsError:
-					runs[r].Status = RunFailed
-				case strings.HasPrefix(text, asyncLaunched):
+				if runs[r].finish(b) {
 					background[b.ToolUseID] = r
-				default:
-					runs[r].Status, runs[r].Result = RunDone, text
 				}
 			}
 		}
@@ -103,17 +98,64 @@ func AgentRuns(entries []Entry, agentType string) []Run {
 	return runs
 }
 
-// noticeStatus is the status e's task notification gives the background
-// Agent call call, "" when e isn't one for it.
-func noticeStatus(e Entry, call string) string {
-	text := e.Notice + e.Text
-	for _, b := range e.Blocks {
-		text += b.Text
+// finish records b, the Agent tool's result for r, and reports whether
+// it launched the run in the background, to end in a later notice.
+func (r *Run) finish(b Block) bool {
+	text := b.ResultText()
+	if m := agentIDLine.FindStringSubmatch(text); m != nil {
+		r.Agent = m[1]
 	}
-	if !strings.Contains(text, "<tool-use-id>"+call+"</tool-use-id>") {
+	switch {
+	case b.IsError, cutOff.MatchString(text):
+		r.Status = RunFailed
+	case strings.HasPrefix(text, asyncLaunched):
+		return true
+	default:
+		r.Status, r.Result = RunDone, text
+	}
+	return false
+}
+
+// noticeStatus is the status e's task notification gives the background
+// Agent call call, "" when e has none for it. Each notice in e is read on
+// its own, since one entry can carry several.
+func noticeStatus(e Entry, call string) string {
+	var all strings.Builder
+	all.WriteString(e.Notice + e.Text)
+	for _, b := range e.Blocks {
+		all.WriteString(b.Text)
+	}
+	text := all.String()
+	if !strings.Contains(text, "<tool-use-id>"+call+"</") {
 		return ""
 	}
-	_, rest, _ := strings.Cut(text, "<status>")
-	status, _, _ := strings.Cut(rest, "</status>")
-	return status
+	for notice := range strings.SplitSeq(text, "<task-notification>") {
+		if n := ParseNotice(notice); n.ToolUseID == call {
+			return n.Status
+		}
+	}
+	return ""
+}
+
+// noticeField is one of a task notification's tags.
+var noticeField = regexp.MustCompile(`<(task-id|tool-use-id|status)>([^<]*)</`)
+
+// Notice is a task notification's ids and status.
+type Notice struct{ TaskID, ToolUseID, Status string }
+
+// ParseNotice reads text's task-notification tags, the first of each.
+// Status is "cut off" for a run that reached its maxTurns, whose notice
+// says completed all the same.
+func ParseNotice(text string) Notice {
+	fields := map[string]string{}
+	for _, m := range noticeField.FindAllStringSubmatch(text, -1) {
+		if _, seen := fields[m[1]]; !seen {
+			fields[m[1]] = m[2]
+		}
+	}
+	n := Notice{fields["task-id"], fields["tool-use-id"], fields["status"]}
+	if cutOff.MatchString(text) {
+		n.Status = "cut off"
+	}
+	return n
 }

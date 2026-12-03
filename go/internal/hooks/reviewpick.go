@@ -12,9 +12,10 @@ import (
 )
 
 // readingAgents are the agents that only read, which a held review lets
-// the main thread launch: the kit's read-only ones and Claude Code's
-// Explore.
-var readingAgents = []string{"kit:gatherer", "kit:researcher", "kit:claim-checker", "kit:plan-critic", "Explore"}
+// the main thread launch: the kit's read-only ones, every agents/*.md
+// without Edit or Write in its tools (TestReadingAgentsListEveryReadOnlyAgent),
+// and Claude Code's Explore.
+var readingAgents = []string{"kit:auditor", "kit:gatherer", "kit:researcher", "kit:claim-checker", "kit:plan-critic", "Explore"}
 
 // ReviewPick holds the main thread from a finished /code-review until the
 // user answers, in a typed prompt or an AskUserQuestion, so no finding is
@@ -29,7 +30,9 @@ func ReviewPick(h *hook.Hook) error {
 	}
 	tool := p.String(hook.KeyToolName)
 	edit := slices.Contains(transcript.EditTools, tool)
-	if !edit && (tool != "Agent" || slices.Contains(readingAgents, p.String(hook.KeyInputSubagentType))) {
+	// A workflow's agents can edit, whatever its script asks of them.
+	launch := tool == "Workflow" || tool == "Agent" && !slices.Contains(readingAgents, p.String(hook.KeyInputSubagentType))
+	if !edit && !launch {
 		return nil
 	}
 	path, cwd := p.String(hook.KeyTranscriptPath), p.Cwd()
@@ -41,7 +44,7 @@ func ReviewPick(h *hook.Hook) error {
 	if target := fsx.Abs(cwd, p.FilePath()); edit && (!isCode(target) || fsx.Within(plans, target)) {
 		return nil
 	}
-	if _, walk := readSession(h, path, root, plans, isCode); walk.HoldFrom > walk.Answered {
+	if _, walk := readSession(h, path, root, plans, isCode, false); walk.HoldFrom > walk.Answered {
 		h.Deny("an edit, or an agent that could make one, before the user picked which /code-review findings to fix\n"+
 			layout.KV("do", "stop at the review's report and ask which findings to fix, per skills/kit-rules/reference/workflow.md section 4"), "review-pick")
 	}

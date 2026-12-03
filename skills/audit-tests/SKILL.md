@@ -2,7 +2,6 @@
 name: audit-tests
 description: Tests that add code and catch no regression, each with the cut, merge, or rewrite that fixes it
 argument-hint: "<optional: a path, or --all for the whole suite>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
   - Bash(kit git-base *)
@@ -10,11 +9,11 @@ allowed-tools:
 
 # /audit-tests
 
-Find the tests that cost code and catch nothing: ones that can't fail, ones bound to the implementation, duplicates, and trivial ones. Missing coverage is `/audit-debt`'s Testing debt.
+Find the tests that cost code and catch nothing: ones that can't fail, ones bound to the implementation, duplicates, and trivial ones. Missing coverage is outside this audit; `/audit-debt` ranks an untested core path that keeps breaking.
 
 ## Run
 
-Resolve the target, then dispatch the auditor agent (subagent_type: kit:auditor, foreground) with this file's procedure and the resolved target. It writes the report. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Resolve the target, then work this file's procedure on the resolved target per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
 
 The target, first match wins:
 

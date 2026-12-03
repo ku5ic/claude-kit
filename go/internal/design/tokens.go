@@ -1,6 +1,9 @@
 package design
 
 import (
+	"bytes"
+	"encoding/gob"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -9,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 )
 
@@ -47,17 +52,12 @@ const maxFiles = 5000
 // --color-* the project sets. A var in a namespace the project never sets
 // is a dependency's, which git doesn't list. nil when path isn't a UI
 // file, isn't in a git repository, or the project is too big to read.
-func UndefinedTokens(path, before, after string) []string {
+// cacheDir holds what each project file defines, "" for none.
+func UndefinedTokens(cacheDir, path, before, after string) []string {
 	if !slices.Contains(uiExts, strings.ToLower(filepath.Ext(path))) {
 		return nil
 	}
-	vars := added(varUse, before, after)
-	var colors []string
-	for _, c := range added(shadedColor, before, after) {
-		if !slices.Contains(palette, c[:strings.LastIndex(c, "-")]) {
-			colors = append(colors, c)
-		}
-	}
+	vars, colors := added(varUse, before, after), addedColors(before, after)
 	if len(vars) == 0 && len(colors) == 0 {
 		return nil
 	}
@@ -65,13 +65,31 @@ func UndefinedTokens(path, before, after string) []string {
 	if root == "" {
 		return nil
 	}
-	project, ok := readProject(root)
+	project, ok := readProject(root, cacheDir)
 	if !ok {
 		return nil
 	}
-	defined := maps.Clone(project.defined)
+	return project.undefined(vars, colors, after)
+}
+
+// addedColors is the shaded color utilities after adds to before that
+// aren't default palette colors.
+func addedColors(before, after string) []string {
+	var colors []string
+	for _, c := range added(shadedColor, before, after) {
+		if !slices.Contains(palette, c[:strings.LastIndex(c, "-")]) {
+			colors = append(colors, c)
+		}
+	}
+	return colors
+}
+
+// undefined is each of vars and colors that neither p nor after defines,
+// a var only in a namespace p owns.
+func (p projectTokens) undefined(vars, colors []string, after string) []string {
+	defined := maps.Clone(p.defined)
 	define(defined, after)
-	tailwind, jsConfig := project.tailwind, project.jsConfig
+	tailwind, jsConfig := p.tailwind, p.jsConfig
 	owned := map[string]bool{}
 	for v := range defined {
 		owned[namespace(v)] = true
@@ -110,17 +128,38 @@ type read struct {
 	ok     bool
 }
 
-// readProject reads every UI file git lists under root, once per process;
-// false when root isn't listable or has more than maxFiles files.
-func readProject(root string) (projectTokens, bool) {
+// readProject is scanProject, once per process.
+func readProject(root, cacheDir string) (projectTokens, bool) {
 	if r, ok := projects.Load(root); ok {
 		return r.(read).tokens, r.(read).ok
 	}
+	p, ok := scanProject(root, cacheDir)
+	projects.Store(root, read{p, ok})
+	return p, ok
+}
+
+// fileTokens is what one UI file defines, and the size and mtime it had.
+type fileTokens struct {
+	Size, MTime int64
+	Defined     []string
+	Tailwind    bool
+}
+
+// scanProject reads every UI file git lists under root, but one whose size
+// and mtime match the index under cacheDir, which answers for it; false
+// when root isn't listable or has more than maxFiles files.
+func scanProject(root, cacheDir string) (projectTokens, bool) {
 	files, err := git.Files(root)
 	if err != nil || len(files) > maxFiles {
-		projects.Store(root, read{})
 		return projectTokens{}, false
 	}
+	index := ""
+	if cacheDir != "" {
+		index = indexFile(cacheDir, root)
+	}
+	old := loadIndex(index)
+	now := make(map[string]fileTokens, len(old))
+	changed := false
 	p := projectTokens{defined: map[string]bool{}}
 	for _, f := range files {
 		if strings.HasPrefix(filepath.Base(f), "tailwind.config.") {
@@ -129,17 +168,66 @@ func readProject(root string) (projectTokens, bool) {
 		if !slices.Contains(uiExts, strings.ToLower(filepath.Ext(f))) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, f))
-		if err != nil {
+		cached, hit := old[f]
+		t, fresh, ok := scanFile(filepath.Join(root, f), cached, hit)
+		if !ok {
 			continue
 		}
-		define(p.defined, string(data))
-		if !p.tailwind && tailwindImport.Match(data) {
-			p.tailwind = true
+		changed = changed || fresh
+		now[f] = t
+		for _, v := range t.Defined {
+			p.defined[v] = true
+		}
+		p.tailwind = p.tailwind || t.Tailwind
+	}
+	if index != "" && (changed || len(now) != len(old)) {
+		var buf bytes.Buffer
+		if gob.NewEncoder(&buf).Encode(now) == nil {
+			_ = fsx.WriteAtomic(index, buf.Bytes(), 0o600)
 		}
 	}
-	projects.Store(root, read{p, true})
 	return p, true
+}
+
+// scanFile is what the UI file at path defines: cached when hit and its
+// size and mtime match cached's, else read again and fresh. ok is false
+// when path can't be read.
+func scanFile(path string, cached fileTokens, hit bool) (t fileTokens, fresh, ok bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return fileTokens{}, false, false
+	}
+	if hit && cached.Size == info.Size() && cached.MTime == info.ModTime().UnixNano() {
+		return cached, false, true
+	}
+	// The stat before the read: a write between them shows as a newer
+	// mtime next time, never as a stale hit.
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileTokens{}, false, false
+	}
+	defined := map[string]bool{}
+	define(defined, string(data))
+	return fileTokens{Size: info.Size(), MTime: info.ModTime().UnixNano(), Defined: slices.Sorted(maps.Keys(defined)), Tailwind: tailwindImport.Match(data)}, true, true
+}
+
+// indexVersion names the index's shape and how define reads a file: a change
+// to either bumps it, so an index an older kit wrote is never read.
+const indexVersion = 1
+
+// indexFile is root's index under cacheDir, for this indexVersion.
+func indexFile(cacheDir, root string) string {
+	return filepath.Join(cacheDir, cache.Tokens, fmt.Sprintf("%s-v%d.gob", cache.RootKey(root), indexVersion))
+}
+
+// loadIndex is the index at file, by path from the root; empty on any
+// miss, which costs only a full read.
+func loadIndex(file string) map[string]fileTokens {
+	index := map[string]fileTokens{}
+	if data, err := os.ReadFile(file); err == nil && gob.NewDecoder(bytes.NewReader(data)).Decode(&index) != nil {
+		return map[string]fileTokens{}
+	}
+	return index
 }
 
 // define adds each custom property text sets to defined.

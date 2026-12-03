@@ -1,34 +1,47 @@
 # Server Functions and Server Actions
 
-A Server Function is an async function that runs on the server and that the client calls over the network. A Server Action is a Server Function used for a form submission or other mutation, passed to `<form action={fn}>` or `<button formAction={fn}>`; how it's invoked decides the name. React's `startTransition` dispatches a Server Action as a `POST`, automatically when it's passed to a `<form>` or `<button>` action prop.
+A Server Function is an async function the client calls over the network, as a `POST`. A Server Action is one used for a mutation, passed to `<form action={fn}>` or `<button formAction={fn}>`, which React runs in a Transition.
 
-## Pending state
+## `export async function deletePost(id)` with no auth check inside
 
-- On React 19, wrap a Server Action in `useActionState`, and read `pending` in a form's child with `useFormStatus`. The hooks' semantics are react-patterns' `reference/structure.md`.
+`failure`. Every exported Server Function is reachable by a direct `POST`, even one nothing imports, and a page-level, layout-level, or Proxy check doesn't cover it. Verify authentication, and authorization for the specific resource, inside every Server Function, which also blocks insecure direct object references.
 
-## `"use server"` directive
+## `export async function update(token, data)` with the token as a parameter
 
-- At the top of a file, every export is a Server Function. At the top of an async function, that function is one.
-- A Client Component can't define a Server Function; it imports one from a `"use server"` file.
-- A form action receives a `FormData` instance; read fields with `formData.get("title")`.
+`failure`. Arguments are fully client-controlled. Read authentication from cookies or headers inside the function.
 
-## Authenticate inside every Server Function
+## `const title = formData.get("title")` written straight to the database
 
-- A Server Function without its own auth check: `failure`. Verify authentication and authorization inside the function every time, never only in Proxy or middleware.
-- Read auth from cookies or headers via `auth()`, never from function parameters.
+`failure`. `FormData`, query parameters, and headers are untrusted. Validate every field with a schema library such as Zod, and check ownership too, since a well-formed object can still name a row the caller doesn't own.
 
-## Validate input at the boundary
+## `return await db.user.findUnique({ where: { id } })`
 
-- Validate every `FormData` field with a schema library (Zod, Valibot) at the top of the function, before the database call.
-- `formData.get("x")` returns `FormDataEntryValue | null`; treat a missing or wrong-typed field as user input, not as a bug.
+`warning`. Return values are serialized to the client. Return only the fields the UI renders, shaped in a Data Access Layer.
 
-## Mutate then revalidate
+## `async function save() { "use server"; use(apiKey) }` closing over a secret
 
-- After a mutation, call `revalidatePath()` or `revalidateTag()` from `next/cache`. Under Cache Components, prefer `updateTag()` for `cacheTag`-marked content.
-- To navigate after a mutation, call `redirect()` from `next/navigation`. It throws, so nothing after it runs.
-- Use `refresh()` from `next/cache` only when the cache is already current and the router needs a soft refresh; it doesn't revalidate tagged data.
+`warning`. Next.js encrypts closed-over values, but the docs advise against relying on encryption alone. Read the secret inside the action on the server.
 
-## Limit return values
+## `throw new Error("Email taken")` for an expected validation failure
 
-- Return only the fields the UI needs, never raw database records; return values are serialized to the client.
-- Constrain return shapes in one place with a Data Access Layer, as the Next.js Data Security guide recommends.
+`warning`. Model expected errors as return values and show them with `useActionState`, and keep `throw` for unexpected failures, which go to the nearest error boundary.
+
+## `await Promise.all([saveA(), saveB()])` to run Server Actions in parallel
+
+`warning`. Next.js dispatches Server Actions one at a time per client. Do the work in one action.
+
+## `formData.get("file")` for an upload over 1 MB
+
+`info`. Action requests are capped at 1 MB by default. Raise `serverActions.bodySizeLimit` where larger bodies are expected.
+
+## "Failed to find Server Action" after a deploy
+
+`info`. A client still on the previous build can call an action ID that no longer exists, which fails with "Failed to find Server Action".
+
+## `"use server"` at the top of a file or of an async function
+
+`info`. At the top of a file, every export must be an async function. A Client Component can't define an inline Server Function, and imports one from a `"use server"` file. Server Functions are for mutations, not data fetching.
+
+## `revalidatePath`, `updateTag`, `redirect`, and `refresh` after a mutation
+
+`info`. Revalidate before `redirect`, since nothing after `redirect` runs. `updateTag(tag)` gives read-your-writes and throws outside a Server Action. `revalidateTag(tag, "max")` refreshes in the background and doesn't re-render in the action's response. `refresh()` refetches the current route without revalidating tagged data.

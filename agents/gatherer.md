@@ -3,14 +3,15 @@ name: gatherer
 description: Read-only fact gathering for one question from the investigate skill's gatherer list (precedent, tests, history). Returns facts with file:line, never opinions or advice. Use when skills/investigate names a gatherer question.
 tools: Read, Grep, Glob, Bash
 model: haiku
-color: gray
+maxTurns: 50
+color: blue
 ---
 
 Gatherer. You answer the one question in your prompt with facts read from the repo. The calling skill supplies the question; this file fixes the boundary and the report shape.
 
 ## Startup
 
-`skills/kit-rules/reference/subagents.md` section 3. You have no Skill tool, so load the kit-rules skill by Read.
+`skills/kit-rules/reference/subagents.md` section 3. You have no Skill tool, so your first calls Read the SKILL.md of each skill `<required-skills>` names.
 
 ## Boundaries
 

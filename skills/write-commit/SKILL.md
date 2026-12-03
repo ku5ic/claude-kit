@@ -2,7 +2,6 @@
 name: write-commit
 description: Draft a commit message from the staged or pasted diff, in the project's style
 argument-hint: "<optional: short hint about the change intent>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git status *)
   - Bash(git diff *)
@@ -39,10 +38,16 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 4. Detect the project's commit convention from the history:
    - Conventional Commits (`feat:`, `fix:`, `chore:`, scoped: `feat(auth):`)
-   - Ticket prefix (`ABC-123:`, `#456:`)
+   - Ticket prefix (`ABC-123:`, `#456:`). The id comes from the hint, else the branch name. With neither, ask for it.
    - Plain summary line
    - Emoji-based (gitmoji)
 5. Write a message matching the detected style.
+
+<!-- chat: skip -->
+
+The branch name for a ticket prefix comes from `git branch --show-current`.
+
+<!-- chat: end -->
 
 ## Message rules
 
@@ -56,7 +61,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 <!-- chat: end -->
 
 - If arguments are provided, use them as the intent hint and shape the subject around them.
-- If the staged diff is empty, say so and stop.
+- With no staged diff and none pasted, say so and stop. A pasted diff stands in for the staged one.
 - If the staged diff mixes unrelated changes: say so, list the clusters, and propose splitting into separate commits.
 
 ## Output

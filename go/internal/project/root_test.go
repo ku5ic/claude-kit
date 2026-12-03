@@ -16,14 +16,14 @@ import (
 // git, Root keeps the path as given (kit project-root prints $PWD).
 func TestToplevelIsPhysicalThroughASymlink(t *testing.T) {
 	tmp := testutil.Physical(t, t.TempDir())
-	real, link := filepath.Join(tmp, "real"), filepath.Join(tmp, "link")
-	testutil.Put(t, real, "sub/x.go", "package x\n")
-	testutil.Git(t, real, "init", "-q")
-	if err := os.Symlink(real, link); err != nil {
+	resolved, link := filepath.Join(tmp, "real"), filepath.Join(tmp, "link")
+	testutil.Put(t, resolved, "sub/x.go", "package x\n")
+	testutil.Git(t, resolved, "init", "-q")
+	if err := os.Symlink(resolved, link); err != nil {
 		t.Fatal(err)
 	}
-	if top := git.Toplevel(filepath.Join(link, "sub")); top != real {
-		t.Errorf("Toplevel = %q, want %q", top, real)
+	if top := git.Toplevel(filepath.Join(link, "sub")); top != resolved {
+		t.Errorf("Toplevel = %q, want %q", top, resolved)
 	}
 }
 
@@ -74,6 +74,7 @@ func TestScratchDirHomeFallbackAndRegistry(t *testing.T) {
 	}
 
 	repo := tmp(t)
+	t.Setenv("HOME", filepath.Dir(repo)) // only a dir under $HOME registers
 	testutil.Git(t, repo, "init", "-q", "-b", "main")
 	for range 2 {
 		if _, err := ScratchDir(paths, repo, true); err != nil {
@@ -174,6 +175,44 @@ func TestRoot(t *testing.T) {
 			anchored: true,
 		},
 		{
+			// git answers with symlinks resolved, and so must the .git walk.
+			name: "a repo reached through a symlink, as git names it",
+			setup: func(t *testing.T, dir string) (string, string) {
+				target := filepath.Join(dir, "real")
+				testutil.Git(t, dir, "init", "-q", "-b", "main", target)
+				testutil.Put(t, target, "src/.keep", "")
+				if err := os.Symlink(target, filepath.Join(dir, "link")); err != nil {
+					t.Fatal(err)
+				}
+				cwd := filepath.Join(dir, "link", "src")
+				if top := git.Toplevel(cwd); top != target {
+					t.Fatalf("git names %q, the test expects %q", top, target)
+				}
+				return cwd, target
+			},
+			anchored: true,
+		},
+		{
+			// A link inside one repo into another: git walks the physical
+			// path and names the second.
+			name: "a symlink partway up into another repo, as git names it",
+			setup: func(t *testing.T, dir string) (string, string) {
+				outer, other := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+				testutil.Git(t, dir, "init", "-q", "-b", "main", outer)
+				testutil.Git(t, dir, "init", "-q", "-b", "main", other)
+				testutil.Put(t, other, "c/sub/.keep", "")
+				if err := os.Symlink(filepath.Join(other, "c"), filepath.Join(outer, "link")); err != nil {
+					t.Fatal(err)
+				}
+				cwd := filepath.Join(outer, "link", "sub")
+				if top := git.Toplevel(cwd); top != other {
+					t.Fatalf("git names %q, the test expects %q", top, other)
+				}
+				return cwd, other
+			},
+			anchored: true,
+		},
+		{
 			// As in a sandbox where the git binary can't run: rev-parse
 			// fails, and the .git entry still marks the repo.
 			name: "a .git entry git can't read, from a nested subdirectory",
@@ -190,6 +229,15 @@ func TestRoot(t *testing.T) {
 				testutil.Put(t, dir, "proj/package.json", "")
 				testutil.Put(t, dir, "proj/a/b/.keep", "")
 				return filepath.Join(dir, "proj/a/b"), filepath.Join(dir, "proj")
+			},
+			anchored: true,
+		},
+		{
+			name: "outside a repo, a .csproj one level up",
+			setup: func(t *testing.T, dir string) (string, string) {
+				testutil.Put(t, dir, "proj/Api.csproj", "")
+				testutil.Put(t, dir, "proj/a/.keep", "")
+				return filepath.Join(dir, "proj/a"), filepath.Join(dir, "proj")
 			},
 			anchored: true,
 		},

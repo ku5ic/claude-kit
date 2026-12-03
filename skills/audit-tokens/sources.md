@@ -13,7 +13,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-11-16 against each source. DTCG 2025.10 is a Candidate Recommendation.
+Checked: 2026-12-02 against each source. DTCG 2025.10 is a Candidate Recommendation.
 
 ## reference/audit-checks.md
 

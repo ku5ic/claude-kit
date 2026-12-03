@@ -1,36 +1,42 @@
 package project
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
 // Root resolves the project root for cwd, as `kit project-root`:
-//  1. the git worktree root, or when git can't run, the nearest ancestor
-//     holding a .git directory or file;
+//  1. the nearest ancestor holding a .git directory or file, symlinks
+//     resolved as git resolves them, else the git worktree root;
 //  2. cwd or up to 2 ancestors holding a language manifest;
 //  3. cwd itself, with anchored false.
+//
+// The .git walk comes first: hooks call this on every Read and Edit, and an
+// exec costs more than the walk (bashguard/packages.go does the same).
 func Root(cwd string) (root string, anchored bool) {
+	// git walks the physical path: a link partway up may lead into another
+	// repo.
+	if dotGit := fsx.FindUp(fsx.PhysicalPath(cwd), "/", ".git"); dotGit != "" {
+		return filepath.Dir(dotGit), true
+	}
 	if top := git.Toplevel(cwd); top != "" {
 		return top, true
-	}
-	if dotGit := fsx.FindUp(cwd, "/", ".git"); dotGit != "" {
-		return filepath.Dir(dotGit), true
 	}
 	anchors := sources.Anchors()
 	dir := cwd
 	for depth := 0; dir != "/" && depth < 3; depth++ {
 		for _, name := range anchors {
-			if fsx.IsFile(filepath.Join(dir, name)) {
+			if len(fsx.FilesIn(dir, name)) > 0 {
 				return dir, true
 			}
 		}
@@ -71,32 +77,40 @@ func Name(root, home string) string {
 // config dir, leaves the dir unregistered and still returns it.
 func ScratchDir(paths config.Paths, cwd string, create bool) (string, error) {
 	dir := paths.ScratchHome()
-	if root, anchored := Root(cwd); anchored {
+	root, anchored := Root(cwd)
+	if anchored {
 		dir = filepath.Join(root, ".claude", "scratch")
-		if create {
-			_ = register(paths, dir)
-		}
 	}
-	if create {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return "", err
-		}
+	if !create {
+		return dir, nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if anchored {
+		_ = rotate.Register(context.Background(), paths, dir)
 	}
 	return dir, nil
 }
 
+// SettingsFiles are the Claude Code settings files that apply under root,
+// highest first: the project's local, then shared, then the user's; only
+// the user's for no root. Managed settings aren't read.
+func SettingsFiles(paths config.Paths, root string) []string {
+	files := []string{filepath.Join(paths.ClaudeDir, "settings.json")}
+	if root != "" {
+		files = append([]string{filepath.Join(root, ".claude", "settings.local.json"), filepath.Join(root, ".claude", "settings.json")}, files...)
+	}
+	return files
+}
+
 // PlanDir is where plan mode writes cwd's plans: plansDirectory from the
-// first settings file setting it (the project's local, then shared, then the
-// user's), resolved against the project root as Claude Code does, else
-// <root>/.claude/plans when it exists, else Claude Code's default under the
-// config home. Managed settings aren't read.
+// first of SettingsFiles setting it, resolved against the project root as
+// Claude Code does, else <root>/.claude/plans when it exists, else Claude
+// Code's default under the config home.
 func PlanDir(paths config.Paths, cwd string) string {
 	root, _ := Root(cwd)
-	for _, file := range []string{
-		filepath.Join(root, ".claude", "settings.local.json"),
-		filepath.Join(root, ".claude", "settings.json"),
-		filepath.Join(paths.ClaudeDir, "settings.json"),
-	} {
+	for _, file := range SettingsFiles(paths, root) {
 		if dir := sources.JSONValue(file, ".plansDirectory"); dir != "" {
 			return filepath.Join(root, dir)
 		}
@@ -105,18 +119,6 @@ func PlanDir(paths config.Paths, cwd string) string {
 		return dir
 	}
 	return paths.PlansHome()
-}
-
-func register(paths config.Paths, dir string) error {
-	registry := paths.ScratchRegistry()
-	data, err := os.ReadFile(registry)
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if slices.Contains(strings.Split(string(data), "\n"), dir) {
-		return nil
-	}
-	return fsx.Append(registry, []byte(dir+"\n"))
 }
 
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]`)

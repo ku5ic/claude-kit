@@ -6,87 +6,108 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### References
 
-- Nuxt docs: https://nuxt.com/docs
-- Nuxt blog (releases): https://nuxt.com/blog
-- Rendering concepts: https://nuxt.com/docs/guide/concepts/rendering
-- Server engine (Nitro): https://nuxt.com/docs/guide/concepts/server-engine
-- Data fetching: https://nuxt.com/docs/getting-started/data-fetching
-- `useState`: https://nuxt.com/docs/api/composables/use-state
-- `runtimeConfig`: https://nuxt.com/docs/guide/going-further/runtime-config
-- Daniel Roe (Nuxt lead): https://roe.dev/
-- Anthony Fu (Vite/Nuxt overlap): https://antfu.me/
-- Sebastien Chopin (Nuxt creator): https://github.com/atinux
+- Nuxt docs: https://nuxt.com/docs/4.x
+- Upgrade guide: https://nuxt.com/docs/4.x/getting-started/upgrade
+- Nuxt blog: https://nuxt.com/blog
+- Roadmap: https://nuxt.com/docs/4.x/community/roadmap
+- Nitro: https://nitro.build/docs
 
 ### Version notes
 
-Checked: 2026-11-10 against https://www.npmjs.com/package/nuxt, https://nuxt.com/docs/4.x/api/composables/use-fetch, https://nuxt.com/docs/4.x/api/composables/use-async-data and https://nuxt.com/docs/4.x/getting-started/routing
+Checked: 2026-12-02 against https://registry.npmjs.org/-/package/nuxt/dist-tags, https://nuxt.com/blog/v4-7, https://nuxt.com/blog/v4-6, https://github.com/nuxt/nuxt/releases/tag/v4.6.4, https://nuxt.com/docs/4.x/getting-started/upgrade
 
-- 4.6.4 (2026-11-02): corrected the key rule. `useFetch` and `useAsyncData` both auto-generate a call-site key; neither derives it from the URL or requires one.
-- 4.5 (2026-07): `enabled` option on `useFetch`/`useAsyncData`, `useLayout` composable, stable error codes, named views by filename. No pattern here changed.
-- Nuxt 3: end-of-life 2026-07-31, final release 3.21.11 (2026-08-05). Nuxt 2: end-of-life 2024-06-30.
+- 4.7 (2026-11-23, latest 4.7.0): opt-in Nitro v3, Vue 3.5.46 minimum, validated `runtimeConfig`, `typescript.typeCheck`. No Nuxt 5 prerelease yet; 5.x is scheduled for Q4 2026.
+- 4.6 (2026-10-05, 4.6.4 on 2026-11-02): Node 22.22.3 or later, `nuxt/server`, `serialize: false`; 4.6.4 caches only `GET` and `HEAD` in route rules. 4.5.1 (2026-07-27) fixed case-sensitive route rules and a cached payload leak.
+- 4.0 (2025-07-15): `app/` directory, shared data keys, shallow `data`, `undefined` defaults, removed `window.__NUXT__`, Unhead v2, TypeScript project split. Nuxt 3 reached end of life on 2026-07-31.
 
-Nitro and h3 version independently of Nuxt; verify version-sensitive claims against the current docs.
+### Claims
 
-### Left to linters
+- 4.7.0 latest: https://registry.npmjs.org/-/package/nuxt/dist-tags
+- Nuxt 3 end of life: https://nuxt.com/docs/4.x/community/roadmap
+- Row gating, vue-patterns on top: kit choice, 9786c284
 
-Checked: 2026-11-11 with TypeScript 7.0.2 (`tsc --strict --noEmit`, no extra flags, Nuxt auto-imports declared as ambient stubs) and ESLint 10.14.0 with `@eslint/js` 10.0.1 `js.configs.recommended`, no plugins, on a probe directory. No rule was dropped, since no default check fired on any form a rule here targets.
+## reference/upgrades.md
 
-ESLint `no-undef` fired on every auto-imported name (`useFetch`, `$fetch`, `ref`, `defineEventHandler`) and on `process` only because the probe declared no globals, so it catches none of the rules here. ESLint core skips a `.vue` file outright ("File ignored because no matching configuration was supplied").
+### Claims
 
-Not caught by defaults, so kept: a module-level `ref` in a composable, `$fetch` at the top of `<script setup>`, `process.env` in universal code or a server handler, `fs` imported into a composable, `useFetch` with no `lazy: true`, a static `useAsyncData('user', ...)` key on a per-route page, `readBody` with no validation.
+- 4.7 rows: https://nuxt.com/blog/v4-7, https://github.com/nuxt/nuxt/releases/tag/v4.7.0
+- 4.6.4 route rules: https://github.com/nuxt/nuxt/releases/tag/v4.6.4
+- 4.6 Node and CLI: https://nuxt.com/blog/v4-6
+- 4.5.1 security: https://nuxt.com/blog/v4-5-security
+- 4.5 Vite 8 and Unhead v3: https://nuxt.com/blog/v4-5
+- 4.3 `createError` naming: https://nuxt.com/blog/v4-3
+- 4.0 rows: https://nuxt.com/docs/4.x/getting-started/upgrade, https://nuxt.com/blog/v4
+- 3.16 Unhead v2: https://nuxt.com/blog/v3-16
+- 3.10 bundler resolution: https://nuxt.com/blog/v3-10
 
 ## reference/anti-patterns.md
 
-### References
+### Claims
 
-- `useState` docs: https://nuxt.com/docs/api/composables/use-state
-- `useFetch` docs: https://nuxt.com/docs/api/composables/use-fetch
-- `runtimeConfig`: https://nuxt.com/docs/guide/going-further/runtime-config
-- Server routes: https://nuxt.com/docs/guide/directory-structure/server
-- Data fetching guide: https://nuxt.com/docs/getting-started/data-fetching
+- `$fetch` in setup fetches twice: https://nuxt.com/docs/4.x/api/utils/dollarfetch, https://nuxt.com/docs/4.x/getting-started/data-fetching
+- Composables in setup, and after `await` only in `<script setup>` and the `defineNuxt*` helpers: https://nuxt.com/docs/4.x/api/composables/use-fetch, https://nuxt.com/docs/4.x/guide/concepts/auto-imports
+- Reserved names: https://nuxt.com/docs/4.x/api/composables/use-fetch
+- Per-route keys: kit choice, 9786c284. Consistent options: https://nuxt.com/docs/4.x/getting-started/data-fetching
+- Side-effect-free, truthy handlers, `callOnce`: https://nuxt.com/docs/4.x/api/composables/use-async-data, https://nuxt.com/docs/4.x/getting-started/data-fetching
+- `useRequestFetch` and header proxying: https://nuxt.com/docs/4.x/api/composables/use-request-fetch, https://nuxt.com/docs/4.x/getting-started/data-fetching
+- Module-level refs: https://nuxt.com/docs/4.x/getting-started/state-management
+- Serializable state: https://nuxt.com/docs/4.x/api/composables/use-state
+- Secrets in rendered output or state: https://nuxt.com/docs/4.x/guide/going-further/runtime-config
+- App and server imports: https://nuxt.com/docs/4.x/directory-structure/server
+- Hydration causes and fixes: https://nuxt.com/docs/4.x/guide/best-practices/hydration
+- `secure` cookies: https://nuxt.com/docs/4.x/api/composables/use-cookie
+- `NuxtErrorBoundary` limits: https://nuxt.com/docs/4.x/getting-started/error-handling
+- `useHeadSafe`: https://nuxt.com/docs/4.x/api/composables/use-head
 
-## reference/data-fetching.md
+## reference/practices.md
 
-### References
+### Claims
 
-- Data fetching guide: https://nuxt.com/docs/getting-started/data-fetching
-- `useFetch`: https://nuxt.com/docs/api/composables/use-fetch
-- `useAsyncData`: https://nuxt.com/docs/api/composables/use-async-data
-- `$fetch` / ofetch: https://nuxt.com/docs/api/utils/dollarfetch
-
-## reference/rendering.md
-
-### References
-
-- Rendering concepts: https://nuxt.com/docs/guide/concepts/rendering
-- `routeRules`: https://nuxt.com/docs/guide/concepts/rendering#hybrid-rendering
-- Nitro presets / deployment: https://nuxt.com/deploy
-
-## reference/routing.md
-
-### References
-
-- Pages directory: https://nuxt.com/docs/guide/directory-structure/pages
-- Layouts directory: https://nuxt.com/docs/guide/directory-structure/layouts
-- Middleware directory: https://nuxt.com/docs/guide/directory-structure/middleware
-- `definePageMeta`: https://nuxt.com/docs/api/utils/define-page-meta
-- `navigateTo`: https://nuxt.com/docs/api/utils/navigate-to
+- Choosing an API, no `await` needed: https://nuxt.com/docs/4.x/getting-started/data-fetching, https://nuxt.com/docs/4.x/api/composables/use-fetch
+- Return values, reactive options, `pick` and `transform`: https://nuxt.com/docs/4.x/api/composables/use-fetch, https://nuxt.com/docs/4.x/getting-started/data-fetching
+- Auto keys: https://nuxt.com/docs/4.x/api/composables/use-fetch, https://nuxt.com/docs/4.x/api/composables/use-async-data
+- Lazy fetching for non-critical data: kit choice, 9786c284. `useLazyFetch`: https://nuxt.com/docs/4.x/api/composables/use-lazy-fetch
+- Cookies during SSR: https://nuxt.com/docs/4.x/getting-started/data-fetching, https://nuxt.com/docs/4.x/api/utils/dollarfetch, https://nuxt.com/docs/4.x/api/composables/use-request-headers
+- `useState`: https://nuxt.com/docs/4.x/api/composables/use-state. Explicit keys, `useState` before Pinia: kit choice, 9786c284
+- Pinia module: https://nuxt.com/docs/4.x/getting-started/state-management. When to use it: kit choice, 9786c284
+- Composables directory: https://nuxt.com/docs/4.x/directory-structure/app/composables, https://nuxt.com/docs/4.x/guide/concepts/auto-imports
+- Rendering modes, SPA loading template, prerender crawling and staleness: https://nuxt.com/docs/4.x/guide/concepts/rendering, https://nuxt.com/docs/4.x/getting-started/prerendering. Per-route rules before splitting: kit choice, 9786c284
+- Plugins: https://nuxt.com/docs/4.x/directory-structure/app/plugins, https://nuxt.com/docs/4.x/guide/best-practices/performance
 
 ## reference/server.md
 
-### References
+### Claims
 
-- Server engine concept: https://nuxt.com/docs/guide/concepts/server-engine
-- Server directory: https://nuxt.com/docs/guide/directory-structure/server
-- `runtimeConfig`: https://nuxt.com/docs/guide/going-further/runtime-config
-- h3 framework: https://h3.unjs.io/
-- Nitro: https://nitro.unjs.io/
+- Validation helpers, `readBody` in `GET`: https://nuxt.com/docs/4.x/directory-structure/server. Severity: kit choice, 9786c284
+- `createError` messages and naming: https://nuxt.com/docs/4.x/api/utils/create-error, https://nuxt.com/blog/v4-3
+- Middleware returns, no security boundary: https://nuxt.com/docs/4.x/directory-structure/server, https://nitro.build/docs/routing
+- `navigateTo` in Nitro: https://nuxt.com/docs/4.x/api/utils/navigate-to
+- `useRuntimeConfig(event)`: kit choice, 9786c284. https://nuxt.com/docs/4.x/guide/going-further/runtime-config
+- Routes, suffixes, utils, `#server`, `shared/types`: https://nuxt.com/docs/4.x/directory-structure/server
+- Nitro plugins: https://nitro.build/docs/plugins
 
-## reference/state.md
+## reference/pages-and-middleware.md
 
-### References
+### Claims
 
-- `useState`: https://nuxt.com/docs/api/composables/use-state
-- State management guide: https://nuxt.com/docs/getting-started/state-management
-- Pinia for Nuxt: https://pinia.vuejs.org/ssr/nuxt.html
-- Composables auto-import: https://nuxt.com/docs/guide/directory-structure/composables
+- `to` and `from`, redirect loops, registration, global suffix: https://nuxt.com/docs/4.x/directory-structure/app/middleware
+- Returning `navigateTo`: https://nuxt.com/docs/4.x/api/utils/navigate-to
+- Route middleware and server routes: https://nuxt.com/docs/4.x/getting-started/routing
+- `definePageMeta` limits, single roots: https://nuxt.com/docs/4.x/directory-structure/app/pages. `no-page-meta-runtime-values`, `prefer-import-meta`: https://nuxt.com/modules/eslint/plugin
+- Layouts: https://nuxt.com/docs/4.x/directory-structure/app/layouts
+- `validate`: https://nuxt.com/docs/4.x/api/utils/define-page-meta
+
+## reference/nuxt-config.md
+
+### Claims
+
+- Runtime config in the build output, `NUXT_` variables, `.env`, declared keys, public keys: https://nuxt.com/docs/4.x/guide/going-further/runtime-config
+- Route rules and security, options, `nuxt generate`: https://nuxt.com/docs/4.x/guide/concepts/rendering. `swr` or `isr` with `prerender`: kit choice, 9786c284
+
+## reference/tooling.md
+
+### Claims
+
+- @nuxt/eslint 1.17.0 and its configs: https://registry.npmjs.org/@nuxt/eslint/latest, https://nuxt.com/modules/eslint, https://github.com/nuxt/eslint/tree/main/packages/eslint-config/src/configs
+- `nuxt typecheck`, `typescript.typeCheck`: https://nuxt.com/docs/4.x/api/commands/typecheck, https://nuxt.com/docs/4.x/guide/concepts/typescript
+- Dev diagnostics: https://raw.githubusercontent.com/nuxt/nuxt/v4.7.0/packages/nuxt/src/app/diagnostics/data.ts

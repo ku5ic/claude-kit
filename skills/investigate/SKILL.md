@@ -75,7 +75,7 @@ In claude.ai chat, nothing can be run, so read instead. Trace from the entry poi
 
 For a live incident or a firing alert the user names. Read [reference/production.md](reference/production.md) first.
 
-1. The monitoring, deploy, flag, and chat connectors, per `skills/kit-rules/reference/tooling.md` section 4, read tools only. None, say so and ask for the alerts pasted.
+1. The monitoring, deploy, flag, and chat connectors, per `skills/kit-rules/reference/tooling.md` section 4. Read tools only until step 6, whose post is the only write. None, say so and ask for the alerts pasted.
 2. The onset, the earliest alert or rise in errors, with its source. Two candidates, ask.
 3. A timeline file at the path `kit scratch-dir incident <slug>` prints. Its header holds the service, the alert, the failure signature (alert name, service, the top error with ids and numbers stripped), the onset, and the status (open, mitigated, resolved). One row per event, with the time in UTC, the kind (alert, error, deploy, flag, commit, action, finding), what happened, and its source. Rows are appended on each pass, never rewritten.
 4. The changes in a window before the onset: deploys and flag changes from the connectors, commits with `git log --since` on the deployed paths. Each row says before, at, or after onset.
@@ -101,33 +101,7 @@ In claude.ai chat, a symptom gets the same sections in the reply, with no report
 
 <!-- chat: skip -->
 
-```markdown
-# <Debug|Explore>: <one-line description>
-
-Generated: <ISO timestamp>
-Scope: <entry point or area>
-
-## TL;DR
-
-- **<Root cause / Answer>**, in one sentence
-- Next step: <a one-line fix to make directly, or "plan it: <scope>">
-
----
-
-## Observed vs expected (symptom) / Question
-
----
-
-## Findings
-
-<file:line citations, each a fact read this session>
-
----
-
-## Hypotheses (symptom)
-
-1. <hypothesis> -> <confirmed / ruled out / inconclusive>
-```
+The report's shape: [reference/report.md](reference/report.md).
 
 Questions the requester can answer: `skills/kit-rules/reference/workflow.md` section 4.
 
@@ -142,7 +116,7 @@ Outside plan mode, stop at findings. In plan mode, the findings feed the plan fi
 <!-- chat: skip -->
 
 - Read-only: `skills/kit-rules/reference/workflow.md` section 4, item 1.
-- The one exception is the debugger's single reverted probe.
+- The exceptions are the debugger's single reverted probe and step 6's post, made after the user's yes.
 
 <!-- chat: end -->
 

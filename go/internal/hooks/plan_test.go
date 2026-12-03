@@ -216,6 +216,12 @@ func TestGuardPlan(t *testing.T) {
 		k = newSandbox(t)
 		k.run("guard-plan", exit(k, write, critic, failed, blob)).Denied(t)
 	})
+	t.Run("a critique cut off at its turn limit: sent back", func(t *testing.T) {
+		t.Parallel()
+		const cut = "NOTE: this agent stopped at its 2-turn limit before finishing. It was still calling tools and had produced no report."
+		k := newSandbox(t)
+		k.run("guard-plan", exit(k, write, critic, `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"  `+cut+`"}]}}`)).Denied(t)
+	})
 	t.Run("a critique that finished, or still runs in the background: allowed", func(t *testing.T) {
 		t.Parallel()
 		finished := `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"the plan holds"}]}}`
@@ -285,7 +291,7 @@ func TestPlanDispatchDeniesOnceForEveryReason(t *testing.T) {
 	r := k.run("plan-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s", "cwd": dir, "tool_name": "ExitPlanMode",
 		"tool_input": map[string]any{"plan": "# Plan\n\n- src/stop.go:40 returns early, so the gate never runs twice.", "planFilePath": filepath.Join(dir, ".claude/plans/p.md")}})
 	r.Denied(t)
-	r.Has(t, "over the 5-word budget", "citation(s) in the plan p.md that don't resolve")
+	r.Has(t, "over the 5-word allowance", "citation(s) in the plan p.md that don't resolve")
 }
 
 // A plan's claims get the hook's own run, critiqued or not, and the plan

@@ -5,22 +5,18 @@ description: Bash and shell patterns for safety flags, quoting, traps, and Shell
 
 # Bash patterns
 
-Default assumption: bash 5.x on macOS (Homebrew bash) and Linux.
+Default assumption: Bash 5.3 and ShellCheck 0.11, per the GNU Bash NEWS file and the ShellCheck changelog.
 
-- Bash 4.4+ (`${parameter@op}`) and 4.0+ (case modification, `mapfile`) are unsafe under stock macOS `/bin/bash` 3.2.
-- `#!/usr/bin/env bash` runs the first bash on PATH. On the user's machine that's the Homebrew 5.x build, not stock 3.2.
+A row applies when the bash that runs the script is at least its version. Stock macOS `/bin/bash` is 3.2, so a 4.x or 5.x row fails under a `#!/bin/bash` script there; `#!/usr/bin/env bash` runs the first bash on PATH, on the user's machine the Homebrew 5.x build.
 
 ## Reference files
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                        | Read                                                                 |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Starting a script, or setting `set` flags, shopts, or an `inherit_errexit` preamble           | [reference/safety-flags.md](reference/safety-flags.md)               |
-| Quoting a variable, building an array, writing a heredoc, or printing with `printf` or `echo` | [reference/quoting.md](reference/quoting.md)                         |
-| Writing an `if`, `[[ ]]`, `(( ))`, or `case` test                                             | [reference/conditionals.md](reference/conditionals.md)               |
-| Writing a function, a `trap`, or cleanup code                                                 | [reference/functions-and-traps.md](reference/functions-and-traps.md) |
-| Using `${var:-default}`, `${var:?}`, case modification, or prefix and suffix removal          | [reference/parameter-expansion.md](reference/parameter-expansion.md) |
-| Using a pipe, a subshell, `<(cmd)`, `realpath`, or a filesystem operation                     | [reference/subshells-and-pipes.md](reference/subshells-and-pipes.md) |
-| Silencing a ShellCheck finding, or writing for POSIX sh (Alpine, BusyBox)                     | [reference/shellcheck.md](reference/shellcheck.md)                   |
-| Writing, changing, or reviewing bash code                                                     | [reference/anti-patterns.md](reference/anti-patterns.md)             |
+| Before                                                                                 | Read                                                     |
+| -------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Writing bash, or upgrading bash or ShellCheck                                          | [reference/upgrades.md](reference/upgrades.md)           |
+| Writing, changing, or reviewing bash code                                              | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Starting a script, or writing a function, trap, test, expansion, heredoc, or pipeline  | [reference/practices.md](reference/practices.md)         |
+| Running or silencing ShellCheck, or formatting with shfmt                              | [reference/tooling.md](reference/tooling.md)             |
+| Typing a command at a zsh prompt, or moving a snippet tested in zsh into a bash script | [reference/quoting.md](reference/quoting.md)             |

@@ -19,6 +19,7 @@ import (
 // The state dirs, by name.
 const (
 	SkillsLoaded = "skills-loaded"
+	RulesLoaded  = "rules-loaded"
 	SkillsNudged = "skills-nudged"
 	ADRNudged    = "adr-nudged"
 	FileSkills   = "file-skills"
@@ -36,6 +37,8 @@ const (
 	StopRead     = "stop-read"
 	ReviewReport = "review-report"
 	TurnTree     = "turn-tree"
+	Tokens       = "tokens"
+	Packages     = "packages"
 	Guard        = "guard"
 	Enforce      = "enforce"
 	FailOpen     = "fail-open"
@@ -54,6 +57,7 @@ type Dir struct {
 // pruned, so it lasts until a project goes unused for a month.
 var Dirs = []Dir{
 	{SkillsLoaded, "skill-loaded marker(s)", 1},
+	{RulesLoaded, "rules-gate marker(s)", 1},
 	{SkillsNudged, "skill-nudged marker(s)", 1},
 	{ADRNudged, "ADR-nudged marker(s)", 1},
 	{FileSkills, "file-skills cache(s)", 1},
@@ -67,6 +71,8 @@ var Dirs = []Dir{
 	{Cites, "citation-check marker(s)", 1},
 	{Size, "size-check marker(s)", 1},
 	{Stack, "stack report(s)", 30},
+	{Tokens, "design token index(es)", 30},
+	{Packages, "found package list(s)", 1},
 	{StopReports, "stop-checks and per-edit report(s)", 1},
 	{StopRead, "Stop transcript read position(s)", 1},
 	{ReviewReport, "review-report block marker(s)", 1},

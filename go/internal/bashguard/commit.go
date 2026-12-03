@@ -6,63 +6,108 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/enforce"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
-	"github.com/ku5ic/claude-kit/go/internal/md"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 	"github.com/ku5ic/claude-kit/go/internal/run"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
-	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
 var (
 	// git, any global options, then commit as a word, all in one simple
 	// command: the gap crosses no separator or newline but a line continuation.
-	commitLine   = regexp.MustCompile(`\bgit(?:[ \t]|\\\n)+(?:[^[:space:];&|]+(?:[ \t]|\\\n)+)*commit(?:[^-[:alnum:]_.]|$)`)
-	heredocOpen  = regexp.MustCompile(`<<(-?)[[:space:]]*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?`)
-	nonProseLine = regexp.MustCompile(`^[[:space:]]*([0-9]+[.)]|[-*+][[:space:]]|#{1,6}[[:space:]]|>|\|)`)
+	commitLine = regexp.MustCompile(`\bgit(?:[ \t]|\\\n)+(?:[^[:space:];&|]+(?:[ \t]|\\\n)+)*commit(?:[^-[:alnum:]_.]|$)`)
 )
 
 // CheckCommit is guard-commit: it inspects git commit commands for a staged
 // secret (gitleaks), an unchunked wall of text in the body (skills/kit-rules/reference/output.md
-// section 1), and AI tells in the message (kit.yml slop). AI attribution is
+// section 1), and AI tells in the message (kit.d/slop.yml slop). AI attribution is
 // guard-attribution's.
 func CheckCommit(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
 	}
 	cmd := h.Payload.String(hook.KeyInputCommand)
-	commits := commitCalls(cmd, h.Home, h.Payload.Cwd())
+	segs, unparsed := parseAll(cmd, h.Shell)
+	commits := commitsIn(segs, unparsed, h.Home, h.Payload.Cwd())
 	if !commits[0].commits(cmd) {
 		return nil
 	}
-	scanned, d := map[string]bool{}, detector(h)
-	subjects := make([]string, 0, len(commits))
-	for i, c := range commits {
-		// An expansion other than $HOME can't be resolved here; most name the
-		// cwd's repo ("$PWD", "$(git rev-parse --show-toplevel)").
-		repo := cmp.Or(c.repo, h.Payload.Cwd())
-		msg, unread := message(cmd, c, repo, h.Home)
+	// An expansion other than $HOME or a pinned variable can't be resolved
+	// here; most name the cwd's repo ("$PWD", "$(git rev-parse
+	// --show-toplevel)").
+	pin := pinnedCalls(h, cmd, segs)
+	texts := commitTexts(h, cmd, commits, pin)
+	ok := approval(h, cmd, segs, unparsed, pin, commits, texts)
+	if err := checkMessages(h, cmd, texts); err != nil {
+		return err
+	}
+	if !<-ok {
+		h.Ask("skills/kit-rules/reference/workflow.md section 1: the current prompt doesn't ask for a commit, and no earlier reply showed this message; confirm only if the user asked for it", "commit-approval")
+	}
+	return nil
+}
 
-		// Before the subject parsing: secret scanning must not depend on
-		// whether -m used a quoted message.
-		if !scanned[repo] {
-			scanned[repo] = true
-			if err := scanStaged(h, repo); err != nil {
+// commitText is one commit's repo and message, as CheckCommit reads them:
+// unread says why the message can't be told exactly.
+type commitText struct{ repo, msg, unread, subject string }
+
+// commitTexts is each of commits' commitText. A repo pin names comes first.
+func commitTexts(h *hook.Hook, cmd string, commits []commit, pin pinnedGit) []commitText {
+	texts := make([]commitText, len(commits))
+	for i, c := range commits {
+		t := &texts[i]
+		t.repo = cmp.Or(c.repo, h.Payload.Cwd())
+		if p := slices.IndexFunc(pin.calls, func(p commit) bool { return p.start == c.start }); pin.homeKnown && p >= 0 && pin.calls[p].repo != "" {
+			t.repo = pin.calls[p].repo
+		}
+		t.msg, t.unread = message(cmd, c, t.repo, h.Home)
+		t.subject = subject(t.msg)
+	}
+	return texts
+}
+
+// approval is whether the user approved the commits, read from the
+// transcript while gitleaks and the commit-msg checks run; it touches
+// nothing of h. Throwaway repos need none.
+func approval(h *hook.Hook, cmd string, segs []Segment, unparsed bool, pin pinnedGit, commits []commit, texts []commitText) <-chan bool {
+	ok := make(chan bool, 1)
+	if throwaway(h, cmd, segs, unparsed, pin, commits) {
+		ok <- true
+		return ok
+	}
+	subjects := make([]string, len(texts))
+	for i, t := range texts {
+		subjects[i] = t.subject
+	}
+	go func() {
+		// A failed read lets the commit through, as the hook would.
+		defer proc.Recover(func(any) { ok <- true })
+		ok <- approved(h.Payload.String(hook.KeyTranscriptPath), h.Shell, subjects)
+	}()
+	return ok
+}
+
+// checkMessages scans each repo's staged diff once, the command for a wall
+// of text, then each message. The secret scan comes first: it must not
+// depend on whether -m used a quoted message.
+func checkMessages(h *hook.Hook, cmd string, texts []commitText) error {
+	scanned, d := map[string]bool{}, detector(h)
+	for i, t := range texts {
+		if !scanned[t.repo] {
+			scanned[t.repo] = true
+			if err := scanStaged(h, t.repo); err != nil {
 				return err
 			}
 		}
@@ -71,20 +116,25 @@ func CheckCommit(h *hook.Hook) error {
 				return err
 			}
 		}
-		if err := scanSlop(h, d, msg, "commit", "the commit message"); err != nil {
+		if err := checkMessage(h, d, t); err != nil {
 			return err
 		}
-		if unread != "" {
-			return h.Block("can't read the commit message: "+unread+"\n"+
-				layout.KV("do", "give it in -m, a -m \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"), "unread-text")
-		}
-		if failed := commitMsg(h, msg, repo); failed != "" {
-			return h.Block("the project's commit-msg checks reject this message\n"+failed+"\n"+layout.KV("do", "fix it to their convention"), "commit-msg")
-		}
-		subjects = append(subjects, subject(msg))
 	}
-	if !approved(h.Payload.String(hook.KeyTranscriptPath), subjects) {
-		h.Decide("ask", "skills/kit-rules/reference/workflow.md section 1: the current prompt doesn't ask for a commit, and no earlier reply showed this message; confirm only if the user asked for it")
+	return nil
+}
+
+// checkMessage blocks a message with AI tells, one that can't be read,
+// and one the project's commit-msg checks reject.
+func checkMessage(h *hook.Hook, d *slop.Detector, t commitText) error {
+	if err := scanSlop(h, d, t.msg, "commit", "the commit message"); err != nil {
+		return err
+	}
+	if t.unread != "" {
+		return h.Block("can't read the commit message: "+t.unread+"\n"+
+			layout.KV("do", "give it in -m, a -m \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"), "unread-text")
+	}
+	if failed := commitMsg(h, t.msg, t.repo); failed != "" {
+		return h.Block("the project's commit-msg checks reject this message\n"+failed+"\n"+layout.KV("do", "fix it to their convention"), "commit-msg")
 	}
 	return nil
 }
@@ -131,12 +181,23 @@ func detector(h *hook.Hook) *slop.Detector {
 // found is false when none commits, unparsed true when part of the command
 // didn't parse.
 type commit struct {
+	sub  string // the git subcommand: commit, or another for gitCalls
 	args []string
 	// repo is the directory it commits in: its git -C directory, against
 	// where the cds before it moved, "" when an expansion names it.
 	repo            string
 	found, unparsed bool
 	start           int // source offset of the git call
+	// dir is its one git -C word, nil for none; elsewhere is true when
+	// something else may pick the repo (several or joined -C, --git-dir,
+	// --work-tree, --namespace, -c). seg is the segment it's in, cwd
+	// where the cds before it moved, and sure whether the shell surely
+	// runs it there (dirs.lost).
+	dir       *Word
+	elsewhere bool
+	seg       int
+	cwd       string
+	sure      bool
 }
 
 // commits reports whether cmd, parsed as c, runs git commit: a parsed call
@@ -147,100 +208,59 @@ func (c commit) commits(cmd string) bool {
 	return c.found || c.unparsed && commitLine.MatchString(cmd)
 }
 
-// commitCalls parses cmd, run from cwd, for every git commit call in it;
-// with none, it's one commit that isn't found.
-func commitCalls(cmd, home, cwd string) []commit {
-	segs, unparsed := parseAll(cmd)
-	var out []commit
-	for w := range walk(segs, home, cwd) {
-		if w.name != "git" {
-			continue
-		}
-		if sub, args, dir := classify.GitSubcommand(values(w.call.Words[w.i+1:])); sub == "commit" {
-			repo := resolveDir(home, w.cwd, dir)
-			if strings.ContainsAny(repo, "$`") {
-				repo = ""
-			}
-			out = append(out, commit{args: args, repo: repo, found: true, unparsed: unparsed, start: w.call.start})
-		}
-	}
+// commitCalls parses cmd, run from cwd, for its commitsIn.
+func commitCalls(cmd, cwd, shell string) []commit {
+	segs, unparsed := parseAll(cmd, shell)
+	return commitsIn(segs, unparsed, "", cwd)
+}
+
+// commitsIn is every git commit call in segs, run from cwd; with none,
+// it's one commit that isn't found.
+func commitsIn(segs []Segment, unparsed bool, home, cwd string) []commit {
+	out := slices.DeleteFunc(gitCalls(segs, home, cwd, unparsed, nil), func(c commit) bool { return c.sub != "commit" })
 	if len(out) == 0 {
 		return []commit{{unparsed: unparsed}}
 	}
 	return out
 }
 
-// message is the message cmd's git commit c gives, as the commit-msg hook
-// would read it: its -m messages as paragraphs, a $(cat <<EOF) one read as
-// its body, else the file -F names, from repo or under home, unless the command names it
-// before the commit, or the commit line's heredoc
-// for -F - or a command that didn't parse. unread says why a message given
-// can't be told exactly; one an expansion builds is still msg, as written,
-// for the subject checks. A commit giving none (--no-edit) has neither.
-func message(cmd string, c commit, repo, home string) (msg, unread string) {
-	if !c.found {
-		if body := heredocBody(cmd); body != "" {
-			return body + "\n", ""
+// gitCalls is every git call of segs, run from cwd, read as a commit is.
+func gitCalls(segs []Segment, home, cwd string, unparsed bool, pin pinFunc) []commit {
+	var out []commit
+	for w := range walkPinned(segs, home, cwd, pin) {
+		if w.name != "git" {
+			continue
 		}
-		return "", "part of the command didn't parse"
-	}
-	var paragraphs []string
-	file, expanded := "", false
-	commitOptions(c.args, func(opt, value string) {
-		switch opt {
-		case "-m", "--message":
-			if body, ok := catHeredoc(value); ok {
-				value = body
-			} else if expansion.MatchString(value) {
-				expanded = true
+		if sub, args, dir := classify.GitSubcommand(values(w.call.Words[w.i+1:])); sub != "" {
+			repo := resolveDir(home, w.cwd, dir)
+			if strings.ContainsAny(repo, "$`") {
+				repo = ""
 			}
-			paragraphs = append(paragraphs, value)
-		case "-F", "--file":
-			file = value
+			c := commit{sub: sub, args: args, repo: repo, found: true, unparsed: unparsed, start: w.call.start, cwd: w.cwd, sure: w.sure}
+			// Read before the subcommand, since git commit -C reuses a message.
+			words := w.call.Words[w.i+1:]
+			for i := 0; i < len(words) && words[i].Value != sub; i++ {
+				switch v := words[i].Value; {
+				case v == "-C" && i+1 < len(words) && c.dir == nil:
+					c.dir = &words[i+1]
+					i++
+				case strings.HasPrefix(v, "-C"), v == "-c", strings.HasPrefix(v, "--git-dir"),
+					strings.HasPrefix(v, "--work-tree"), strings.HasPrefix(v, "--namespace"):
+					c.elsewhere = true
+				}
+			}
+			c.seg = slices.IndexFunc(segs, func(s Segment) bool {
+				return slices.ContainsFunc(s.Calls, func(call Call) bool { return call.start == w.call.start })
+			})
+			out = append(out, c)
 		}
-	})
-	switch {
-	case len(paragraphs) > 0 && expanded:
-		return strings.Join(paragraphs, "\n\n") + "\n", "an expansion builds the message"
-	case len(paragraphs) > 0:
-		return strings.Join(paragraphs, "\n\n") + "\n", ""
-	case file == "-":
-		if body := heredocBody(cmd); body != "" {
-			return body + "\n", ""
-		}
-		return "", "stdin isn't in the command"
-	// Named before the commit, the file is likely written there first:
-	// what's on disk now is a stale message. Named after (an rm) it isn't.
-	case expansion.MatchString(guard.ExpandHome(home, file)):
-		return "", "an expansion names the file"
-	case file != "" && strings.Contains(cmd[:c.start], filepath.Base(file)):
-		return "", "the command writes the file first"
-	case file != "":
-		data, err := os.ReadFile(fsx.Abs(repo, guard.ExpandHome(home, file)))
-		if err != nil {
-			return "", "the file isn't readable"
-		}
-		return string(data), ""
 	}
-	return "", ""
-}
-
-// catHeredoc is the body of a -m value that is one $(cat <<EOF ... EOF)
-// substitution.
-func catHeredoc(value string) (string, bool) {
-	head, rest, ok := strings.Cut(value, "\n")
-	if !ok || !strings.HasPrefix(head, "$(cat ") || !strings.HasSuffix(value, ")") {
-		return "", false
-	}
-	m := heredocOpen.FindStringSubmatch(head)
-	if m == nil {
-		return "", false
-	}
-	return readHeredoc(rest, m[2], m[1] == "-")
+	return out
 }
 
 // commitMsgBudget bounds the project's commit-msg checks, inside
-// bash-dispatch's timeout in hooks.json, gitleaks' share apart.
+// bash-dispatch's timeout in hooks.json, gitleaks' share apart
+// (TestCommitMsgBudgetFitsBashDispatch).
 const commitMsgBudget = 12 * time.Second
 
 // commitMsg runs the commit-msg enforcement of repo on msg, from a temp
@@ -264,162 +284,6 @@ func commitMsg(h *hook.Hook, msg, repo string) string {
 	return run.Commit(p, commitMsgBudget)
 }
 
-// approved reports whether the user approved these commits: the current
-// prompt asks for a commit, or an assistant reply before it showed every
-// subject, so the user answered the messages.
-func approved(path string, subjects []string) bool {
-	if path == "" || slices.Contains(subjects, "") {
-		return false
-	}
-	var earlier, current strings.Builder
-	prompt := ""
-	_ = transcript.Each(path, func(e transcript.Entry) {
-		switch {
-		case e.StartsTurn():
-			earlier.WriteString(current.String())
-			current.Reset()
-			prompt = ""
-			if e.FromUser() {
-				prompt = e.PromptText()
-			}
-		case e.Type == "assistant":
-			current.WriteString(e.PromptText() + "\n")
-		}
-	})
-	if asksForCommit(prompt) {
-		return true
-	}
-	text := earlier.String()
-	return !slices.ContainsFunc(subjects, func(s string) bool { return !shown(text, s) })
-}
-
-// lineMarker is a Markdown marker opening a line: a bullet, a quote, a
-// heading, or a numbered item.
-var lineMarker = regexp.MustCompile(`^(?:[-*+>#]+|\d+[.)])\s*`)
-
-// shown is whether text showed subject as a message: a backticked span, or
-// a line holding only it (in a fence, a list item, a quote, or bold). A
-// subject inside a sentence ("wip" in "wipe") isn't a shown message.
-func shown(text, subject string) bool {
-	if strings.Contains(text, "`"+subject+"`") {
-		return true
-	}
-	for line := range strings.Lines(text) {
-		// Each marker off in turn: a subject may itself open with one ("1.2 notes").
-		for line = strings.TrimSpace(line); ; {
-			if line == subject || strings.Trim(line, "*_\"'") == subject {
-				return true
-			}
-			m := lineMarker.FindString(line)
-			if m == "" {
-				break
-			}
-			line = line[len(m):]
-		}
-	}
-	return false
-}
-
-var (
-	commitWord = regexp.MustCompile(`(?i)\bcommit\b`)
-	// negated is a clause that turns down what follows: "don't", "not",
-	// "aren't", "never", "no", and git status's "nothing to".
-	negated = regexp.MustCompile(`(?i)\b(don['\x{2019}]?t|not|never|no|nothing\s+to)\b|n['\x{2019}]t\b`)
-	// directAsk opens a question that is a request: "can you commit this?".
-	// Any other question ("is it ok to commit?") asks about one.
-	directAsk = regexp.MustCompile(`(?i)^\s*(can|could|would|will)\s+(you|we)\b`)
-	// ownPlan opens a sentence where the user says what they'll do: "let
-	// me review it, then commit".
-	ownPlan = regexp.MustCompile(`(?i)^\s*(let me|i['\x{2019}]ll|i will|i['\x{2019}]m going to|i am going to)\b`)
-	// The words after a requested "commit", up to "and", "then", or the
-	// clause's end, name what to commit and nothing else: an object, a
-	// determiner and up to three words ("the docs fix"), a step number, or
-	// a word that changes nothing about when. Any other word ("commit
-	// hooks", "commit 35c7066", "commit it later") isn't a go-ahead now.
-	commitObjects  = []string{"it", "them", "everything", "changes", "work", "step"}
-	determiners    = []string{"the", "my", "your", "our", "this", "that", "these", "those", "all", "both", "any", "every", "each"}
-	commitModifier = []string{"now", "please", "first", "too", "again", "also"}
-	stepNumber     = regexp.MustCompile(`^\d{1,3}$`)
-	// timeWords put a commit off even inside its object: "commit the docs
-	// fix later".
-	timeWords = []string{"later", "tomorrow", "tonight", "today", "afterwards", "afterward", "eventually", "soon", "sometime"}
-	// requestLead is a word that can come right before "commit" when it's
-	// asked for: "fix it and commit", "can you commit", "please commit".
-	// Any other ("the last commit", "in commit abc") makes it a noun.
-	requestLead = []string{"and", "then", "now", "please", "pls", "also", "just", "so", "go", "ahead", "can", "could", "yes", "ok", "okay", "sure", "let's", "lets"}
-	// askedYou can come before "you commit" in a request: "can you
-	// commit". Any other ("if you commit this") makes it a remark.
-	askedYou = []string{"can", "could", "would", "will", "please"}
-	// userSaid is a clause that repeats a request: "I said commit", "ugh,
-	// I said commit". Anyone else's ("the reviewer said commit") isn't one,
-	// nor one told as a story: inside a clause ("the bug is that I said
-	// commit"), or after a pastTime word ("earlier, I said commit").
-	userSaid = regexp.MustCompile(`(?i)^\s*i\s+(?:already\s+|just\s+)?said\s*$`)
-	pastTime = regexp.MustCompile(`(?i)\b(earlier|yesterday|previously|ago|originally|initially|last)\b`)
-	// subordinator anywhere in the commit's sentence makes it conditional,
-	// across a comma too: "when the tests pass, commit it", "commit it,
-	// but only after I review". Subordinating conjunctions are a closed
-	// class, so this list doesn't grow with each new phrasing.
-	subordinator = regexp.MustCompile(`(?i)\b(if|unless|once|when|whenever|after|before|until|till|provided|providing|assuming|while|whilst|lest|as soon as|as long as|so long as|in case)\b`)
-)
-
-// asksForCommit is true when prompt uses "commit" as a request: first in
-// its clause, after a requestLead word, an askedYou word and "you", or
-// "I said" (leadsRequest), followed by only an object (objectPhrase),
-// with no negation earlier in its clause and no subordinator in its
-// sentence, in a sentence that isn't the user's own plan, and, when it
-// ends in "?", opens as a direct ask. Wording it can't place reads as no request, so the
-// guard asks.
-func asksForCommit(prompt string) bool {
-	for _, m := range commitWord.FindAllStringSubmatchIndex(prompt, -1) {
-		// commit-msg, commit/push, commit's: part of a compound or a noun.
-		if end := m[0] + len("commit"); end < len(prompt) && strings.ContainsRune("-/:'", rune(prompt[end])) {
-			continue
-		}
-		rest := prompt[m[1]:]
-		if end := strings.IndexAny(rest, ".!?;,\n"); end >= 0 {
-			rest = rest[:end]
-		}
-		if !objectPhrase(strings.FieldsFunc(strings.ToLower(rest), notWordRune)) {
-			continue
-		}
-		start := strings.LastIndexAny(prompt[:m[0]], ".!?\n") + 1
-		clause := prompt[strings.LastIndexAny(prompt[:m[0]], ".!?;,\n")+1 : m[0]]
-		// A negation reaches across commas and line breaks: "Don't, under
-		// any circumstances, commit this." A ; or a sentence end stops it.
-		scope := prompt[strings.LastIndexAny(prompt[:m[0]], ".!?;")+1 : m[0]]
-		if !leadsRequest(clause, prompt[start:m[0]]) || negated.MatchString(scope) {
-			continue
-		}
-		sentence := prompt[start:]
-		if end := strings.IndexAny(sentence, ".!?\n"); end >= 0 {
-			if sentence[end] == '?' && !directAsk.MatchString(sentence) {
-				continue
-			}
-			sentence = sentence[:end]
-		}
-		if subordinator.MatchString(sentence) || deferred(strings.FieldsFunc(strings.ToLower(sentence[m[1]-start:]), notWordRune)) {
-			continue
-		}
-		if !ownPlan.MatchString(sentence) {
-			return true
-		}
-	}
-	return false
-}
-
-// leadsRequest is whether clause, the words before "commit" in its
-// clause, puts it as a request: none, a requestLead word, an askedYou word
-// and "you", or "I said" with no pastTime word in before, the words before
-// it in its sentence.
-func leadsRequest(clause, before string) bool {
-	words := strings.Fields(strings.ToLower(clause))
-	n := len(words)
-	return n == 0 || slices.Contains(requestLead, words[n-1]) ||
-		n >= 2 && words[n-1] == "you" && slices.Contains(askedYou, words[n-2]) ||
-		userSaid.MatchString(clause) && !pastTime.MatchString(before)
-}
-
 // scanStaged runs gitleaks on repo's staged diff. Its exit codes: 0 clean, 1 a
 // leak, anything else an operational error that fails open with a notice.
 func scanStaged(h *hook.Hook, repo string) error {
@@ -427,10 +291,9 @@ func scanStaged(h *hook.Hook, repo string) error {
 	if err != nil {
 		return nil
 	}
-	// gitleaks exits 1, a leak's code, on a path it can't stat: a missing
-	// git -C directory.
+	// gitleaks exits 1, a leak's code, on a path it can't stat. A missing
+	// repo dir has nothing staged: the command makes it, or git fails.
 	if !fsx.IsDir(repo) {
-		fmt.Fprintf(h.Stderr, "%s: %s is not a directory; skipping scan\n", h.Name, repo)
 		return nil
 	}
 	err = proc.Command(proc.Quick, gitleaks, "git", "--staged", "--no-banner", "--redact", "--log-level", "error", repo).Run()
@@ -447,129 +310,3 @@ func scanStaged(h *hook.Hook, repo string) error {
 	fmt.Fprintf(h.Stderr, "%s: gitleaks failed (%v); skipping scan\n", h.Name, err)
 	return nil
 }
-
-// heredocBody is the message between the opener and the closing delimiter
-// of the heredoc opened on the git commit line (-m "$(cat <<'EOF'", -F -
-// <<'MSG'). A message from elsewhere (a file a heredoc writes for -F, a
-// heredoc opened on a continuation line) isn't read here; the signature
-// scan covers it, the wall-of-text check doesn't. One never
-// closed runs to the end, as the shell reads it.
-func heredocBody(cmd string) string {
-	for rest := cmd; rest != ""; {
-		line, after, _ := strings.Cut(rest, "\n")
-		if m := heredocOpen.FindStringSubmatch(line); m != nil && commitLine.MatchString(line) {
-			body, _ := readHeredoc(after, m[2], m[1] == "-")
-			return body
-		}
-		rest = after
-	}
-	return ""
-}
-
-// readHeredoc is text's lines up to the one closing delim; ok is false when
-// none does.
-func readHeredoc(text, delim string, tabs bool) (string, bool) {
-	var lines []string
-	for line := range strings.SplitSeq(text, "\n") {
-		if closes(line, delim, tabs) {
-			return strings.Join(lines, "\n"), true
-		}
-		lines = append(lines, line)
-	}
-	return strings.Join(lines, "\n"), false
-}
-
-// closes is true when line ends a heredoc delimited by delim; with tabs
-// (<<-), leading tabs are stripped first.
-func closes(line, delim string, tabs bool) bool {
-	return line == delim || tabs && strings.TrimLeft(line, "\t") == delim
-}
-
-// subject is msg's first non-blank line, as git takes it.
-func subject(msg string) string {
-	for line := range strings.SplitSeq(msg, "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return ""
-}
-
-// longestProseRun is the longest run of consecutive non-blank lines that
-// aren't list items, headings, blockquotes, or table rows, outside fenced
-// code and YAML frontmatter: a deterministic stand-in for skills/kit-rules/reference/output.md
-// section 1. Frontmatter is skipped because its key: value lines would read
-// as a wall, blocking every agent and skill header.
-func longestProseRun(text string) int {
-	best, run := 0, 0
-	for l := range md.Lines(text) {
-		line := strings.TrimRight(l.Text, "\r\n")
-		switch {
-		case l.Kind != md.Prose:
-		case strings.TrimSpace(line) == "":
-			run = 0
-		case nonProseLine.MatchString(line):
-			run = 0
-		default:
-			run++
-			best = max(best, run)
-		}
-	}
-	return best
-}
-
-// subjects open a clause of its own: what follows is someone else's plan
-// ("commit it, I'll push tomorrow").
-var subjects = []string{"i", "i'll", "i'm", "i'd", "i've", "we", "we'll", "we're", "you", "you'll", "you're", "they", "they'll"}
-
-// deferred is whether words, those after "commit" to the end of its
-// sentence, put the commit off: a time word, or "yet", before a "now" or
-// a clause with a subject of its own, or "not now" or "not right now".
-// "commit and push tomorrow", "commit it, but not yet", and "commit it,
-// but not right now" wait; "commit it now, push tomorrow" and "commit it,
-// do not push now" don't.
-func deferred(words []string) bool {
-	for i, w := range words {
-		switch {
-		case w == "now":
-			return i > 0 && words[i-1] == "not" || i > 1 && words[i-1] == "right" && words[i-2] == "not"
-		case slices.Contains(subjects, w):
-			return false
-		case w == "yet" || slices.Contains(timeWords, w):
-			return true
-		}
-	}
-	return false
-}
-
-// objectPhrase is whether words, those after "commit" in its clause, name
-// only what to commit, up to an "and" or "then" that starts the next
-// instruction.
-func objectPhrase(words []string) bool {
-	for i := 0; i < len(words); i++ {
-		switch w := words[i]; {
-		case w == "and" || w == "then":
-			return true
-		case slices.Contains(determiners, w):
-			// "every time", "any time": when, not what.
-			if next := i + 1; next < len(words) && (w == "every" || w == "each" || w == "any") && (words[next] == "time" || words[next] == "times") {
-				return false
-			}
-			// The noun the determiner opens: up to three words, none a
-			// time word.
-			for n := 1; i+1 < len(words) && words[i+1] != "and" && words[i+1] != "then"; n++ {
-				i++
-				if n > 3 || slices.Contains(timeWords, words[i]) {
-					return false
-				}
-			}
-		case slices.Contains(commitObjects, w) || slices.Contains(commitModifier, w) || stepNumber.MatchString(w):
-		default:
-			return false
-		}
-	}
-	return true
-}
-
-// notWordRune splits a clause into words, dropping punctuation.
-func notWordRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' }

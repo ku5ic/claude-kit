@@ -54,7 +54,7 @@ func (r *repo) gate(label, body string) enforce.Gate {
 func (r *repo) run(gates ...enforce.Gate) (string, Result) {
 	r.t.Helper()
 	var out strings.Builder
-	res, _ := Gates(enforce.Plan{Root: r.root, Gates: gates}, r.cache, &out, time.Time{})
+	res, _ := Gates(enforce.Plan{Root: r.root, Gates: gates}, &out, time.Time{})
 	return out.String(), res
 }
 
@@ -70,7 +70,7 @@ func TestTheSummaryCountsEachVerdict(t *testing.T) {
 	skipped.Skip = "unclassified"
 	failing := r.gate("typecheck", `printf 'PASS src/a.test.ts\nchecks: 9 passed, 0 failed, 0 skipped\n'; exit 1`)
 	var out strings.Builder
-	res, receipt := Gates(enforce.Plan{Root: r.root, Gates: []enforce.Gate{r.gate("test", "true"), failing, skipped}}, r.cache, &out, time.Time{})
+	res, receipt := Gates(enforce.Plan{Root: r.root, Gates: []enforce.Gate{r.gate("test", "true"), failing, skipped}}, &out, time.Time{})
 	has(t, out.String(), "PASS test\n", "FAIL typecheck\n", "PASS src/a.test.ts\n", "SKIP lint (unclassified)\n", "\nchecks: 1 passed, 1 failed, 1 skipped\n")
 	if res != (Result{Pass: 1, Fail: 1, Skip: 1, Unchecked: 1}) {
 		t.Errorf("result = %+v", res)
@@ -98,12 +98,51 @@ func TestAGateTheDeadlineStopsIsSkipped(t *testing.T) {
 			t.Parallel()
 			r := newRepo(t, "repo")
 			var out strings.Builder
-			res, _ := Gates(enforce.Plan{Root: r.root, Gates: []enforce.Gate{r.gate("test", tc.body)}}, r.cache, &out, time.Now().Add(tc.budget))
+			res, _ := Gates(enforce.Plan{Root: r.root, Gates: []enforce.Gate{r.gate("test", tc.body)}}, &out, time.Now().Add(tc.budget))
 			has(t, out.String(), "SKIP test (no time left in the hook's budget)\n")
 			if res != (Result{Skip: 1, Unchecked: 1}) {
 				t.Errorf("result = %+v", res)
 			}
 		})
+	}
+}
+
+// Gates in different directories run at once, and their lines print in
+// plan order. Each gate marks its start and waits up to 5 s for the other's
+// mark, so run one after another the first fails. The first also waits for
+// the second's done mark, so its line comes first though it ends last.
+func TestGatesRunAtOnceAndReportInOrder(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	r.write("a/.keep", "")
+	r.write("b/.keep", "")
+	mark := func(name string) string { return strconv.Quote(filepath.Join(r.root, name)) }
+	await := func(name string) string {
+		return "i=0; until [ -e " + mark(name) + " ]; do i=$((i+1)); [ $i -gt 50 ] && exit 1; sleep 0.1; done"
+	}
+	slow := r.gate("slow", "touch "+mark("a.started")+"; "+await("b.started")+"; "+await("b.done"))
+	quick := r.gate("quick", "touch "+mark("b.started")+"; "+await("a.started")+"; touch "+mark("b.done"))
+	slow.Dir, quick.Dir = filepath.Join(r.root, "a"), filepath.Join(r.root, "b")
+	out, _ := r.run(slow, quick)
+	has(t, out, "PASS slow\nPASS quick\n")
+}
+
+// One directory's gates run in plan order, and so do a directory's and its
+// subdirectories', so a gate that writes a file finishes before the next
+// one reads it.
+func TestOneDirectorysGatesRunInOrder(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	r.write("sub/.keep", "")
+	read := r.gate("read below", "grep -q built out")
+	read.Dir = filepath.Join(r.root, "sub")
+	for name, gates := range map[string][]enforce.Gate{
+		"one directory":  {r.gate("write", "sleep 0.5; echo built > out"), r.gate("read", "grep -q built out")},
+		"a subdirectory": {r.gate("write", "sleep 0.5; echo built > sub/out"), read},
+	} {
+		if out, res := r.run(gates...); res != (Result{Pass: 2}) {
+			t.Errorf("%s: result = %+v\n%s", name, res, out)
+		}
 	}
 }
 
@@ -131,7 +170,7 @@ func TestAProjectStatingNothingIsOneSkip(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t, "repo")
 	var out strings.Builder
-	Gates(enforce.Plan{Root: r.root, Discovery: "nothing states a check"}, r.cache, &out, time.Time{})
+	Gates(enforce.Plan{Root: r.root, Discovery: "nothing states a check"}, &out, time.Time{})
 	has(t, out.String(), "SKIP everything (nothing states a check)\n", "checks: 0 passed, 0 failed, 1 skipped")
 }
 
@@ -191,44 +230,6 @@ func TestBaseIsTheGitBase(t *testing.T) {
 	r.branchOff()
 	out, _ = r.run(g)
 	has(t, out, "  cmd: echo base=main; exit 1\n", "\nbase=main\n")
-}
-
-// The plan's own check: a formatter run as a gate on an already-modified
-// file is caught, marked, and its file can be put back.
-func TestAGateThatChangesFilesFailsAndCanBeUndone(t *testing.T) {
-	t.Parallel()
-	r := newRepo(t, "repo")
-	r.write("a.py", "x=1\n")
-	r.commit()
-	r.write("a.py", "x = 2\n")
-	format := r.gate("format-check", "echo formatted > a.py; echo new > made.txt")
-	out, res := r.run(format, r.gate("test", "true"))
-	has(t, out, "FAIL format-check\n  cmd: echo formatted > a.py; echo new > made.txt\n  changed: a.py, made.txt; it won't run again until kit gates reset", "PASS test\n")
-	if res.Fail != 1 || res.Pass != 1 {
-		t.Errorf("result = %+v", res)
-	}
-	marks := enforce.Marks(r.cache, r.root)
-	if len(marks) != 1 {
-		t.Fatalf("marks = %+v", marks)
-	}
-	for _, m := range marks {
-		if !strings.HasPrefix(m.Ref, refPrefix) {
-			t.Errorf("mark %+v has no restore point", m)
-		}
-		restored, err := Restore(r.root, m)
-		if err != nil || strings.Join(restored, ",") != "a.py" {
-			t.Errorf("restored %v, %v", restored, err)
-		}
-	}
-	if got := testutil.Read(t, filepath.Join(r.root, "a.py")); got != "x = 2\n" {
-		t.Errorf("a.py = %q, want the edit the gate overwrote", got)
-	}
-	if testutil.Read(t, filepath.Join(r.root, "made.txt")) != "new\n" {
-		t.Error("a file the gate created was touched")
-	}
-	if staged, _ := git.Lines(r.root, "diff", "--cached", "--name-only"); len(staged) > 0 {
-		t.Errorf("restore staged %v", staged)
-	}
 }
 
 func TestRestorePointsOlderThanAMonthArePruned(t *testing.T) {
@@ -381,13 +382,15 @@ func TestDeadCodeRunsOnlyWithAChange(t *testing.T) {
 	}
 }
 
-// A mark that can't be saved is named under the gate's FAIL: the gate runs
-// again next time, and the report mustn't say it won't.
-func TestAGateWhoseMarkCantBeSavedSaysSo(t *testing.T) {
+// A gate that panics in its goroutine is skipped with the panic named,
+// not left to exit 2, which Claude Code reads as a block.
+func TestAGateThatPanicsIsSkippedWithItsPanic(t *testing.T) {
 	t.Parallel()
-	r := newRepo(t, "repo")
-	testutil.Put(t, filepath.Dir(r.cache), filepath.Base(r.cache), "a file where the cache dir goes")
-	out, _ := r.run(r.gate("format-check", "echo formatted > a.py"))
-	has(t, out, "  changed: a.py; its mark couldn't be saved, so it runs again next time: ")
-	lacks(t, out, "it won't run again")
+	var out strings.Builder
+	r := &runner{reporter: reporter{report: &out}} // base is nil, so a {base} body panics
+	r.guarded(enforce.Gate{Label: "boom", Body: "echo {base}"})
+	has(t, out.String(), "SKIP boom (crashed (")
+	if r.res.Unchecked != 1 {
+		t.Errorf("unchecked = %d, want 1", r.res.Unchecked)
+	}
 }

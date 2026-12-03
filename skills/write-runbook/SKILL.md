@@ -2,7 +2,6 @@
 name: write-runbook
 description: A runbook for an alert or a service, every step checked against the repo
 argument-hint: "<alert name or service>"
-disable-model-invocation: true
 allowed-tools:
   - Bash(git log *)
   - Bash(kit scratch-dir *)
@@ -12,10 +11,10 @@ allowed-tools:
 
 Write the runbook an on-call engineer opens when an alert fires: what it means, how bad it is, how to triage, how to mitigate, and who to escalate to. Every command, flag, and link in it is checked.
 
-Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file.
+Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
 <!-- chat: only
-In claude.ai chat, the alert rule and what the user pasted are the material. Print the runbook in the reply, and mark each step that couldn't be checked.
+In claude.ai chat, the alert rule and what the user pasted are the material. Print the runbook in the reply; a step that couldn't be checked is cut and named with the check that would settle it, per step 5.
 -->
 
 Loading this skill isn't enough. Before the step a row names, read its file.
@@ -35,7 +34,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 <!-- chat: end -->
 
 4. Draft per [reference/runbook-practice.md](reference/runbook-practice.md).
-5. Each command, flag, and link checked against the repo or the connector. One that can't be is marked unverified.
+5. Each command, flag, and link checked against the repo or the connector. One that can't be is cut, and the reply names it with the check that would settle it.
 
 <!-- chat: skip -->
 

@@ -1,7 +1,9 @@
 package rotate
 
 import (
+	"context"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
@@ -261,10 +264,20 @@ func TestRunPrunesRegisteredProjectDirs(t *testing.T) {
 	}
 }
 
-// A review worktree past a day goes through git worktree remove; age is
-// how long ago its .git file was written.
-func TestRunRemovesAReviewWorktreeOlderThanADay(t *testing.T) {
-	for name, age := range map[string]time.Duration{"3 days": 3 * day, "30 hours": 30 * time.Hour} {
+// A review worktree goes once nothing in it changed for a day, whatever
+// the run's window, through git worktree remove; one with a file changed
+// since stays, however old the worktree.
+func TestRunRemovesAReviewWorktreeUnchangedForADay(t *testing.T) {
+	tests := map[string]struct {
+		age     time.Duration // of every entry
+		changed time.Duration // of notes.md, when set
+		gone    bool
+	}{
+		"unchanged for 3 days":                        {age: 3 * day, gone: true},
+		"unchanged for 30 hours":                      {age: 30 * time.Hour, gone: true},
+		"made 3 days ago, a file changed an hour ago": {age: 3 * day, changed: time.Hour},
+	}
+	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			home := physicalTemp(t)
 			t.Setenv("HOME", home)
@@ -276,17 +289,57 @@ func TestRunRemovesAReviewWorktreeOlderThanADay(t *testing.T) {
 			testutil.Put(t, paths.LogDir(), "scratch-registry.txt", scratch+"\n")
 			wt := filepath.Join(scratch, "review-pr-7")
 			testutil.Git(t, repo, "worktree", "add", "-q", "--detach", wt)
-			testutil.Age(t, age, filepath.Join(wt, ".git"))
+			testutil.Put(t, wt, "notes.md", "")
+			_ = filepath.WalkDir(wt, func(path string, _ fs.DirEntry, _ error) error {
+				testutil.Age(t, tt.age, path)
+				return nil
+			})
+			if tt.changed > 0 {
+				testutil.Age(t, tt.changed, filepath.Join(wt, "notes.md"))
+			}
 
-			wantOutput(t, rotate(t, paths, home), []string{"deleted review worktree older than 1d " + wt}, nil)
-			if exists(wt) {
-				t.Errorf("%s survived", wt)
+			stdout := rotate(t, paths, home)
+			if tt.gone {
+				// Its own line with its own window; the 30-day count is files.
+				wantOutput(t, stdout, []string{"deleted checkout older than 1d " + wt, "pruned 0 artifact(s) older than 30d"}, nil)
+			}
+			log, _ := os.ReadFile(rotateLog(paths))
+			if got := exists(wt); got == tt.gone {
+				t.Fatalf("worktree exists %v, want %v", got, !tt.gone)
+			}
+			if logged := strings.Contains(string(log), "deleted "+wt+"\n"); logged != tt.gone {
+				t.Errorf("rotate log lists %s: %v, want %v:\n%s", wt, logged, tt.gone, log)
 			}
 			out, err := git.Output(repo, "worktree", "list")
-			if err != nil || strings.Contains(out, wt) {
-				t.Errorf("git worktree list (%v) still has %s:\n%s", err, wt, out)
+			if listed := strings.Contains(out, wt); err != nil || listed == tt.gone {
+				t.Errorf("git worktree list (%v) has %s: %v, want %v:\n%s", err, wt, listed, !tt.gone, out)
 			}
 		})
+	}
+}
+
+// A worktree that can't be removed is reported on stderr, not as progress.
+func TestRunReportsAWorktreeItCantRemoveOnStderr(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	repo := filepath.Join(home, "proj")
+	testutil.Git(t, home, "init", "-q", "-b", "main", repo)
+	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "init")
+	scratch := filepath.Join(repo, ".claude/scratch")
+	testutil.Put(t, paths.LogDir(), "scratch-registry.txt", scratch+"\n")
+	wt := filepath.Join(scratch, "review-pr-7")
+	testutil.Git(t, repo, "worktree", "add", "-q", "--detach", wt)
+	// git and RemoveAll both fail in a read-only scratch dir.
+	if err := os.Chmod(scratch, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(scratch, 0o755) })
+
+	var stdout, stderr strings.Builder
+	Run(paths, home, 0, false, &stdout, &stderr)
+	if want := "can't remove worktree " + wt; !strings.Contains(stderr.String(), want) || strings.Contains(stdout.String(), want) {
+		t.Errorf("want %q on stderr only; stdout:\n%s\nstderr:\n%s", want, stdout.String(), stderr.String())
 	}
 }
 
@@ -317,8 +370,9 @@ func TestRunWithZeroDaysEmptiesEveryScratch(t *testing.T) {
 }
 
 // A project scratch dir loses the folders the run left empty, deepest
-// first, when they're past the window by their mtime before the run: never
-// the scratch dir itself, a fresh folder, or a nested checkout.
+// first, when they're past the window by their mtime before the run, and a
+// nested repo whose newest entry is past it, whole: never the scratch dir
+// itself, a fresh folder, or a fresh repo.
 func TestRunRemovesEmptyProjectFolders(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -350,10 +404,18 @@ func TestRunRemovesEmptyProjectFolders(t *testing.T) {
 		{name: "a fresh empty folder stays",
 			dirs: map[string]time.Duration{"f": time.Hour},
 			kept: []string{"f"}},
-		{name: "a nested checkout is never entered or removed",
-			files: map[string]time.Duration{"g/.git": 40 * day},
-			dirs:  map[string]time.Duration{"g": 40 * day},
-			kept:  []string{"g/.git"}},
+		{name: "a nested repo past the window goes whole, and its folder with it",
+			files: map[string]time.Duration{"g/repo/.git/HEAD": 40 * day, "g/repo/main.go": 40 * day},
+			dirs:  map[string]time.Duration{"g": 40 * day, "g/repo": 40 * day, "g/repo/.git": 40 * day},
+			gone:  []string{"g"}, logged: []string{"deleted $S/g/repo\n", "deleted $S/g\n"}},
+		{name: "a nested repo with one fresh file stays whole",
+			files: map[string]time.Duration{"h/.git/HEAD": 40 * day, "h/old.go": 40 * day, "h/new.go": time.Hour},
+			dirs:  map[string]time.Duration{"h": 40 * day, "h/.git": 40 * day},
+			kept:  []string{"h/.git/HEAD", "h/old.go", "h/new.go"}},
+		{name: "a .git file no git can read goes anyway: scratch is throwaway",
+			files: map[string]time.Duration{"w/.git": 40 * day},
+			dirs:  map[string]time.Duration{"w": 40 * day},
+			gone:  []string{"w"}, logged: []string{"deleted $S/w\n"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -384,6 +446,29 @@ func TestRunRemovesEmptyProjectFolders(t *testing.T) {
 	}
 }
 
+// A symlink is pruned like a file, by its own mtime, and its target stays.
+func TestRunRemovesASymlinkNotItsTarget(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	scratch := filepath.Join(home, "proj", "scratch")
+	testutil.Mkdir(t, filepath.Join(scratch, "s"))
+	target := filepath.Join(home, "target.txt")
+	testutil.Put(t, home, "target.txt", "keep")
+	if err := os.Symlink(target, filepath.Join(scratch, "s", "link")); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Put(t, paths.LogDir(), "scratch-registry.txt", scratch+"\n")
+	var stdout, stderr strings.Builder
+	if code := Run(paths, home, 0, false, &stdout, &stderr); code != 0 || stderr.Len() > 0 {
+		t.Fatalf("exit %d, stderr %q", code, stderr.String())
+	}
+	wantFiles(t, scratch, []string{"s"}, nil)
+	if !exists(target) {
+		t.Error("the symlink's target was deleted")
+	}
+}
+
 func TestDailyRunsOnceADay(t *testing.T) {
 	t.Parallel()
 	dir := physicalTemp(t)
@@ -410,7 +495,7 @@ func TestCleanRemovesOnlyTheKitsOwnState(t *testing.T) {
 	dir := physicalTemp(t)
 	paths := kitHome(t, dir)
 	kit := []string{
-		paths.LogFile("guards"), paths.LogFile("claims"), paths.LogFile("skills"), paths.ScratchRegistry(),
+		paths.LogFile("guards"), paths.LogFile("claims"), paths.LogFile("skills"), paths.ScratchRegistry(), paths.ScratchRegistry() + ".lock",
 		rotateLog(paths), filepath.Join(paths.CacheDir(), "stack", "x"),
 		filepath.Join(paths.CacheDir(), "config.gob"), filepath.Join(paths.ScratchHome(), "report.md"),
 	}
@@ -497,5 +582,159 @@ func TestRegistryKeepsAProjectRegisteredDuringTheWalk(t *testing.T) {
 	got := withAddedSince("/a\n/b\n", "/a\n/b\n/c\n", []string{"/a"})
 	if !slices.Equal(got, []string{"/a", "/c"}) {
 		t.Errorf("got %v, want [/a /c]", got)
+	}
+}
+
+// holdRegistryLock takes the registry's lock as another writer would, and
+// a context that gives up on it quickly.
+func holdRegistryLock(t *testing.T, paths config.Paths) context.Context {
+	t.Helper()
+	unlock, err := cache.Lock(t.Context(), paths.ScratchRegistry()+".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(unlock)
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+// A scratch dir outside $HOME is one rotate refuses on every run, so it's
+// never registered.
+func TestRegisterSkipsAScratchDirOutsideHome(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	inside := filepath.Join(home, "p", ".claude", "scratch")
+	for _, dir := range []string{filepath.Join(physicalTemp(t), ".claude", "scratch"), inside} {
+		testutil.Mkdir(t, dir)
+		if err := Register(t.Context(), paths, dir); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := testutil.Read(t, paths.ScratchRegistry()); got != inside+"\n" {
+		t.Errorf("registry = %q, want only %q", got, inside)
+	}
+}
+
+// A link partway down that leads out of $HOME makes a dir rotate refuses on
+// every run, so it's never registered either.
+func TestRegisterSkipsAScratchDirThatLinksOutOfHome(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	outside := filepath.Join(physicalTemp(t), ".claude")
+	testutil.Mkdir(t, filepath.Join(outside, "scratch"))
+	testutil.Mkdir(t, filepath.Join(home, "p"))
+	if err := os.Symlink(outside, filepath.Join(home, "p", ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Register(t.Context(), paths, filepath.Join(home, "p", ".claude", "scratch")); err != nil {
+		t.Fatal(err)
+	}
+	if exists(paths.ScratchRegistry()) {
+		t.Errorf("registry = %q, want none", testutil.Read(t, paths.ScratchRegistry()))
+	}
+}
+
+func TestRegisterLeavesTheRegistryAloneWhileAnotherWriterHoldsIt(t *testing.T) {
+	home := physicalTemp(t)
+	t.Setenv("HOME", home)
+	paths := kitHome(t, home)
+	ctx := holdRegistryLock(t, paths)
+	scratch := filepath.Join(home, "p", ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
+	if err := Register(ctx, paths, scratch); err == nil {
+		t.Error("Register reported success while another writer held the registry")
+	}
+	if exists(paths.ScratchRegistry()) {
+		t.Error("Register wrote the registry under another writer's lock")
+	}
+}
+
+func TestRegistryRewriteLeavesTheRegistryAloneWhileAnotherWriterHoldsIt(t *testing.T) {
+	t.Parallel()
+	dir := physicalTemp(t)
+	paths := kitHome(t, dir)
+	gone := filepath.Join(dir, "gone", ".claude", "scratch")
+	testutil.Write(t, paths.ScratchRegistry(), gone+"\n")
+	ctx := holdRegistryLock(t, paths)
+	var stdout, stderr strings.Builder
+	newRotator(paths, false, &stdout, &stderr).registry(ctx, paths.ScratchRegistry(), dir, DefaultDays)
+	if got := testutil.Read(t, paths.ScratchRegistry()); got != gone+"\n" {
+		t.Errorf("rewrote the registry under another writer's lock: %q", got)
+	}
+	// Nothing was dropped, so nothing says so, and stderr names why.
+	if strings.Contains(stdout.String(), "dropping") || !strings.Contains(stderr.String(), paths.ScratchRegistry()) {
+		t.Errorf("want no drop line and the registry on stderr; stdout:\n%s\nstderr:\n%s", stdout.String(), stderr.String())
+	}
+}
+
+// A checkout RemoveAll can't remove is named on stderr, as a worktree is.
+func TestRemoveCheckoutReportsWhatItCantRemove(t *testing.T) {
+	t.Parallel()
+	dir := physicalTemp(t)
+	paths := kitHome(t, dir)
+	checkout := filepath.Join(dir, "scratch", "repo")
+	testutil.Mkdir(t, filepath.Join(checkout, ".git"))
+	testutil.Write(t, filepath.Join(checkout, "f"), "x")
+	testutil.Age(t, 48*time.Hour, checkout, filepath.Join(checkout, "f"), filepath.Join(checkout, ".git"))
+	if err := os.Chmod(checkout, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(checkout, 0o755) })
+	var stderr strings.Builder
+	if newRotator(paths, false, io.Discard, &stderr).removeCheckout(checkout, 1) {
+		t.Error("removeCheckout reported a checkout it couldn't remove as gone")
+	}
+	if !strings.Contains(stderr.String(), "can't remove checkout "+checkout) {
+		t.Errorf("stderr doesn't name the checkout:\n%s", stderr.String())
+	}
+}
+
+// A registry line under home through a link that leads out of it is
+// refused; home itself behind a link isn't.
+func TestValidScratchDirResolvesLinks(t *testing.T) {
+	t.Parallel()
+	dir := physicalTemp(t)
+	home, outside := filepath.Join(dir, "home"), filepath.Join(dir, "outside")
+	testutil.Mkdir(t, filepath.Join(home, "proj", "scratch"))
+	testutil.Mkdir(t, filepath.Join(outside, "scratch"))
+	if err := os.Symlink(outside, filepath.Join(home, "out")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(home, filepath.Join(dir, "homelink")); err != nil {
+		t.Fatal(err)
+	}
+	if validScratchDir(filepath.Join(home, "out", "scratch"), home) {
+		t.Error("a scratch dir reached through a link out of home passed")
+	}
+	if link := filepath.Join(dir, "homelink"); !validScratchDir(filepath.Join(link, "proj", "scratch"), link) {
+		t.Error("a scratch dir under a linked home was refused")
+	}
+	if !validScratchDir(filepath.Join(home, "proj", "scratch"), filepath.Join(dir, "homelink")) {
+		t.Error("a physical scratch dir under a linked home was refused")
+	}
+}
+
+// project.Root returns a physical path, so a home behind a link still
+// registers its projects' scratch dirs.
+func TestRegisterTakesAPhysicalDirUnderALinkedHome(t *testing.T) {
+	dir := physicalTemp(t)
+	home := filepath.Join(dir, "home")
+	testutil.Mkdir(t, home)
+	link := filepath.Join(dir, "homelink")
+	if err := os.Symlink(home, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", link)
+	paths := kitHome(t, home)
+	scratch := filepath.Join(home, "p", ".claude", "scratch")
+	testutil.Mkdir(t, scratch)
+	if err := Register(t.Context(), paths, scratch); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.Read(t, paths.ScratchRegistry()); got != scratch+"\n" {
+		t.Errorf("registry = %q, want %q", got, scratch)
 	}
 }

@@ -12,7 +12,7 @@
 
 ## Security headers
 
-- In the `server {}` block, each `add_header` with `always`: `X-Frame-Options "SAMEORIGIN"`, `X-Content-Type-Options "nosniff"`, `Referrer-Policy "no-referrer-when-downgrade"`, `Strict-Transport-Security "max-age=31536000; includeSubDomains"`.
+- In the `server {}` block, each `add_header` with `always`: `X-Frame-Options "SAMEORIGIN"`, `X-Content-Type-Options "nosniff"`, `Referrer-Policy "strict-origin-when-cross-origin"`, `Strict-Transport-Security "max-age=31536000; includeSubDomains"`.
 - `Strict-Transport-Security`: only after HTTPS is confirmed working. Once sent, browsers enforce it for the `max-age` duration.
 
 ## Static files
@@ -25,4 +25,4 @@
 
 ## Upstreams
 
-- Several backends: `upstream app_servers` with `server 127.0.0.1:8000;`, `server 127.0.0.1:8001;`, and `keepalive 32;`. Its location sets `proxy_pass http://app_servers;`, `proxy_http_version 1.1;`, and `proxy_set_header Connection "";`.
+- Several backends: `upstream app_servers` with `server 127.0.0.1:8000;`, `server 127.0.0.1:8001;`, and `keepalive 32;`. Its location sets `proxy_pass http://app_servers;`, `proxy_http_version 1.1;`, and `proxy_set_header Connection "";`. Both are the defaults from nginx 1.29.7; keep them for older nginx, such as the 1.26 in Debian 13.
