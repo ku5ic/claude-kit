@@ -15,18 +15,18 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 
 ## Working skills
 
-| Skill                      | What it covers                                                                              | Loads                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `kit-rules`                | The kit's rules: reply length, evidence, change size, git, verification, subagents, tooling | First, in every session and subagent                                 |
-| `investigate`              | A read-only answer to how, why, or where, or a symptom traced to its cause                  | When you ask a question or report a bug without asking for a change  |
-| `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, errors, red-green-refactor       | Before planning a change or editing code, in any language            |
-| `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                 | Before editing a test, helper, fixture, or test config               |
-| `git-patterns`             | Conventional Commits, rebase, reflog recovery, bisect, worktrees                            | Before a commit, rebase, or other git operation                      |
-| `security-patterns`        | XSS, injection, auth, sessions, CSRF, CSP, secrets, CVEs                                    | Before code that handles auth, secrets, or user input                |
-| `slop-patterns`            | How to spot AI tells and filler, and rewrite them around a fact                             | When a guard flags AI tells, or before drafting a commit, PR, or doc |
-| `report-format`            | The shape and severity scale of audit, review, and dependency reports                       | Before writing a report                                              |
-| `code-host-patterns`       | GitHub and GitLab CLI and API calls for PRs, MRs, reviews, issues                           | Before a `gh` or `glab` call                                         |
-| `wcag-audit`               | The WCAG 2.2 AA checklist and severity rubric                                               | For accessibility questions or an accessibility audit                |
+| Skill                      | What it covers                                                                                        | Loads                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `kit-rules`                | The kit's rules: reply length, evidence, change size, git, verification, subagents, tooling           | First, in every session and subagent                                 |
+| `investigate`              | A read-only answer to how, why, or where, or a symptom traced to its cause                            | When you ask a question or report a bug without asking for a change  |
+| `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, I/O boundaries, errors, red-green-refactor | Before planning a change or editing code, in any language            |
+| `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                           | Before editing a test, helper, fixture, or test config               |
+| `git-patterns`             | Conventional Commits, rebase, reflog recovery, bisect, worktrees                                      | Before a commit, rebase, or other git operation                      |
+| `security-patterns`        | XSS, injection, auth, sessions, CSRF, CSP, secrets, CVEs                                              | Before code that handles auth, secrets, or user input                |
+| `slop-patterns`            | How to spot AI tells and filler, and rewrite them around a fact                                       | When a guard flags AI tells, or before drafting a commit, PR, or doc |
+| `report-format`            | The shape and severity scale of audit, review, and dependency reports                                 | Before writing a report                                              |
+| `code-host-patterns`       | GitHub and GitLab CLI and API calls for PRs, MRs, reviews, issues                                     | Before a `gh` or `glab` call                                         |
+| `wcag-audit`               | The WCAG 2.2 AA checklist and severity rubric                                                         | For accessibility questions or an accessibility audit                |
 
 ## Stack skills
 

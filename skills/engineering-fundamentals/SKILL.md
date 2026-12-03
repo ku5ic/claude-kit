@@ -1,6 +1,6 @@
 ---
 name: engineering-fundamentals
-description: Design and code-level checks for modularity, size, nesting, naming, errors, and red-green-refactor. Load before planning a change and before any code edit, however small, in any language.
+description: Design and code checks for modularity, size, nesting, naming, I/O boundaries, errors, and red-green-refactor. Load before planning a change and before any code edit, however small, in any language.
 ---
 
 # Engineering fundamentals
@@ -44,11 +44,11 @@ How to design the test itself is `test-patterns`.
 
 Before the step a row names, read its file.
 
-| Before                                                                                        | Read                                                                                 |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| Planning non-trivial work from a request or a ticket                                          | [reference/requirements-clarity.md](reference/requirements-clarity.md)               |
-| Planning a change or reviewing a design                                                       | [reference/design-integrity.md](reference/design-integrity.md)                       |
-| Judging whether a function, file, or module is too big                                        | [reference/metric-thresholds.md](reference/metric-thresholds.md)                     |
-| Restructuring code that grew, spread, or repeats                                              | [reference/design-patterns.md](reference/design-patterns.md)                         |
-| Writing code that takes outside input, calls a network, file, or process, or handles an error | [reference/boundaries.md](reference/boundaries.md)                                   |
-| Reviewing whether a change is right                                                           | [reference/verification-and-validation.md](reference/verification-and-validation.md) |
+| Before                                                                                                                               | Read                                                                                 |
+| ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
+| Planning non-trivial work from a request or a ticket                                                                                 | [reference/requirements-clarity.md](reference/requirements-clarity.md)               |
+| Planning a change or reviewing a design                                                                                              | [reference/design-integrity.md](reference/design-integrity.md)                       |
+| Judging whether a function, file, or module is too big                                                                               | [reference/metric-thresholds.md](reference/metric-thresholds.md)                     |
+| Restructuring code that grew, spread, or repeats                                                                                     | [reference/design-patterns.md](reference/design-patterns.md)                         |
+| Writing code that takes outside input, calls a network, file, or process, waits on a lock, changes shared state, or handles an error | [reference/boundaries.md](reference/boundaries.md)                                   |
+| Reviewing whether a change is right                                                                                                  | [reference/verification-and-validation.md](reference/verification-and-validation.md) |
