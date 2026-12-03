@@ -81,23 +81,23 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 3. Read each skill's SKILL.md, every reference file, and `sources.md`, and list each entry with its `file:line` in `<skill>-entries.md`.
 4. Research with the three briefs, one `kit:researcher` each, the batch's runs in one message. Save each report as `<skill>-<brief>.md` as it arrives. With every brief the skill takes in, the row is researched.
 5. Coverage, saved as `<skill>-coverage.md`:
-   - The checklist is every item the three briefs returned that the standard's Admission admits and its Out doesn't cut.
+   - The checklist is every item the three briefs returned.
    - Each item is covered, missing, or out with its reason, before the draft and after.
    - Each existing entry is kept, moved, reshaped, or cut, with its full text before and after.
-   - A cut needs a reason from the standard's Out. A source that failed to load, or "could not verify", is never one.
+   - A cut needs a reason from the standard's Out and the check that shows it. A source that failed to load, or "could not verify", is never one.
 6. Draft in the main checkout, uncommitted, so the write hooks run on every edit:
    - Add the missing items.
-   - Make the cuts Out allows.
+   - Make the cuts Out allows. Then `rg` the skill for each cut entry's construct, and remove or repoint every line that still names it.
    - Rewrite every entry, kept ones included, in the standard's Layouts form, in its kind's file.
    - Keep an area file only when its trigger names a kind of file, as the standard's Files say. A topic file's entries move to their kinds' files, and the file and its Before | Read row go.
    - Create all four standard files.
-   - Give every entry its Claim in `sources.md`, and add the Version notes entry naming the Releases source. A "Left to linters" list goes.
+   - Give every entry its Claim in `sources.md`, and add the Version notes entry naming the Releases source. A "Left to linters" list goes, its entries back as Traps or Practices.
 
    The row is drafted.
 
 7. Verify. `go test ./e2e/` in `go/` passes, no item covered before is missing after, and every cut is listed with its reason. A failure stops that skill: run `git stash push -u -m "meta-refresh failed <skill>" -- <paths>` on its directory and every other path its draft changed, such as `go/internal/codegraph/pystdlib.go`, and mark it failed. The stash keeps the draft recoverable, where `git clean` would need a confirm (`skills/kit-rules/reference/workflow.md` section 2).
 8. Audit. Run `/audit-skills` on the batch's drafted skills by its procedure. Fix each finding, or defend it with the line that shows it wrong, in `<skill>-audit.md` and in that audit's `rejected.md`, so the next `/audit-skills` run doesn't raise it again. Then run step 7's checks again. A finding whose Fix is `/meta-refresh` sends that skill back to step 6 once; a second one marks it failed, restored as in step 7.
-9. Report the batch at the run's report path, in the report-format skill's format: per skill, coverage before and after, the entries cut, moved, and added with their text, each audit finding as fixed or defended, every "could not verify", and the `progress.md` path. The user takes the batch by committing it, and the rows are taken. A rejected batch is restored as in step 7, and its rows are rejected. Then the next batch.
+9. Report the batch at the run's report path, in the report-format skill's format: per skill, the entries cut first, each with its text, Out reason, and check, then coverage before and after and the entries moved and added with their text, each audit finding as fixed or defended, every "could not verify", and the `progress.md` path. The user takes the batch by committing it, and the rows are taken. A rejected batch is restored as in step 7, and its rows are rejected. Then the next batch.
 
 | Failure                                    | Recovery                                                                                                |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
