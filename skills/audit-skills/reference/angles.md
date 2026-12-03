@@ -49,12 +49,15 @@ A pattern skill, as `skills/meta-skill/reference/pattern-skill-content.md` defin
 - An entry no Claim line in the skill's `sources.md` names.
 - An entry in the wrong file for its kind.
 - An entry or row laid out other than Layouts says.
+- An entry `git log -p -- skills/<name>/` shows removed since the skill's last audit, with no Out reason and check in its commit or the refresh report.
+- A "see" or an "as in" that sends the reader to a file that doesn't exist or says "None for this stack", or to an entry the file doesn't hold.
+- A Before | Read row that names a topic the linked file holds no entry for. A row linking a file that says "None for this stack" keeps `templates/pattern-skill/SKILL.md`'s row.
 
-Its Source is the line of `pattern-skill-content.md` the skill fails, quoted. Its Case is the entry or file quoted, or the missing file named, with what it lacks. It needs no wrong result. Its Fix is `/meta-refresh <skill>`.
+Its Source is the line of `pattern-skill-content.md` the skill fails, quoted. Its Case is the entry or file quoted, or the missing file named, with what it lacks. It needs no wrong result. Its Fix is `/meta-refresh <skill>`, and for a removed entry, restoring it.
 
 ## Known to the model
 
-A line the model would follow without being told, in any target. Its lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted, and a pattern skill's also to the Out list in `skills/meta-skill/reference/pattern-skill-content.md`.
+A line the model would follow without being told, in any target but a pattern skill. Its lines are held to the rule in `skills/meta-skill/reference/skill-authoring.md` on lines the model would follow unprompted.
 
 Its Source is that rule, quoted. Its Case is the line quoted, with none of what the rule names. It needs no wrong result. Its Fix is the cut.
 
