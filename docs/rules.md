@@ -54,7 +54,11 @@ Every skill with references lists them in a "Before | Read" table: an action, th
 
 **Blast radius.** A one-line change to a widely imported module is a wide change wearing a small diff. Consumers that can't be listed quickly are a risk the reviewer should hear about before the edit.
 
-**Dead code.** Version control holds the history, so commented-out code only costs readers.
+**Blast radius over time.** Old readers and writers keep running while a new format rolls out, so a one-step change to a stored format breaks whichever side deploys second.
+
+**Dead code.** Version control holds the history, so commented-out code only costs readers. Code that looks pointless often guards a case nobody wrote down, and its history is where that case shows up.
+
+**Preparatory refactors.** A refactor mixed into a behavior change hides the behavior in the diff. Landed first with its tests unchanged, it proves it changed nothing, and the change after it stays small.
 
 **Comments.** If removing a comment wouldn't confuse a future reader, it shouldn't exist. A "why" that needs a paragraph belongs in the commit message. `shortcut:` comments are collected by `/audit-debt`.
 

@@ -26,10 +26,12 @@ Applies to bug fixes, patches, and "make X work". Not to new features or to refa
 <!-- chat: end -->
 
 - Consumers you can't list quickly get named as a finding before the edit.
+- A change to a stored format, a schema, or a public API goes expand, migrate, contract, each its own deploy, so old and new readers both work in between.
 
 ## 4. Dead code does not land
 
 - A change leaves no commented-out code, unused import or export, orphaned file, or debug print. Scaffolding requested or marked for the next step is the exception.
+- Before deleting code whose purpose isn't plain, read its version history and the change that added it, and say why it existed.
 
 ## 5. Style
 
@@ -42,6 +44,7 @@ Applies to bug fixes, patches, and "make X work". Not to new features or to refa
 ## 6. Scope
 
 - A feature change refactors no unrelated code and restyles no working code.
+- A refactor that makes the change easy lands as its own commit before the behavior change, its tests unchanged.
 - A refactor changes no behavior, so the existing tests pass unchanged. In UI, the look is behavior unless the user asked for a redesign.
 - A test that must change during a refactor follows `skills/kit-rules/reference/evidence.md` section 2.
 - A task that grows mid-way gets the new scope confirmed first.
