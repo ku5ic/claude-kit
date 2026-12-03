@@ -26,7 +26,7 @@ Contents: rewriting and pushing (`--force`, a bare `--force-with-lease`, `--comm
 
 ## A line deleted from a `rebase -i` todo list
 
-`warning`. `rebase.missingCommitsCheck` defaults to `ignore`, so the commit is dropped without a word. Use the `drop` command, and set the check to `error` as in tooling.md.
+`warning`. `rebase.missingCommitsCheck` defaults to `ignore`, so the commit is dropped without a word. Use the `drop` command. Set the check to `error`, as in tooling.md.
 
 ## `.env` or a private key in a commit
 

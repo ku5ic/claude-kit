@@ -531,6 +531,55 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("a pattern skill points only at files that hold entries", func(t *testing.T) {
+		const empty = "None for this stack."
+		owners := []string{"test-patterns"}
+		templateRows := beforeCells(Read(t, filepath.Join(kitRoot, "templates", "pattern-skill", "SKILL.md")))
+		pointer := regexp.MustCompile("([^.]*)(?:[Ss]ee|as in) `?([a-z-]+\\.md)`?")
+		span := regexp.MustCompile("`([^`]+)`")
+		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, skillMD := range skills {
+			name := filepath.Base(filepath.Dir(skillMD))
+			if slices.Contains(exempt, name) || slices.Contains(owners, name) {
+				continue
+			}
+			refDir := filepath.Join(filepath.Dir(skillMD), "reference")
+			isEmpty := func(file string) bool {
+				text, err := os.ReadFile(filepath.Join(refDir, file))
+				return err != nil || strings.Contains(string(text), empty)
+			}
+			text := Read(t, skillMD)
+			_, h1, _ := strings.Cut(text, "\n# ")
+			stack, _, _ := strings.Cut(h1, " patterns")
+			for file, before := range beforeCells(text) {
+				want, standard := templateRows[file]
+				if standard && isEmpty(file) && before != strings.ReplaceAll(want, "<Stack>", stack) {
+					t.Errorf("%s: the row for reference/%s names topics, but the file says %q; use the template's row", name, file, empty)
+				}
+			}
+			refs, _ := filepath.Glob(filepath.Join(refDir, "*.md"))
+			for _, ref := range refs {
+				for _, m := range pointer.FindAllStringSubmatch(Read(t, ref), -1) {
+					target := m[2]
+					if isEmpty(target) {
+						t.Errorf("%s: reference/%s points at %s, which is missing or says %q", name, filepath.Base(ref), target, empty)
+						continue
+					}
+					// The code the pointing sentence names is what the target must hold.
+					held := Read(t, filepath.Join(refDir, target))
+					for _, code := range span.FindAllStringSubmatch(m[1], -1) {
+						if !strings.Contains(held, code[1]) {
+							t.Errorf("%s: reference/%s sends `%s` to %s, which never mentions it", name, filepath.Base(ref), code[1], target)
+						}
+					}
+				}
+			}
+		}
+	})
+
 	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes", func(t *testing.T) {
 		const rule = "skills/kit-rules/reference/subagents.md"
 		text := Read(t, filepath.Join(kitRoot, rule))
@@ -698,6 +747,22 @@ func tableColumn(text, heading, column string) []string {
 		case at >= 0 && at < len(cols) && !strings.HasPrefix(cols[at], "--"):
 			cells = append(cells, cols[at])
 		}
+	}
+	return cells
+}
+
+// beforeCells maps each reference file a Before | Read table links to the
+// Before cell of its row.
+func beforeCells(text string) map[string]string {
+	link := regexp.MustCompile(`\]\(reference/([^)]+)\)`)
+	cells := map[string]string{}
+	for line := range strings.SplitSeq(text, "\n") {
+		m := link.FindStringSubmatch(line)
+		if m == nil || !strings.HasPrefix(line, "|") {
+			continue
+		}
+		before, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), " | ")
+		cells[m[1]] = strings.TrimSpace(before)
 	}
 	return cells
 }
