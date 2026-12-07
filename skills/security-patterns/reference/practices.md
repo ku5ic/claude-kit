@@ -1,5 +1,7 @@
 # Practices
 
+Contents: finding severity, built-in protection, input validation, middleware order, headers and CSP (nonces, `'strict-dynamic'`, hashes, leaving `'unsafe-inline'`), sessions and JWTs, refresh rotation, CSRF on bearer APIs, `__Host-` cookies, supply chain (lockfile, update bot, audits, OSV-Scanner, SLSA, install scripts, provenance), and secrets (history, detection, rotation).
+
 ## A security finding's severity
 
 `info`. Kit choice. `failure` is exploitable, a direct leak of credentials, or missing CSRF on an authenticated state-changing endpoint. `warning` is mitigated but weak, such as a CSP with `'unsafe-inline'`, or a pattern that becomes exploitable if misused. `info` is a hardening opportunity, not exploitable now.

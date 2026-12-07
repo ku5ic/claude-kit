@@ -4,13 +4,13 @@ Date: 2026-11-26
 
 ## Status
 
-Accepted
-
 Amends [9. Release 0.10: the engineer in the loop, the rules as a gated skill, a visible claim checker](0009-release-0-10-the-engineer-in-the-loop-the-rules-as-a-gated-skill-a-visible-claim-checker.md)
 
 Amends [2. Release 0.1: a Go binary of hooks around Claude Code's built-ins](0002-release-0-1-a-go-binary-of-hooks-around-claude-code-s-built-ins.md)
 
 Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' holes closed](0013-release-0-13-kit-rules-outrank-harness-defaults-and-the-guards-holes-closed.md)
+
+Superceded by [16. Release 0.14.1: sized fan-out and uncapped findings](0016-release-0-14-1-sized-fan-out-and-uncapped-findings.md)
 
 ## Context
 
