@@ -63,7 +63,7 @@ Only from the project's own rules, CLAUDE.md, and loaded pattern skills, never g
 
 ## Filter
 
-Drop every finding the repo or the artifact already answers. Keep 3 to 7 blocking findings. Fewer is fine when the change is sound.
+Drop every finding the repo or the artifact already answers. Report every remaining blocking finding, most severe first. None is fine when the change is sound.
 
 ## Report
 
