@@ -398,7 +398,7 @@ func TestKitRepo(t *testing.T) {
 		local, _ := filepath.Glob(filepath.Join(kitRoot, ".claude", "skills", "*", "reference", "*.md"))
 		for _, ref := range append(refs, local...) {
 			text := Read(t, ref)
-			if strings.Count(text, "\n") <= maxLines {
+			if strings.Count(strings.TrimSuffix(text, "\n")+"\n", "\n") <= maxLines {
 				continue
 			}
 			if !slices.ContainsFunc(strings.SplitN(text, "\n", head+1)[:head], func(l string) bool { return strings.HasPrefix(l, "Contents") }) {

@@ -57,7 +57,7 @@ A finding's parts: its severity and problem (the heading), its location (the fir
 
 The reader skims and may stop after the TL;DR. This section holds for every report, including a skill's own template.
 
-- The TL;DR comes first and holds everything the reader must act on.
+- The TL;DR comes first and holds everything the reader must act on, unless a skill's template sets its own bullet count.
 - One idea per bullet, at most two lines. A paragraph follows `skills/kit-rules/reference/output.md` section 1.
 - A heading says what's in the section ("Cache misses on every request"), never a label like "Issue 1".
 - `---` between top-level sections.
