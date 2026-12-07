@@ -392,6 +392,22 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("a reference file over 100 lines opens with a Contents line", func(t *testing.T) {
+		const maxLines, head = 100, 10
+		refs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "reference", "*.md"))
+		local, _ := filepath.Glob(filepath.Join(kitRoot, ".claude", "skills", "*", "reference", "*.md"))
+		for _, ref := range append(refs, local...) {
+			text := Read(t, ref)
+			if strings.Count(text, "\n") <= maxLines {
+				continue
+			}
+			if !slices.ContainsFunc(strings.SplitN(text, "\n", head+1)[:head], func(l string) bool { return strings.HasPrefix(l, "Contents") }) {
+				rel, _ := filepath.Rel(kitRoot, ref)
+				t.Errorf("%s: over %d lines with no Contents line in its first %d (skills/meta-skill/reference/skill-authoring.md)", rel, maxLines, head)
+			}
+		}
+	})
+
 	t.Run("kit-rules' SKILL.md, whose hard rules a compaction carries over, fits the same budget", func(t *testing.T) {
 		if n := len(Read(t, filepath.Join(kitRoot, "skills", "kit-rules", "SKILL.md"))); n > maxSkill {
 			t.Errorf("skills/kit-rules/SKILL.md: %d bytes, over the %d-byte budget", n, maxSkill)

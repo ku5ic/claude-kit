@@ -1,5 +1,7 @@
 # Pattern skill content
 
+Contents: admission, sources, what stays out, files, layouts, the entry shape, version lines, and size.
+
 What a pattern skill holds and how its files are laid out. Pattern skills are every `*-patterns` skill outside the `exempt` and `owners` lists in `go/e2e/kit_repo_test.go`. engineering-fundamentals and test-patterns are outside the standard, since their topic files own rows in CLAUDE.md's table.
 
 A pattern skill holds what a reviewer of its stack must remember on every edit. Knowing a rule isn't applying it, so an entry stays whether or not the model already knows it.
