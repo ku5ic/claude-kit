@@ -12,6 +12,8 @@ Amends [2. Release 0.1: a Go binary of hooks around Claude Code's built-ins](000
 
 Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' holes closed](0013-release-0-13-kit-rules-outrank-harness-defaults-and-the-guards-holes-closed.md)
 
+Amended by [16. Release 0.14.1: sized fan-out and uncapped findings](0016-release-0-14-1-sized-fan-out-and-uncapped-findings.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-0-rules-survive-compaction-and-retro-loop`, each named where it's used, and the files they change.
