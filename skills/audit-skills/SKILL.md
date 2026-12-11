@@ -14,10 +14,10 @@ Read-only audit of how skills, commands, and agents are written, used or not, in
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before             | Read                                                                                                                                                        |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Judging any target | `skills/meta-skill/reference/skill-authoring.md`, `skills/meta-skill/reference/pattern-skill-content.md`, `skills/meta-prompt/reference/prompt-practice.md` |
-| Run steps 3 and 4  | [reference/angles.md](reference/angles.md)                                                                                                                  |
+| Run steps 3 and 4 | [reference/angles.md](reference/angles.md) |
 
 ## Run
 

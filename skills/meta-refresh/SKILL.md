@@ -27,10 +27,10 @@ Retention: at most 3 version entries, newest first. For every reference skill bu
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                                          | Read                                                       |
-| --------------------------------------------------------------- | ---------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | A python-patterns refresh that moves its default Python version | [reference/generated-data.md](reference/generated-data.md) |
-| Step 3, refreshing slop-patterns                                | [reference/slop-brief.md](reference/slop-brief.md)         |
+| Step 3, refreshing slop-patterns | [reference/slop-brief.md](reference/slop-brief.md) |
 
 ## Procedure
 
@@ -99,13 +99,13 @@ Brings a pattern skill to `skills/meta-skill/reference/pattern-skill-content.md`
 8. Audit. Run `/audit-skills` on the batch's drafted skills by its procedure. Fix each finding, or defend it with the line that shows it wrong, in `<skill>-audit.md` and in that audit's `rejected.md`, so the next `/audit-skills` run doesn't raise it again. Then run step 7's checks again. A finding whose Fix is `/meta-refresh` sends that skill back to step 6 once; a second one marks it failed, restored as in step 7.
 9. Report the batch at the run's report path, in the report-format skill's format: per skill, the entries cut first, each with its text, Out reason, and check, then coverage before and after and the entries moved and added with their text, each audit finding as fixed or defended, every "could not verify", and the `progress.md` path. The user takes the batch by committing it, and the rows are taken. A rejected batch is restored as in step 7, and its rows are rejected. Then the next batch.
 
-| Failure                                    | Recovery                                                                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Failure | Recovery |
+| --- | --- |
 | A researcher fails, or its list is cut off | Resume it with `SendMessage`. After a second failure the skill is marked failed, and the batch goes on. |
-| Compaction mid-run                         | Resume from `progress.md`, whose path the last batch report names                                       |
-| 403 or 429 from a docs site                | Its items are "could not verify", and nothing is cut for them                                           |
-| Coverage drops, or a test fails            | Restore that skill as in step 7, and mark it failed                                                     |
-| A source that loaded before fails now      | The entry stays as it was, marked "could not verify"                                                    |
+| Compaction mid-run | Resume from `progress.md`, whose path the last batch report names |
+| 403 or 429 from a docs site | Its items are "could not verify", and nothing is cut for them |
+| Coverage drops, or a test fails | Restore that skill as in step 7, and mark it failed |
+| A source that loaded before fails now | The entry stays as it was, marked "could not verify" |
 
 ## Rules
 

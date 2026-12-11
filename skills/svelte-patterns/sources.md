@@ -17,8 +17,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/svelte, https://github.co
 
 - 5.60 (2026-12-02): `latest` on npm. `bind:this` in custom renderers; no breaking entry. https://github.com/sveltejs/svelte/releases
 - 5.59 (2026-11-20, latest 5.59.2 on 2026-11-25): an experimental custom renderer API. 5.58.1 made `getAbortSignal()` in async mode a before-`await` call, the only breaking entry since 5.0. No Svelte 6 prerelease yet.
-- 5.36 to 5.56 (2025-07 to 2026-05): experimental `await`, `createContext`, `$state.eager`, declarations in the template.
-  Older guidance removed 2026-12-02; see git history.
+- 5.36 to 5.56 (2025-07 to 2026-05): experimental `await`, `createContext`, `$state.eager`, declarations in the template. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 

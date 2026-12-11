@@ -12,10 +12,10 @@ Security review of a tree: the whole repo, a directory, or a file. A diff's secu
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                  | Read                                                     |
-| --------------------------------------- | -------------------------------------------------------- |
-| Running the secret scans, steps 3 and 4 | [reference/scanners.md](reference/scanners.md)           |
-| Checking authorization, step 7          | [reference/authorization.md](reference/authorization.md) |
+| Before | Read |
+| --- | --- |
+| Running the secret scans, steps 3 and 4 | [reference/scanners.md](reference/scanners.md) |
+| Checking authorization, step 7 | [reference/authorization.md](reference/authorization.md) |
 
 ## Run
 

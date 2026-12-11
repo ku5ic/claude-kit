@@ -22,6 +22,8 @@ Sources are the commits on `feat/release-0-14-2-reviews-that-settle-and-rules-at
 - A fix starts from its finding's proof as the red test. A later review covers only the changes since the SHA in the last report's Scope line, uncommitted ones included, and raises nothing that report lists (`c24dcd06`).
 - When a review with no `--fix` finishes, the prompt hook adds a line asking for proof. After a finished review, the plan-done block opens with the reply for edits that are only its fixes (`7c72a873`).
 - The line on facts, `<required-skills>`, and `<suggested-skills>` tell Claude what to do (`go/internal/hooks/replylength.go`, `go/internal/stackctx/stackctx.go`). This narrows ADR 13, under which the nudges state facts.
+- `<required-skills>` asks for every kit-rules reference up front, and for another required skill's only when its table says to (`go/internal/stackctx/stackctx.go`). This narrows ADR 9, which asked for every reference of each.
+- Prettier leaves tables unpadded in the Markdown Claude loads: `CLAUDE.md`, `agents/`, and `skills/` (`.prettierrc.json`).
 
 ## Consequences
 

@@ -13,10 +13,10 @@ An entry with no engine name holds on all three engines. An entry or row named f
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                    | Read                                                     |
-| ------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing SQL, or raising the engine version                                | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing SQL, a dump, or a PostgreSQL restore      | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Choosing a type, key, index, upsert, isolation level, or dump method      | [reference/practices.md](reference/practices.md)         |
-| Writing a migration that alters a table or builds an index                | [reference/migrations.md](reference/migrations.md)       |
-| Running or configuring SQLFluff, Squawk, or the MySQL Shell upgrade check | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing SQL, or raising the engine version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing SQL, a dump, or a PostgreSQL restore | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Choosing a type, key, index, upsert, isolation level, or dump method | [reference/practices.md](reference/practices.md) |
+| Writing a migration that alters a table or builds an index | [reference/migrations.md](reference/migrations.md) |
+| Running or configuring SQLFluff, Squawk, or the MySQL Shell upgrade check | [reference/tooling.md](reference/tooling.md) |

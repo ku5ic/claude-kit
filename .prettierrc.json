@@ -1,0 +1,8 @@
+{
+  "overrides": [
+    {
+      "files": ["CLAUDE.md", "agents/**/*.md", "skills/**/*.md", ".claude/skills/**/*.md"],
+      "options": { "proseWrap": "never" }
+    }
+  ]
+}

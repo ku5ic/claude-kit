@@ -26,11 +26,11 @@ Validate accessibility work against WCAG 2.2 AA explicitly. A conformance claim 
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                    | Read                                                               |
-| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Rating a finding's severity, or reviewing for common accessibility anti-patterns                          | [reference/anti-patterns.md](reference/anti-patterns.md)           |
-| Checking alt text, semantics, color contrast, reflow, or text spacing                                     | [reference/perceivable.md](reference/perceivable.md)               |
-| Checking keyboard access, focus, target size, or SPA focus management                                     | [reference/operable.md](reference/operable.md)                     |
-| Checking consistent navigation, error handling, labels, redundant entry, or authentication                | [reference/understandable.md](reference/understandable.md)         |
-| Checking names, roles, values, status messages, or ARIA and APG patterns                                  | [reference/robust.md](reference/robust.md)                         |
+| Before | Read |
+| --- | --- |
+| Rating a finding's severity, or reviewing for common accessibility anti-patterns | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Checking alt text, semantics, color contrast, reflow, or text spacing | [reference/perceivable.md](reference/perceivable.md) |
+| Checking keyboard access, focus, target size, or SPA focus management | [reference/operable.md](reference/operable.md) |
+| Checking consistent navigation, error handling, labels, redundant entry, or authentication | [reference/understandable.md](reference/understandable.md) |
+| Checking names, roles, values, status messages, or ARIA and APG patterns | [reference/robust.md](reference/robust.md) |
 | Listing what static review cannot verify, or adapting the audit to React, Django templates, or plain HTML | [reference/cannot-be-verified.md](reference/cannot-be-verified.md) |

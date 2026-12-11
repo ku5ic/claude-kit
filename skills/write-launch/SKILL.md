@@ -21,12 +21,12 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                   | Read                                                           |
-| ------------------------ | -------------------------------------------------------------- |
-| Step 1                   | `skills/slop-patterns/SKILL.md` and the rows it names for docs |
-| Writing any of the kinds | [reference/launch-practice.md](reference/launch-practice.md)   |
-| Copy that goes into a UI | `skills/slop-patterns/reference/design.md`                     |
-| Step 5, writing the kind | [reference/kinds.md](reference/kinds.md)                       |
+| Before | Read |
+| --- | --- |
+| Step 1 | `skills/slop-patterns/SKILL.md` and the rows it names for docs |
+| Writing any of the kinds | [reference/launch-practice.md](reference/launch-practice.md) |
+| Copy that goes into a UI | `skills/slop-patterns/reference/design.md` |
+| Step 5, writing the kind | [reference/kinds.md](reference/kinds.md) |
 
 ## Procedure
 

@@ -18,8 +18,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/next/dist-tags,
 
 - 16.5 (2026-12-02): `latest` on npm. Turbopack's garbage collector on by default; no deprecation or removal. https://nextjs.org/blog/next-16-5
 - 16.4 (2026-10-06, latest 16.4.6; 16.5.0-rc.0 on the `rc` tag, 15.5.29 on `backport`): Cache Components recommended for every app and the `create-next-app` default; `ensureStatic`, `navigation()`, `prefetch()`; `next analyze export`.
-- 16.3 (2026-08-03): Instant Navigations and `instant`, `retry` stable in `error.tsx`, TypeScript 7 type checking.
-  Older guidance removed 2026-12-02; see git history.
+- 16.3 (2026-08-03): Instant Navigations and `instant`, `retry` stable in `error.tsx`, TypeScript 7 type checking. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 

@@ -13,9 +13,9 @@ A row applies when the FastAPI, Pydantic, or Starlette version the project pins,
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                       | Read                                                     |
-| ---------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing FastAPI code, or raising the FastAPI, Pydantic, or Starlette version | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing FastAPI code                                 | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a route, a dependency, a schema, an error handler, or auth           | [reference/practices.md](reference/practices.md)         |
-| Configuring ruff or mypy for a FastAPI app                                   | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing FastAPI code, or raising the FastAPI, Pydantic, or Starlette version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing FastAPI code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a route, a dependency, a schema, an error handler, or auth | [reference/practices.md](reference/practices.md) |
+| Configuring ruff or mypy for a FastAPI app | [reference/tooling.md](reference/tooling.md) |

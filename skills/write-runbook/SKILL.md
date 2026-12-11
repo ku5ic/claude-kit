@@ -19,8 +19,8 @@ In claude.ai chat, the alert rule and what the user pasted are the material. Pri
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before               | Read                                                           |
-| -------------------- | -------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Drafting the runbook | [reference/runbook-practice.md](reference/runbook-practice.md) |
 
 ## Procedure

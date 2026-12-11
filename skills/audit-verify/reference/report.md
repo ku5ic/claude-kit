@@ -3,8 +3,7 @@
 ```markdown
 # Verify: <original report filename>
 
-Generated: <ISO timestamp>
-Original report: <absolute path>
+Generated: <ISO timestamp> Original report: <absolute path>
 
 ## TL;DR
 

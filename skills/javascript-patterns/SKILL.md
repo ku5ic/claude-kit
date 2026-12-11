@@ -13,10 +13,10 @@ A Node row applies when the project's Node version, from `engines.node`, `.nvmrc
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                         | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing JavaScript, or raising the Node version                                                                                                | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing JavaScript code                                                                                                | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a module, an error, async code, a collection, syntax such as `?.`, `??=`, destructuring, or `Object.hasOwn`, JSDoc, or an install step | [reference/practices.md](reference/practices.md)         |
-| Configuring or running ESLint, its plugins, or Prettier                                                                                        | [reference/tooling.md](reference/tooling.md)             |
-| Writing or changing `package.json`                                                                                                             | [reference/package-json.md](reference/package-json.md)   |
+| Before | Read |
+| --- | --- |
+| Writing JavaScript, or raising the Node version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing JavaScript code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a module, an error, async code, a collection, syntax such as `?.`, `??=`, destructuring, or `Object.hasOwn`, JSDoc, or an install step | [reference/practices.md](reference/practices.md) |
+| Configuring or running ESLint, its plugins, or Prettier | [reference/tooling.md](reference/tooling.md) |
+| Writing or changing `package.json` | [reference/package-json.md](reference/package-json.md) |

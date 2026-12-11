@@ -17,9 +17,9 @@ A row applies when the `tailwindcss` version in the project's `package.json` and
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                  | Read                                                     |
-| --------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing a class list or stylesheet, or moving a project from v3 to v4                   | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing a class list or stylesheet                              | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing `@theme`, reading a theme value in CSS, or adding a variant or a plugin         | [reference/practices.md](reference/practices.md)         |
-| Configuring Prettier, ESLint, or the editor extension for Tailwind, or the upgrade tool | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing a class list or stylesheet, or moving a project from v3 to v4 | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing a class list or stylesheet | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing `@theme`, reading a theme value in CSS, or adding a variant or a plugin | [reference/practices.md](reference/practices.md) |
+| Configuring Prettier, ESLint, or the editor extension for Tailwind, or the upgrade tool | [reference/tooling.md](reference/tooling.md) |

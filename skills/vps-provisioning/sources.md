@@ -20,8 +20,7 @@ Checked: 2026-12-02 against https://ubuntu.com/about/release-cycle, https://www.
 Check distribution LTS support windows before provisioning.
 
 - Debian 13 (2025-08-09) and Ubuntu 26.04 LTS (2026-04-23): the new baseline. Corrected `Restart=always` (a `systemctl stop` is never restarted) and the fail2ban `sshd` backend on Debian.
-- Ubuntu 24.04 LTS support ends May 2029 (standard), May 2034 (ESM), May 2039 (Legacy add-on). Corrected from April.
-  Older guidance removed 2026-12-02; see git history.
+- Ubuntu 24.04 LTS support ends May 2029 (standard), May 2034 (ESM), May 2039 (Legacy add-on). Corrected from April. Older guidance removed 2026-12-02; see git history.
 - Certbot version and plugin names change; verify `certbot --version` and available plugins.
 
 ### Left to linters

@@ -12,11 +12,11 @@
 
 ## Authenticator plugins
 
-| Plugin                       | How it works                                  | Requires                   |
-| ---------------------------- | --------------------------------------------- | -------------------------- |
-| `--nginx`                    | Temporarily modifies nginx to serve challenge | nginx running              |
-| `--standalone`               | Spins up a temporary HTTP server              | Port 80 free               |
-| `--webroot -w /var/www/html` | Places files in existing webroot              | Webserver serving that dir |
+| Plugin | How it works | Requires |
+| --- | --- | --- |
+| `--nginx` | Temporarily modifies nginx to serve challenge | nginx running |
+| `--standalone` | Spins up a temporary HTTP server | Port 80 free |
+| `--webroot -w /var/www/html` | Places files in existing webroot | Webserver serving that dir |
 
 - Renewing without stopping nginx: `--webroot`. `--standalone` only when nginx isn't running.
 
@@ -28,11 +28,11 @@
 
 ## Renewal hooks
 
-| Directory                                | Runs when                                   |
-| ---------------------------------------- | ------------------------------------------- |
-| `/etc/letsencrypt/renewal-hooks/pre/`    | Before any renewal attempt                  |
-| `/etc/letsencrypt/renewal-hooks/deploy/` | After each successful renewal               |
-| `/etc/letsencrypt/renewal-hooks/post/`   | After renewal attempts (success or failure) |
+| Directory | Runs when |
+| --- | --- |
+| `/etc/letsencrypt/renewal-hooks/pre/` | Before any renewal attempt |
+| `/etc/letsencrypt/renewal-hooks/deploy/` | After each successful renewal |
+| `/etc/letsencrypt/renewal-hooks/post/` | After renewal attempts (success or failure) |
 
 - Reloading nginx after renewal: a hook in `deploy/`, such as `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh`, a `#!/bin/bash` script running `systemctl reload nginx`, made executable with `chmod +x`.
 

@@ -10,11 +10,11 @@ Draft a pattern skill pack for a stack from current docs and this repo's precede
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                               | Read                                                                     |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ |
-| Writing a skill's frontmatter or splitting its files | [reference/skill-authoring.md](reference/skill-authoring.md)             |
-| Writing or cutting a pattern skill's entries         | [reference/pattern-skill-content.md](reference/pattern-skill-content.md) |
-| Researching a stack for a pattern skill              | [reference/pattern-research.md](reference/pattern-research.md)           |
+| Before | Read |
+| --- | --- |
+| Writing a skill's frontmatter or splitting its files | [reference/skill-authoring.md](reference/skill-authoring.md) |
+| Writing or cutting a pattern skill's entries | [reference/pattern-skill-content.md](reference/pattern-skill-content.md) |
+| Researching a stack for a pattern skill | [reference/pattern-research.md](reference/pattern-research.md) |
 
 ## Procedure
 

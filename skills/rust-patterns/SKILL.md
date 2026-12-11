@@ -13,9 +13,9 @@ A row applies when the project's `rust-version` in `Cargo.toml`, else its instal
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                     | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Rust code, raising the toolchain, or moving a crate to the 2024 edition                            | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Rust code                                                                  | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing `unsafe`, a lint attribute, an assertion, a Cargo feature, `rust-version`, `Cargo.lock`, or a lock | [reference/practices.md](reference/practices.md)         |
-| Configuring rustc lints, Clippy, rustfmt, cargo-audit, cargo-deny, or Miri                                 | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Rust code, raising the toolchain, or moving a crate to the 2024 edition | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Rust code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing `unsafe`, a lint attribute, an assertion, a Cargo feature, `rust-version`, `Cargo.lock`, or a lock | [reference/practices.md](reference/practices.md) |
+| Configuring rustc lints, Clippy, rustfmt, cargo-audit, cargo-deny, or Miri | [reference/tooling.md](reference/tooling.md) |

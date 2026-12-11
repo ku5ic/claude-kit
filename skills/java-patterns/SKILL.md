@@ -15,9 +15,9 @@ Spring is spring-boot-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                      | Read                                                     |
-| --------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Java code, or moving to a newer JDK                                 | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Java code                                   | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Using a preview feature, a date or time, a virtual thread, or a record      | [reference/practices.md](reference/practices.md)         |
-| Configuring `javac` lint, Error Prone, SpotBugs, Find Security Bugs, or PMD | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Java code, or moving to a newer JDK | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Java code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Using a preview feature, a date or time, a virtual thread, or a record | [reference/practices.md](reference/practices.md) |
+| Configuring `javac` lint, Error Prone, SpotBugs, Find Security Bugs, or PMD | [reference/tooling.md](reference/tooling.md) |

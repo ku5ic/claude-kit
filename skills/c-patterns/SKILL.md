@@ -15,9 +15,9 @@ A `.h` header also loads cpp-patterns, since it may be C++.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                         | Read                                                     |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing C code, raising `-std`, or upgrading the compiler                                      | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing C code                                                         | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Setting a build's warning or hardening flags                                                   | [reference/practices.md](reference/practices.md)         |
-| Configuring compiler warnings, `-fanalyzer`, clang-tidy, cppcheck, sanitizers, or clang-format | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing C code, raising `-std`, or upgrading the compiler | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing C code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Setting a build's warning or hardening flags | [reference/practices.md](reference/practices.md) |
+| Configuring compiler warnings, `-fanalyzer`, clang-tidy, cppcheck, sanitizers, or clang-format | [reference/tooling.md](reference/tooling.md) |

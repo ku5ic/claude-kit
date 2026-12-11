@@ -13,9 +13,9 @@ A row applies when the project's Ruby version is at least the row's version.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                | Read                                                     |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Ruby code, or raising the Ruby version                                        | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Ruby code                                             | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a value object, equality, a `case/in`, a frozen string, or a Gemfile `source` | [reference/practices.md](reference/practices.md)         |
-| Configuring RuboCop, Standard, or bundler-audit                                       | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Ruby code, or raising the Ruby version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Ruby code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a value object, equality, a `case/in`, a frozen string, or a Gemfile `source` | [reference/practices.md](reference/practices.md) |
+| Configuring RuboCop, Standard, or bundler-audit | [reference/tooling.md](reference/tooling.md) |

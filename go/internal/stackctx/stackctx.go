@@ -255,10 +255,10 @@ func listFiles(cfg *config.Config, root string) []string {
 	return files
 }
 
-// requiredReferences points at every reference of a required skill, where a
-// skill's own table asks only for the rows that match. No hook checks that
-// they were read.
-const requiredReferences = `After loading each, read every file its "Before | Read" table links. The rules are in those files.`
+// requiredReferences asks for every kit-rules reference at once, and leaves
+// when to read another required skill's to its own table. No hook checks
+// that they were read.
+const requiredReferences = `After loading kit-rules, read every file its "Before | Read" table links. After loading any other, read the files its table links when it says to. The rules are in those files.`
 
 // RequiredBlock is the <required-skills> block, "" when there are none. It
 // names the rules gate's denial only when gated, so the block never states a

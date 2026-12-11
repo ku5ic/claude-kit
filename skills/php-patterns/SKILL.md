@@ -15,9 +15,9 @@ Laravel is laravel-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                    | Read                                                     |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing PHP code, or raising the PHP version                                              | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing PHP code                                                  | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Starting a PHP file, writing a `switch` or `match`, hashing a password, or session config | [reference/practices.md](reference/practices.md)         |
-| Configuring PHPStan, Psalm, PHP_CodeSniffer, PHP-CS-Fixer, Rector, or `composer audit`    | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing PHP code, or raising the PHP version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing PHP code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Starting a PHP file, writing a `switch` or `match`, hashing a password, or session config | [reference/practices.md](reference/practices.md) |
+| Configuring PHPStan, Psalm, PHP_CodeSniffer, PHP-CS-Fixer, Rector, or `composer audit` | [reference/tooling.md](reference/tooling.md) |

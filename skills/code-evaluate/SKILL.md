@@ -14,10 +14,10 @@ Evaluate a package before it's adopted, or compare candidates, the way a reviewe
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                      | Read                                               |
-| ------------------------------------------- | -------------------------------------------------- |
-| Step 3, the assessment                      | [reference/assessment.md](reference/assessment.md) |
-| Step 2, querying the registries and scorers | [reference/data.md](reference/data.md)             |
+| Before | Read |
+| --- | --- |
+| Step 3, the assessment | [reference/assessment.md](reference/assessment.md) |
+| Step 2, querying the registries and scorers | [reference/data.md](reference/data.md) |
 
 Supply-chain checks also follow security-patterns' `reference/practices.md`, and the ecosystem's own conventions its pattern skill.
 

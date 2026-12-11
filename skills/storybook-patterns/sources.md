@@ -19,8 +19,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/storybook/dist-
 
 - 11.0 (2026-12-01, latest 11.0.1 on 2026-12-02): `latest` on npm. Node 22.12 and TypeScript 5.9 minimum, `@storybook/test-runner` unsupported (the Vitest addon, Vitest 4), `ExternalDocs` and `parameters.componentSubtitle` removed, the Docs code panel on by default. https://github.com/storybookjs/storybook/blob/v11.0.1/MIGRATION.md, https://github.com/storybookjs/storybook/releases/tag/v11.0.0
 - 10.6.9 (2026-11-25): `latest`. 10.6.0 shipped 2026-09-02 and 10.0.0 on 2025-10-28, ESM-only. 11.0 is at rc.1, `next` on npm, and removes the test-runner.
-- 9.0 (2025-05-28): packages consolidated into `storybook`, `storybook/test`, essentials in core.
-  Older guidance removed 2026-12-02; see git history.
+- 9.0 (2025-05-28): packages consolidated into `storybook`, `storybook/test`, essentials in core. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 

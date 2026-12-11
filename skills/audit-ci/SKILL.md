@@ -12,8 +12,8 @@ Hardening review of CI workflows.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                                                    | Read                                                               |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Before | Read |
+| --- | --- |
 | Checking permissions, triggers, `run:` steps, secrets, or runners, step 2 | [reference/workflow-hardening.md](reference/workflow-hardening.md) |
 
 ## Run

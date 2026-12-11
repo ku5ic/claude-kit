@@ -31,27 +31,27 @@ What must happen before a change is called done. This file is the one definition
 
 Exercise the change through the interface its consumers use:
 
-| Surface   | Exercise it by                                                     |
-| --------- | ------------------------------------------------------------------ |
-| UI        | driving the affected flow in the running app                       |
-| API       | real HTTP calls against a running server                           |
-| CLI       | invoking the built binary or script, checking output and exit code |
-| Library   | a scratch caller importing the public API                          |
-| Migration | running it on a copy of realistic data                             |
-| Infra     | `plan` or a dry run against the real target                        |
+| Surface | Exercise it by |
+| --- | --- |
+| UI | driving the affected flow in the running app |
+| API | real HTTP calls against a running server |
+| CLI | invoking the built binary or script, checking output and exit code |
+| Library | a scratch caller importing the public API |
+| Migration | running it on a copy of realistic data |
+| Infra | `plan` or a dry run against the real target |
 
 - A plan step that changes what a user sees gets this pass before its pause.
 - A change whose contract is "unchanged" (a refactor, migration, or rewire) runs the same flow on the base branch (`kit git-base`) and on the change.
 - Try to break it, on every axis that applies:
 
-| Axis       | Cases                                                                                                                    |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Input      | empty, exactly one, many (past a page or batch), boundary and oversized values, malformed input, missing optional fields |
-| Failure    | dependency errors, timeout or slow response, partial failure mid-operation, insufficient permission                      |
-| Repetition | retry or double submit (idempotency), concurrent writers, interrupted mid-run then rerun                                 |
-| State      | stale cache or data after a write, existing data in the old shape, rollback                                              |
-| UI only    | loading state, keyboard only, narrow viewport, back or refresh mid-flow                                                  |
-| CLI only   | no args and `--help`, invalid flags, piped stdin and non-TTY output, stdout vs stderr, exit codes, Ctrl-C mid-run        |
+| Axis | Cases |
+| --- | --- |
+| Input | empty, exactly one, many (past a page or batch), boundary and oversized values, malformed input, missing optional fields |
+| Failure | dependency errors, timeout or slow response, partial failure mid-operation, insufficient permission |
+| Repetition | retry or double submit (idempotency), concurrent writers, interrupted mid-run then rerun |
+| State | stale cache or data after a write, existing data in the old shape, rollback |
+| UI only | loading state, keyboard only, narrow viewport, back or refresh mid-flow |
+| CLI only | no args and `--help`, invalid flags, piped stdin and non-TTY output, stdout vs stderr, exit codes, Ctrl-C mid-run |
 
 - The UI and CLI rows apply only to a change touching that surface.
 - A case the setup can't produce goes under Needs a runtime check, as the check to run.

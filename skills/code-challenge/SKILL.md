@@ -20,8 +20,8 @@ Challenge a proposed or finished change the way a senior reviewer would, decisio
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                           | Read                                           |
-| ------------------------------------------------ | ---------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Filtering findings, or choosing the verdict line | [reference/standard.md](reference/standard.md) |
 
 ## Inputs

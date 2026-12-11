@@ -12,8 +12,8 @@ Judges a codebase's structure against what the project says its architecture is.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                  | Read                                                             |
-| --------------------------------------- | ---------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Checking the Failure isolation category | [reference/failure-isolation.md](reference/failure-isolation.md) |
 
 ## Run

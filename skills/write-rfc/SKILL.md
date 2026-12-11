@@ -22,8 +22,8 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                                           | Read                                                                 |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Choosing the sections, or writing Rollout, Rollback, or Capacity | [reference/design-doc-practice.md](reference/design-doc-practice.md) |
 
 ## Where the facts come from

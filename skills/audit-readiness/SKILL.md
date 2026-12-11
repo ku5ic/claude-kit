@@ -14,12 +14,12 @@ Decide whether a service or change is ready to launch: an owner, SLOs and alerts
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                            | Read                                                       |
-| ------------------------------------------------- | ---------------------------------------------------------- |
-| Checking ownership                                | [reference/ownership.md](reference/ownership.md)           |
+| Before | Read |
+| --- | --- |
+| Checking ownership | [reference/ownership.md](reference/ownership.md) |
 | Checking SLOs, alerts, playbooks, and error paths | [reference/slo-and-alerts.md](reference/slo-and-alerts.md) |
-| Checking the rollback path and flags              | [reference/rollback.md](reference/rollback.md)             |
-| Checking dependencies                             | [reference/dependencies.md](reference/dependencies.md)     |
+| Checking the rollback path and flags | [reference/rollback.md](reference/rollback.md) |
+| Checking dependencies | [reference/dependencies.md](reference/dependencies.md) |
 
 Timeouts, retries, and breakers are `/audit-arch`'s Failure isolation check, and log and metric code the stack's pattern skill's. This audit links their findings and doesn't repeat them.
 

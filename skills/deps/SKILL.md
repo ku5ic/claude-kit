@@ -26,12 +26,12 @@ This command names no specific package manager, lockfile, manifest, or code host
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                    | Read                                                       |
-| ----------------------------------------- | ---------------------------------------------------------- |
-| Finding the bots, or asking one to rebase | [reference/bots.md](reference/bots.md)                     |
-| Phase 5, `--fix-transitive`               | [reference/fix-transitive.md](reference/fix-transitive.md) |
-| Resolving a conflict locally, Phase 3     | [reference/conflicts.md](reference/conflicts.md)           |
-| Writing the report, Phase 6               | [reference/report.md](reference/report.md)                 |
+| Before | Read |
+| --- | --- |
+| Finding the bots, or asking one to rebase | [reference/bots.md](reference/bots.md) |
+| Phase 5, `--fix-transitive` | [reference/fix-transitive.md](reference/fix-transitive.md) |
+| Resolving a conflict locally, Phase 3 | [reference/conflicts.md](reference/conflicts.md) |
+| Writing the report, Phase 6 | [reference/report.md](reference/report.md) |
 
 ## Preconditions
 

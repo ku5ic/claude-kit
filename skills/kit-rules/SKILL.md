@@ -20,7 +20,6 @@ The hard rules, each owned by the section it names:
 
 Read every file in this table as soon as this skill loads. The rules live in those files, and this one only points at them.
 
-<!-- prettier-ignore -->
 | Before | Read |
 | --- | --- |
 | The first edit of a task, or acting on a request with two readings | [reference/workflow.md](reference/workflow.md) section 4 |

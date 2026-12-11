@@ -41,7 +41,6 @@ These are the tier 1 and 2 rules in `kit.d/slop.yml` `slop:`, which block a writ
 In claude.ai chat, no guard runs. The word lists and tiers are in `reference/lexicon.md` in the unslop skill.
 -->
 
-<!-- prettier-ignore -->
 | Rule | Blocks | Write instead |
 | --- | --- | --- |
 | `stock-opener` | `Certainly!`, `Great question` | The answer as the first line |
@@ -81,7 +80,6 @@ The joining colon is fine in code, paths, key-value pairs, times, ratios, and a 
 
 Loading this skill isn't enough for these. Before the step a row names, read its file.
 
-<!-- prettier-ignore -->
 | Before | Read |
 | --- | --- |
 | Rewriting prose a scan or guard flagged | [reference/content-and-grammar.md](reference/content-and-grammar.md) |

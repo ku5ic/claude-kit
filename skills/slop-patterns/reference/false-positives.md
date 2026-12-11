@@ -4,14 +4,14 @@ The scan already skips fenced code, code spans, double-quoted spans, blockquotes
 
 ## Words that are right in context
 
-| Word              | Correct when                                                                                                |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `robust`          | Statistics: "a robust estimator"                                                                            |
-| `leverage`        | Finance, or a lever                                                                                         |
-| `underscore`      | The `_` character                                                                                           |
-| `landscape`       | Page orientation                                                                                            |
-| `foster`          | "A foster parent"                                                                                           |
-| `elevated`        | A design system's elevation variant                                                                         |
+| Word | Correct when |
+| --- | --- |
+| `robust` | Statistics: "a robust estimator" |
+| `leverage` | Finance, or a lever |
+| `underscore` | The `_` character |
+| `landscape` | Page orientation |
+| `foster` | "A foster parent" |
+| `elevated` | A design system's elevation variant |
 | `associated with` | A data relation: "the token associated with the session" (the rule needs a form of "to be" right before it) |
 
 ## The joining colon's rule blocks some human text

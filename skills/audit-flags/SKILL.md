@@ -14,9 +14,9 @@ Audit a codebase's feature flags against its flag service: which are stale, whic
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                        | Read                                                     |
-| ----------------------------- | -------------------------------------------------------- |
-| Finding the flag references   | [reference/sdk-detection.md](reference/sdk-detection.md) |
+| Before | Read |
+| --- | --- |
+| Finding the flag references | [reference/sdk-detection.md](reference/sdk-detection.md) |
 | Judging staleness and removal | [reference/flag-practice.md](reference/flag-practice.md) |
 
 ## Procedure

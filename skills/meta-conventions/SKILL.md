@@ -10,8 +10,8 @@ Find the conventions this repo actually follows and write them down once, as pat
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                      | Read                                                 |
-| --------------------------- | ---------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Writing a rule file, step 6 | [reference/rules-files.md](reference/rules-files.md) |
 
 ## Procedure

@@ -13,9 +13,9 @@ A row applies when the `express` version in the project's `package.json` and loc
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                     | Read                                                     |
-| -------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Express code, a route path, or raising the Express version         | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Express code or its middleware setup       | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing middleware, an error handler, a router, a body parser, or sessions | [reference/practices.md](reference/practices.md)         |
-| Configuring or running ESLint on an Express app                            | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Express code, a route path, or raising the Express version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Express code or its middleware setup | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing middleware, an error handler, a router, a body parser, or sessions | [reference/practices.md](reference/practices.md) |
+| Configuring or running ESLint on an Express app | [reference/tooling.md](reference/tooling.md) |

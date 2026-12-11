@@ -22,8 +22,8 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                          | Read                                                           |
-| ------------------------------- | -------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Writing the subject or the body | [reference/message-practice.md](reference/message-practice.md) |
 
 ## Procedure

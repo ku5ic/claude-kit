@@ -13,9 +13,9 @@ A Prometheus row applies when the Prometheus that scrapes the service is at leas
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                             | Read                                                     |
-| ---------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Querying or naming a semantic-conventions metric, or raising Prometheus or semconv | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing metrics, health-check, or probe code               | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Adding or naming a metric, choosing an instrument, or adding a health endpoint     | [reference/practices.md](reference/practices.md)         |
-| Linting a metrics endpoint, a probe config, or OpenTelemetry output                | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Querying or naming a semantic-conventions metric, or raising Prometheus or semconv | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing metrics, health-check, or probe code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Adding or naming a metric, choosing an instrument, or adding a health endpoint | [reference/practices.md](reference/practices.md) |
+| Linting a metrics endpoint, a probe config, or OpenTelemetry output | [reference/tooling.md](reference/tooling.md) |

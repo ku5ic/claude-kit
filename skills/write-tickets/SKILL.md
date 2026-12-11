@@ -19,11 +19,11 @@ In claude.ai chat, the source is what the user pasted, and nothing posts. Print 
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                       | Read                                                         |
-| ---------------------------- | ------------------------------------------------------------ |
-| Step 2, cutting the work     | [reference/splitting.md](reference/splitting.md)             |
+| Before | Read |
+| --- | --- |
+| Step 2, cutting the work | [reference/splitting.md](reference/splitting.md) |
 | Step 3, drafting each ticket | [reference/ticket-practice.md](reference/ticket-practice.md) |
-| Step 3, drafting a bug       | [reference/bug-tickets.md](reference/bug-tickets.md)         |
+| Step 3, drafting a bug | [reference/bug-tickets.md](reference/bug-tickets.md) |
 
 ## Procedure
 
