@@ -92,6 +92,7 @@ var entries = map[string]func(*hook.Hook) int{
 	"inject-context": single("inject-context", InjectContext),
 	"compact-note":   single("compact-note", CompactNote),
 	// cmd/kit passes bashguard's ScratchRule; this stands in.
+	"inject-subagent-rules": single("inject-subagent-rules", InjectSubagentRules),
 	"inject-subagent-context": single("inject-subagent-context", func(h *hook.Hook) error {
 		return InjectSubagentContext(h, "SCRATCH-RULE")
 	}),

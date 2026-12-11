@@ -1,8 +1,8 @@
-// Package stackctx builds what inject-context (SessionStart) and
-// inject-subagent-context (SubagentStart) share: the cached stack report,
-// and the required skills and the suggested ones: those the files and the
-// declared dependencies map to. One derivation, two consumers, so a
-// subagent sees exactly the framing the main session does.
+// Package stackctx builds what inject-context (SessionStart) and the
+// SubagentStart hooks share: the cached stack report, and the required
+// skills and the suggested ones, which the files and the declared
+// dependencies map to. One derivation, so a subagent sees exactly the
+// framing the main session does.
 package stackctx
 
 import (

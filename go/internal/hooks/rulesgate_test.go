@@ -121,39 +121,63 @@ func TestRulesGate(t *testing.T) {
 		r.Has(t, "call the Skill tool now")
 		r.Lacks(t, "Read "+skill)
 	})
+	// startAgent is agent's start hook, agent "" for a payload without one.
+	startAgent := func(t *testing.T, k *sandbox, agent string) result {
+		p := map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "cwd": t.TempDir()}
+		if agent != "" {
+			p["agent_id"] = agent
+		}
+		return k.run("inject-subagent-rules", p)
+	}
 	t.Run("a subagent the start hook gave the rules passes its first call", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, "")
 		testutil.Write(t, filepath.Join(k.paths.Root, "skills", "kit-rules", "SKILL.md"), "# Kit rules\n\nRead every file in this table.\n")
-		start := func(agent string) result {
-			p := map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "cwd": t.TempDir()}
-			if agent != "" {
-				p["agent_id"] = agent
-			}
-			return k.run("inject-subagent-context", p)
-		}
-		r := start("a1")
+		r := startAgent(t, k, "a1")
 		r.Has(t, `<required-skill name=\"kit-rules\">`, "Base directory for this skill: "+filepath.Join(k.paths.Root, "skills", "kit-rules"), "# Kit rules")
 		call(k, "Bash", "a1", bash).Allowed(t)
 		call(k, "Bash", "a2", bash).Denied(t)
 		call(k, "Bash", "", bash).Denied(t)
 		// With no agent_id there's no one to log the load for.
-		start("").Lacks(t, "<required-skill ")
+		r = startAgent(t, k, "")
+		r.Lacks(t, "<required-skill ")
+		r.Has(t, "in these skills: kit-rules. ")
 	})
 	t.Run("rules too big for the context aren't injected or logged as loaded", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, "")
 		testutil.Write(t, filepath.Join(k.paths.Root, "skills", "kit-rules", "SKILL.md"), "# Kit rules\n\n"+strings.Repeat("x", contextRoom)+"\n")
-		k.run("inject-subagent-context", map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "a1", "cwd": t.TempDir()}).
-			Lacks(t, "<required-skill ")
+		startAgent(t, k, "a1").Lacks(t, "<required-skill ")
 		call(k, "Bash", "a1", bash).Denied(t)
+	})
+	t.Run("one skill too big for the context is named, and the others are injected", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		k.kitYML("global_skills: [big, small]\n")
+		for name, body := range map[string]string{"kit-rules": "# Kit rules", "big": strings.Repeat("x", contextRoom), "small": "# Small"} {
+			testutil.Write(t, filepath.Join(k.paths.Root, "skills", name, "SKILL.md"), body+"\n")
+		}
+		r := startAgent(t, k, "a1")
+		r.Has(t, `<required-skill name=\"kit-rules\">`, `<required-skill name=\"small\">`, "in these skills: big. The rules gate denies")
+		r.Lacks(t, `<required-skill name=\"big\">`)
+		denied := call(k, "Bash", "a1", bash)
+		denied.Denied(t)
+		denied.Has(t, "the big skill isn't loaded yet")
+	})
+	t.Run("a mistyped global_skills name is named, and the others are injected", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		k.kitYML("global_skills: [slop-pattern]\n")
+		testutil.Write(t, filepath.Join(k.paths.Root, "skills", "kit-rules", "SKILL.md"), "# Kit rules\n")
+		startAgent(t, k, "a1").Has(t, `<required-skill name=\"kit-rules\">`, "in these skills: slop-pattern. ")
 	})
 	t.Run("no rules are injected while the gate is off", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, "")
 		k.kitYML("disabled_rules: [rules-gate]\n")
-		k.run("inject-subagent-context", map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "a1", "cwd": t.TempDir()}).
-			Lacks(t, "<required-skill ")
+		r := startAgent(t, k, "a1")
+		r.Lacks(t, "<required-skill ")
+		r.Has(t, "in these skills: kit-rules. Each loads through the Skill tool.")
 		if log := testutil.Read(t, k.paths.LogFile(kitlog.Skills)); strings.Contains(log, kitlog.EventInjectedSkill) {
 			t.Errorf("an injection was logged with the gate off:\n%s", log)
 		}
