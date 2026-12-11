@@ -13,10 +13,10 @@ An Engine row applies when the daemon is at least its version, a Dockerfile row 
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                                                 | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing a Dockerfile, or upgrading Docker Engine, Buildx, or Compose                                                                                                   | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing a Dockerfile, `.dockerignore`, or `docker run`                                                                                         | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Choosing a base image, splitting stages, ordering instructions, installing packages with `apt-get`, setting `ENTRYPOINT` or `CMD`, adding a user, or a `.dockerignore` | [reference/practices.md](reference/practices.md)         |
-| Writing or changing a Compose file                                                                                                                                     | [reference/compose.md](reference/compose.md)             |
-| Configuring build checks, hadolint, dclint, Trivy, or Docker Scout                                                                                                     | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing a Dockerfile, or upgrading Docker Engine, Buildx, or Compose | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing a Dockerfile, `.dockerignore`, or `docker run` | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Choosing a base image, splitting stages, ordering instructions, installing packages with `apt-get`, setting `ENTRYPOINT` or `CMD`, adding a user, or a `.dockerignore` | [reference/practices.md](reference/practices.md) |
+| Writing or changing a Compose file | [reference/compose.md](reference/compose.md) |
+| Configuring build checks, hadolint, dclint, Trivy, or Docker Scout | [reference/tooling.md](reference/tooling.md) |

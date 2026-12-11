@@ -20,8 +20,8 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                           | Read                                                               |
-| ------------------------------------------------ | ------------------------------------------------------------------ |
+| Before | Read |
+| --- | --- |
 | Grouping, wording, dating, or writing the output | [reference/changelog-practice.md](reference/changelog-practice.md) |
 
 <!-- chat: skip -->

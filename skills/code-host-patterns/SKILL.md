@@ -13,11 +13,11 @@ A skill names an operation (the PR's head SHA, a line comment, the PR template),
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                              | Read                                                     |
-| ------------------------------------------------------------------- | -------------------------------------------------------- |
-| A `gh` call, or any PR operation on GitHub                          | [reference/github.md](reference/github.md)               |
-| A `glab` call, or any MR operation on GitLab                        | [reference/gitlab.md](reference/gitlab.md)               |
-| A `gh` or `glab` call, or updating either CLI                       | [reference/upgrades.md](reference/upgrades.md)           |
+| Before | Read |
+| --- | --- |
+| A `gh` call, or any PR operation on GitHub | [reference/github.md](reference/github.md) |
+| A `glab` call, or any MR operation on GitLab | [reference/gitlab.md](reference/gitlab.md) |
+| A `gh` or `glab` call, or updating either CLI | [reference/upgrades.md](reference/upgrades.md) |
 | Writing or reviewing a `gh` or `glab` call, or a workflow using one | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Paginating, or handling a rate limit                                | [reference/practices.md](reference/practices.md)         |
-| Linting a workflow or script that calls `gh` or `glab`              | [reference/tooling.md](reference/tooling.md)             |
+| Paginating, or handling a rate limit | [reference/practices.md](reference/practices.md) |
+| Linting a workflow or script that calls `gh` or `glab` | [reference/tooling.md](reference/tooling.md) |

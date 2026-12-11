@@ -13,9 +13,9 @@ A row applies when `git --version` is at least its version. A 3.0 row is schedul
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                                                                         | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Upgrading git, or scripting a git command                                                                                                                                                      | [reference/upgrades.md](reference/upgrades.md)           |
-| Any commit, rebase, push, reset, stash, or history rewrite, or reading history across a path                                                                                                   | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a commit message, fixing up or testing commits in a rebase, force-pushing your own branch, finding the ignore rule for a path, recovering lost commits, bisecting, or using a worktree | [reference/practices.md](reference/practices.md)         |
-| Configuring commitlint, gitleaks, or git's own safety settings                                                                                                                                 | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Upgrading git, or scripting a git command | [reference/upgrades.md](reference/upgrades.md) |
+| Any commit, rebase, push, reset, stash, or history rewrite, or reading history across a path | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a commit message, fixing up or testing commits in a rebase, force-pushing your own branch, finding the ignore rule for a path, recovering lost commits, bisecting, or using a worktree | [reference/practices.md](reference/practices.md) |
+| Configuring commitlint, gitleaks, or git's own safety settings | [reference/tooling.md](reference/tooling.md) |

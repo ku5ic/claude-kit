@@ -15,9 +15,9 @@ ASP.NET Core is aspnet-core-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                              | Read                                                     |
-| ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing C# code, raising `LangVersion` or the target framework, or adding a package                                                 | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing C# code                                                                                             | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Using `ConfigureAwait`, nullable types, `using` directives, dates, lock files, central package management, or `LangVersion` preview | [reference/practices.md](reference/practices.md)         |
-| Configuring the .NET SDK analyzers, `dotnet format`, or an analyzer package                                                         | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing C# code, raising `LangVersion` or the target framework, or adding a package | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing C# code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Using `ConfigureAwait`, nullable types, `using` directives, dates, lock files, central package management, or `LangVersion` preview | [reference/practices.md](reference/practices.md) |
+| Configuring the .NET SDK analyzers, `dotnet format`, or an analyzer package | [reference/tooling.md](reference/tooling.md) |

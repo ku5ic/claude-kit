@@ -50,14 +50,11 @@ func partValue(src string, part syntax.WordPart, inDouble bool) string {
 		return unescape(p.Value, inDouble)
 	case *syntax.SglQuoted:
 		if p.Dollar {
-			// $'\x72m' is rm. Format reads printf verbs too, so a % stays
-			// literal; the shell cuts the value at a NUL. Workaround: a nil
-			// config makes mvdan/sh v3.14.1 write its shared zeroConfig, a race.
-			v, _, err := expand.Format(&expand.Config{}, strings.ReplaceAll(p.Value, "%", "%%"), nil)
+			// $'\x72m' is rm.
+			v, err := expand.Literal(nil, &syntax.Word{Parts: []syntax.WordPart{p}})
 			if err != nil {
 				return src[p.Pos().Offset():p.End().Offset()]
 			}
-			v, _, _ = strings.Cut(v, "\x00")
 			return v
 		}
 		return p.Value

@@ -22,12 +22,12 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then wo
 
 1. For each kind present, load its skill and read its `reference/anti-patterns.md` first, or its Anti-patterns section where it has none, then every reference its table names for what the files do:
 
-| Files                                                                                            | Skill               |
-| ------------------------------------------------------------------------------------------------ | ------------------- |
-| `Dockerfile*`, `*.dockerfile`, `compose*.y*ml`, `docker-compose*.y*ml`, `.dockerignore`          | `docker-patterns`   |
-| `*.tf`, `*.tfvars`, `.terraform.lock.hcl`                                                        | `opentofu-patterns` |
-| nginx config, systemd units, firewall rules, Ansible playbooks, cloud-init, provisioning scripts | `vps-provisioning`  |
-| backup scripts, and the cron or systemd timer jobs that run them                                 | `backup-patterns`   |
+| Files | Skill |
+| --- | --- |
+| `Dockerfile*`, `*.dockerfile`, `compose*.y*ml`, `docker-compose*.y*ml`, `.dockerignore` | `docker-patterns` |
+| `*.tf`, `*.tfvars`, `.terraform.lock.hcl` | `opentofu-patterns` |
+| nginx config, systemd units, firewall rules, Ansible playbooks, cloud-init, provisioning scripts | `vps-provisioning` |
+| backup scripts, and the cron or systemd timer jobs that run them | `backup-patterns` |
 
 2. Read each file and check it against the loaded references. A secret committed in one of these files is a `failure`, named redacted.
 3. CI workflows are `/audit-ci`'s job. Name it as the next step when `.github/workflows` exists.

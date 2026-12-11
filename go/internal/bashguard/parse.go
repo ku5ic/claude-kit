@@ -5,7 +5,6 @@ package bashguard
 
 import (
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -18,7 +17,7 @@ import (
 // first), and heredoc bodies fed to a shell. On a parse error, statements
 // completed before it are kept, the rest of its line is parsed again from
 // the next separator, and the lines after it are parsed again as a script
-// of their own, so an unterminated heredoc's body is checked as commands.
+// of their own. An unterminated heredoc's body is checked as commands too.
 // shell is the one the Bash tool runs src in.
 func Segments(src, shell string) []Segment {
 	segs, _ := parseAll(src, shell)
@@ -90,42 +89,6 @@ func changesDir(segs []Segment) bool {
 	})
 }
 
-// shellLang is the language a shell, a path or a name, parses src in: zsh
-// as zsh, so its glob qualifiers and expansion flags read as written, and
-// every other shell as bash.
-func shellLang(shell string) syntax.LangVariant {
-	if baseName(shell) == "zsh" {
-		return syntax.LangZsh
-	}
-	return syntax.LangBash
-}
-
-// safeQualifier is a zsh glob qualifier whose every flag runs nothing: N,
-// a file type (. / @), - to follow links, an o or O sort key, and [n].
-// Anything else, e:cmd: and +fn among them, may run a command.
-var safeQualifier = regexp.MustCompile(`^\((?:[N./@-]|[oO][nLlamcdN]|\[-?[0-9]+\])+\)$`)
-
-// zshRunsCode is true when a word in f holds a zsh expansion that may run a
-// command as it expands: a glob qualifier safeQualifier doesn't match
-// (mvdan keeps each as a literal opening with "("), a ${(e)x} flag, or
-// ${~x}, whose value may hold such a qualifier.
-func zshRunsCode(f *syntax.File) bool {
-	found := false
-	syntax.Walk(f, func(n syntax.Node) bool {
-		switch v := n.(type) {
-		case *syntax.Word:
-			found = found || slices.ContainsFunc(v.Parts, func(p syntax.WordPart) bool {
-				lit, ok := p.(*syntax.Lit)
-				return ok && strings.HasPrefix(lit.Value, "(") && !safeQualifier.MatchString(lit.Value)
-			})
-		case *syntax.ParamExp:
-			found = found || v.Flags != nil && strings.Contains(v.Flags.Value, "e") || v.GlobSubst != syntax.OptUnset
-		}
-		return !found
-	})
-	return found
-}
-
 type collector struct {
 	lang     syntax.LangVariant // of the parse in progress
 	segs     []Segment
@@ -140,10 +103,16 @@ type collector struct {
 	conditional int
 	loop        int // the outermost loop the walk is inside, 0 for none
 	loops       int // loop ids handed out
-	unparsed    bool
-	unplaced    bool   // a trap set whose action can't be placed
-	runsCode    bool   // a zsh expansion that may run a command
-	traps       []trap // the actions trap commands set, parsed last
+	// loopWords is each for variable of that loop, or of one nested in it,
+	// and the literal words it takes.
+	loopWords map[string][]string
+	// substEnd is where the innermost substitution the walk is inside ends,
+	// 0 for none.
+	substEnd int
+	unparsed bool
+	unplaced bool   // a trap set whose action can't be placed
+	runsCode bool   // a zsh expansion that may run a command
+	traps    []trap // the actions trap commands set, parsed last
 	// exitTraps are, per open subshell, the EXIT trap actions set in it,
 	// parsed as it closes, where they fire.
 	exitTraps [][]string
@@ -173,9 +142,9 @@ func (c *collector) parse(src string, depth int) {
 		c.unparsed = true
 		return
 	}
-	saved := c.depth
-	c.depth = depth
-	defer func() { c.depth = saved }()
+	savedDepth, savedEnd := c.depth, c.substEnd
+	c.depth, c.substEnd = depth, 0
+	defer func() { c.depth, c.substEnd = savedDepth, savedEnd }()
 	file, err := syntax.NewParser(syntax.Variant(c.lang)).Parse(strings.NewReader(src), "")
 	if file != nil && c.lang == syntax.LangZsh && zshRunsCode(file) {
 		c.runsCode = true
@@ -192,7 +161,8 @@ func (c *collector) parse(src string, depth int) {
 // An incomplete command (an unclosed quote at the end) doesn't run in bash
 // either.
 func (c *collector) parseAround(src string, depth int, file *syntax.File, err error) {
-	if !syntax.IsIncomplete(err) {
+	incomplete := syntax.IsIncomplete(err) && !refusedSubscript(err)
+	if !incomplete {
 		c.unparsed = true
 	}
 	line, offset := errorPos(err)
@@ -210,7 +180,7 @@ func (c *collector) parseAround(src string, depth int, file *syntax.File, err er
 	// The rest of the error line from its next separator on: rm -rf ~ in
 	// `echo $((ls) ); rm -rf ~`. A separator inside quotes can only add a
 	// false match, never hide a command.
-	if !syntax.IsIncomplete(err) && offset < len(src) {
+	if !incomplete && offset < len(src) {
 		tail := src[offset:]
 		if nl := strings.IndexByte(tail, '\n'); nl >= 0 {
 			tail = tail[:nl]
@@ -224,6 +194,14 @@ func (c *collector) parseAround(src string, depth int, file *syntax.File, err er
 	if rest := afterLine(src, max(line, 1)); rest != "" {
 		c.parse(rest, depth)
 	}
+}
+
+// refusedSubscript is whether err is mvdan refusing a[b] with no = after it,
+// which it calls incomplete at the end of the input: the shell runs a
+// substitution in the subscript all the same.
+func refusedSubscript(err error) bool {
+	pe, ok := errors.AsType[syntax.ParseError](err)
+	return ok && strings.HasPrefix(pe.Text, "`a[b]")
 }
 
 // errorPos is the line and offset of a parse error; line 1, offset 0 when
@@ -280,7 +258,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		return
 	}
 
-	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, loop: c.loop}
+	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, loop: c.loop, loopWords: c.loopWords}
 	for _, p := range parts {
 		call, ok := p.Cmd.(*syntax.CallExpr)
 		if p.Cmd == nil {
@@ -320,7 +298,7 @@ func (c *collector) compoundRedirs(src string, s *syntax.Stmt) {
 	if len(s.Redirs) == 0 {
 		return
 	}
-	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), loop: c.loop,
+	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), loop: c.loop, loopWords: c.loopWords,
 		Calls: []Call{c.call(src, s, &syntax.CallExpr{})}})
 }
 
@@ -340,35 +318,19 @@ func segmentEnd(last *syntax.Stmt) int {
 	return end
 }
 
-// shellHeredocs parses seg's heredocs as commands when a shell in it reads
-// them (bash <<EOF, cat <<EOF | sh), past any wrapper (sudo bash <<EOF),
-// or a root shell does (sudo -s <<EOF).
-// A body parses in the language of the first shell named, bash for a root
-// shell.
-func (c *collector) shellHeredocs(seg Segment) {
-	lang, found := syntax.LangBash, false
-	for _, cl := range seg.Calls {
-		if i := lead(cl.Words); i < len(cl.Words) && shells[baseName(cl.Words[i].Value)] {
-			lang, found = shellLang(cl.Words[i].Value), true
-			break
-		}
-		found = found || startsRootShell(cl.Words)
-	}
-	if !found {
-		return
-	}
-	for _, cl := range seg.Calls {
-		for _, body := range cl.Heredocs {
-			c.parseAs(body, c.depth+1, lang)
-		}
-	}
-}
-
 // declCall is export R=rm (or declare, local, readonly, typeset) as the bare
-// assignment R=rm it makes, so $R resolves the same. A flag or a name with
-// no = assigns nothing; its substitutions are still collected.
+// assignment R=rm it makes, so $R resolves the same. A flag, a name with no
+// =, or an assignment before the keyword that doesn't outlive it
+// (keepsPrefix) assigns nothing; its substitutions are still collected.
 func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallExpr {
 	call := &syntax.CallExpr{}
+	for _, a := range decl.Assigns {
+		if keepsPrefix(decl, a) {
+			call.Assigns = append(call.Assigns, a)
+		} else {
+			c.inner(src, a)
+		}
+	}
 	for _, a := range decl.Args {
 		if a.Naked {
 			c.inner(src, a)
@@ -377,6 +339,14 @@ func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallEx
 		call.Assigns = append(call.Assigns, a)
 	}
 	return call
+}
+
+// keepsPrefix is whether the shell may keep a, an assignment before decl's
+// keyword, past it: R=rm export R does in bash, and doesn't in zsh.
+func keepsPrefix(decl *syntax.DeclClause, a *syntax.Assign) bool {
+	return slices.ContainsFunc(decl.Args, func(arg *syntax.Assign) bool {
+		return arg.Naked && arg.Name != nil && a.Name != nil && arg.Name.Value == a.Name.Value
+	})
 }
 
 // call reads one simple command of a pipeline: its words, assignments, and
@@ -472,6 +442,17 @@ func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
 			body = body[:nl]
 		}
 		cl.Heredocs = append(cl.Heredocs, body)
+		// zsh and bash 3.2 end a heredoc where the substitution that opened it
+		// ends, and run the lines after; bash 5 reads them as its body.
+		outlived := c.substEnd > 0 && int(r.Hdoc.Pos().Offset()) >= c.substEnd
+		c.unparsed = c.unparsed || outlived
+		if outlived || !r.ClosePos.IsValid() {
+			// Fail closed on it or an unterminated one: check the body as
+			// commands, in a subshell, since a cd in it may move nothing.
+			c.openSubshell()
+			c.parse(body, c.depth)
+			c.closeSubshell()
+		}
 		c.inner(src, r.Hdoc)
 		return
 	}

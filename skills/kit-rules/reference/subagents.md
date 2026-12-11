@@ -40,8 +40,8 @@ When a skill's work has independent parts, the main session splits it and starts
 - The part's task picks its model and effort from the table, passed on the call, unless the agent's definition sets its own `model:`. Another row fits a harder or easier part, and the report says why.
 - A skill's own steps win where they differ, but an order it gives its parts ranks the report and doesn't stop the split.
 
-| Task    | What the agent does                                                    | Model    | Effort   |
-| ------- | ---------------------------------------------------------------------- | -------- | -------- |
-| Collect | runs a tool, counts, or lists facts by path                            | `haiku`  | unset    |
-| Check   | checks code against a stated list, reviews a diff, or edits to a brief | `sonnet` | `medium` |
-| Judge   | weighs a design, a plan, a decision, or a tradeoff                     | `opus`   | `high`   |
+| Task | What the agent does | Model | Effort |
+| --- | --- | --- | --- |
+| Collect | runs a tool, counts, or lists facts by path | `haiku` | unset |
+| Check | checks code against a stated list, reviews a diff, or edits to a brief | `sonnet` | `medium` |
+| Judge | weighs a design, a plan, a decision, or a tradeoff | `opus` | `high` |

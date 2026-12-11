@@ -13,10 +13,10 @@ A row applies when the `@angular/core` version in the project's `package.json` a
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                         | Read                                                     |
-| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Angular code, raising the Angular version, or changing change detection or the builder | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Angular code, or rendering it on the server                    | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a component, a signal, an effect, an input, a form, an interceptor, or a resolver      | [reference/practices.md](reference/practices.md)         |
-| Configuring or running angular-eslint, `ng lint`, or the compiler's template checks            | [reference/tooling.md](reference/tooling.md)             |
-| Writing or changing a component template, in a `.html` file or a `template:` string            | [reference/templates.md](reference/templates.md)         |
+| Before | Read |
+| --- | --- |
+| Writing Angular code, raising the Angular version, or changing change detection or the builder | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Angular code, or rendering it on the server | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a component, a signal, an effect, an input, a form, an interceptor, or a resolver | [reference/practices.md](reference/practices.md) |
+| Configuring or running angular-eslint, `ng lint`, or the compiler's template checks | [reference/tooling.md](reference/tooling.md) |
+| Writing or changing a component template, in a `.html` file or a `template:` string | [reference/templates.md](reference/templates.md) |

@@ -29,8 +29,7 @@
 ```markdown
 # Release <branch or range>
 
-Base: <detected base branch or explicit range>
-Range: <base>..HEAD (N commits)
+Base: <detected base branch or explicit range> Range: <base>..HEAD (N commits)
 
 ## Added
 

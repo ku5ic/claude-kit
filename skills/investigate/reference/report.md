@@ -3,8 +3,7 @@
 ```markdown
 # <Debug|Explore>: <one-line description>
 
-Generated: <ISO timestamp>
-Scope: <entry point or area>
+Generated: <ISO timestamp> Scope: <entry point or area>
 
 ## TL;DR
 

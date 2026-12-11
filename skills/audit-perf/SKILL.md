@@ -12,10 +12,10 @@ Performance audit focused on statically detectable issues.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                           | Read                                             |
-| ------------------------------------------------ | ------------------------------------------------ |
+| Before | Read |
+| --- | --- |
 | Writing a finding's evidence, or what to measure | [reference/measuring.md](reference/measuring.md) |
-| A runtime check                                  | [reference/runtime.md](reference/runtime.md)     |
+| A runtime check | [reference/runtime.md](reference/runtime.md) |
 
 ## Run
 

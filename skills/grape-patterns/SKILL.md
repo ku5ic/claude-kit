@@ -13,9 +13,9 @@ A row applies when the `grape` version in `Gemfile.lock` is at least the row's v
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                            | Read                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Grape code, or raising the Grape version                                                                                                  | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Grape code                                                                                                        | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Declaring params, a coercion, a helper, a route param, a callback or a mount, an error handler, a version, a format, a status, an entity, or auth | [reference/practices.md](reference/practices.md)         |
-| Configuring RuboCop or a scanner for a Grape API                                                                                                  | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Grape code, or raising the Grape version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Grape code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Declaring params, a coercion, a helper, a route param, a callback or a mount, an error handler, a version, a format, a status, an entity, or auth | [reference/practices.md](reference/practices.md) |
+| Configuring RuboCop or a scanner for a Grape API | [reference/tooling.md](reference/tooling.md) |

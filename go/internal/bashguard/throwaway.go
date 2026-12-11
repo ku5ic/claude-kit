@@ -448,7 +448,7 @@ func andChain(segs []Segment, from, to int) bool {
 		if seg.subshell && i != to {
 			continue
 		}
-		if len(seg.Calls) == 0 || prev.end > seg.Calls[0].start ||
+		if len(seg.Calls) == 0 || seg.src != prev.src || prev.end > seg.Calls[0].start ||
 			strings.TrimRight(strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start]), "( \t") != "&&" {
 			return false
 		}

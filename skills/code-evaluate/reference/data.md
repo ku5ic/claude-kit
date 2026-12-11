@@ -6,12 +6,12 @@ Where each fact comes from, without an install. Every call is a GET unless named
 
 `https://api.deps.dev/v3`, systems `NPM`, `PYPI`, `GO`, `MAVEN`, `CARGO`, `RUBYGEMS`, `NUGET`. A package name with `/` or `@` is URL-encoded. A related project's `relationProvenance` of `UNVERIFIED_METADATA` means the package only claims that repo, which the authenticity check has to confirm.
 
-| Fact                                              | Call                                                                                                                                       |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Versions, each with `publishedAt`, `isDeprecated` | `/systems/<system>/packages/<name>`                                                                                                        |
-| A version's `licenses`, `advisoryKeys`, links     | `/systems/<system>/packages/<name>/versions/<version>`                                                                                     |
-| Its resolved dependency graph                     | the version call, plus `:dependencies`                                                                                                     |
-| The source project's Scorecard and stars          | `/projects/<project id>`, URL-encoded: the `relatedProjects` entry whose `relationType` is `SOURCE_REPO`, like `github.com/<owner>/<repo>` |
+| Fact | Call |
+| --- | --- |
+| Versions, each with `publishedAt`, `isDeprecated` | `/systems/<system>/packages/<name>` |
+| A version's `licenses`, `advisoryKeys`, links | `/systems/<system>/packages/<name>/versions/<version>` |
+| Its resolved dependency graph | the version call, plus `:dependencies` |
+| The source project's Scorecard and stars | `/projects/<project id>`, URL-encoded: the `relatedProjects` entry whose `relationType` is `SOURCE_REPO`, like `github.com/<owner>/<repo>` |
 
 ## OSV
 

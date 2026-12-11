@@ -13,9 +13,7 @@ Consistent format for findings reports: audits, reviews, dependency runs, and an
 ```markdown
 # <Report type>: <target>
 
-Generated: <ISO timestamp>
-Scope: <file, component, or module>
-Stack: <the language lines kit detect-stack prints, if applicable>
+Generated: <ISO timestamp> Scope: <file, component, or module> Stack: <the language lines kit detect-stack prints, if applicable>
 
 ## TL;DR
 

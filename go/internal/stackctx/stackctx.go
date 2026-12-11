@@ -1,12 +1,11 @@
-// Package stackctx builds what inject-context (SessionStart) and
-// inject-subagent-context (SubagentStart) share: the cached stack report,
-// and the required skills and the suggested ones: those the files and the
-// declared dependencies map to. One derivation, two consumers, so a
-// subagent sees exactly the framing the main session does.
+// Package stackctx builds what inject-context (SessionStart) and the
+// SubagentStart hooks share: the cached stack report, and the required
+// skills and the suggested ones, which the files and the declared
+// dependencies map to. One derivation, so a subagent sees exactly the
+// framing the main session does.
 package stackctx
 
 import (
-	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -256,10 +255,10 @@ func listFiles(cfg *config.Config, root string) []string {
 	return files
 }
 
-// requiredReferences points at every reference of a required skill, where a
-// skill's own table asks only for the rows that match. No hook checks that
-// they were read.
-const requiredReferences = `The rules are in every file each SKILL.md's "Before | Read" table links, and SKILL.md only points at them.`
+// requiredReferences asks for every kit-rules reference at once, and leaves
+// when to read another required skill's to its own table. No hook checks
+// that they were read.
+const requiredReferences = `After loading kit-rules, read every file its "Before | Read" table links. After loading any other, read the files its table links when it says to. The rules are in those files.`
 
 // RequiredBlock is the <required-skills> block, "" when there are none. It
 // names the rules gate's denial only when gated, so the block never states a
@@ -277,18 +276,19 @@ func (c Context) RequiredBlock(gated bool) string {
 }
 
 // SuggestedBlock is the <suggested-skills> block, "" when there are none:
-// each skill with its skill_triggers phrase when it has one.
+// each skill with what it covers, its skill_triggers line, when it has one.
 func SuggestedBlock(cfg *config.Config, suggested []string) string {
 	if len(suggested) == 0 {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n<suggested-skills>\n")
+	b.WriteString("\n<suggested-skills>\nLoad the skill before the first edit it covers:\n")
 	for _, skill := range suggested {
-		if trigger := cfg.SkillTriggers[skill]; trigger != "" {
-			fmt.Fprintf(&b, "%s: ", trigger)
+		b.WriteString(skill)
+		if covers := cfg.SkillTriggers[skill]; covers != "" {
+			b.WriteString(": " + covers)
 		}
-		fmt.Fprintf(&b, "load %s via the Skill tool\n", skill)
+		b.WriteString("\n")
 	}
 	if SkillsEnforced(cfg) {
 		b.WriteString("Patterns skills are also enforced automatically: the first edit to a matching file type will be blocked until the relevant skill is loaded.\n")

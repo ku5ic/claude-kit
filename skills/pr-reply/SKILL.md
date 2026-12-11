@@ -23,10 +23,10 @@ Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins ove
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                           | Read                                                       |
-| -------------------------------- | ---------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Deciding how to answer a comment | [reference/reply-practice.md](reference/reply-practice.md) |
-| Writing the draft                | [reference/structure.md](reference/structure.md)           |
+| Writing the draft | [reference/structure.md](reference/structure.md) |
 
 ## Procedure
 

@@ -46,7 +46,7 @@ var hiddenCommands = map[string][]string{
 	"echo hi # rm -rf ~":              {"echo"},
 	"bash <<EOF\nrm -rf ~\nEOF":       {"bash", "rm"},
 	"cat <<'EOF'\nrm -rf ~\nEOF":      {"cat"},
-	"cat <<EOF\nrm -rf ~":             {"rm"}, // unterminated: fail closed
+	"cat <<EOF\nrm -rf ~":             {"rm", "cat"}, // unterminated: fail closed
 	"echo a\n(\nrm -rf ~":             {"echo", "rm"},
 	"echo \"unterminated; rm -rf ~":   nil,
 	"git commit -m \"$(cat <<'EOF'\nIt's fine\nEOF\n)\" && rm -rf ~": {"cat", "git", "rm"},

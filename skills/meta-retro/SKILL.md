@@ -13,10 +13,10 @@ Find out with the user what went wrong in a Claude Code session, or across many,
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                      | Read                                               |
-| ------------------------------------------- | -------------------------------------------------- |
-| Step 2, finding and reading the transcripts | [reference/sessions.md](reference/sessions.md)     |
-| Step 3, briefing the analysts               | [reference/dimensions.md](reference/dimensions.md) |
+| Before | Read |
+| --- | --- |
+| Step 2, finding and reading the transcripts | [reference/sessions.md](reference/sessions.md) |
+| Step 3, briefing the analysts | [reference/dimensions.md](reference/dimensions.md) |
 
 ## Procedure
 

@@ -159,6 +159,7 @@ func TestStopPlanDone(t *testing.T) {
 		r.Want(t, 2)
 		r.Has(t, "plan-x.md is done, but /code-review hasn't finished since the last code edit")
 		r.Has(t, "the edits since are only fixes for that review's findings: say so in one line, no second review")
+		r.Lacks(t, "if    the edits since")
 		e.stop(true).Want(t, 2)
 		e.review()
 		e.stop(true).Want(t, 0)
@@ -184,7 +185,9 @@ func TestStopPlanDone(t *testing.T) {
 		e.finish("<tool-use-id>toolu_r1</tool-use-id>", "completed")
 		e.turn("Edit", e.path("a.ts"))
 		e.turn("Edit", e.plan(done))
-		e.stop(false).Want(t, 2)
+		r := e.stop(false)
+		r.Want(t, 2)
+		r.Has(t, "since the last code edit\n\nif    the edits since are only fixes for that review's findings: say so in one line, no second review")
 		e.stop(true).Want(t, 0)
 	})
 	// heldThenReply is a finished review, a fix, the plan-done block on
@@ -1020,6 +1023,55 @@ func TestReviewReport(t *testing.T) {
 		e.k.overlay("disabled_rules: [review-report]\n")
 		stop(e, false).Want(t, 0)
 	})
+}
+
+// review-notice asks for proof of a finished /code-review's findings when
+// its notification arrives.
+func TestReviewNotice(t *testing.T) {
+	t.Parallel()
+	skill := func(args string) func(*stopEnv) {
+		return func(e *stopEnv) {
+			e.line(testutil.ToolUse("toolu_r1", "Skill", map[string]any{"skill": "code-review", "args": args}))
+		}
+	}
+	typed := func(prompt string) func(*stopEnv) {
+		return func(e *stopEnv) {
+			e.line(testutil.UserPrompt(prompt))
+			e.line(map[string]any{"type": "system", "subtype": "local_command",
+				"content": `<forked-skill-launch>{"agentId":"a1","skillName":"code-review"}</forked-skill-launch>`})
+		}
+	}
+	note := func(id, status, result string) string {
+		return "<task-notification>\n" + id + "\n<status>" + status + "</status>\n<result>" + result + "</result>\n</task-notification>"
+	}
+	const own, task, other = "<tool-use-id>toolu_r1</tool-use-id>", "<task-id>a1</task-id>", "<tool-use-id>toolu_other</tool-use-id>"
+	for name, c := range map[string]struct {
+		launch func(*stopEnv)
+		prompt string
+		proves bool
+	}{
+		"a review Claude started":     {skill("high"), note(own, "completed", "review"), true},
+		"a review the user typed":     {typed("/code-review high"), note(task, "completed", "review"), true},
+		"a --fix review":              {skill("high --fix"), note(own, "completed", "review"), false},
+		"a typed --fix review":        {typed("/code-review --fix"), note(task, "completed", "review"), false},
+		"a killed review":             {skill("high"), note(own, "killed", "review"), false},
+		"a review cut off at a limit": {skill("high"), note(own, "completed", "NOTE: this agent stopped at its 40-turn limit before finishing."), false},
+		"another agent":               {skill("high"), note(other, "completed", "done"), false},
+		"a typed prompt":              {skill("high"), "the review is done, fix the first one", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := stopSetup(t)
+			c.launch(e)
+			r := e.k.run("review-notice", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": e.repo,
+				"transcript_path": e.transcript, "prompt": c.prompt})
+			if !c.proves {
+				r.Empty(t)
+				return
+			}
+			r.Has(t, "Prove each finding", "skills/kit-rules/reference/verify.md section 1")
+		})
+	}
 }
 
 // review-pick holds the main thread's code edits from a finished

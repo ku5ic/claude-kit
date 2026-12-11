@@ -14,10 +14,10 @@ In claude.ai chat, the material is what the user pasted. Print the retro in the 
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                     | Read                                                             |
-| -------------------------- | ---------------------------------------------------------------- |
-| Writing an incident retro  | [reference/incident-practice.md](reference/incident-practice.md) |
-| Step 3, drafting the retro | [reference/templates.md](reference/templates.md)                 |
+| Before | Read |
+| --- | --- |
+| Writing an incident retro | [reference/incident-practice.md](reference/incident-practice.md) |
+| Step 3, drafting the retro | [reference/templates.md](reference/templates.md) |
 
 ## Procedure
 

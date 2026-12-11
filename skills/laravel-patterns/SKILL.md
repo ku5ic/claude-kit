@@ -15,11 +15,11 @@ PHP itself is php-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                                                                     | Read                                                     |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------- |
-| Writing Laravel code, or raising the Laravel version                                                                                                                                       | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Laravel code, Blade, or config                                                                                                                             | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing `bootstrap/app.php`, a service provider, a route, a form request, authorization, a query loop, a schedule, an event, `defer()`, `Concurrency`, Sanctum auth, or rotating `APP_KEY` | [reference/practices.md](reference/practices.md)         |
-| Configuring Pint, Larastan, or psalm-plugin-laravel                                                                                                                                        | [reference/tooling.md](reference/tooling.md)             |
-| Writing or changing a file in `app/Models/`                                                                                                                                                | [reference/models.md](reference/models.md)               |
-| Writing or changing a file in `app/Jobs/`                                                                                                                                                  | [reference/jobs.md](reference/jobs.md)                   |
+| Before | Read |
+| --- | --- |
+| Writing Laravel code, or raising the Laravel version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Laravel code, Blade, or config | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing `bootstrap/app.php`, a service provider, a route, a form request, authorization, a query loop, a schedule, an event, `defer()`, `Concurrency`, Sanctum auth, or rotating `APP_KEY` | [reference/practices.md](reference/practices.md) |
+| Configuring Pint, Larastan, or psalm-plugin-laravel | [reference/tooling.md](reference/tooling.md) |
+| Writing or changing a file in `app/Models/` | [reference/models.md](reference/models.md) |
+| Writing or changing a file in `app/Jobs/` | [reference/jobs.md](reference/jobs.md) |

@@ -13,9 +13,9 @@ A Python row applies when the project's `requires-python` in `pyproject.toml`, o
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                                     | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Python code, or raising the Python version or a tool's                                                                                             | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Python code                                                                                                                | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing types, async code, errors, standard-library idioms, Pydantic models, imports, packaging, logging or structlog config, or prometheus-client metrics | [reference/practices.md](reference/practices.md)         |
-| Editing `pyproject.toml`, or configuring ruff, mypy, or pyright                                                                                            | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Python code, or raising the Python version or a tool's | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Python code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing types, async code, errors, standard-library idioms, Pydantic models, imports, packaging, logging or structlog config, or prometheus-client metrics | [reference/practices.md](reference/practices.md) |
+| Editing `pyproject.toml`, or configuring ruff, mypy, or pyright | [reference/tooling.md](reference/tooling.md) |

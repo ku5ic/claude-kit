@@ -21,10 +21,10 @@ Generate a pull request title and description from the current diff.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                        | Read                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Writing the title or the body | [reference/description-practice.md](reference/description-practice.md) |
-| Writing the body's sections   | [reference/structure.md](reference/structure.md)                       |
+| Writing the body's sections | [reference/structure.md](reference/structure.md) |
 
 ## Procedure
 

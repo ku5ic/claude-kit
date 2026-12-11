@@ -19,11 +19,11 @@ Diff the public surface between a base and the working tree, class each change p
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                          | Read                                                                                           |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Step 2, with a schema file                      | [reference/schemas.md](reference/schemas.md)                                                   |
-| Step 2, with the ecosystem's API tool installed | [reference/ecosystem-tools.md](reference/ecosystem-tools.md)                                   |
-| Step 3, classing each change                    | [reference/semver.md](reference/semver.md), [reference/behavioral.md](reference/behavioral.md) |
+| Before | Read |
+| --- | --- |
+| Step 2, with a schema file | [reference/schemas.md](reference/schemas.md) |
+| Step 2, with the ecosystem's API tool installed | [reference/ecosystem-tools.md](reference/ecosystem-tools.md) |
+| Step 3, classing each change | [reference/semver.md](reference/semver.md), [reference/behavioral.md](reference/behavioral.md) |
 
 Stack specifics come from the stack's pattern skill.
 

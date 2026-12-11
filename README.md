@@ -69,18 +69,18 @@ flowchart LR
 
 Nothing to learn up front. After install:
 
-| When                  | The kit                                                                                                      |
-| --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                            |
-| Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                         |
-| Claude edits a file   | Keeps credential files off limits to every file tool, wants a reason for a skipped test, runs your formatter |
-| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer            |
-| A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                             |
-| A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                           |
-| A `/code-review` ends | Holds code edits until you pick which findings to fix                                                        |
-| Claude commits        | Blocks AI signatures and secrets; your commit-msg hooks check the message                                    |
-| Claude says done      | Runs your git hooks' checks on what it edited                                                                |
-| Claude replies        | States the turn's reply target and reminds it to check its claims                                            |
+| When                  | The kit                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                                        |
+| Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                     |
+| Claude edits a file   | Keeps credential files off limits to every file tool, wants a reason for a skipped test, runs your formatter             |
+| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                        |
+| A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                         |
+| A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                                       |
+| A `/code-review` ends | Holds code edits until you pick which findings to fix                                                                    |
+| Claude commits        | Blocks AI signatures and secrets; your commit-msg hooks check the message                                                |
+| Claude says done      | Runs your git hooks' checks on what it edited                                                                            |
+| Claude replies        | States the turn's reply target and reminds it to check its claims, and its prose with `slop-patterns` in `global_skills` |
 
 **Block** means Claude gets the reason and tries another way; you aren't interrupted. **Ask** is a normal permission prompt with the reason in it. Every guard, and which of the two it does: [docs/guards.md](docs/guards.md).
 

@@ -19,10 +19,10 @@ The git and PR history of a file or folder, as a report with turning points, rec
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                              | Read                                         |
-| ----------------------------------- | -------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Collecting commits or lines changed | [reference/git-log.md](reference/git-log.md) |
-| Writing the report                  | [reference/report.md](reference/report.md)   |
+| Writing the report | [reference/report.md](reference/report.md) |
 
 ## Inputs
 

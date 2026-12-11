@@ -82,6 +82,8 @@ Every skill with references lists them in a "Before | Read" table: an action, th
 
 **One cycle, then stop.** Without a stopping rule, review loops find ever-smaller issues and never end. A regression against the base branch is the line between "fix now" and "follow-up".
 
+**A finding is proved before it's reported.** All 34 `/code-review` runs measured before 0.14.2 had a prompt that asked for 5 to 10 findings and ran no verifiers. They reported 271 findings, and none came back empty. Twelve hit the cap of 10, so what was cut came back in a later review, and 23 reread the whole branch. A command that fails because of the bug separates a defect from a filled quota. The main session runs it, because the review's prompt forbids verifiers and none of the last six review forks opened `verify.md`.
+
 **The last plan step** is held by the Stop hook until a review started after the last edit has finished.
 
 ## Workflow

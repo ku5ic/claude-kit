@@ -12,11 +12,11 @@ Most tells are one pattern, a specific fact swapped for a generic claim that sou
 
 ## Tiers
 
-| Tier | What                                                                     |
-| ---- | ------------------------------------------------------------------------ |
-| 1    | Unambiguous: chat filler in a file, leaked citation markup, placeholders |
-| 2    | Structural constructions                                                 |
-| 3    | Era vocabulary and soft markers, counted per 100 prose words             |
+| Tier | What |
+| --- | --- |
+| 1 | Unambiguous: chat filler in a file, leaked citation markup, placeholders |
+| 2 | Structural constructions |
+| 3 | Era vocabulary and soft markers, counted per 100 prose words |
 
 <!-- chat: skip -->
 

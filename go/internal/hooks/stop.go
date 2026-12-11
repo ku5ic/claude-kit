@@ -86,10 +86,14 @@ func planDone(h *hook.Hook, walk *planWalk, root string, retry bool) (held bool,
 			_ = os.Remove(marker)
 		}
 	}
-	return true, h.Block(fmt.Sprintf("plan %s %s\n", fsx.Rel(root, plan), planDoneHeld)+
-		layout.KV("do", "run it now, or wait for the one running")+"\n"+
-		layout.KV("then", "the runtime pass (/verify) when the change has observable behavior")+"\n"+
-		layout.KV("or", "the edits since are only fixes for that review's findings: say so in one line, no second review (skills/kit-rules/reference/verify.md section 5)"), "plan-done")
+	const review = "run it now, or wait for the one running"
+	const fixes = "the edits since are only fixes for that review's findings: say so in one line, no second review (skills/kit-rules/reference/verify.md section 5)"
+	verify := layout.KV("then", "the runtime pass (/verify) when the change has observable behavior")
+	todo := []string{layout.KV("do", review), verify, layout.KV("or", fixes)}
+	if walk.LastReview >= 0 {
+		todo = []string{layout.KV("if", fixes), layout.KV("else", review), verify}
+	}
+	return true, h.Block(fmt.Sprintf("plan %s %s\n", fsx.Rel(root, plan), planDoneHeld)+strings.Join(todo, "\n"), "plan-done")
 }
 
 // stopFiles runs the project's file-scoped checks on the files the turn

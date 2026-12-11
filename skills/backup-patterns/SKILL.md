@@ -13,9 +13,9 @@ A restic or rsync row applies when the installed tool is at least its version. E
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                     | Read                                                     |
-| -------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing a restic or rsync call, or raising either tool's version           | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing a backup script or job                     | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Choosing where copies go, retention, scheduling, or a restore test         | [reference/practices.md](reference/practices.md)         |
-| Running ShellCheck, `systemd-analyze verify`, or a secret scanner on a job | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing a restic or rsync call, or raising either tool's version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing a backup script or job | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Choosing where copies go, retention, scheduling, or a restore test | [reference/practices.md](reference/practices.md) |
+| Running ShellCheck, `systemd-analyze verify`, or a secret scanner on a job | [reference/tooling.md](reference/tooling.md) |

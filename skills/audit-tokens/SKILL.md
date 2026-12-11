@@ -13,10 +13,10 @@ Audit how a codebase uses its design tokens. Read-only.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                    | Read                                                   |
-| ------------------------- | ------------------------------------------------------ |
-| Finding the token sources | [reference/token-files.md](reference/token-files.md)   |
-| Running the checks        | [reference/audit-checks.md](reference/audit-checks.md) |
+| Before | Read |
+| --- | --- |
+| Finding the token sources | [reference/token-files.md](reference/token-files.md) |
+| Running the checks | [reference/audit-checks.md](reference/audit-checks.md) |
 
 ## Run
 

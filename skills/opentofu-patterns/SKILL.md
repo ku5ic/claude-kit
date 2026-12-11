@@ -13,9 +13,9 @@ A row applies when `required_version` in the `terraform {}` block allows only re
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                                                     | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing HCL, or raising `required_version` or the `tofu` CLI                                                                                               | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing OpenTofu or Terraform code                                                                                                 | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing variables, modules, provider requirements, a backend, the lock file, an `import`, `moved`, or `removed` block, or `depends_on`, or applying a plan | [reference/practices.md](reference/practices.md)         |
-| Running or wiring `fmt`, `validate`, TFLint, or Trivy                                                                                                      | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing HCL, or raising `required_version` or the `tofu` CLI | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing OpenTofu or Terraform code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing variables, modules, provider requirements, a backend, the lock file, an `import`, `moved`, or `removed` block, or `depends_on`, or applying a plan | [reference/practices.md](reference/practices.md) |
+| Running or wiring `fmt`, `validate`, TFLint, or Trivy | [reference/tooling.md](reference/tooling.md) |

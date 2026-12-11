@@ -22,10 +22,10 @@ In claude.ai chat, the arguments are the user's message and the material is what
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                                 | Read                                                       |
-| ------------------------------------------------------ | ---------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Rewriting technical content for a non-technical reader | [reference/plain-language.md](reference/plain-language.md) |
-| Writing the output                                     | [reference/layout.md](reference/layout.md)                 |
+| Writing the output | [reference/layout.md](reference/layout.md) |
 
 ## Procedure
 

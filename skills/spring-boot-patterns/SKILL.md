@@ -15,9 +15,9 @@ Java itself is java-patterns, and Kotlin is kotlin-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                                                 | Read                                                     |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing Spring Boot code, or raising the Boot version, starters, Jackson config, or test annotations                   | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing Spring Boot code, security config, or `application.properties`                         | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a bean, a `@ConfigurationProperties` class, a `@Scheduled` method, or security rules, or using virtual threads | [reference/practices.md](reference/practices.md)         |
-| Configuring SpotBugs with Find Security Bugs, SonarQube, the properties migrator, or OpenRewrite                       | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing Spring Boot code, or raising the Boot version, starters, Jackson config, or test annotations | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing Spring Boot code, security config, or `application.properties` | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing a bean, a `@ConfigurationProperties` class, a `@Scheduled` method, or security rules, or using virtual threads | [reference/practices.md](reference/practices.md) |
+| Configuring SpotBugs with Find Security Bugs, SonarQube, the properties migrator, or OpenRewrite | [reference/tooling.md](reference/tooling.md) |

@@ -65,9 +65,7 @@ Every `pr-*` draft starts with this header, and this skill parses it.
 ```markdown
 # PR <n or branch> <kind> draft (not posted)
 
-Kind: <description|review|reply>
-PR: <repo>#<n>
-Head: <full head SHA the draft was written against>
+Kind: <description|review|reply> PR: <repo>#<n> Head: <full head SHA the draft was written against>
 ```
 
 `<repo>` is the host's repository path (`skills/code-host-patterns`). A description for a branch with no PR yet writes `Branch: <name>` in place of the `PR:` line.

@@ -73,10 +73,13 @@ type Segment struct {
 	// conditional is a pipeline that may not run: on the right of && or
 	// ||, or inside a compound command.
 	conditional bool
-	// loop is the outermost for, while, or until loop holding the
+	// loop is the outermost for, while, until, or repeat loop holding the
 	// pipeline, 0 for none: its body reruns, so an assignment anywhere in
 	// it may be in effect.
 	loop int
+	// loopWords is each for variable of that loop, or of one nested in it,
+	// and the literal words it takes.
+	loopWords map[string][]string
 }
 
 // Rest is the normalized source text after call's word, to the end of that

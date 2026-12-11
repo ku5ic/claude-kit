@@ -13,9 +13,9 @@ A semantic-conventions row applies when the conventions version the project's Op
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                      | Read                                                     |
-| --------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Setting OpenTelemetry log attributes, or raising the semconv or SDK version | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing logging code or log configuration           | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Choosing what to log, its level, its format, or where it goes               | [reference/practices.md](reference/practices.md)         |
-| Scanning code for secrets in logs or log injection                          | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Setting OpenTelemetry log attributes, or raising the semconv or SDK version | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing logging code or log configuration | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Choosing what to log, its level, its format, or where it goes | [reference/practices.md](reference/practices.md) |
+| Scanning code for secrets in logs or log injection | [reference/tooling.md](reference/tooling.md) |

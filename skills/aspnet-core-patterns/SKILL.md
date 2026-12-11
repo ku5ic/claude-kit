@@ -15,10 +15,10 @@ C# itself is csharp-patterns.
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                 | Read                                                     |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing ASP.NET Core code, or raising the target framework                             | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing ASP.NET Core code                                      | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing an endpoint, antiforgery, or a background task, or resolving a service         | [reference/practices.md](reference/practices.md)         |
-| Editing `Program.cs`: middleware, CORS, HTTPS, auth, error pages, OpenAPI, or services | [reference/program.md](reference/program.md)             |
-| Configuring the ASP.NET Core or .NET SDK analyzers                                     | [reference/tooling.md](reference/tooling.md)             |
+| Before | Read |
+| --- | --- |
+| Writing ASP.NET Core code, or raising the target framework | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing ASP.NET Core code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Writing an endpoint, antiforgery, or a background task, or resolving a service | [reference/practices.md](reference/practices.md) |
+| Editing `Program.cs`: middleware, CORS, HTTPS, auth, error pages, OpenAPI, or services | [reference/program.md](reference/program.md) |
+| Configuring the ASP.NET Core or .NET SDK analyzers | [reference/tooling.md](reference/tooling.md) |

@@ -42,12 +42,5 @@ Notes the user writes the post from:
 
 Write the title and text yourself: HN doesn't accept generated or AI-edited text.
 
-Link: <the repo or a demo, never a landing page or post>
-Try it: <the shortest path, with no sign-up>
-What it is: <the pitch>
-Why you built it: <from the user; ask if missing>
-What's different: <one checkable difference>
-Proof: <the command and output, or the number>
-What's rough: <known limits>
-Title: starts with "Show HN"; no uppercase emphasis, exclamation points, praise, or gratuitous number
+Link: <the repo or a demo, never a landing page or post> Try it: <the shortest path, with no sign-up> What it is: <the pitch> Why you built it: <from the user; ask if missing> What's different: <one checkable difference> Proof: <the command and output, or the number> What's rough: <known limits> Title: starts with "Show HN"; no uppercase emphasis, exclamation points, praise, or gratuitous number
 ```

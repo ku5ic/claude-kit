@@ -3,8 +3,7 @@
 ```markdown
 # <Component>: how we got here
 
-Component: [path](link)
-<N> commits, <M> PRs, <first month> to <last month>. Raw descriptions in `digest.md`.
+Component: [path](link) <N> commits, <M> PRs, <first month> to <last month>. Raw descriptions in `digest.md`.
 
 ---
 

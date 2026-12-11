@@ -61,6 +61,7 @@ var hookChecks = map[string]hook.Check{
 	"inject-context":          hooks.InjectContext,
 	"compact-note":            hooks.CompactNote,
 	"inject-subagent-context": injectSubagentContext,
+	"inject-subagent-rules":   hooks.InjectSubagentRules,
 	"format-dispatch":         hooks.FormatDispatch,
 	"plan-tick":               hooks.PlanTick,
 	"plan-changes":            hooks.PlanChanges,
@@ -71,6 +72,7 @@ var hookChecks = map[string]hook.Check{
 	"review-checks":           hooks.ReviewChecks,
 	"reply-length":            hooks.ReplyLength,
 	"review-report":           hooks.ReviewReport,
+	"review-notice":           hooks.ReviewNotice,
 	"review-pick":             hooks.ReviewPick,
 }
 
@@ -87,13 +89,14 @@ var registry = map[string]hookDef{
 	"log-skills":         {events: []string{"PostToolUse", "UserPromptExpansion"}},
 	"log-denied":         {events: []string{"PermissionDenied"}},
 	"plan-mode-context":  {events: []string{"PostToolUse"}},
-	"prompt-dispatch":    {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "chat-slop", "chat-claims"}},
+	"prompt-dispatch":    {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-claims"}},
 	// stop-checks runs before review-report: the first block ends a run, and
 	// stop-checks skips a retried Stop, which review-report still gates.
 	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report"}},
 	"inject-context":          {events: []string{"SessionStart"}},
 	"compact-note":            {events: []string{"PreCompact"}},
 	"inject-subagent-context": {events: []string{"SubagentStart"}},
+	"inject-subagent-rules":   {events: []string{"SubagentStart"}},
 	"review-checks":           {events: []string{"SubagentStop"}},
 	"reply-length":            {},
 	"review-report":           {},

@@ -9,11 +9,11 @@
 
 ## Query semantics: get / query / find
 
-| Prefix     | Element present       | Element absent             | Async retry          |
-| ---------- | --------------------- | -------------------------- | -------------------- |
-| `getBy*`   | returns the element   | throws a descriptive error | no                   |
-| `queryBy*` | returns the element   | returns `null`             | no                   |
-| `findBy*`  | resolves with element | rejects with timeout error | yes (default 1000ms) |
+| Prefix | Element present | Element absent | Async retry |
+| --- | --- | --- | --- |
+| `getBy*` | returns the element | throws a descriptive error | no |
+| `queryBy*` | returns the element | returns `null` | no |
+| `findBy*` | resolves with element | rejects with timeout error | yes (default 1000ms) |
 
 - Asserting presence: `screen.getByRole("button", { name: /submit/i })`. A miss throws "found none" or "found multiple".
 - Asserting absence: `expect(screen.queryByText(/loading/i)).toBeNull()`, since `getBy*` would throw.

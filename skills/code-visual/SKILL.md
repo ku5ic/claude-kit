@@ -19,13 +19,13 @@ A visual tour of a codebase: a report of Mermaid diagrams built from its size, i
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                                  | Read                                           |
-| ------------------------------------------------------- | ---------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Scoring hotspots or reading churn, Collect steps 1 to 3 | [reference/hotspots.md](reference/hotspots.md) |
-| Drawing or editing a `c4-*.mmd` view                    | [reference/c4.md](reference/c4.md)             |
-| Drawing any diagram, or fixing a Render failure         | the mermaid-patterns skill                     |
-| Drawing any diagram, or rendering a `c4-*.mmd` preview  | [reference/style.md](reference/style.md)       |
-| Writing the report                                      | [reference/report.md](reference/report.md)     |
+| Drawing or editing a `c4-*.mmd` view | [reference/c4.md](reference/c4.md) |
+| Drawing any diagram, or fixing a Render failure | the mermaid-patterns skill |
+| Drawing any diagram, or rendering a `c4-*.mmd` preview | [reference/style.md](reference/style.md) |
+| Writing the report | [reference/report.md](reference/report.md) |
 
 ## Inputs
 

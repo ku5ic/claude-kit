@@ -15,11 +15,11 @@ Read a design through the design tool's connector and map it to what the repo al
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                              | Read                                                             |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| Step 2, reading the design          | [reference/design-connectors.md](reference/design-connectors.md) |
-| Step 4, mapping elements and values | [reference/mapping.md](reference/mapping.md)                     |
-| Step 5, states and accessibility    | [reference/states-and-gaps.md](reference/states-and-gaps.md)     |
+| Before | Read |
+| --- | --- |
+| Step 2, reading the design | [reference/design-connectors.md](reference/design-connectors.md) |
+| Step 4, mapping elements and values | [reference/mapping.md](reference/mapping.md) |
+| Step 5, states and accessibility | [reference/states-and-gaps.md](reference/states-and-gaps.md) |
 
 ## Procedure
 

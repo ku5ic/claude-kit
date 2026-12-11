@@ -10,8 +10,8 @@ Turn a fuzzy ask into a prompt for Claude Code, with context and acceptance crit
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before             | Read                                                                                                                       |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Writing the prompt | [reference/prompt-practice.md](reference/prompt-practice.md), [reference/prompt-template.md](reference/prompt-template.md) |
 
 ## Procedure

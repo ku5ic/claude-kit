@@ -426,6 +426,9 @@ func exportedNames(segs []Segment) map[string]bool {
 
 // declOpaque is Call.declOpaque for decl.
 func declOpaque(decl *syntax.DeclClause) bool {
+	if slices.ContainsFunc(decl.Assigns, func(a *syntax.Assign) bool { return keepsPrefix(decl, a) }) {
+		return true
+	}
 	for _, a := range decl.Args {
 		if !a.Naked || a.Name != nil {
 			continue
@@ -460,7 +463,7 @@ func exportNames(decl *syntax.DeclClause) []string {
 	return names
 }
 
-// loopAssigned is every value each loop's bare assignments set, by loop
+// loopAssigned is every value each loop's bare assignments and for set, by loop
 // id: a later pass sees what an earlier one assigned.
 func loopAssigned(segs []Segment) map[int]map[string][]string {
 	out := map[int]map[string][]string{}
@@ -470,6 +473,9 @@ func loopAssigned(segs []Segment) map[int]map[string][]string {
 		}
 		if out[seg.loop] == nil {
 			out[seg.loop] = map[string][]string{}
+			for name, words := range seg.loopWords {
+				out[seg.loop][name] = slices.Clone(words)
+			}
 		}
 		for name, value := range assigned(seg) {
 			out[seg.loop][name] = append(out[seg.loop][name], value)

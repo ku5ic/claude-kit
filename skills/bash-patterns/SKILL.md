@@ -13,10 +13,10 @@ A row applies when the bash that runs the script is at least its version. Stock 
 
 Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
 
-| Before                                                                                 | Read                                                     |
-| -------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| Writing bash, or upgrading bash or ShellCheck                                          | [reference/upgrades.md](reference/upgrades.md)           |
-| Writing, changing, or reviewing bash code                                              | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Starting a script, or writing a function, trap, test, expansion, heredoc, or pipeline  | [reference/practices.md](reference/practices.md)         |
-| Running or silencing ShellCheck, or formatting with shfmt                              | [reference/tooling.md](reference/tooling.md)             |
-| Typing a command at a zsh prompt, or moving a snippet tested in zsh into a bash script | [reference/quoting.md](reference/quoting.md)             |
+| Before | Read |
+| --- | --- |
+| Writing bash, or upgrading bash or ShellCheck | [reference/upgrades.md](reference/upgrades.md) |
+| Writing, changing, or reviewing bash code | [reference/anti-patterns.md](reference/anti-patterns.md) |
+| Starting a script, or writing a function, trap, test, expansion, heredoc, or pipeline | [reference/practices.md](reference/practices.md) |
+| Running or silencing ShellCheck, or formatting with shfmt | [reference/tooling.md](reference/tooling.md) |
+| Typing a command at a zsh prompt, or moving a snippet tested in zsh into a bash script | [reference/quoting.md](reference/quoting.md) |

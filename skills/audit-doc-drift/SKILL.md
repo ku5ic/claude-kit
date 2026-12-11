@@ -13,8 +13,8 @@ Detect drift between code and markdown or inline documentation.
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                            | Read                                     |
-| ------------------------------------------------- | ---------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Step 6, accepted decisions, and step 7, comparing | [reference/drift.md](reference/drift.md) |
 
 ## Run

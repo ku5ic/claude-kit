@@ -16,12 +16,12 @@ Find every use of what a migration replaces (a major upgrade, a renamed API, a d
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                                              | Read                                                 |
-| --------------------------------------------------- | ---------------------------------------------------- |
+| Before | Read |
+| --- | --- |
 | Step 2, reading the upgrade guide and the changelog | [reference/deprecation.md](reference/deprecation.md) |
-| Step 3, the inventory                               | [reference/inventory.md](reference/inventory.md)     |
-| Step 4, choosing a codemod and previewing it        | [reference/codemods.md](reference/codemods.md)       |
-| Step 5, cutting batches                             | [reference/batching.md](reference/batching.md)       |
+| Step 3, the inventory | [reference/inventory.md](reference/inventory.md) |
+| Step 4, choosing a codemod and previewing it | [reference/codemods.md](reference/codemods.md) |
+| Step 5, cutting batches | [reference/batching.md](reference/batching.md) |
 
 Stack specifics come from the stack's pattern skill.
 

@@ -14,10 +14,10 @@ Read retro reports, sort what they found by what the instructions did, and propo
 
 Loading this skill isn't enough. Before the step a row names, read its file.
 
-| Before                          | Read                                                      |
-| ------------------------------- | --------------------------------------------------------- |
-| Step 4, sorting the findings    | [reference/sorting.md](reference/sorting.md)              |
-| Step 6, writing each proposal   | [reference/proposals.md](reference/proposals.md)          |
+| Before | Read |
+| --- | --- |
+| Step 4, sorting the findings | [reference/sorting.md](reference/sorting.md) |
+| Step 6, writing each proposal | [reference/proposals.md](reference/proposals.md) |
 | Reading a transcript line again | `skills/meta-retro/reference/sessions.md`, Context safety |
 
 ## Procedure
