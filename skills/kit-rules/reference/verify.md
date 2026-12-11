@@ -4,7 +4,8 @@ What must happen before a change is called done. This file is the one definition
 
 - After an edit, run nothing. The Stop hook checks the edited files and shows its receipt.
 - Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug), then name in one line what it changed.
-- At the end of a plan, or when the user asks, run `/code-review` (section 1). Its hook runs the full gate.
+- At the end of a plan, or when the user asks, run `/code-review --max-findings all` (section 1). Its hook runs the full gate.
+- At the end of a plan, rerun each step's proof on the final tree, unless the gate runs it. One that fails is a `failure` in the report.
 - At the same moment, a change with observable behavior (a response, output, an exit code, data written, a side effect) gets the runtime pass (section 2).
 - When the user asks for the full gate on its own, run `kit run-checks`.
 - A gate verdict is never repeated in a reply. Act on a FAIL.
@@ -17,6 +18,11 @@ What must happen before a change is called done. This file is the one definition
 - A PR or another branch gets reviewed checked out, per `skills/kit-rules/reference/workflow.md` section 1. In a worktree, its gate is the PR's CI (`gh pr checks`, `glab ci status`). This applies to `/verify` too.
 - The report never lists the checks or their counts. A worktree review opens with the PR's CI state, below only the branch-left line.
 - A FAIL becomes a finding once its cause is verified in the code at 90% or more, and only once. A FAIL left out gets one line, pre-existing, flaky, or unrelated.
+- Before the report is written, the main session proves each finding. Wrong behavior gets a command, a scratch caller, or a test in scratch that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
+- The proof changes nothing in the repo.
+- A finding its proof clears is dropped, in one line. One this setup can't run goes under Needs a runtime check. Any other stays, as `info`, and says what was tried.
+- The report's Scope line names the range and the head SHA reviewed.
+- Someone else's PR has no spec. The base branch is the reference, and unclear intent goes out as a question.
 - A new helper, module, type, or abstraction names what was searched for and not found.
 - A non-obvious decision gets one line on why not the obvious alternative.
 - Whatever a refactor pass would have removed (duplication, a redundant call, a leftover) is a finding.
@@ -66,5 +72,5 @@ Exercise the change through the interface its consumers use:
 - A change gets one `/code-review` and one runtime pass.
 - A finding goes back to the fix loop only when it's a regression against the base branch (`kit git-base`), meaning a new failure, a path that worked and now breaks, or a weakened check.
 - Anything else is a follow-up line in the report and the PR description.
-- Fixing a regression re-runs only the case or check that found it.
-- Another full review or runtime pass runs only when the user asks.
+- Fixing a finding starts from its proof as the red test, and re-runs only that proof and the gate.
+- Another review or runtime pass runs only when the user asks. It covers the commits since the SHA in the last report's Scope line, and raises nothing that report lists.

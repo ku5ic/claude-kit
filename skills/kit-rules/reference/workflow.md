@@ -64,4 +64,4 @@ The first match wins:
 - An instruction held back or done in part is the reply's first line, with the reason.
 - After a user correction, re-read the original requirement, fix it, and name other places the same misunderstanding applies. A correction with more than one reading goes through item 2.
 - A review finding (`/code-review`, plan-critic, a PR comment) gets checked against the code before it's applied. A wrong one is rejected with the evidence. An applied one is acknowledged by what changed.
-- A `/code-review` or `/verify` of your own work stops at its report: the findings, or the cases that broke, fact-checked, go to the path `skills/kit-rules/reference/output.md` section 3 names, and the user picks which to fix. Nothing is fixed before that answer.
+- A `/code-review` or `/verify` of your own work stops at its report: the findings, or the cases that broke, proved per `skills/kit-rules/reference/verify.md` section 1, go to the path `skills/kit-rules/reference/output.md` section 3 names, and the user picks which to fix. Nothing is fixed before that answer.
