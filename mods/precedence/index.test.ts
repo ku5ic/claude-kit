@@ -48,7 +48,7 @@ describe('precedence', () => {
     const second = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'composer' } })
     expect(first.context?.[0]).toBe('other')
     expect(first.context?.[1]).toMatch(/^kit: .*outrank/)
-    expect(first.context?.[1]).toContain('is verified against the code or source itself, so')
+    expect(first.context?.[1]).not.toContain('is verified against')
     expect(second.context).toEqual([first.context?.[1]])
   })
 
@@ -372,4 +372,4 @@ async function contextOf($: Engine, extra: Partial<Parameters<Engine['prompt']['
 
 // The two texts by what opens them, since the mod keeps both to itself.
 const SECTION = expect.stringMatching(/^Every fact you show the user/)
-const REMINDER = expect.stringMatching(/^kit: Every fact/)
+const REMINDER = expect.stringMatching(/^kit: The kit rules/)
