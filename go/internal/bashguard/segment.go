@@ -73,7 +73,7 @@ type Segment struct {
 	// conditional is a pipeline that may not run: on the right of && or
 	// ||, or inside a compound command.
 	conditional bool
-	// loop is the outermost for, while, or until loop holding the
+	// loop is the outermost for, while, until, or repeat loop holding the
 	// pipeline, 0 for none: its body reruns, so an assignment anywhere in
 	// it may be in effect.
 	loop int

@@ -16,6 +16,21 @@ import (
 // so a failure lists every mismatch at once.
 func TestGuardBashParsing(t *testing.T) {
 	t.Parallel()
+	t.Run("zsh's repeat runs its body again", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		k.shell = "/bin/zsh"
+		for _, cmd := range []string{
+			`repeat 2 rm -rf ~`,
+			`repeat $(rm -rf ~) ls`,
+			`R=ls; repeat 2 { $R -rf ~; R=rm }`,
+			`R=ls; repeat 2 do $R -rf ~; R=rm; done`,
+		} {
+			if verdict := k.hook("", t.TempDir(), cmd).verdict(); verdict != "block" {
+				t.Errorf("got %s want block: %s", verdict, cmd)
+			}
+		}
+	})
 	t.Run("parsing matrix: hidden commands are checked, data isn't", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
@@ -558,6 +573,11 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("block", `local R=rm; $R -rf ~`)
 		probe("block", `typeset R=rm; $R -rf ~`)
 		probe("pass", `export R=ls; $R -la`)
+		// An assignment before one runs its substitutions, and sets nothing.
+		probe("block", "X=$("+R+") export Y=1")
+		probe("block", "X=`"+R+"` readonly Y")
+		probe("block", `X=$(cat ~/.ssh/id_rsa) local Y=1`)
+		probe("pass", `R=rm export Y=1; $R -la`)
 		// $R holds what the assignments before it set, not the last one.
 		probe("block", `R=rm; $R -rf ~; R=ls`)
 		probe("block", `R=rm && $R -rf ~ && R=true`)

@@ -19,7 +19,7 @@ What must happen before a change is called done. This file is the one definition
 - The report never lists the checks or their counts. A worktree review opens with the PR's CI state, below only the branch-left line.
 - A FAIL becomes a finding once its cause is verified in the code at 90% or more, and only once. A FAIL left out gets one line, pre-existing, flaky, or unrelated.
 - Before the report is written, the main session proves each finding. Wrong behavior gets a command, a scratch caller, or a test in scratch that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
-- The proof changes nothing in the repo.
+- The proof changes nothing in the repo, and runs in the foreground, since a stop before the report is blocked.
 - A finding its proof clears is dropped, in one line. One this setup can't run goes under Needs a runtime check. Any other stays, as `info`, and says what was tried.
 - The report's Scope line names the range and the head SHA reviewed.
 - Someone else's PR has no spec. The base branch is the reference, and unclear intent goes out as a question.
@@ -72,5 +72,5 @@ Exercise the change through the interface its consumers use:
 - A change gets one `/code-review` and one runtime pass.
 - A finding goes back to the fix loop only when it's a regression against the base branch (`kit git-base`), meaning a new failure, a path that worked and now breaks, or a weakened check.
 - Anything else is a follow-up line in the report and the PR description.
-- Fixing a finding starts from its proof as the red test, and re-runs only that proof and the gate.
-- Another review or runtime pass runs only when the user asks. It covers the commits since the SHA in the last report's Scope line, and raises nothing that report lists.
+- Fixing a finding starts from its proof as the red test, and re-runs only that proof.
+- Another review or runtime pass runs only when the user asks. It covers the changes since the SHA in the last report's Scope line, uncommitted ones included, and raises nothing that report lists.

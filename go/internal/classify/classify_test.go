@@ -83,6 +83,7 @@ func TestBody(t *testing.T) {
 		{`cd "$APP_DIR" && eslint .`, "other other"},
 		{"cd web && tsc --noEmit", "cd other"},
 		{"export CI=1; jest", "export other"},
+		{"A=$(jest) export CI=1", "opaque:assignment before export"},
 		{"pnpm build && pnpm test", "other ref:package-scripts::test"},
 		{"eslint . 2>&1", "other"},
 		{"eslint . >/dev/null", "other"},

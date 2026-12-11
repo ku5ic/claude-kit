@@ -17,7 +17,7 @@ func (c *collector) inner(src string, n syntax.Node) {
 		case *syntax.Stmt:
 			c.stmt(src, v)
 			return false
-		case *syntax.ForClause, *syntax.WhileClause:
+		case *syntax.ForClause, *syntax.WhileClause, *syntax.RepeatClause:
 			return c.inLoop(src, v)
 		case *syntax.Subshell:
 			stmts = v.Stmts
@@ -58,7 +58,7 @@ func (c *collector) closeSubshell() {
 	c.subshell--
 }
 
-// inLoop collects an outermost for, while, or until loop's parts under a
+// inLoop collects an outermost for, while, until, or repeat loop's parts under a
 // loop id of their own, and reports whether the walk should descend: a loop
 // nested in another takes the outer one's id, since the outer pass reruns
 // it too.
@@ -74,6 +74,9 @@ func (c *collector) inLoop(src string, loop syntax.Node) bool {
 		c.stmts(src, l.Do)
 	case *syntax.WhileClause:
 		c.stmts(src, append(slices.Clone(l.Cond), l.Do...))
+	case *syntax.RepeatClause:
+		c.inner(src, l.Count)
+		c.stmts(src, l.Do)
 	}
 	c.loop = 0
 	return false

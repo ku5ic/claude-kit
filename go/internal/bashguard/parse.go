@@ -18,7 +18,7 @@ import (
 // first), and heredoc bodies fed to a shell. On a parse error, statements
 // completed before it are kept, the rest of its line is parsed again from
 // the next separator, and the lines after it are parsed again as a script
-// of their own, so an unterminated heredoc's body is checked as commands.
+// of their own. An unterminated heredoc's body is checked as commands too.
 // shell is the one the Bash tool runs src in.
 func Segments(src, shell string) []Segment {
 	segs, _ := parseAll(src, shell)
@@ -340,35 +340,15 @@ func segmentEnd(last *syntax.Stmt) int {
 	return end
 }
 
-// shellHeredocs parses seg's heredocs as commands when a shell in it reads
-// them (bash <<EOF, cat <<EOF | sh), past any wrapper (sudo bash <<EOF),
-// or a root shell does (sudo -s <<EOF).
-// A body parses in the language of the first shell named, bash for a root
-// shell.
-func (c *collector) shellHeredocs(seg Segment) {
-	lang, found := syntax.LangBash, false
-	for _, cl := range seg.Calls {
-		if i := lead(cl.Words); i < len(cl.Words) && shells[baseName(cl.Words[i].Value)] {
-			lang, found = shellLang(cl.Words[i].Value), true
-			break
-		}
-		found = found || startsRootShell(cl.Words)
-	}
-	if !found {
-		return
-	}
-	for _, cl := range seg.Calls {
-		for _, body := range cl.Heredocs {
-			c.parseAs(body, c.depth+1, lang)
-		}
-	}
-}
-
 // declCall is export R=rm (or declare, local, readonly, typeset) as the bare
-// assignment R=rm it makes, so $R resolves the same. A flag or a name with
-// no = assigns nothing; its substitutions are still collected.
+// assignment R=rm it makes, so $R resolves the same. A flag, a name with no
+// =, or an assignment before the keyword, which doesn't outlive it, assigns
+// nothing; its substitutions are still collected.
 func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallExpr {
 	call := &syntax.CallExpr{}
+	for _, a := range decl.Assigns {
+		c.inner(src, a)
+	}
 	for _, a := range decl.Args {
 		if a.Naked {
 			c.inner(src, a)
@@ -472,6 +452,10 @@ func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
 			body = body[:nl]
 		}
 		cl.Heredocs = append(cl.Heredocs, body)
+		if !r.ClosePos.IsValid() {
+			// Unterminated: fail closed, checking what it took in as commands.
+			c.parse(body, c.depth+1)
+		}
 		c.inner(src, r.Hdoc)
 		return
 	}

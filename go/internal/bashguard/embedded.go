@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
 )
 
 // shellCString returns the string a POSIX shell's -c runs, past any
@@ -360,4 +362,28 @@ func envCluster(words []Word, j int) (cmd string, at int, verdict envVerdict) {
 		return "", j, envStop
 	}
 	return words[j+1].Value, j + 1, envFound
+}
+
+// shellHeredocs parses seg's heredocs as commands when a shell in it reads
+// them (bash <<EOF, cat <<EOF | sh), past any wrapper (sudo bash <<EOF),
+// or a root shell does (sudo -s <<EOF).
+// A body parses in the language of the first shell named, bash for a root
+// shell.
+func (c *collector) shellHeredocs(seg Segment) {
+	lang, found := syntax.LangBash, false
+	for _, cl := range seg.Calls {
+		if i := lead(cl.Words); i < len(cl.Words) && shells[baseName(cl.Words[i].Value)] {
+			lang, found = shellLang(cl.Words[i].Value), true
+			break
+		}
+		found = found || startsRootShell(cl.Words)
+	}
+	if !found {
+		return
+	}
+	for _, cl := range seg.Calls {
+		for _, body := range cl.Heredocs {
+			c.parseAs(body, c.depth+1, lang)
+		}
+	}
 }

@@ -116,11 +116,15 @@ func (c *classifier) stmt(s *syntax.Stmt) {
 	}
 }
 
-// decl reads an export as the variables it sets; any other declaration is
-// opaque. export FOO re-exports FOO's current value, so it sets nothing.
+// decl reads an export as the variables it sets; any other declaration, or
+// an assignment before it, whose value may run a command, is opaque. export FOO re-exports FOO's current value, so it sets nothing.
 func (c *classifier) decl(cmd *syntax.DeclClause) {
 	if cmd.Variant.Value != "export" {
 		c.opaque = cmd.Variant.Value
+		return
+	}
+	if len(cmd.Assigns) > 0 {
+		c.opaque = "assignment before export"
 		return
 	}
 	var env []string
