@@ -164,6 +164,15 @@ func TestReplyLength(t *testing.T) {
 		r.Has(t, "Reply target this turn: 40 words")
 		r.Lacks(t, "Before you show")
 	})
+	t.Run("every prompt asks for a slop check while slop-patterns is required", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		prompt(k, "go").Lacks(t, "slop-patterns")
+		k.overlay("global_skills: [slop-patterns]\n")
+		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
+			prompt(k, p).Has(t, "Before you send a reply, check every sentence of it against the slop-patterns skill")
+		}
+	})
 	t.Run("an unclosed fence doesn't hide the prose after it; a tilde fence is code", func(t *testing.T) {
 		t.Parallel()
 		k := capped(t)

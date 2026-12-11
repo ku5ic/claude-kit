@@ -58,12 +58,20 @@ const passTarget = "Pass it only when the extra words make the reply clearer or 
 // reply, since a check at Stop would show the reply twice.
 const checkClaims = "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it (skills/kit-rules/reference/evidence.md section 1)."
 
+// checkTells is checkClaims for AI tells: ChatSlop reads a reply only once
+// it's on screen, and no rule sees every tell. Said while slopSkill is
+// required, so it names a skill the session has loaded.
+const (
+	slopSkill  = "slop-patterns"
+	checkTells = "Before you send a reply, check every sentence of it against the " + slopSkill + " skill, its What blocks table and the tells no rule sees, and rewrite each one it catches."
+)
+
 // ReplyLength holds chat replies to the reply_length mode's word targets
 // (skills/kit-rules/reference/output.md section 0), silently: on UserPromptSubmit it
 // picks the turn's target from the prompt and records it. In context the
 // user never sees, it says the turn's target and its allowance, the chat one
 // too, and a correction when the last reply ran past its allowance. It also carries checkClaims, unless claims is in
-// disabled_rules. At Stop it only measures: a Stop runs after the reply is
+// disabled_rules, and checkTells. At Stop it only measures: a Stop runs after the reply is
 // on screen, so a block would show it twice.
 func ReplyLength(h *hook.Hook) error {
 	p := h.Payload
@@ -86,7 +94,7 @@ func ReplyLength(h *hook.Hook) error {
 }
 
 // replyPrompt records the turn's target from the prompt, then says it, the
-// last reply's overrun, and checkClaims, each line its own context so each
+// last reply's overrun, checkClaims, and checkTells, each line its own context so each
 // gets the label. The chat ceiling too, though SessionStart states it:
 // deep in a session that line is far from the reply.
 func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
@@ -109,6 +117,9 @@ func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 	}
 	if !h.RuleDisabled("claims") {
 		lines = append(lines, checkClaims)
+	}
+	if slices.Contains(requiredSkills(h.Config()), slopSkill) {
+		lines = append(lines, checkTells)
 	}
 	for _, line := range lines {
 		h.AddContext("UserPromptSubmit", line)
