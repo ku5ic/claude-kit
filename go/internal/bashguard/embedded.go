@@ -381,9 +381,12 @@ func (c *collector) shellHeredocs(seg Segment) {
 	if !found {
 		return
 	}
+	// A child shell: a cd in the body moves nothing after the call.
+	c.openSubshell()
 	for _, cl := range seg.Calls {
 		for _, body := range cl.Heredocs {
 			c.parseAs(body, c.depth+1, lang)
 		}
 	}
+	c.closeSubshell()
 }

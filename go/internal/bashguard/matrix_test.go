@@ -16,18 +16,32 @@ import (
 // so a failure lists every mismatch at once.
 func TestGuardBashParsing(t *testing.T) {
 	t.Parallel()
-	t.Run("zsh's repeat runs its body again", func(t *testing.T) {
+	t.Run("zsh's own forms are checked, or asked about", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
 		k.shell = "/bin/zsh"
-		for _, cmd := range []string{
-			`repeat 2 rm -rf ~`,
-			`repeat $(rm -rf ~) ls`,
-			`R=ls; repeat 2 { $R -rf ~; R=rm }`,
-			`R=ls; repeat 2 do $R -rf ~; R=rm; done`,
+		cwd := t.TempDir()
+		for cmd, want := range map[string]string{
+			`repeat 2 rm -rf ~`:                        "block",
+			`repeat $(rm -rf ~) ls`:                    "block",
+			`R=ls; repeat 2 { $R -rf ~; R=rm }`:        "block",
+			`R=ls; repeat 2 do $R -rf ~; R=rm; done`:   "block",
+			`for R (rm) $R -rf ~`:                      "block",
+			`for f (.env) cat $f`:                      "ask",
+			`for a b (rm -rf) $a $b ~`:                 "ask",
+			`for a b in rm -rf; do echo $a $b; done`:   "ask",
+			`() { "$@" } rm -rf ~`:                     "ask",
+			`() { git "$@" } push --force origin main`: "ask",
+			`() { echo hi }`:                           "pass",
+			`echo $a[(1+1)*2]`:                         "pass",
+			`m[(i-1)*2]=1`:                             "pass",
+			`echo $a[(r)*.md]`:                         "pass",
+			"echo $a[(`rm -rf ~`+1)*2]":                "ask",
+			`echo ${x:s/a/$(rm -rf ~)/}`:               "ask",
+			`echo ${x:h}`:                              "pass",
 		} {
-			if verdict := k.hook("", t.TempDir(), cmd).verdict(); verdict != "block" {
-				t.Errorf("got %s want block: %s", verdict, cmd)
+			if verdict := k.hook("", cwd, cmd).verdict(); verdict != want {
+				t.Errorf("got %s want %s: %s", verdict, want, cmd)
 			}
 		}
 	})
@@ -55,6 +69,15 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("pass", "cat <<-EOF > \"$(kit scratch-dir)/x\"\n\trm -rf ~ is text\n\tEOF")
 		probe("block", "cat <<EOF\n"+R)
 		probe("block", "cat <<EOF\nx\nEOFX\n"+R)
+		probe("block", strings.Repeat("cat <<EOF\n", 12)+R)
+		// The body's offsets aren't the command's: mixing them crashed.
+		probe("block", "true && cd src &&"+strings.Repeat(" ", 20)+"cat <<'EOF' && "+R+"\n"+strings.Repeat(" ", 20)+"ls")
+		// zsh and bash 3.2 end a heredoc where the substitution opening it ends.
+		probe("block", "x=$(cat <<EOF)\n"+R+"\nEOF")
+		probe("block", "diff a <(cat <<EOF)\n"+R+"\nEOF")
+		probe("ask", "x=$(cat <<EOF)\nls\nEOF")
+		probe("pass", "x=$(cat <<EOF\nls\nEOF\n)")
+		probe("pass", "(cat <<EOF)\n"+R+" is text\nEOF")
 		probe("block", "cat <<A <<B\na\nA\nb\nB\n"+R)
 		probe("pass", "cat <<A <<B > \"$(kit scratch-dir)/x\"\na\nA\nb\nB")
 		probe("pass", "cat <<\"EOF\" > \"$(kit scratch-dir)/x\"\n$(rm -rf ~)\nEOF")
@@ -543,7 +566,8 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("pass", `(trap 'echo hi' EXIT)`)
 		probe("pass", `trap 'echo hi' EXIT &`)
 		probe("ask", `(trap 'rm -f x' INT; cd /tmp)`)
-		probe("ask", "bash <<'EOF'\ntrap 'echo hi' EXIT\nEOF")
+		probe("pass", "bash <<'EOF'\ntrap 'echo hi' EXIT\nEOF")
+		probe("block", "bash <<'EOF'\ntrap 'rm -rf ~' EXIT\nEOF")
 		probe("block", `(trap 'rm -rf ~' EXIT)`)
 		probe("block", `flock -n -c 'rm -rf ~' /tmp/x.lock`)
 		probe("block", `flock -nc 'rm -rf ~' /tmp/x.lock`)
@@ -562,6 +586,8 @@ func TestGuardBashParsing(t *testing.T) {
 		// A command name written as $'..', or a variable this command assigns.
 		probe("block", `$'rm' -rf ~`)
 		probe("block", `$'\x72m' -rf ~`)
+		probe("block", `bash <<< $'echo \cA; rm -rf ~'`)
+		probe("block", `$'\x72m%s' -rf ~; rm -rf ~`)
 		probe("block", `R=rm; $R -rf ~`)
 		probe("block", `R=rm; ${R} -rf ~`)
 		probe("block", `R="rm -rf"; $R ~`)
@@ -578,6 +604,13 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("block", "X=`"+R+"` readonly Y")
 		probe("block", `X=$(cat ~/.ssh/id_rsa) local Y=1`)
 		probe("pass", `R=rm export Y=1; $R -la`)
+		// Bash keeps one the declaration names, and zsh doesn't.
+		probe("block", `R=rm export R; $R -rf ~`)
+		probe("block", `R=rm readonly R; $R -rf ~`)
+		probe("pass", `R=ls export R; $R -la`)
+		// A subscript the parser refuses still runs its substitution.
+		probe("ask", "a[$("+R+")]")
+		probe("ask", "x=1 a[$("+R+")]")
 		// $R holds what the assignments before it set, not the last one.
 		probe("block", `R=rm; $R -rf ~; R=ls`)
 		probe("block", `R=rm && $R -rf ~ && R=true`)
@@ -589,6 +622,10 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("block", `until false; do $R -rf ~; R=rm; done`)
 		probe("block", `for i in 1 2; do for j in 1; do $R -rf ~; done; R=rm; done`)
 		probe("block", `while $R -rf ~; do R=rm; done`)
+		// So is each word a for loop takes.
+		probe("block", `for R in ls rm; do $R -rf ~; done`)
+		probe("block", `for i in 1; do for R in "rm"; do $R -rf ~; done; done`)
+		probe("pass", `for R in ls pwd; do $R; done`)
 		probe("pass", `for i in 1 2; do $R -la; R=ls; done`)
 		probe("pass", `$R -rf ~; for i in 1; do R=rm; done`)
 		probe("pass", `$EDITOR notes.txt`)

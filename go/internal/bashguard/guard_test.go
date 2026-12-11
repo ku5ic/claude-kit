@@ -1091,6 +1091,11 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{scratch, `(trap 'rm -rf rc' INT; cd /tmp; sleep 9)`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT; cd /tmp"`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT"`, "pass"},
+		// A heredoc's cd moves the shell that reads it, if any, not this one.
+		{proj, "bash <<'EOF'\ncd SCR\nEOF\nrm -rf rc", "ask"},
+		{proj, "bash <<'EOF'\ncd SCR\nrm -rf rc\nEOF", "ask"},
+		{proj, "cat <<'EOF'; rm -rf rc\ncd SCR", "ask"},
+		{proj, `S=SCR/x export S; rm -rf "$S"`, "ask"},
 		{proj, `cd SCR && echo hi & rm -rf rc`, "ask"},
 		{scratch, `pushd /tmp; rm -rf rc`, "ask"},
 		{scratch, `popd; rm -rf rc`, "ask"},
