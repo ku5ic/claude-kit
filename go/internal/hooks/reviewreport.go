@@ -29,17 +29,9 @@ func ReviewReport(h *hook.Hook) error {
 	if !stop && h.Payload.String(hook.KeyToolName) != "AskUserQuestion" || !fsx.IsFile(path) {
 		return nil
 	}
-	var walk *planWalk
-	cwd := h.Payload.Cwd()
-	if root := git.Toplevel(cwd); root != "" {
-		// stop-checks' saved walk, read only past where it stopped.
-		_, walk = readSession(h, path, root, project.PlanDir(h.Paths, cwd), codeIn(h, root), false)
-	} else {
-		walk = newPlanWalk()
-		noCode := func(string) bool { return false }
-		if _, _, err := transcript.EachFrom(path, 0, 0, func(e transcript.Entry, _ int64) { walk.step(h, e, "", noCode) }); err != nil {
-			return nil
-		}
+	walk := reviewWalk(h, path)
+	if walk == nil {
+		return nil
 	}
 	// One block per review: the marker holds the line of the review whose
 	// block was shown, so a retried Stop or a later turn can't loop on it.
@@ -62,4 +54,39 @@ func ReviewReport(h *hook.Hook) error {
 	}
 	h.Deny(reason, "review-report")
 	return nil
+}
+
+// ReviewNotice adds a line asking for proof of each finding when a finished
+// /code-review's notification arrives as a prompt. A --fix review has
+// already acted on its findings, so it gets none.
+func ReviewNotice(h *hook.Hook) error {
+	prompt, path := h.Payload.String(hook.KeyPrompt), h.Payload.String(hook.KeyTranscriptPath)
+	if h.Payload.Err != nil || !isNotification(prompt) || !fsx.IsFile(path) {
+		return nil
+	}
+	walk := reviewWalk(h, path)
+	if walk == nil {
+		return nil
+	}
+	if slices.ContainsFunc(endedReviews(prompt, walk.Started), func(r endedReview) bool { return r.completed && !walk.Fixes[r.id] }) {
+		h.AddContext("UserPromptSubmit", "That /code-review finished. Prove each finding before writing its report, per skills/kit-rules/reference/verify.md section 1.")
+	}
+	return nil
+}
+
+// reviewWalk is the walk of the transcript at path, outside a repo too,
+// where no edit is code; nil when it can't be read.
+func reviewWalk(h *hook.Hook, path string) *planWalk {
+	cwd := h.Payload.Cwd()
+	if root := git.Toplevel(cwd); root != "" {
+		// stop-checks' saved walk, read only past where it stopped.
+		_, walk := readSession(h, path, root, project.PlanDir(h.Paths, cwd), codeIn(h, root), false)
+		return walk
+	}
+	walk := newPlanWalk()
+	noCode := func(string) bool { return false }
+	if _, _, err := transcript.EachFrom(path, 0, 0, func(e transcript.Entry, _ int64) { walk.step(h, e, "", noCode) }); err != nil {
+		return nil
+	}
+	return walk
 }
