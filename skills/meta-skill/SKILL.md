@@ -31,7 +31,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 5. Wire it in `kit.d/skills.yml`, reading two existing entries of each key first and matching their shape:
    - Detection: a `dependency_skills` entry whose `deps:` are the packages that signal the stack, as its manifests declare them, and whose `skills:` lists the pack.
    - `skill_file_map`: the file globs that should trigger the pack, if the stack has its own file types.
-   - `skill_triggers`: one phrase naming a concrete action ("before writing ..."), like the existing ones.
+   - `skill_triggers`: what the skill covers (".go files, go.mod"), like the existing ones.
    - When the stack has its own task runner: a reader in `go/internal/sources` (`TaskProviders`). Its check commands and formatter come from each project's configs and gap-fill, never from `kit.yml`.
 6. Verify. Run `go test ./...` in the checkout's `go/`; it checks the new skill against `kit.d/skills.yml`. Fix any failure.
 7. Report the path of the new skill directory, the coverage report's path, and the `kit.d/skills.yml` keys touched.

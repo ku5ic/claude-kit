@@ -244,7 +244,7 @@ func TestInjectContext(t *testing.T) {
 		e.kitYML(`global_skills:
   - fix-sizing
 skill_triggers:
-  react-patterns: "before building or restructuring React components"
+  react-patterns: "React components"
 dependency_skills:
   - {deps: [react], skills: [react-patterns, fix-sizing]}
   - {deps: [vue], skills: [vue-patterns]}
@@ -252,14 +252,14 @@ dependency_skills:
 		testutil.Write(t, filepath.Join(e.root, "package.json"), `{"dependencies":{"react":"19.0.0"}}`+"\n")
 		r := e.inject("s1", "")
 		r.Want(t, 0)
-		r.Has(t, "<suggested-skills>\nbefore building or restructuring React components: load react-patterns via the Skill tool\n</suggested-skills>")
+		r.Has(t, "<suggested-skills>\nLoad the skill before the first edit it covers:\nreact-patterns: React components\n</suggested-skills>")
 	})
 	t.Run("a suggested skill logs a suggested-skill marker to skills.jsonl", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
 		e.kitYML(`global_skills: []
 skill_triggers:
-  react-patterns: "before building or restructuring React components"
+  react-patterns: "React components"
 dependency_skills:
   - {deps: [react], skills: [react-patterns]}
 `)
@@ -287,7 +287,7 @@ dependency_skills:
 		testutil.Write(t, filepath.Join(e.root, "main.go"), "package main\n")
 		r := e.inject("s1", "")
 		r.Want(t, 0)
-		r.Has(t, "load engineering-fundamentals via the Skill tool")
+		r.Has(t, "\nengineering-fundamentals\n")
 
 		testutil.Write(t, filepath.Join(e.root, "late.py"), "")
 		agent := func(session string) result {
@@ -295,9 +295,9 @@ dependency_skills:
 		}
 		cached := agent("s1")
 		cached.Want(t, 0)
-		cached.Has(t, "load engineering-fundamentals via the Skill tool")
+		cached.Has(t, `\nengineering-fundamentals\n`)
 		cached.Lacks(t, "python-patterns")
-		agent("s2").Has(t, "load python-patterns via the Skill tool")
+		agent("s2").Has(t, `\npython-patterns\n`)
 	})
 	t.Run("a kit.yml edit after the scan makes the session rescan", func(t *testing.T) {
 		t.Parallel()
@@ -310,7 +310,7 @@ dependency_skills:
 		e.kitYML(fileSkillsYML)
 		e.writeCache("root: "+e.root, "go: yes")
 		testutil.Age(t, -5*time.Second, e.paths.Base, e.stackCache("testproject", e.root))
-		e.inject("s1", "").Has(t, "load python-patterns via the Skill tool")
+		e.inject("s1", "").Has(t, "\npython-patterns\n")
 	})
 	t.Run("outside a git work tree, a directory walk finds the files", func(t *testing.T) {
 		t.Parallel()
@@ -326,7 +326,7 @@ dependency_skills:
 		testutil.Write(t, filepath.Join(e.root, "dist", "gen.py"), "")
 		r := e.inject("s1", "")
 		r.Want(t, 0)
-		r.Has(t, "load engineering-fundamentals via the Skill tool")
+		r.Has(t, "\nengineering-fundamentals\n")
 		r.Lacks(t, "python-patterns")
 	})
 	// A non-git project root reports its dirty-file count as unknown rather
@@ -566,7 +566,7 @@ skill_file_map:
 			t.Setenv("CLAUDE_GUARD_SKILLS", guard)
 			r := e.inject("s1", "")
 			r.Want(t, 0)
-			r.Has(t, "load engineering-fundamentals via the Skill tool", "load test-patterns via the Skill tool")
+			r.Has(t, "\nengineering-fundamentals\n", "\ntest-patterns\n")
 			r.Lacks(t, "typescript-patterns", "python-patterns")
 		}
 	})

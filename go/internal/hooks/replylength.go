@@ -56,7 +56,7 @@ const passTarget = "Pass it only when the extra words make the reply clearer or 
 
 // checkClaims stands in for verify-claims on chat replies: said before the
 // reply, since a check at Stop would show the reply twice.
-const checkClaims = "Every fact you show the user, in a reply, report, plan, question, commit, or post, is verified against the code or source itself, so a file, a git or code-host result, an MCP read, or a web page you read this session shows it. Running a tool isn't verification. A fact you assumed is left out, never guessed, softened, or labeled. When the user asks something you can't verify, say you couldn't verify it (skills/kit-rules/reference/evidence.md section 1)."
+const checkClaims = "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it (skills/kit-rules/reference/evidence.md section 1)."
 
 // ReplyLength holds chat replies to the reply_length mode's word targets
 // (skills/kit-rules/reference/output.md section 0), silently: on UserPromptSubmit it

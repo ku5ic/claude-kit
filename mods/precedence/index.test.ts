@@ -33,7 +33,7 @@ describe('precedence', () => {
     expect(kit?.scope).toBe('session')
     expect(kit?.text).toContain('follow the kit rule')
     expect(kit?.text).toContain('The step pause outranks any output style')
-    expect(kit?.text).toContain('is verified against the code or source itself, so')
+    expect(kit?.text).toContain('read what proves it this session')
   })
 
   test('switched off, the prompt is the engine sections alone', { options: { precedence: false } }, async ($, on) => {
@@ -48,7 +48,7 @@ describe('precedence', () => {
     const second = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'composer' } })
     expect(first.context?.[0]).toBe('other')
     expect(first.context?.[1]).toMatch(/^kit: .*outrank/)
-    expect(first.context?.[1]).not.toContain('is verified against')
+    expect(first.context?.[1]).not.toContain('read what proves it')
     expect(second.context).toEqual([first.context?.[1]])
   })
 
@@ -371,5 +371,5 @@ async function contextOf($: Engine, extra: Partial<Parameters<Engine['prompt']['
 }
 
 // The two texts by what opens them, since the mod keeps both to itself.
-const SECTION = expect.stringMatching(/^Every fact you show the user/)
+const SECTION = expect.stringMatching(/^Before you show the user a fact/)
 const REMINDER = expect.stringMatching(/^kit: The kit rules/)

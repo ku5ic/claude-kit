@@ -6,6 +6,8 @@ Date: 2026-12-11
 
 Accepted
 
+Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' holes closed](0013-release-0-13-kit-rules-outrank-harness-defaults-and-the-guards-holes-closed.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-2-reviews-that-settle-and-rules-at-subagent-start`, each named where it's used, and the files they change.
@@ -19,9 +21,11 @@ Sources are the commits on `feat/release-0-14-2-reviews-that-settle-and-rules-at
 - At the end of a plan, Claude runs `/code-review --max-findings all`, and reruns each step's proof the gate doesn't run (`c24dcd06`).
 - A fix starts from its finding's proof as the red test. A later review covers only the changes since the SHA in the last report's Scope line, uncommitted ones included, and raises nothing that report lists (`c24dcd06`).
 - When a review with no `--fix` finishes, the prompt hook adds a line asking for proof. After a finished review, the plan-done block opens with the reply for edits that are only its fixes (`7c72a873`).
+- The line on facts, `<required-skills>`, and `<suggested-skills>` tell Claude what to do (`go/internal/hooks/replylength.go`, `go/internal/stackctx/stackctx.go`). This narrows ADR 13, under which the nudges state facts.
 
 ## Consequences
 
 - A finding nothing proved shows as `info`, whatever severity the review gave it.
 - A defect the first review missed stays missed until a user asks for a review of those lines.
 - The hook's line appears only where the review's notification arrives as a prompt (`go/internal/hooks/reviewreport.go`).
+- Claude Code's hook docs say text framed as system commands can trigger Claude's prompt-injection defenses, which shows the user the text instead (code.claude.com/docs/en/hooks).

@@ -21,7 +21,7 @@ func TestSuggestedSkipsGlobalAndDedupes(t *testing.T) {
 	}
 }
 
-// The required block states where the rules are as a fact, and names the
+// The required block says to read what each skill links, and names the
 // gate's denial only while the gate is on to deny.
 func TestRequiredBlockStatesTheRulesAndTheGate(t *testing.T) {
 	ctx := Context{Required: []string{"kit-rules", "slop-patterns"}}
