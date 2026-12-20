@@ -926,7 +926,7 @@ func TestGuardBashPluginRootReadsAndWrites(t *testing.T) {
 		"sort --compress-prog=sh %[1]s/kit.yml",
 		"yq -Pi '.x = 1' %[1]s/kit.yml",
 		"cd %[1]s && yq -s '.a' x.yml",
-		"find %[1]s -name x -execdir rm {} +",
+		"find %[1]s -name x -execdir chmod a-r {} +",
 		"find %[1]s -fls /tmp/x",
 		"find %[1]s -fprintf /tmp/x '%%p'",
 		"fd -X rm . %[1]s",

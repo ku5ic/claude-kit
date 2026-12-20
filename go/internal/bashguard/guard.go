@@ -74,15 +74,23 @@ func Check(h *hook.Hook) error {
 	p := parseFull(cmd, h.Shell)
 	st.askUnchecked(p)
 	st.begin(cmd, p.segs)
-	for i, seg := range p.segs {
+	if err := st.checkSegments(); err != nil {
+		return err
+	}
+	st.decide(p, cmd, norm)
+	return nil
+}
+
+// checkSegments runs the rules on each segment begin readied, in order.
+func (st *state) checkSegments() error {
+	for i, seg := range st.segs {
 		st.at = i
-		st.enter(p.segs, i)
+		st.enter(st.segs, i)
 		if err := st.segment(seg); err != nil {
 			return err
 		}
 		st.track(i, seg)
 	}
-	st.decide(p, cmd, norm)
 	return nil
 }
 
@@ -125,6 +133,9 @@ func (st *state) decide(p parsed, cmd, norm string) {
 	}
 }
 
+// xargsRmBlock blocks xargs running rm with a flag that skips its prompts.
+const xargsRmBlock = "xargs rm with recursive or force flag"
+
 // wholeString runs the checks on the whole command string, distinctive
 // enough that quoted false positives aren't realistic.
 func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error {
@@ -142,14 +153,15 @@ func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error
 			}
 		}
 	}
-	if re := rcRedirect(cfg, home); re != nil && re.MatchString(normalize(withoutQuotedHeredocs(cmd))) {
+	cmd = withoutQuotedHeredocs(cmd)
+	if re := rcRedirect(cfg, home); re != nil && re.MatchString(normalize(cmd)) {
 		if err := h.Block(guard.RCWriteBlock, "rc-redirect"); err != nil {
 			return err
 		}
 	}
 	// On a quote-stripped copy: a && or | inside a quoted literal isn't one.
 	if xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(cmd, ""), "")) {
-		return h.Block("xargs rm with recursive or force flag", "xargs-rm")
+		return h.Block(xargsRmBlock, "xargs-rm")
 	}
 	return nil
 }
@@ -244,7 +256,7 @@ func (st *state) fetches(word string) bool {
 	if !strings.HasPrefix(word, "<(") && !strings.HasPrefix(word, "=(") {
 		return false
 	}
-	return slices.ContainsFunc(Segments(strings.TrimSuffix(word[2:], ")"), st.h.Shell), func(seg Segment) bool {
+	return slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
 		return runsAny(seg.Calls, fetchers)
 	})
 }

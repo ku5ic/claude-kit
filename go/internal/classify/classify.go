@@ -259,41 +259,86 @@ func (c *classifier) words(words, env []string) []Command {
 	return []Command{{Kind: Other, Words: words, Env: env}}
 }
 
-// xargsValueFlags take the next word as their value.
-var xargsValueFlags = []string{"-n", "-P", "-I", "-L", "-d", "-s", "-a", "-E", "--max-args", "--max-procs", "--replace", "--delimiter", "--arg-file", "--max-lines"}
+// xargsValueFlags are the xargs options whose value is the next word when
+// it isn't attached: GNU's and, for -J, -R, and -S, macOS's. GNU's --replace,
+// --max-lines, and --eof take one only after =.
+var xargsValueFlags = []string{"--max-args", "--max-procs", "--max-chars", "--delimiter", "--arg-file", "--process-slot-var"}
 
-// execTarget is the command find -exec/-execdir or xargs runs on the files
-// they pick, without find's {} and terminator; nil when words is neither.
-func execTarget(words []string) (inner []string) {
+const xargsValueLetters = "nPILdsaEJRS"
+
+// xargsTakesNext is whether xargs option opt takes the next word: a long
+// one by name, a short cluster whose first value-taking letter ends it.
+func xargsTakesNext(opt string) bool {
+	if strings.HasPrefix(opt, "--") {
+		return slices.Contains(xargsValueFlags, opt)
+	}
+	i := strings.IndexAny(opt, xargsValueLetters)
+	return i > 0 && i == len(opt)-1
+}
+
+// fdExec is fd's option to run a command, alone or ending a cluster of
+// options that take no value (-Hx).
+var fdExec = regexp.MustCompile(`^(--exec|--exec-batch|-[HIsigaLpFlqu01]*[xX])$`)
+
+// Span is the words [From, To) of a command line.
+type Span struct{ From, To int }
+
+// ExecSpans is where each command that words, a find, an fd, or an xargs,
+// runs on the files it's given sits in words, find's and fd's {} included;
+// nil when words is none of them.
+func ExecSpans(words []string) []Span {
 	switch words[0] {
 	case "find":
-		i := slices.IndexFunc(words, func(w string) bool { return w == "-exec" || w == "-execdir" })
-		if i < 0 || i+1 >= len(words) {
-			return nil
-		}
-		for _, w := range words[i+1:] {
-			if w == ";" || w == `\;` || w == "+" {
-				break
-			}
-			if w != "{}" {
-				inner = append(inner, w)
-			}
-		}
-		return inner
+		return execSpans(words, func(w string) bool { return w == "-exec" || w == "-execdir" }, []string{";", `\;`, "+"})
+	case "fd", "fdfind":
+		return execSpans(words, fdExec.MatchString, []string{";", `\;`})
 	case "xargs":
 		i := 1
 		for i < len(words) && strings.HasPrefix(words[i], "-") {
-			if slices.Contains(xargsValueFlags, words[i]) {
+			i++
+			if xargsTakesNext(words[i-1]) {
 				i++
 			}
-			i++
 		}
-		if i >= len(words) {
-			return nil
+		if i < len(words) {
+			return []Span{{i, len(words)}}
 		}
-		return words[i:]
 	}
 	return nil
+}
+
+// execSpans is each run of words from past one that starts a command to
+// the next of ends, or the last word.
+func execSpans(words []string, starts func(string) bool, ends []string) []Span {
+	var spans []Span
+	for i := 1; i < len(words); i++ {
+		if !starts(words[i]) {
+			continue
+		}
+		from := i + 1
+		i = len(words)
+		if n := slices.IndexFunc(words[from:], func(w string) bool { return slices.Contains(ends, w) }); n >= 0 {
+			i = from + n
+		}
+		if from < i {
+			spans = append(spans, Span{from, i})
+		}
+	}
+	return spans
+}
+
+// execTarget is the first command find -exec/-execdir or xargs runs on the
+// files they pick, without find's {}; nil when words is neither.
+func execTarget(words []string) []string {
+	spans := ExecSpans(words)
+	if len(spans) == 0 || words[0] != "find" && words[0] != "xargs" {
+		return nil
+	}
+	inner := slices.Clone(words[spans[0].From:spans[0].To])
+	if words[0] == "find" {
+		inner = slices.DeleteFunc(inner, func(w string) bool { return w == "{}" })
+	}
+	return inner
 }
 
 // concurrently's arguments are quoted commands, each classified on its own.

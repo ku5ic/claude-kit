@@ -106,7 +106,7 @@ var destructive = []struct {
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload} {
+	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
 		if err := check(); err != nil {
 			return err
 		}
