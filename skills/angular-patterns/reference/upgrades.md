@@ -2,6 +2,8 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 22.3.3 | Security fixes: `window.opener` exposure in sanitized HTML links (22.3.2), and CSS property injection through `@angular/platform-server`'s domino. `@angular/ssr` 22.3.2 hardens host and proxy header checks and rejects backslashes and dot segments in request paths | Upgrade, server-rendered apps first |
+| 22.3 | The `@angular/build:ng-packagr` builder and the schematics' `testRunner` option are deprecated | `@angular/build:library`; Vitest for a new project |
 | 22.1 | `HttpClient.jsonp` and `HttpClientJsonpModule` are deprecated, and the docs warn JSONP can cause XSS | Move the call off JSONP |
 | 22.0 | TypeScript 6.0 is required, and Node `^22.22.3`, `^24.15.0`, or `^26.0.0`; Node 20 is dropped | Upgrade TypeScript and Node first |
 | 22.0 | A component with no `changeDetection` setting is `OnPush` | `ChangeDetectionStrategy.Eager`, aliased since 21.2, where a component needs the old behavior |

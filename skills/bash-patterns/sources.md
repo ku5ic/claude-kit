@@ -16,15 +16,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://ftp.gnu.org/gnu/bash/, https://tiswww.case.edu/php/chet/bash/NEWS, https://github.com/koalaman/shellcheck/releases, and https://github.com/mvdan/sh/releases
+Checked: 2026-12-20 against https://ftp.gnu.org/gnu/bash/, https://tiswww.case.edu/php/chet/bash/NEWS, https://github.com/koalaman/shellcheck/releases, and https://github.com/mvdan/sh/releases
 
-- 5.3 (2025-07-30), patch 020 (2026-09-14); no later release. ShellCheck 0.11.0 (2025-08-04), none since. shfmt 3.15.0 (2026-12-01).
+- 5.3 (2025-07-30), patch 020 (2026-09-14); no later release. ShellCheck 0.12.0 (2026-12-03): SC2336, SC2337, the optional SC2338, `.editorconfig` keys, SC3003 removed. shfmt 3.15.0 (2026-12-01).
 - 2026-12-02: rewritten to the pattern skill standard. Six topic files went into the standard files; `quoting.md` keeps only the zsh traps, since CLAUDE.md names it. The "Left to linters" list came back as Traps and Practices with their ShellCheck codes. Nothing cut.
 
 ### Claims
 
 - Bash 5.3 and its patches: https://ftp.gnu.org/gnu/bash/, https://ftp.gnu.org/gnu/bash/bash-5.3-patches/
-- ShellCheck 0.11.0: https://github.com/koalaman/shellcheck/releases
+- ShellCheck 0.12.0: https://github.com/koalaman/shellcheck/releases
 - Stock macOS bash 3.2: https://github.com/apple-oss-distributions/bash
 
 ## reference/upgrades.md
@@ -33,7 +33,7 @@ Checked: 2026-12-02 against https://ftp.gnu.org/gnu/bash/, https://tiswww.case.e
 
 - 5.3 trap `exit`, `array_expand_once`, `[[` regex errors: https://tiswww.case.edu/php/chet/bash/NEWS (5.3 items uu, t, g)
 - `read -d ''` in multibyte locales, 5.0 to 5.3-rc1: https://mywiki.wooledge.org/BashPitfalls ("Versions of bash between 5.0 and 5.3-rc1")
-- SC2002, SC2236, SC2237 in 0.11.0: https://github.com/koalaman/shellcheck/blob/master/CHANGELOG.md
+- SC2336, SC2337, SC3003 in 0.12.0, and SC2002, SC2236, SC2237 in 0.11.0: https://github.com/koalaman/shellcheck/blob/master/CHANGELOG.md
 
 ## reference/anti-patterns.md
 
@@ -53,8 +53,9 @@ Checked: 2026-12-02 against https://ftp.gnu.org/gnu/bash/, https://tiswww.case.e
 - `==` on numbers, an unquoted `==` right side: https://mywiki.wooledge.org/BashGuide/TestsAndConditionals, https://www.shellcheck.net/wiki/SC2053
 - A function variable without `local`: https://www.gnu.org/software/bash/manual/bash.html#Shell-Functions
 - Useless `cat`: https://www.shellcheck.net/wiki/SC2002
+- `grep -q` under `pipefail`, `< <(cmd)`: https://www.shellcheck.net/wiki/SC2337
 - SC2059, SC2156, SC2088, SC2076, SC2069: https://www.shellcheck.net/wiki/SC2059 and the same path for each code
-- ShellCheck codes and their default state: https://github.com/koalaman/shellcheck/wiki/Optional, https://raw.githubusercontent.com/koalaman/shellcheck/v0.11.0/src/ShellCheck/Analytics.hs
+- ShellCheck codes and their default state: https://github.com/koalaman/shellcheck/wiki/Optional, https://raw.githubusercontent.com/koalaman/shellcheck/v0.12.0/src/ShellCheck/Analytics.hs, https://raw.githubusercontent.com/koalaman/shellcheck/v0.12.0/src/ShellCheck/Checks/Commands.hs
 
 ## reference/practices.md
 
@@ -68,7 +69,7 @@ Checked: 2026-12-02 against https://ftp.gnu.org/gnu/bash/, https://tiswww.case.e
 - `set -u` and `pipefail`: https://www.gnu.org/software/bash/manual/bash.html#The-Set-Builtin ("last (rightmost) command to exit with a non-zero status")
 - Function forms, `return`: https://www.gnu.org/software/bash/manual/bash.html#Shell-Functions, https://mywiki.wooledge.org/BashPitfalls (item 25)
 - Traps, `BASH_LINENO`, `BASH_SOURCE`, `BASH_SUBSHELL`, `caller`: https://www.gnu.org/software/bash/manual/bash.html#Bash-Variables, https://www.gnu.org/software/bash/manual/bash.html#Bourne-Shell-Builtins; the `rc=$?` and idempotent-cleanup shapes and exit 130 could not verify, kept as they were
-- `[[ ]]`, `==`, `(( ))`, `case`: https://www.gnu.org/software/bash/manual/bash.html#Conditional-Constructs, https://google.github.io/styleguide/shellguide.html (Test, [ … ], and [[ … ]])
+- `[[ ]]`, `==`, `(( ))`, `case`: https://www.gnu.org/software/bash/manual/bash.html#Conditional-Constructs, https://google.github.io/styleguide/shellguide.html (Test, [ ... ], and [[ ... ]])
 - `:?`, `:-`, `:=`, `:+`, trimming and replacing: https://www.gnu.org/software/bash/manual/bash.html#Shell-Parameter-Expansion, https://mywiki.wooledge.org/BashGuide/Parameters
 - Quotes, arrays, `<<-`, `$'...'`: https://www.gnu.org/software/bash/manual/bash.html#Quoting, https://www.gnu.org/software/bash/manual/bash.html#Arrays, https://www.gnu.org/software/bash/manual/bash.html#Here-Documents
 - `printf` over `echo`: https://mywiki.wooledge.org/BashPitfalls (item 14)

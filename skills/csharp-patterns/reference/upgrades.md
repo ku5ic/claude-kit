@@ -8,6 +8,7 @@
 | C# 14 | In a property accessor, `field` is the synthesized backing field. A member named `field` warns CS9258, and a local or parameter named `field` in an accessor is error CS9272 | `field` in place of a hand-declared backing field; `this.field` or `@field` for a member |
 | C# 14 | `extension` is a contextual keyword | `@extension` for a type or alias with that name |
 | C# 14 | Null-conditional assignment, `customer?.Order = GetCurrentOrder();` | In place of an `if (customer is not null)` check |
+| .NET SDK 10.0.116, 10.0.405 | NuGet 7.0.4 fixes a package source mapping bypass, and stops sending a source's credentials to a different HTTPS origin | Update the SDK; a feed that redirects to another origin with the source's credentials stops working |
 | .NET 10 | NuGet prunes packages the framework provides, by default for a project targeting .NET 10 or later. NU1510 flags a direct `PackageReference` that can go, and NU1511 a `ProjectReference` | Remove the flagged reference |
 | .NET 10 | A `PackageReference` with no version is error NU1015, where it was warning NU1604 | Give it a `Version`, or a `<PackageVersion>` under central package management |
 | .NET 10 | `dotnet restore` warns on vulnerable transitive packages by default, for a project targeting .NET 10 or later | Upgrade the flagged package |

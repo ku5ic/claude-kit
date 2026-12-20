@@ -15,10 +15,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core
+Checked: 2026-12-20 against https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core
 
-- 11 (2026-11-10): STS, supported to 2028-11-14. Automatic CSRF protection, `ConcurrencyLimiter` removed, `Microsoft.OpenApi` 3.x with OpenAPI 3.2 by default, Kestrel protocol checks.
-- 10 (2025-11-11): LTS, supported to 2028-11-14. API endpoints answer 401 and 403, ASPDEPR002 to 008 obsoletions, minimal API validation, OpenAPI 3.1 by default.
+- 11 (2026-11-10, latest 11.0.1 on 2026-12-08): STS, supported to 2028-11-14. Automatic CSRF protection, `ConcurrencyLimiter` removed, `Microsoft.OpenApi` 3.x with OpenAPI 3.2 by default, Kestrel protocol checks.
+- 10 (2025-11-11, latest 10.0.16 on 2026-12-08): LTS, supported to 2028-11-14. API endpoints answer 401 and 403, ASPDEPR002 to 008 obsoletions, minimal API validation, OpenAPI 3.1 by default.
 - 9 (2024-11-12): out of support since 2026-11-10, as is 8. Built-in OpenAPI, `MapStaticAssets`, scope validation in Development.
 - Could not verify: ASPDEPR001 and anything past ASPDEPR008, since the ASPDEPR pages answered 404.
 
@@ -30,7 +30,8 @@ Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/
 
 ### Claims
 
-- 11, automatic CSRF protection: https://learn.microsoft.com/en-us/aspnet/core/migration/100-to-110
+- 11.0.1 and 10.0.16 package fixes: https://devblogs.microsoft.com/dotnet/dotnet-and-dotnet-framework-december-2026-servicing-updates/
+- 11, automatic CSRF protection: https://learn.microsoft.com/en-us/aspnet/core/migration/100-to-110; CORS trust and `.AllowCredentials()`: https://learn.microsoft.com/en-us/aspnet/core/security/anti-request-forgery
 - 11, `ConcurrencyLimiter`: https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/concurrencylimiter-removed
 - 11, MVC compatibility and obsolete APIs: https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/mvc-compatibility-options-removed and https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/overview
 - 11, `Microsoft.OpenApi` 3.x and 3.2: https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/microsoft-openapi-3x and https://learn.microsoft.com/en-us/aspnet/core/breaking-changes/11/openapi-version-default-3-2; `Grpc.Swagger`: https://learn.microsoft.com/en-us/aspnet/core/release-notes/aspnetcore-11

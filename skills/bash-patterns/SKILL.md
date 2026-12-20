@@ -5,7 +5,7 @@ description: Bash and shell patterns for safety flags, quoting, traps, and Shell
 
 # Bash patterns
 
-Default assumption: Bash 5.3 and ShellCheck 0.11, per the GNU Bash NEWS file and the ShellCheck changelog.
+Default assumption: Bash 5.3 and ShellCheck 0.12, per the GNU Bash NEWS file and the ShellCheck changelog.
 
 A row applies when the bash that runs the script is at least its version. Stock macOS `/bin/bash` is 3.2, so a 4.x or 5.x row fails under a `#!/bin/bash` script there; `#!/usr/bin/env bash` runs the first bash on PATH, on the user's machine the Homebrew 5.x build.
 

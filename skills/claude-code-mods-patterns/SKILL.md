@@ -5,7 +5,7 @@ description: Claude Code mod patterns for hooks and next, ui.render drawing, $.s
 
 # Claude Code mods patterns
 
-Default assumption: Claude Code 2.1.334, per the Claude Code changelog. The stable channel is 2.1.331, per the npm dist-tags, and mods are on by default from CLI 2.1.287 and Desktop 2.1.286, per the mods overview.
+Default assumption: Claude Code 2.1.353, per the Claude Code changelog. The stable channel is 2.1.352, per the npm dist-tags, and mods are on by default from CLI 2.1.287 and Desktop 2.1.286, per the mods overview.
 
 A row or entry that names a version applies when the Claude Code the mod's users run is at least that version. The API types the engine writes into the plugin's `.claude-plugin/types/` are the reference for the version loaded.
 

@@ -15,14 +15,14 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://docs.docker.com/engine/release-notes/29/, https://github.com/moby/buildkit/releases, and https://github.com/docker/compose/releases
+Checked: 2026-12-20 against https://docs.docker.com/engine/release-notes/29/, https://github.com/moby/buildkit/releases, and https://github.com/docker/compose/releases
 
-- Engine 29.10.1 (2026-11-24), no 30.x yet. Dockerfile 1.29.0 (2026-11-11). Compose 5.8.1 (2026-11-27); Compose v2 and v5 are supported. Buildx 0.39.1 (2026-11-19).
+- Engine 29.10.2 (2026-12-10), no 30.x yet. BuildKit 0.35.2 (2026-12-10). Dockerfile 1.29.0 (2026-11-11). Compose 5.8.1 (2026-11-27); Compose v2 and v5 are supported. Buildx 0.39.1 (2026-11-19).
 - 2026-12-02: rewritten to the pattern skill standard. The topic files went into the standard files, with Compose-only entries in `compose.md`. Cut: the base image size table (sizes unsourced, `distroless/python3` renamed), the stage-name table and the `test`-stage rule, the Node and Python build shapes, the host-driver "not recommended for production" row, `unless-stopped` over `always`, never bind-mounting a database directory, and `docker volume rm` on a volume in use.
 
 ### Claims
 
-- Engine 29.10.1: https://docs.docker.com/engine/release-notes/29/
+- Engine 29.10.2 and its BuildKit fixes: https://docs.docker.com/engine/release-notes/29/
 - Dockerfile 1.29.0: https://github.com/moby/buildkit/releases/tag/dockerfile/1.29.0
 - Compose 5.8.1: https://github.com/docker/compose/releases/tag/v5.8.1
 
@@ -89,7 +89,7 @@ Checked: 2026-12-02 against https://docs.docker.com/engine/release-notes/29/, ht
 ### Claims
 
 - Build checks: https://docs.docker.com/build/checks/, https://docs.docker.com/reference/build-checks/
-- hadolint 2.15.1 (2026-07-31): https://github.com/hadolint/hadolint/releases/tag/v2.15.1, https://github.com/hadolint/hadolint
+- hadolint 2.17.0 (2026-12-18): https://github.com/hadolint/hadolint/releases/tag/v2.17.0, https://github.com/hadolint/hadolint
 - `docker compose config`: https://docs.docker.com/reference/cli/docker/compose/config/
 - dclint 3.1.0 (2025-07-24): https://github.com/zavoloklom/docker-compose-linter
 - Trivy 0.77.0 (2026-12-01), Dockerfile only: https://trivy.dev/docs/latest/coverage/iac/docker/

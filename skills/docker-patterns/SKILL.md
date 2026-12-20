@@ -5,7 +5,7 @@ description: Docker patterns for Dockerfiles, multi-stage builds, Compose, netwo
 
 # Docker patterns
 
-Default assumption: Docker Engine 29.10.1, Dockerfile frontend 1.29, and Compose 5.8, per the Docker Engine release notes and the BuildKit and Compose releases.
+Default assumption: Docker Engine 29.10.2, Dockerfile frontend 1.29, and Compose 5.8, per the Docker Engine release notes and the BuildKit and Compose releases.
 
 An Engine row applies when the daemon is at least its version, a Dockerfile row when the `# syntax=docker/dockerfile:<version>` line or the builder's bundled frontend is, and a Compose row when `docker compose version` is.
 

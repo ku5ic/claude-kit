@@ -14,10 +14,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://www.open-std.org/jtc1/sc22/wg14/www/projects
+Checked: 2026-12-20 against https://www.open-std.org/jtc1/sc22/wg14/www/projects
 
 - C23: ISO/IEC 9899:2024. C2y has no published version; N3998, 2026-10-25, is the latest draft.
-- Compilers: GCC 16.2 (2026-08-07), with `gnu23` the default since 15.1 (2025-04-25); LLVM 23.1.7 (2026-12-02), still `gnu17`; MSVC Build Tools 14.52 in VS 2026 18.12 (2026-11-10), its C23 support partial.
+- Compilers: GCC 16.2 (2026-08-07), with `gnu23` the default since 15.1 (2025-04-25); LLVM 23.1.8 (2026-12-15), still `gnu17`; MSVC Build Tools 14.52, the default toolset since VS 2026 18.12 (2026-11-10), its C23 support partial.
 
 ### Claims
 
@@ -74,6 +74,7 @@ Checked: 2026-12-02 against https://www.open-std.org/jtc1/sc22/wg14/www/projects
 - GCC: https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html, https://gcc.gnu.org/gcc-14/porting_to.html; `-fanalyzer`: https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html
 - Clang: https://clang.llvm.org/docs/DiagnosticsReference.html; analyzer: https://clang.llvm.org/docs/analyzer/checkers.html
 - clang-tidy default: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp; aliases: https://clang.llvm.org/extra/clang-tidy/checks/list.html
+- cppcheck 2.23 severity change: https://github.com/danmar/cppcheck/releases/tag/2.23.0
 - cppcheck: https://raw.githubusercontent.com/danmar/cppcheck/2.22.0/man/cppcheck.1.xml
 - MSVC: https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level, https://learn.microsoft.com/en-us/cpp/build/reference/analyze-code-analysis
 - Sanitizers: https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html, https://clang.llvm.org/docs/AddressSanitizer.html

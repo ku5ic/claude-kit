@@ -14,10 +14,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://herbsutter.com/2026/11/21/c26-is-done-again-trip-report-november-2026-iso-c-standards-meeting-buzios-brazil/
+Checked: 2026-12-20 against https://herbsutter.com/2026/11/21/c26-is-done-again-trip-report-november-2026-iso-c-standards-meeting-buzios-brazil/
 
 - C++23 (2024-10): ISO/IEC 14882:2024. C++26's DIS ballot didn't pass unanimously, reported at the November 2026 Búzios meeting; the committee voted to reship it for a second ballot, with no publication date.
-- Compilers: GCC 16.2 (2026-08-07), with `gnu++20` the default since 16.1; LLVM 23.1.7 (2026-12-02); MSVC Build Tools 14.52 in VS 2026 18.12 (2026-11-10), with `/std:c++23`.
+- Compilers: GCC 16.2 (2026-08-07), with `gnu++20` the default since 16.1; LLVM 23.1.8 (2026-12-15); MSVC Build Tools 14.52, the default toolset since VS 2026 18.12 (2026-11-10), with `/std:c++23`.
 
 ### Claims
 
@@ -80,7 +80,8 @@ Checked: 2026-12-02 against https://herbsutter.com/2026/11/21/c26-is-done-again-
 
 - GCC: https://gcc.gnu.org/onlinedocs/gcc-16.2.0/gcc/Warning-Options.html, https://gcc.gnu.org/onlinedocs/gcc-16.2.0/gcc/C_002b_002b-Dialect-Options.html; `-fanalyzer` on C++: https://gcc.gnu.org/gcc-16/changes.html
 - Clang: https://clang.llvm.org/docs/DiagnosticsReference.html; analyzer: https://clang.llvm.org/docs/analyzer/checkers.html
-- clang-tidy default: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp; checks: https://clang.llvm.org/extra/clang-tidy/checks/list.html
+- clang-tidy default: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.8/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp; checks: https://clang.llvm.org/extra/clang-tidy/checks/list.html
+- cppcheck 2.23 severity change: https://github.com/danmar/cppcheck/releases/tag/2.23.0
 - cppcheck: https://github.com/danmar/cppcheck/releases and https://cppcheck.sourceforge.io/manual.html
 - MSVC: https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level, https://learn.microsoft.com/en-us/cpp/code-quality/using-the-cpp-core-guidelines-checkers, https://learn.microsoft.com/en-us/cpp/build/reference/sdl-enable-additional-security-checks
 - Sanitizers: https://clang.llvm.org/docs/AddressSanitizer.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html, https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html

@@ -81,6 +81,8 @@ Enforced by: `shellcheck` `SC2292`, off by default.
 
 `info`. `==` and `=` are the same there. Write `==`.
 
+Enforced by: `shellcheck` `SC2338`, off by default.
+
 ## `(( expression ))`
 
 `info`. Arithmetic tests use `(( ))`. It returns 0 when the expression is non-zero and 1 when it's zero.

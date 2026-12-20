@@ -2,6 +2,10 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| gh 2.108 | Fixes two vulnerabilities: `gh codespace cp` read a filename starting with `-` as an `scp` option, and a script extension's manifest could redirect `gh extension upgrade` into another extension | Update to 2.108.0 or later |
+| gh 2.108 | `gh auth login` issues expiring credentials by default and refreshes them | Log out and back in to replace an old token; `--no-expiring` where a script needs a fixed one |
+| glab 1.139 | Host and per-host keys are read only from the global config, and glab exits 1 when it can't read its config | Set host keys in the global config, never a repo's |
+| GitHub REST, 2026-10-01 | The async merge API is the recommended way to merge from a program, over the synchronous endpoint and the GraphQL mutations, and the only one that merges stacked pull requests | `PUT` the merge request, then poll its request ID with `GET` |
 | gh 2.106 | `gh auth logout` revokes the account's CLI OAuth token and removes saved HTTPS credentials from git credential helpers | `--no-revoke` to keep the token |
 | glab 1.122 | `mr note create --draft` and `mr note publish` move to `mr note draft` | `glab mr note draft create`, `glab mr note draft publish` |
 | glab 1.118 | `glab api` rejects a bracketed field name, such as `position[base_sha]`, in a JSON request body | One JSON field, `-F 'position={"base_sha":"..."}'`, or `--input` |

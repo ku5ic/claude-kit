@@ -5,7 +5,7 @@ description: GitHub and GitLab CLI and API calls for PRs and MRs, review threads
 
 # Code host patterns
 
-Default assumption: gh 2.106 and glab 1.133, per their releases.
+Default assumption: gh 2.108 and glab 1.140, per their releases.
 
 A row applies when the installed `gh --version` or `glab --version` is at least its version, and an API row when the host serves it. Which host a repo is on: `skills/kit-rules/reference/tooling.md` section 4. A host with neither CLI: the matching operation of its MCP connector, or say none was found.
 
