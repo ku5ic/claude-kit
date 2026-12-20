@@ -76,5 +76,5 @@ Checked: 2026-12-20 against https://www.django-rest-framework.org/community/rele
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/; `DJ007`: https://docs.astral.sh/ruff/rules/django-all-with-model-form/
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.8, https://docs.astral.sh/ruff/default-rules/; `DJ007`: https://docs.astral.sh/ruff/rules/django-all-with-model-form/
 - `W001`: https://raw.githubusercontent.com/encode/django-rest-framework/master/rest_framework/checks.py

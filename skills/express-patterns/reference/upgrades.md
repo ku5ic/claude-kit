@@ -6,6 +6,8 @@ A body-parser or path-to-regexp row applies to the version the lockfile resolves
 | --- | --- | --- |
 | body-parser 2.4.0, 1.20.9 | Before them, a request with a `Content-Encoding` and trailing bytes after the compressed body crashes the process (CVE-2026-111181) | A patched body-parser in the lockfile, or `inflate: false` until then |
 | 5.3 | An invalid body-parser `limit`, such as an unparseable string, throws when the parser is created. Before, it turned the size check off (CVE-2026-12590) | A number of bytes or a `bytes` string |
+| 5.3 | Requires `qs` 6.16 and `proxy-addr` 2.0.8, which fix CVE-2026-2391, CVE-2026-82417, CVE-2026-82562, and CVE-2026-90711 | 5.3 or later, with both versions in the lockfile |
+| 5.3 | `res.download()`, `res.attachment()`, and `res.sendFile()` no longer quote a filename that is a valid HTTP token, and `res.redirect()`'s HTML body is a full document | Update tests that assert the header or the body |
 | 5.2 | `res.redirect()` with an undefined argument logs a deprecation warning | A defined URL |
 | path-to-regexp 8.4.0 | Before it, a 5.x route with several wildcards and a param, or sequential optional groups such as `{a}{b}{c}:z`, compiles to a ReDoS-prone regexp (CVE-2026-4923, CVE-2026-4926) | path-to-regexp 8.4.0 or later in the lockfile |
 | 4.21.2, 4.22.3 | path-to-regexp 0.1.12 and 0.1.13 fix ReDoS in routes with two or more params in one segment separated by something other than `.`, such as `/:a-:b-:c` (CVE-2024-52798, CVE-2026-4867) | 4.22.3 or later |

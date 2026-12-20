@@ -44,9 +44,17 @@ Contents: params and validators, errors and callbacks, versions and mounting, ro
 
 `warning`. `error!` raises `Grape::Exceptions::Halt`, a `StandardError`, so `rescue => e` swallows the error response. Rescue `Grape::Exceptions::Halt` first and re-raise it.
 
-## `rescue_from` declared below its routes
+## `rescue_from`, `use`, or `http_basic` declared below a route
 
-`warning`. Since 4.0 it doesn't reach routes declared above it, and neither do `use`, `helpers`, `before`, or `after`. Declare them above the routes they cover.
+`warning`. On 4.0 and 4.1 it skips the routes above it, and so do `before`, `after`, and `helpers`. From 4.2 each reaches every route of its scope. Declare it above the routes, in a namespace that holds only the ones it covers, so every version agrees.
+
+## `http_basic { ... } unless configuration[:public]` in a class body
+
+`failure`. `configuration[:public]` is a placeholder there and always truthy, so the authentication is never declared. Move the condition into a `mounted` block.
+
+## `mount RackApp` under an API with `http_basic`
+
+`failure`. A mounted Rack app is called directly, so the API's authentication, callbacks, and middleware don't run for it. Wrap the app with its own authentication before mounting it.
 
 ## `rescue_from StandardError` before `rescue_from MyError`
 
@@ -70,7 +78,7 @@ Contents: params and validators, errors and callbacks, versions and mounting, ro
 
 ## `version 1.10`
 
-`failure`. Before 4.2, a Float is turned into a String, so `1.10` becomes `"1.1"`. Write `version '1.10'`.
+`failure`. Before 4.2, a Float is turned into a String, so `1.10` becomes `"1.1"`. From 4.2 it raises `ArgumentError`. Write `version '1.10'`.
 
 ## The Grape app first in `Rack::Cascade`
 

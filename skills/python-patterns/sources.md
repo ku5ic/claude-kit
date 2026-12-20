@@ -116,7 +116,7 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/; format: https://docs.astral.sh/ruff/formatter/
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.8, https://docs.astral.sh/ruff/default-rules/; format: https://docs.astral.sh/ruff/formatter/
 - mypy 2.4.1 and `--strict`: https://pypi.org/project/mypy/, https://mypy.readthedocs.io/en/stable/command_line.html
 - pyright 1.1.414: https://github.com/microsoft/pyright/releases, https://raw.githubusercontent.com/microsoft/pyright/main/docs/configuration.md
 - pydeps 3.0.9: https://pypi.org/project/pydeps/

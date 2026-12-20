@@ -137,7 +137,7 @@ Checked: 2026-12-20 against https://www.djangoproject.com/download/ and the rele
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/latest, https://docs.astral.sh/ruff/default-rules/, https://docs.astral.sh/ruff/linter/
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/latest, https://docs.astral.sh/ruff/default-rules/, https://docs.astral.sh/ruff/linter/
 - ruff format: https://docs.astral.sh/ruff/formatter/
 - System checks and `--deploy`: https://docs.djangoproject.com/en/stable/topics/checks/, https://docs.djangoproject.com/en/stable/ref/checks/
 - `makemigrations --check`: https://docs.djangoproject.com/en/stable/ref/django-admin/

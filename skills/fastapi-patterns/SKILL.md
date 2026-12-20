@@ -5,7 +5,7 @@ description: FastAPI and Pydantic v2 patterns for Depends, response models, asyn
 
 # FastAPI patterns
 
-Default assumption: FastAPI 0.165 and Pydantic 2.14, per the FastAPI release notes and the Pydantic changelog. FastAPI 0.165 requires Starlette 1.6 or later.
+Default assumption: FastAPI 0.168 and Pydantic 2.14, per the FastAPI release notes and the Pydantic changelog. FastAPI 0.168 requires Starlette 1.6 or later.
 
 A row applies when the FastAPI, Pydantic, or Starlette version the project pins, in `pyproject.toml`, a requirements file, or the lockfile, is at least the row's version.
 

@@ -5,7 +5,7 @@ description: Grape patterns for params, validators, declared(params), rescue_fro
 
 # Grape patterns
 
-Default assumption: Grape 4.1, on Ruby 3.3.1 or later and ActiveSupport 7.2 or later, per the Grape CHANGELOG. 4.2 is unreleased, and the master README describes its behavior, not 4.1's.
+Default assumption: Grape 4.2, on Ruby 3.3.1, ActiveSupport 8.0, and Rack 3.1 or later, per the Grape CHANGELOG. 3.3 and later are supported.
 
 A row applies when the `grape` version in `Gemfile.lock` is at least the row's version. A Grape API mounted in Rails also follows rails-patterns.
 

@@ -5,7 +5,7 @@ description: Git patterns for Conventional Commits, rebase, reflog recovery, bis
 
 # Git Patterns
 
-Default assumption: Git 2.56 and Conventional Commits 1.0.0, per the Git release notes and the Conventional Commits specification.
+Default assumption: Git 2.56.1 and Conventional Commits 1.0.0, per the Git release notes and the Conventional Commits specification.
 
 A row applies when `git --version` is at least its version. A 3.0 row is scheduled and applies once 3.0 ships.
 

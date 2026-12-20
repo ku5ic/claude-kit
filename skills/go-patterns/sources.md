@@ -15,9 +15,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/?mode=json, and the release notes at https://go.dev/doc/go1.27, https://go.dev/doc/go1.26, https://go.dev/doc/go1.25
+Checked: 2026-12-20 against https://go.dev/doc/devel/release, https://go.dev/dl/?mode=json, and the release notes at https://go.dev/doc/go1.27, https://go.dev/doc/go1.26, https://go.dev/doc/go1.25
 
-- 1.27 (2026-08-19; 1.27.4 and 1.26.11 the supported releases on 2026-11-10): generic methods; `encoding/json` on v2 with `GOEXPERIMENT=nojsonv2`; `uuid`; `stdversion` in `go test`; removed GODEBUG settings.
+- 1.27 (2026-08-19; 1.27.5 and 1.26.12 the supported releases on 2026-12-08): generic methods; `encoding/json` on v2 with `GOEXPERIMENT=nojsonv2`; `uuid`; `stdversion` in `go test`; removed GODEBUG settings.
 - 1.26 (2026-02-10): `new(expr)`; `errors.AsType`; `go fix` modernizers; `T.ArtifactDir`; `ReverseProxy.Director` and PKCS #1 v1.5 encryption deprecated.
 - 1.25 (2025-08-12): `sync.WaitGroup.Go`; `testing/synctest` GA; vet `waitgroup` and `hostport`; the 1.21 to 1.24 nil-check bug fixed.
 
@@ -29,6 +29,7 @@ Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/
 
 ### Claims
 
+- 1.27.5 and 1.26.12 security fixes: https://go.dev/doc/devel/release
 - 1.27 rows (generic methods, json v2, `uuid`, `stdversion` in `go test`, removed GODEBUG settings, timer channels always unbuffered): https://go.dev/doc/go1.27
 - 1.26 rows (`new(expr)`, `errors.AsType`, `go fix`, `ArtifactDir`, `ReverseProxy.Director`, PKCS #1 v1.5, ignored random parameters, `testing/cryptotest`, `url.Parse` colons, 307 redirects, `go mod init`): https://go.dev/doc/go1.26
 - Run `go fix` on each toolchain update, fixes gated by file version: https://go.dev/blog/gofix
@@ -45,7 +46,7 @@ Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/
 
 ### Claims
 
-- `_` discards: https://go.dev/wiki/CodeReviewComments (Handle Errors). errcheck `check-blank` off: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/.golangci.reference.yml
+- `_` discards: https://go.dev/wiki/CodeReviewComments (Handle Errors). errcheck `check-blank` off: https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/.golangci.reference.yml
 - `err ==` and assertions on wrapped errors: https://pkg.go.dev/errors. errorlint: https://github.com/polyfloyd/go-errorlint
 - `%v` against `%w`: https://pkg.go.dev/fmt#Errorf, https://go.dev/blog/go1.13-errors
 - Nil pointer in an `error` interface: https://go.dev/doc/faq (Why is my nil error value not equal to nil?)
@@ -72,7 +73,7 @@ Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/
 - Context values and the `ctx` parameter: https://pkg.go.dev/context
 - Pointer to an interface: https://go.dev/doc/faq
 - Getters, panics inside a package: https://go.dev/doc/effective_go
-- `ST1001`, `ST1003`, `ST1005`, `ST1006`, `ST1016`: https://staticcheck.dev/docs/checks/. revive `indent-error-flow` off by default: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/lint/lintersdb/builder_linter.go
+- `ST1001`, `ST1003`, `ST1005`, `ST1006`, `ST1016`: https://staticcheck.dev/docs/checks/. revive `indent-error-flow` off by default: https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/pkg/lint/lintersdb/builder_linter.go
 
 ## reference/tooling.md
 
@@ -80,8 +81,8 @@ Checked: 2026-12-02 against https://go.dev/doc/devel/release, https://go.dev/dl/
 
 - `go vet` runs all analyzers: https://pkg.go.dev/cmd/vet
 - `go test`'s vet subset: https://pkg.go.dev/cmd/go (Test packages), whose list omits `slog`; `defaultVetFlags` in https://raw.githubusercontent.com/golang/go/go1.27.0/src/cmd/go/internal/test/test.go
-- golangci-lint 2.15.0 and its default linters: https://golangci-lint.run/docs/product/changelog/, https://golangci-lint.run/docs/welcome/quick-start/, https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/lint/lintersdb/builder_linter.go
-- golangci-lint's govet and staticcheck defaults: https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/pkg/golinters/govet/govet.go, https://raw.githubusercontent.com/golangci/golangci-lint/v2.15.0/.golangci.reference.yml
+- golangci-lint 2.16.0 and its default linters: https://golangci-lint.run/docs/product/changelog/, https://golangci-lint.run/docs/welcome/quick-start/, https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/pkg/lint/lintersdb/builder_linter.go
+- golangci-lint's govet and staticcheck defaults: https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/pkg/golinters/govet/govet.go, https://raw.githubusercontent.com/golangci/golangci-lint/v2.16.0/.golangci.reference.yml
 - staticcheck's own defaults: https://staticcheck.dev/docs/configuration/
 - Race detector scope and overhead: https://go.dev/doc/articles/race_detector
 - gofmt, goimports, golangci-lint formatters: https://pkg.go.dev/cmd/gofmt, https://pkg.go.dev/golang.org/x/tools/cmd/goimports, https://golangci-lint.run/docs/formatters/
