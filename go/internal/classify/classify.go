@@ -267,10 +267,10 @@ var xargsValueFlags = []string{"--max-args", "--max-procs", "--max-chars", "--de
 const xargsValueLetters = "nPILdsaEJRS"
 
 // xargsTakesNext is whether xargs option opt takes the next word: a long
-// one by name, a short cluster whose first value-taking letter ends it.
+// one by name or a prefix of it, as GNU reads it, a short cluster whose first value-taking letter ends it.
 func xargsTakesNext(opt string) bool {
 	if strings.HasPrefix(opt, "--") {
-		return slices.Contains(xargsValueFlags, opt)
+		return len(opt) > 2 && slices.ContainsFunc(xargsValueFlags, func(flag string) bool { return strings.HasPrefix(flag, opt) })
 	}
 	i := strings.IndexAny(opt, xargsValueLetters)
 	return i > 0 && i == len(opt)-1
@@ -289,9 +289,9 @@ type Span struct{ From, To int }
 func ExecSpans(words []string) []Span {
 	switch words[0] {
 	case "find":
-		return execSpans(words, func(w string) bool { return w == "-exec" || w == "-execdir" }, []string{";", `\;`, "+"})
+		return execSpans(words, func(w string) bool { return w == "-exec" || w == "-execdir" }, true)
 	case "fd", "fdfind":
-		return execSpans(words, fdExec.MatchString, []string{";", `\;`})
+		return execSpans(words, fdExec.MatchString, false)
 	case "xargs":
 		i := 1
 		for i < len(words) && strings.HasPrefix(words[i], "-") {
@@ -308,17 +308,18 @@ func ExecSpans(words []string) []Span {
 }
 
 // execSpans is each run of words from past one that starts a command to
-// the next of ends, or the last word.
-func execSpans(words []string, starts func(string) bool, ends []string) []Span {
+// the next ; or, with plus, the + after a {}, or to the last word.
+func execSpans(words []string, starts func(string) bool, plus bool) []Span {
 	var spans []Span
 	for i := 1; i < len(words); i++ {
 		if !starts(words[i]) {
 			continue
 		}
 		from := i + 1
-		i = len(words)
-		if n := slices.IndexFunc(words[from:], func(w string) bool { return slices.Contains(ends, w) }); n >= 0 {
-			i = from + n
+		for i = from; i < len(words); i++ {
+			if w := words[i]; w == ";" || w == `\;` || plus && w == "+" && words[i-1] == "{}" {
+				break
+			}
 		}
 		if from < i {
 			spans = append(spans, Span{from, i})
