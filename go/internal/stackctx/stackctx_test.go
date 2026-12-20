@@ -24,7 +24,7 @@ func TestSuggestedSkipsGlobalAndDedupes(t *testing.T) {
 // The required block says the rules are in each skill's references, and names
 // the gate's denial only while the gate is on to deny.
 func TestRequiredBlockStatesTheRulesAndTheGate(t *testing.T) {
-	const references = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers. For kit-rules, read them all as soon as it loads.`
+	const references = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers. For each skill named here, read every one of them as soon as the skill loads, whatever the task.`
 	ctx := Context{Required: []string{"kit-rules", "slop-patterns"}}
 	gated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md.\n" + references + "\n</required-skills>\n"
 	if got := ctx.RequiredBlock(true); got != gated {

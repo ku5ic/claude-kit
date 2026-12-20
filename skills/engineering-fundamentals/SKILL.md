@@ -42,7 +42,7 @@ How to design the test itself is `test-patterns`.
 
 ## Lookups
 
-Loading this skill isn't enough. Before the step a row names, read its file. The rest of this skill's rules live in those files.
+Loading this skill isn't enough. Read every file in this table as soon as this skill loads, because the rest of its rules live in those files. A row names the step its file covers.
 
 | Before | Read |
 | --- | --- |

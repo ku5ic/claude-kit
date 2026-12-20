@@ -267,10 +267,10 @@ func (c Context) RequiredBlock(gated bool) string {
 	return RequiredText("This session's rules are in these skills: " + ToLoad(c.Required, gated))
 }
 
-// RequiredText is a <required-skills> block saying text, then when to read
-// the skills' references.
+// RequiredText is a <required-skills> block saying text, then that every
+// reference of the skills it names is read at load.
 func RequiredText(text string) string {
-	return "\n<required-skills>\n" + text + "\n" + ReadReferences + " For kit-rules, read them all as soon as it loads.\n</required-skills>\n"
+	return "\n<required-skills>\n" + text + "\n" + ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n</required-skills>\n"
 }
 
 // ToLoad names skills and how they load. It names the rules gate's denial

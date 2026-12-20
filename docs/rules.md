@@ -10,6 +10,8 @@ Every skill with references lists them in a "Before | Read" table: an action, th
 
 A pattern skill's first row links every file an ordinary edit needs. From 2026-12-04 to 12-20, main sessions loaded a code pattern skill and then edited a file it covers 31 times. Before that edit they had opened `anti-patterns.md`, whose row plainly matched, 27 times. `practices.md`, behind a row listing topics, came to 17, and `upgrades.md` to 15. The shared row reads 12 KB at the median, and tooling and topic files keep their own rows, so it doesn't bring back what the gate loaded.
 
+**A global skill's references are all read at load.** A pattern skill's files wait for the work they cover, but kit-rules and each `global_skills` skill hold rules for every task. On 2026-12-20 a session read all of kit-rules' files, which its SKILL.md said to read at once, and two of the 16 in slop-patterns and engineering-fundamentals, which said to read each before its step. It had judged that the rest didn't apply, and said so only when the author asked. Pasting the files in with a `cat` line failed, since Claude Code lets a skill's `cat` read only the session's own folders. The author chose wording over a wider gate, so nothing enforces it.
+
 **Hard rules sit in kit-rules' SKILL.md.** After an automatic compaction Claude Code puts back the start of each invoked skill, up to 5,000 tokens (code.claude.com/docs/en/skills). The rules a session must still follow then get one line each there, naming the section that owns it, and `go/e2e/kit_repo_test.go` holds the file to the 5 KB budget.
 
 ## Precedence

@@ -21,11 +21,12 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - Every kit rule is a plain sentence that gives its reason in 12 words or fewer, the hard rules in `skills/kit-rules/SKILL.md` included. This reverses that part of ADR 9. `docs/rules.md` keeps the evidence behind a reason: the numbers, dates, and incidents.
 - A reason is found, never invented. Each came from `docs/rules.md`, an ADR, a commit, an older version of the rule, or the author. Twenty-one had no source, and the author approved a reason for each.
 - Every hook that names a skill says that loading it isn't enough, because the rules are in its reference files (`3da90dda`). In a pattern skill, the files every edit needs share the table's first row (`6a312c1a`).
+- Every reference file of kit-rules and each `global_skills` skill is read as soon as the skill loads, where slop-patterns and engineering-fundamentals had said to read each before its step. The wording asks for it and no gate checks it.
 - `skills-nudge` covers a read only inside the project, and an edit anywhere (`d8f675d2`). This narrows ADR 9, under which any read of a mapped file nudged.
 - A prompt nobody typed, such as a subagent's report, keeps the reply target the last typed prompt set (`8e1fe1c6`).
 
 ## Consequences
 
-- The rules take more of every session's and subagent's context.
+- The rules take more of every session's and subagent's context. The 16 files of slop-patterns and engineering-fundamentals add 35 KB where both are global.
 - A new rule needs a reason someone can trace or the author gives, or it isn't ready to add.
 - Whether the shared row gets `practices.md` and `upgrades.md` read shows only in later sessions, by running the same count again.
