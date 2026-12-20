@@ -25,6 +25,7 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - `skills-nudge` covers a read only inside the project, and an edit anywhere (`d8f675d2`). This narrows ADR 9, under which any read of a mapped file nudged.
 - A prompt nobody typed, such as a subagent's report, keeps the reply target the last typed prompt set (`8e1fe1c6`).
 - A chat claim about code, a version, or a result carries its source (`25f52cc`). `claims.only` limits the claim checker to the kinds of text it lists, so it can run on posts alone.
+- Replies are short because a wall of text loses the reader's attention, which replaces a small working memory as the reason. `skills/kit-rules/reference/output.md` section 5 asks for sentences with one reading, and every prompt repeats its short form.
 
 ## Consequences
 

@@ -13,7 +13,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 
 | Topic | Owner |
 | --- | --- |
-| Reply length, shape, where output goes, writing files with Edit/Write, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
+| Reply length, shape, clear sentences, where output goes, writing files with Edit/Write, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
 | Minimal change, precedent, blast radius, dead code, comments, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |

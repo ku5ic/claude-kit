@@ -8,7 +8,7 @@ user-invocable: false
 
 The hard rules, each owned by the section it names:
 
-- Make the first line of a reply the answer, because the reader has a small working memory: `skills/kit-rules/reference/output.md` section 0.
+- Make the first line of a reply the answer, because the reader's attention can drift before a later line: `skills/kit-rules/reference/output.md` section 0.
 - Check a fact not read this session, or leave it unsaid, because a reader takes every line as checked: `skills/kit-rules/reference/evidence.md` section 1.
 - Never commit or push unasked, because the engineer reviews each step before it's committed: `skills/kit-rules/reference/workflow.md` section 1.
 - Confirm a destructive, dependency, or config change first, because a mistake there is hard to undo: `skills/kit-rules/reference/workflow.md` section 2.

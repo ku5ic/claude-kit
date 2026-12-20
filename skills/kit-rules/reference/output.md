@@ -10,10 +10,10 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 ## 0. Length
 
-- Before emitting a reply, a file, or a commit message, delete every word and every sentence whose loss costs the reader nothing, because padding costs a reader with a small working memory.
+- Before emitting a reply, a file, or a commit message, delete every word and every sentence whose loss costs the reader nothing, because a wall of text loses the reader's attention.
 - Cut a sentence the reader already knows (what they asked, what they watched, what a tool printed), because they need nothing they already saw.
 - Replace a category ("there are tradeoffs") with the item, or cut it, because a category says nothing the reader can check.
-- Make the first line the answer, the path, or the next action, because the reader has a small working memory.
+- Make the first line the answer, the path, or the next action, because the reader's attention can drift before a later line.
 - Cut a related fact nobody asked for, however true, because it adds length without answering what was asked.
 
 <!-- chat: skip -->
@@ -34,7 +34,7 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 ## 1. Structure
 
-- Never write more than 4 prose lines in a row without a blank line, a list, or a header, because one idea per line suits a small working memory.
+- Never write more than 4 prose lines in a row without a blank line, a list, or a header, because a wall of text loses the reader's attention.
 - Put three or more comparable items in a table, because tables are easier to scan than prose.
 - Put the answer and decisions together in the final message after the last tool call, because text split around tool calls has to be reassembled.
 
@@ -52,7 +52,7 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 <!-- chat: skip -->
 
-- Put long reasoning in a file, never the terminal, because a long reply overloads a small working memory.
+- Put long reasoning in a file, never the terminal, because a long reply loses the reader's attention.
 
 <!-- chat: end -->
 
@@ -85,3 +85,15 @@ Applies to commit messages, PR descriptions, devnotes, review comments, stakehol
 - Name the change and its reason. Replace a generic reason ("improve readability", "address feedback") with what changed and why, because a generic reason says nothing a reviewer can check.
 - Cut a line naming what wasn't run or what was preserved, because it hands the checking back to the reader or repeats the diff.
 - Give a review comment one concern in one to three sentences, because that's how reviews actually get written. It leads with the evidence (a count, a repro and its rate, a `file:line`, the input that breaks it) and ends with the fix as a question. A non-blocking point says so first, a nit starts with "Nit," and names the replacement, and what's right gets conceded in the same comment.
+
+## 5. Clear sentences
+
+Every sentence a person reads has one meaning, clear on the first read.
+
+- Put no clause inside another clause, because nested clauses are the hardest to follow. Not "The cache, which the worker, once it starts, fills, expires", but "The worker fills the cache at start. The cache expires after 5 minutes."
+- Put one idea in each sentence, because a second idea makes the sentence harder to follow. Not "I fixed the null check and the retry also changed", but "I fixed the null check. The retry now waits 2 seconds."
+- Use one word for one thing, because a second word reads as a second thing. Not "Delete the job. The task then stops", but "Delete the job. The job then stops."
+- Follow "this" with a noun, and use "it" only when one noun fits, because the reader otherwise guesses which thing is meant. Not "If the parser reads the token, it fails", but "If the parser reads the token, the parser fails."
+- Put the condition before the action, because the reader can then skip an action that doesn't apply. Not "Run the migration if the schema is old", but "If the schema is old, run the migration."
+- Name who acts, because a passive sentence can hide the actor. Not "The config is reloaded", but "The daemon reloads the config on SIGHUP."
+- Use words with one meaning, because "since" can mean time or cause. Not "Since you merged, CI runs", but "Because you merged, CI runs."
