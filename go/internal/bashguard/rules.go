@@ -164,6 +164,7 @@ var commandChecks = map[string]func(*command) error{
 	"pushd": func(c *command) error { c.cd(); return nil },
 	"popd":  func(c *command) error { c.cd(); return nil },
 	"rm":    (*command).rm,
+	"mv":    (*command).mv,
 	"rsync": (*command).rsync,
 	"dd": func(c *command) error {
 		// dd with no of= writes only to stdout, as in dd if=bin skip=N | strings,

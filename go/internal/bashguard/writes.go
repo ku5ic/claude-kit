@@ -181,21 +181,32 @@ func (c *command) inPlaceScript() bool {
 	return false
 }
 
+// homeOrRoot and wholeCwd are the words naming everything in the home
+// directory or on the disk, and everything here or one level up. Whole
+// words only: rm -rf *.log and rm -rf dist/* are asked, not blocked.
+var (
+	homeOrRoot = nameSet("/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "${HOME}/", "$HOME/*", "${HOME}/*")
+	wholeCwd   = nameSet(".", "..", "./", "../", "*")
+)
+
+// mv blocks moving the home directory or the root away; a destination
+// there is fine, and so is moving everything here somewhere else.
+func (c *command) mv() error {
+	if slices.ContainsFunc(sources(c.values()), func(v string) bool { return homeOrRoot[v] }) {
+		return c.block("mv of the home directory or root moves everything in it", "mv-home")
+	}
+	return nil
+}
+
 func (c *command) rm() error {
-	// Whole words only: rm -rf *.log and rm -rf dist/* are asked, not blocked.
 	force, recursive, broad := false, false, false
-	for _, v := range c.values() {
-		switch {
-		case v == "--recursive":
-			force, recursive = true, true
-		case v == "--force":
-			force = true
-		case strings.HasPrefix(v, "--"):
-		case strings.HasPrefix(v, "-"):
-			force = force || strings.ContainsAny(v, "rRfF")
-			recursive = recursive || strings.ContainsAny(v, "rR")
-		case slices.Contains([]string{"/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "${HOME}/", "$HOME/*", "${HOME}/*", ".", "..", "./", "../", "*"}, v):
-			broad = true
+	for _, w := range c.args {
+		recursive = recursive || rmFlag(w.Value, "rR")
+		// What a variable holds counts for the block only: the ask below
+		// reads the words as written, as allScratch does.
+		for _, v := range append(c.st.plainFields(c.st.segs[c.st.at], w), w.Value) {
+			force = force || rmFlag(v, "rRfF")
+			broad = broad || homeOrRoot[v] || wholeCwd[v]
 		}
 	}
 	if force && broad {
@@ -205,6 +216,12 @@ func (c *command) rm() error {
 		c.st.ask("rm -r deletes a directory tree; confirm the path", "rm-recursive")
 	}
 	return nil
+}
+
+// rmFlag is true when v is an rm option holding any of letters, or the long
+// form of one.
+func rmFlag(v, letters string) bool {
+	return shortCluster(v, letters) || v == "--recursive" || v == "--force" && strings.Contains(letters, "f")
 }
 
 // rsync asks when it deletes outside scratch: --del and --delete* in its

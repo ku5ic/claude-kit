@@ -189,6 +189,7 @@ var gitChecks = map[string]func(c *command, args []string, dir string) error{
 	"tag":    func(c *command, args []string, _ string) error { return c.gitDelete("tag", args) },
 	"config": (*command).gitConfig,
 	"add":    (*command).gitAdd,
+	"rm":     (*command).gitRm,
 }
 
 // gitAdd asks before staging a credential file: a commit carries it into
@@ -198,6 +199,18 @@ func (c *command) gitAdd(args []string, _ string) error {
 		return guard.IsSensitive(c.st.cfg, c.st.home, c.st.abs(unquote(p)))
 	}) {
 		c.st.ask("git add stages a credential file, and a commit would carry it into history; confirm it belongs in the repo", "git-add-credential")
+	}
+	return nil
+}
+
+// gitRm blocks git rm -f of the whole tree, which takes uncommitted edits
+// with it; --cached keeps the files, and a dry run removes nothing.
+func (c *command) gitRm(args []string, _ string) error {
+	has := func(long, short string) bool {
+		return slices.ContainsFunc(args, func(a string) bool { return abbrevOf(a, long) || short != "" && shortCluster(a, short) })
+	}
+	if has("--force", "f") && !has("--cached", "") && !has("--dry-run", "n") && slices.ContainsFunc(nonOptions(args), treeWide) {
+		return c.block("git rm -f of the whole tree deletes every tracked file, uncommitted edits included\n"+layout.KV("do", "name the files, or pass --cached to keep them on disk"), "git-tree-discard")
 	}
 	return nil
 }

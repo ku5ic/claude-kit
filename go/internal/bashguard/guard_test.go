@@ -917,8 +917,8 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`S=$(mktemp -d); IFS=/; rm -rf $S`, "ask"},
 		{`S=$(mktemp -d); read S <<< /; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); printf -v S /; rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); declare S=/; rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); f() { S=/; }; f; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); declare S=/; rm -rf "$S"`, "block"},
+		{`S=$(mktemp -d); f() { S=/; }; f; rm -rf "$S"`, "block"},
 		{`S=$(mktemp -d); source ./env.sh; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); . ./env.sh; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; printf -v "$N" /; rm -rf "$S"`, "ask"},
@@ -979,7 +979,7 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`set -e; S=$(mktemp -d); H="$S/../x"; rm -rf "$H"`, "ask"},
 		{`set -e; H="$S/x"; S=$(mktemp -d); rm -rf "$H"`, "ask"},
 		{`set -e; S=$(mktemp -d); H="$S/x"; I="$H/y"; rm -rf "$I"`, "ask"},
-		{`set -e; S=$(mktemp -d); H="$S/x"; H=/; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; H=/; rm -rf "$H"`, "block"},
 		{`set -e; S=$(mktemp -d); H=$S/x; rm -rf "$H"`, "pass"},
 		{`set -e; S=$(mktemp -d); H='$S/x'; rm -rf "$H"`, "ask"},
 		{`set -e; S=$(mktemp -d); H=\$S/x; rm -rf "$H"`, "ask"},
@@ -1220,12 +1220,8 @@ func TestRmRecursiveOnScratchInTheCheckoutPasses(t *testing.T) {
 func wantRm(t *testing.T, cwd, cmd, want string) {
 	t.Helper()
 	r := newSandbox(t).hook("", cwd, strings.ReplaceAll(cmd, "ROOT", filepath.Dir(kitYML)))
-	got := "pass"
-	if strings.Contains(r.Output, `"ask"`) {
-		got = "ask"
-	}
-	if r.Status != 0 || got != want {
-		t.Errorf("status %d, got %s want %s: %s\n%s", r.Status, got, want, cmd, r.Output)
+	if got := r.verdict(); got != want {
+		t.Errorf("got %s want %s: %s\n%s", got, want, cmd, r.Output)
 	}
 }
 

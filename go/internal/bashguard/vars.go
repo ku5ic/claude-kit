@@ -285,29 +285,6 @@ func (st *shellVars) fixedProgram(w Word) bool {
 	return len(values) == 1 && count == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[baseName(values[0])])
 }
 
-// varFields is the fields w may expand to in seg when it is a variable the
-// command assigned itself: the value set before seg, and in a loop every
-// value the loop sets. Nil for any other word, $EDITOR included.
-func (st *shellVars) varFields(seg Segment, w Word) [][]string {
-	m := varRef.FindStringSubmatch(w.Value)
-	if w.literal || m == nil {
-		return nil
-	}
-	name := m[1] + m[2]
-	var values []string
-	if value, ok := st.vars[name]; ok {
-		values = append(values, value)
-	}
-	values = append(values, st.loopVars[seg.loop][name]...)
-	var out [][]string
-	for _, v := range values {
-		if fields := strings.Fields(v); len(fields) > 0 {
-			out = append(out, fields)
-		}
-	}
-	return out
-}
-
 // arithAssign is an assignment operator in an arithmetic expression: =
 // alone or after an operator (+=, <<=), ++, or --, but not ==, !=, <=, >=.
 var arithAssign = regexp.MustCompile(`(?:^|[^=!<>])=(?:[^=]|$)|<<=|>>=|\+\+|--`)
@@ -489,6 +466,3 @@ const varName = `[A-Za-z_][A-Za-z0-9_]*`
 
 // nameRef is $NAME or ${NAME}, its groups the name twice.
 const nameRef = `\$(?:(` + varName + `)|\{(` + varName + `)\})`
-
-// varRef is a word that is one variable and nothing else: $R or ${R}.
-var varRef = regexp.MustCompile(`^` + nameRef + `$`)

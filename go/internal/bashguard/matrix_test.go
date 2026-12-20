@@ -28,7 +28,7 @@ func TestGuardBashParsing(t *testing.T) {
 			`R=ls; repeat 2 do $R -rf ~; R=rm; done`:   "block",
 			`for R (rm) $R -rf ~`:                      "block",
 			`for f (.env) cat $f`:                      "ask",
-			`for a b (rm -rf) $a $b ~`:                 "ask",
+			`for a b (rm -rf) $a $b ~`:                 "block",
 			`for a b in rm -rf; do echo $a $b; done`:   "ask",
 			`() { "$@" } rm -rf ~`:                     "ask",
 			`() { git "$@" } push --force origin main`: "ask",
@@ -718,6 +718,35 @@ func TestGuardBashParsing(t *testing.T) {
 		for _, cmd := range []string{`git restore file.go`, `git checkout main`, `git restore --staged .`, `git checkout -b feat`,
 			`git restore -s main file.go`, `git checkout -- src/a.go`, `git restore ./src`,
 			`git restore --staged -- .`, `git restore . --staged`, `git restore -S -- .`} {
+			probe("pass", cmd)
+		}
+		// git rm -f drops uncommitted edits with the files.
+		for _, cmd := range []string{`git rm -rf .`, `git rm -rf -- .`, `git rm -rf '*'`, `git rm -r --force ':/'`, `git -C sub rm -rf .`} {
+			probe("block", cmd)
+		}
+		for _, cmd := range []string{`git rm -r --cached .`, `git rm -rf --cached .`, `git rm -rfn .`, `git rm -rf --dry-run .`,
+			`git rm -r .`, `git rm -f a.txt`, `git rm -rf docs`} {
+			probe("pass", cmd)
+		}
+		// mv takes the home directory away as rm does; only its sources move.
+		for _, cmd := range []string{`mv ~ /tmp/x`, `mv "$HOME" /tmp/x`, `mv ~/* /tmp/x`, `mv -t /tmp/x ~`, `sudo mv / /tmp/x`} {
+			probe("block", cmd)
+		}
+		// A clean cwd: this one holds a link to a key by now.
+		if verdict := k.hook("", t.TempDir(), `mv * ../new/`).verdict(); verdict != "pass" {
+			t.Errorf("got %s want pass: mv * ../new/", verdict)
+		}
+		for _, cmd := range []string{`mv a.txt ~`, `mv a.txt ~/`, `mv ~/a.txt .`, `mv -t ~ a.txt`} {
+			probe("pass", cmd)
+		}
+		// A flag or target rm gets from a variable counts for the block.
+		for _, cmd := range []string{`F="-rf"; rm $F ~`, `F=-f; rm -r $F .`, `D=~; rm -rf "$D"`, `D=$HOME; rm -rf $D`, `F="-rf ~"; rm $F`,
+			`for d in .; do rm -rf "$d"; done`} {
+			probe("block", cmd)
+		}
+		// Not for the ask, nor when a substitution builds the value.
+		for _, cmd := range []string{`F=$(find . -name "*.log" | head -1); rm -f "$F"`, `F=$(ls -rt | head -1); rm "$F"`,
+			"F=`find . -name x`; rm -f $F", `F="-rf"; S=$(mktemp -d); rm $F "$S"`, `F="-rf"; rm $F dist`, `F="a ."; rm -f "$F"`, `F=-rf; rm '$F' a`} {
 			probe("pass", cmd)
 		}
 		probe("pass", `env`)
