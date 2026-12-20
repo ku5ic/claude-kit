@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/classify"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
@@ -69,6 +70,9 @@ func (c *command) looseCredential(args []Word, dir string) string {
 	list = append(list, "ls-files", "-z", "--full-name", "--others")
 	if !has("f", "--force") {
 		list = append(list, "--exclude-standard")
+		for _, pattern := range c.st.ignoredFirst(top) {
+			list = append(list, "--exclude="+pattern)
+		}
 	}
 	// A failed listing leaves the add to git, which would fail as well.
 	files, _ := git.Paths(dir, append(append(list, "--"), specs...)...)
@@ -78,6 +82,42 @@ func (c *command) looseCredential(args []Word, dir string) string {
 		}
 	}
 	return ""
+}
+
+// ignoredFirst is each line an echo, printf, or heredoc earlier in the
+// command redirects into the .gitignore at top, which git can't read yet.
+func (st *state) ignoredFirst(top string) []string {
+	ignore := fsx.PhysicalPath(filepath.Join(top, ".gitignore"))
+	var texts []string
+	for _, seg := range st.segs[:st.at] {
+		for _, call := range seg.Calls {
+			if slices.ContainsFunc(call.Redirs, func(r Redir) bool { return fsx.PhysicalPath(st.abs(r.Target.Value)) == ignore }) {
+				texts = append(append(texts, printed(call)...), call.Heredocs...)
+			}
+		}
+	}
+	lines := strings.Split(strings.ReplaceAll(strings.Join(texts, "\n"), `\n`, "\n"), "\n")
+	return slices.DeleteFunc(lines, func(line string) bool { return strings.TrimSpace(line) == "" })
+}
+
+// printed is the text an echo writes, its words on one line, or each
+// argument of a printf, whose format can give each a line of its own.
+func printed(call Call) []string {
+	i := lead(call.Words)
+	if i >= len(call.Words) {
+		return nil
+	}
+	args := values(call.Words[i+1:])
+	switch baseName(call.Words[i].Value) {
+	case "echo":
+		for len(args) > 0 && shortCluster(args[0], "neE") {
+			args = args[1:]
+		}
+		return []string{strings.Join(args, " ")}
+	case "printf":
+		return args
+	}
+	return nil
 }
 
 // unmadeRepo is an empty repo standing in for the one a git init earlier in

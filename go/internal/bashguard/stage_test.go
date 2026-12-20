@@ -17,6 +17,15 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 	testutil.Put(t, loose, ".env", "K=1\n")
 	testutil.Put(t, loose, "sub/key.pem", "x\n")
 	testutil.Put(t, loose, "src/a.go", "package a\n")
+	testutil.Put(t, loose, ".gitignore", "dist\n")
+	testutil.Git(t, loose, "add", ".gitignore")
+
+	oneLoose := gitRepo(t, filepath.Join(k.home, "one-loose"), "feat")
+	testutil.Put(t, oneLoose, ".env", "K=1\n")
+	testutil.Put(t, oneLoose, ".gitignore", "dist\n")
+	testutil.Put(t, oneLoose, "src/.gitignore", "tmp\n")
+	testutil.Put(t, oneLoose, "notes.txt", "x\n")
+	testutil.Git(t, oneLoose, "add", ".gitignore", "src", "notes.txt")
 
 	ignored := gitRepo(t, filepath.Join(k.home, "ignored"), "feat")
 	testutil.Put(t, ignored, ".gitignore", ".env\nkeys/\n")
@@ -61,6 +70,23 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 		{unborn, `git init && git add -A`, ".env"},
 		{unborn, `git init -q; git add .`, ".env"},
 		{covered, `git init && git add -A`, ""},
+		// What the command adds to the top .gitignore first counts as ignored,
+		// and only that.
+		{oneLoose, `echo .env >> .gitignore && git add -A`, ""},
+		{oneLoose, `printf '\n.env\n' >> .gitignore; git add .`, ""},
+		{oneLoose, "cat >> .gitignore <<'EOF'\ndist\n.env*\nEOF\ngit add -A", ""},
+		{oneLoose, `cd src && echo .env >> ../.gitignore && git add -A`, ""},
+		{unborn, `git init && echo .env > .gitignore && git add -A`, ""},
+		{oneLoose, `echo dist >> .gitignore && git add -A`, ".env"},
+		{oneLoose, `echo .env >> src/.gitignore && git add -A`, ".env"},
+		{oneLoose, `printf '%s\n' dist .env >> .gitignore && git add -A`, ""},
+		{oneLoose, `echo -e "dist\n.env" >> .gitignore && git add -A`, ""},
+		{oneLoose, `echo "# keep * here" >> .gitignore && git add -A`, ".env"},
+		{oneLoose, `echo dist .env >> .gitignore && git add -A`, ".env"},
+		{oneLoose, `echo .env >> notes.txt && git add -A`, ".env"},
+		{oneLoose, `git add -A && echo .env >> .gitignore`, ".env"},
+		{oneLoose, `echo .env >> .gitignore && git add -Af`, ".env"},
+		{loose, `echo .env >> .gitignore && git add -A`, "sub/key.pem"},
 		{unborn, `git add -A`, ""},
 		{loose, `git add src`, ""},
 		{loose, `git add src/a.go`, ""},
