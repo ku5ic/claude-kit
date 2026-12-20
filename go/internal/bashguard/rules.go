@@ -106,7 +106,7 @@ var destructive = []struct {
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall} {
+	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -304,29 +304,30 @@ func wrapReason(what string) string {
 }
 
 // shellMode reads a shell's arguments: wrap when a -c runs a string, script
-// when an operand names a script file; neither, it reads stdin.
-func shellMode(values []string) (wrap, script bool) {
+// the index of the operand naming a script file, or -1; neither, it reads
+// stdin.
+func shellMode(values []string) (wrap bool, script int) {
 	for i := 0; i < len(values); i++ {
 		v := values[i]
 		switch {
 		case v == "--":
-			return false, i+1 < len(values)
+			return false, indexIf(i+1 < len(values), i+1)
 		case v == "-":
-			return false, false
+			return false, -1
 		case !strings.HasPrefix(v, "-") && !strings.HasPrefix(v, "+"):
-			return false, true
+			return false, i
 		case v == "--rcfile" || v == "--init-file":
 			i++ // its file, not an option
 		case strings.HasPrefix(v, "--"):
 		case v[0] == '-' && strings.Contains(v, "c"):
-			return true, false
+			return true, -1
 		case v[0] == '-' && strings.Contains(v, "s"):
-			return false, false // -s: operands are positional parameters
+			return false, -1 // -s: operands are positional parameters
 		case strings.ContainsAny(v[len(v)-1:], "oO"):
 			i++ // -o pipefail, +O extglob: the option's name
 		}
 	}
-	return false, false
+	return false, -1
 }
 
 func (c *command) chmod() error {

@@ -268,6 +268,8 @@ func rsyncArgs(args []Word) (ops []Word, deletes, removesSources, late bool) {
 	return ops, deletes, removesSources, late
 }
 
+var linkers = nameSet("ln")
+
 // linksBefore is true when an ln in the command can run before or beside
 // segment at. A link it makes isn't on disk yet for scratchTarget to
 // follow. A segment in a loop, a function body, a branch that may not run,
@@ -278,10 +280,7 @@ func (st *state) linksBefore(at int) bool {
 		if i > at && !anywhere {
 			break
 		}
-		if slices.ContainsFunc(seg.Calls, func(call Call) bool {
-			j := lead(call.Words)
-			return j < len(call.Words) && baseName(call.Words[j].Value) == "ln"
-		}) {
+		if runsAny(seg.Calls, linkers) {
 			return true
 		}
 	}

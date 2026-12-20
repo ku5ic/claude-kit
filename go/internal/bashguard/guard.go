@@ -209,6 +209,71 @@ var interpreters = func() map[string]bool {
 	return m
 }()
 
+// interprets is whether name runs a script given to it.
+func interprets(name string) bool { return interpreters[name] || strings.HasPrefix(name, "python") }
+
+// fetchers download what they print.
+var fetchers = nameSet("curl", "wget")
+
+// fetchedCode blocks an interpreter reading what a fetcher downloads.
+const fetchedCode = "piping network content into an interpreter"
+
+// runsDownload blocks an interpreter, source, or . whose script is a
+// download in a process substitution, bash <(curl x), or, with no script,
+// whose input is one, bash < <(curl x).
+func (c *command) runsDownload() error {
+	if !interprets(c.name) && c.name != "source" && c.name != "." {
+		return nil
+	}
+	files := c.inputs
+	switch script, inline := c.script(); {
+	case inline:
+		return nil
+	case script != "":
+		files = []string{script}
+	}
+	if slices.ContainsFunc(files, c.st.fetches) {
+		return c.block(fetchedCode, "pipe-to-shell")
+	}
+	return nil
+}
+
+// inlineCode is an option giving an interpreter its code or module in
+// place of a script: python -c and -m, node, perl, and ruby -e.
+var inlineCode = regexp.MustCompile(`^-[A-Za-z]*[cemE]`)
+
+// script is the source of the word naming the file an interpreter runs, ""
+// for none, or inline when its code comes from an option.
+func (c *command) script() (raw string, inline bool) {
+	if runsC(c.name) {
+		wrap, at := shellMode(c.values())
+		if at < 0 {
+			return "", wrap
+		}
+		return c.args[at].Raw, false
+	}
+	for _, w := range c.args {
+		switch {
+		case inlineCode.MatchString(w.Value):
+			return "", true
+		case !strings.HasPrefix(w.Value, "-"):
+			return w.Raw, false
+		}
+	}
+	return "", false
+}
+
+// fetches is whether word is a process substitution, <(...) or zsh's
+// =(...), that runs a fetcher.
+func (st *state) fetches(word string) bool {
+	if !strings.HasPrefix(word, "<(") && !strings.HasPrefix(word, "=(") {
+		return false
+	}
+	return slices.ContainsFunc(Segments(strings.TrimSuffix(word[2:], ")"), st.h.Shell), func(seg Segment) bool {
+		return runsAny(seg.Calls, fetchers)
+	})
+}
+
 // pipeToShell blocks a download piped into an interpreter later in the
 // same pipeline (curl x | sh, wget -O- x | tee log | sudo bash), and any
 // other output piped into a shell reading stdin (echo ls | bash), a -c by
@@ -228,7 +293,7 @@ func (st *state) pipeToShell(seg Segment) error {
 		if err := st.pipedInto(call, start, fetched, fed, heredoc); err != nil {
 			return err
 		}
-		fetched = fetched || name == "curl" || name == "wget"
+		fetched = fetched || fetchers[name]
 		fed = fed || !catsHeredoc(name, words[1:], call.Heredocs)
 	}
 	return nil
@@ -241,8 +306,8 @@ func (st *state) pipeToShell(seg Segment) error {
 func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) error {
 	words := call.Words[start:]
 	name := baseName(words[0].Value)
-	if fetched && (interpreters[name] || strings.HasPrefix(name, "python") || rootShell(call.Words[:start+1])) {
-		return st.h.Block("piping network content into an interpreter", "pipe-to-shell")
+	if fetched && (interprets(name) || rootShell(call.Words[:start+1])) {
+		return st.h.Block(fetchedCode, "pipe-to-shell")
 	}
 	if fed && startsRootShell(call.Words) {
 		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
@@ -251,7 +316,7 @@ func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) err
 		return nil
 	}
 	shell := command{args: words[1:]}
-	if wrap, script := shellMode(shell.values()); !wrap && !script {
+	if wrap, script := shellMode(shell.values()); !wrap && script < 0 {
 		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	return nil
