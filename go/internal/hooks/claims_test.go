@@ -451,6 +451,55 @@ func TestVerifyClaimsRunsOnlyAfterTheCheapGuards(t *testing.T) {
 	}
 }
 
+// claims.only picks the kinds of text that get checked, and empty is every
+// kind.
+func TestClaimsOnlyPicksWhatIsChecked(t *testing.T) {
+	t.Parallel()
+	texts := []struct {
+		name, kind string
+		call       func(k *sandbox) result
+	}{
+		{"a plan", "plan", func(k *sandbox) result {
+			return k.run("verify-claims", toolCall("ExitPlanMode", map[string]any{"plan": claim, "planFilePath": "/p/plan-x.md"}))
+		}},
+		{"a subagent's closing message", "report", func(k *sandbox) result {
+			return k.run("verify-claims", subagentStop("a1", claim, false))
+		}},
+		{"a subagent's hand-back", "report", func(k *sandbox) result {
+			return k.run("verify-claims", handback("a1", claim))
+		}},
+		{"a scratch report", "scratch", func(k *sandbox) result {
+			return k.run("verify-claims", toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "explore-x.md"), "content": claim}))
+		}},
+		{"a connector post", "post", func(k *sandbox) result {
+			return k.run("verify-claims", toolCall("mcp__chat__send_message", map[string]any{"text": claim}))
+		}},
+		{"a gh post", "post", func(k *sandbox) result {
+			return k.run("check-post", toolCall("Bash", map[string]any{"command": "gh"}), claim, "gh pr comment --body")
+		}},
+	}
+	for _, only := range []string{"", "plan", "report", "scratch", "post"} {
+		for _, text := range texts {
+			t.Run(fmt.Sprintf("%s with only [%s]", text.name, only), func(t *testing.T) {
+				t.Parallel()
+				k := newSandbox(t)
+				calls := k.verifier(fmt.Sprintf("  only: [%s]\n", only), claim)
+				r := text.call(k)
+				want := 0
+				if only == "" || only == text.kind {
+					want = 1
+					r.Has(t, "git log -S Foo")
+				} else {
+					r.Lacks(t, "git log -S Foo")
+				}
+				if got := len(testutil.Calls(t, calls)); got != want {
+					t.Errorf("verifier ran %d times, want %d", got, want)
+				}
+			})
+		}
+	}
+}
+
 // One send-back lets through the next text to the same destination, its
 // rewrite, and nothing else: a post elsewhere is checked, and a send-back
 // that didn't take (claims shadowed) passes nothing on.

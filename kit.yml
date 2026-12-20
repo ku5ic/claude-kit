@@ -69,13 +69,16 @@ sanitize_skip: ["*.po", "*.pot", "*.svg", "*.html.j2", "*.j2", "*.jinja", "*.jin
 # checks what they don't cover with read-only tools. model and budget_usd
 # are passed to it, timeout is its limit in seconds (0 turns it off, and the
 # strict preset turns it on), and allow names more connector tools it may
-# call; a write tool is never let through.
+# call; a write tool is never let through. only names the kinds of text to
+# check, as size_budgets names them: plan, report, scratch, post. Empty
+# checks all four.
 # command replaces the claude call.
 claims:
   model: haiku
   timeout: 0
   budget_usd: 1
   allow: []
+  only: []
 
 # The prose words, fenced code excluded, a deliverable of each kind aims at;
 # check-size (go/internal/hooks/size.go) sends it back, once per text, past

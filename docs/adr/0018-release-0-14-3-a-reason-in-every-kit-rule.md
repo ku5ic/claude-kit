@@ -24,6 +24,7 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - Every reference file of kit-rules and each `global_skills` skill is read as soon as the skill loads, where slop-patterns and engineering-fundamentals had said to read each before its step. The wording asks for it and no gate checks it.
 - `skills-nudge` covers a read only inside the project, and an edit anywhere (`d8f675d2`). This narrows ADR 9, under which any read of a mapped file nudged.
 - A prompt nobody typed, such as a subagent's report, keeps the reply target the last typed prompt set (`8e1fe1c6`).
+- A chat claim about code, a version, or a result carries its source (`25f52cc`). `claims.only` limits the claim checker to the kinds of text it lists, so it can run on posts alone.
 
 ## Consequences
 
