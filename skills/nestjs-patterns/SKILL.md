@@ -5,7 +5,7 @@ description: NestJS patterns for DI scopes, validation pipes, the request lifecy
 
 # NestJS patterns
 
-Default assumption: NestJS 12.6, per the NestJS releases on GitHub.
+Default assumption: NestJS 12.7, per the NestJS releases on GitHub.
 
 A row applies when the `@nestjs/core` version in the project's `package.json` and lockfile is at least its version, and a satellite package's row when that package is. 12 is `latest` on npm and 11 is `legacy`. 12 runs on Node 20.19 or 22.12 and later, not 21. TypeScript itself is typescript-patterns, and Express is express-patterns.
 

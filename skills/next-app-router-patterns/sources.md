@@ -14,15 +14,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/-/package/next/dist-tags, https://nextjs.org/blog/next-16-4, https://nextjs.org/blog/next-16-3, https://nextjs.org/docs/app/guides/upgrading/version-16
+Checked: 2026-12-20 against https://registry.npmjs.org/-/package/next/dist-tags, https://nextjs.org/blog/next-16-4, https://nextjs.org/blog/next-16-3, https://nextjs.org/docs/app/guides/upgrading/version-16
 
-- 16.5 (2026-12-02): `latest` on npm. Turbopack's garbage collector on by default; no deprecation or removal. https://nextjs.org/blog/next-16-5
-- 16.4 (2026-10-06, latest 16.4.6; 16.5.0-rc.0 on the `rc` tag, 15.5.29 on `backport`): Cache Components recommended for every app and the `create-next-app` default; `ensureStatic`, `navigation()`, `prefetch()`; `next analyze export`.
+- 16.5 (2026-12-02, latest 16.5.3 on 2026-12-17): `latest` on npm, with the security release in 16.5.2. Next.js 15 gets security fixes until 2027-01-31. Turbopack's garbage collector on by default; no deprecation or removal. https://nextjs.org/blog/next-16-5
+- 16.4 (2026-10-06, last 16.4.6): Cache Components recommended for every app and the `create-next-app` default; `ensureStatic`, `navigation()`, `prefetch()`; `next analyze export`.
 - 16.3 (2026-08-03): Instant Navigations and `instant`, `retry` stable in `error.tsx`, TypeScript 7 type checking. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 
-- 16.4.6 latest: https://registry.npmjs.org/-/package/next/dist-tags
+- 16.5.3 latest: https://registry.npmjs.org/-/package/next/dist-tags
 - `cacheComponents` and the previous model: https://nextjs.org/docs/app/api-reference/config/next-config-js/cacheComponents, https://nextjs.org/docs/app/guides/caching-without-cache-components
 - Row gating: the Version lines in `skills/meta-skill/reference/pattern-skill-content.md`. Pages Router out of scope, react-patterns on top: kit choice, 909e23e9
 
@@ -30,6 +30,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/next/dist-tags,
 
 ### Claims
 
+- 16.5.2 and 15.5.31: https://nextjs.org/blog/december-2026-security-release. webpack removed in 17: https://nextjs.org/blog/deprecating-webpack-support-as-nextjs-moves-to-turbopack. Next.js 15 support: https://nextjs.org/support-policy
 - 16.4 rows: https://nextjs.org/blog/next-16-4, https://nextjs.org/docs/app/getting-started/caching
 - 16.3 rows (`retry`, `instant`): https://nextjs.org/blog/next-16-3, https://nextjs.org/docs/app/api-reference/file-conventions/error
 - 16.0 rows: https://nextjs.org/docs/app/guides/upgrading/version-16, https://nextjs.org/blog/next-16, https://nextjs.org/docs/app/api-reference/functions/revalidateTag, https://nextjs.org/docs/app/guides/migrating-to-cache-components, https://nextjs.org/docs/app/api-reference/components/image
@@ -55,7 +56,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/next/dist-tags,
 - `redirect` and `notFound` in `try`: https://nextjs.org/docs/app/api-reference/functions/redirect, https://nextjs.org/docs/app/api-reference/functions/not-found
 - Route Handlers from Server Components: https://nextjs.org/docs/app/guides/production-checklist
 - Data Access Layer: https://nextjs.org/docs/app/guides/data-security
-- `no-img-element`: https://nextjs.org/docs/messages/no-img-element, https://raw.githubusercontent.com/vercel/next.js/v16.4.6/packages/eslint-plugin-next/src/index.ts
+- `no-img-element`: https://nextjs.org/docs/messages/no-img-element, https://raw.githubusercontent.com/vercel/next.js/v16.5.3/packages/eslint-plugin-next/src/index.ts
 - `ssr: false` in Server Components: https://nextjs.org/docs/app/guides/lazy-loading
 
 ## reference/practices.md
@@ -125,7 +126,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/next/dist-tags,
 
 ### Claims
 
-- eslint-config-next 16.4.6 and `core-web-vitals`: https://registry.npmjs.org/eslint-config-next/latest, https://raw.githubusercontent.com/vercel/next.js/v16.4.6/packages/eslint-plugin-next/src/index.ts, https://nextjs.org/docs/app/api-reference/config/eslint
-- `next build` checks: https://raw.githubusercontent.com/vercel/next.js/v16.4.6/crates/next-custom-transforms/src/transforms/react_server_components.rs, https://raw.githubusercontent.com/vercel/next.js/v16.4.6/crates/next-custom-transforms/src/transforms/server_actions.rs, https://nextjs.org/docs/messages/slot-missing-default, https://nextjs.org/docs/app/api-reference/cli/next
+- eslint-config-next 16.5.3 and `core-web-vitals`: https://registry.npmjs.org/eslint-config-next/latest, https://raw.githubusercontent.com/vercel/next.js/v16.5.3/packages/eslint-plugin-next/src/index.ts, https://nextjs.org/docs/app/api-reference/config/eslint
+- `next build` checks: https://raw.githubusercontent.com/vercel/next.js/v16.5.3/crates/next-custom-transforms/src/transforms/react_server_components.rs, https://raw.githubusercontent.com/vercel/next.js/v16.5.3/crates/next-custom-transforms/src/transforms/server_actions.rs, https://nextjs.org/docs/messages/slot-missing-default, https://nextjs.org/docs/app/api-reference/cli/next
 - TypeScript in `next build`, `next typegen`, `typedRoutes`: https://nextjs.org/docs/app/api-reference/config/next-config-js/useTypeScriptCli, https://nextjs.org/docs/app/api-reference/config/typescript
-- `next analyze`, @next/bundle-analyzer 16.4.6: https://nextjs.org/docs/app/guides/package-bundling, https://registry.npmjs.org/@next/bundle-analyzer/latest
+- `next analyze`, @next/bundle-analyzer 16.5.3: https://nextjs.org/docs/app/guides/package-bundling, https://registry.npmjs.org/@next/bundle-analyzer/latest

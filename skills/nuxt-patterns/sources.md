@@ -14,15 +14,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/-/package/nuxt/dist-tags, https://nuxt.com/blog/v4-7, https://nuxt.com/blog/v4-6, https://github.com/nuxt/nuxt/releases/tag/v4.6.4, https://nuxt.com/docs/4.x/getting-started/upgrade
+Checked: 2026-12-20 against https://registry.npmjs.org/-/package/nuxt/dist-tags, https://nuxt.com/blog/v4-7, https://nuxt.com/blog/v4-6, https://github.com/nuxt/nuxt/releases/tag/v4.6.4, https://nuxt.com/docs/4.x/getting-started/upgrade
 
-- 4.7 (2026-11-23, latest 4.7.0): opt-in Nitro v3, Vue 3.5.46 minimum, validated `runtimeConfig`, `typescript.typeCheck`. No Nuxt 5 prerelease yet; 5.x is scheduled for Q4 2026.
+- 4.7 (2026-11-23, latest 4.7.1 on 2026-11-30): opt-in Nitro v3, Vue 3.5.46 minimum, validated `runtimeConfig`, `typescript.typeCheck`. Nuxt 5.0.0-alpha.0 shipped 2026-12-15, with no stable release.
 - 4.6 (2026-10-05, 4.6.4 on 2026-11-02): Node 22.22.3 or later, `nuxt/server`, `serialize: false`; 4.6.4 caches only `GET` and `HEAD` in route rules. 4.5.1 (2026-07-27) fixed case-sensitive route rules and a cached payload leak.
 - 4.0 (2025-07-15): `app/` directory, shared data keys, shallow `data`, `undefined` defaults, removed `window.__NUXT__`, Unhead v2, TypeScript project split. Nuxt 3 reached end of life on 2026-07-31.
 
 ### Claims
 
-- 4.7.0 latest: https://registry.npmjs.org/-/package/nuxt/dist-tags
+- 4.7.1 latest, 5.0.0-alpha.0: https://github.com/nuxt/nuxt/releases/tag/v5.0.0-alpha.0, https://registry.npmjs.org/-/package/nuxt/dist-tags
 - Nuxt 3 end of life: https://nuxt.com/docs/4.x/community/roadmap
 - Row gating, vue-patterns on top: kit choice, 9786c284
 
@@ -30,6 +30,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/nuxt/dist-tags,
 
 ### Claims
 
+- 4.7 route rule advisories: https://github.com/nuxt/nuxt/security/advisories/GHSA-vrh2-cfcx-c3fg, https://github.com/nuxt/nuxt/security/advisories/GHSA-jxc9-w3j6-pwp2
 - 4.7 rows: https://nuxt.com/blog/v4-7, https://github.com/nuxt/nuxt/releases/tag/v4.7.0
 - 4.6.4 route rules: https://github.com/nuxt/nuxt/releases/tag/v4.6.4
 - 4.6 Node and CLI: https://nuxt.com/blog/v4-6

@@ -5,7 +5,7 @@ description: Mermaid patterns for flowchart, sequence, state, class, ER, and cha
 
 # Mermaid patterns
 
-Default assumption: Mermaid 12.4 and mermaid-cli 12.2, per the Mermaid changelog and the mermaid-cli releases.
+Default assumption: Mermaid 13.0 and mermaid-cli 12.2, per the Mermaid releases and the mermaid-cli releases. mermaid-cli 12.2 still renders with Mermaid 12, so `mmdc` doesn't show what a viewer on 13 draws.
 
 A row applies when the Mermaid that renders the diagram, in the viewer or under `mmdc`, is at least its version. `mmdc --version` prints the CLI's version, not Mermaid's; read Mermaid's from the `version` in its `node_modules/mermaid/package.json`.
 

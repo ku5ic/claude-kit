@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 4.7 | Security fix: a repeated or encoded leading slash bypassed route rules on catch-all pages (GHSA-vrh2-cfcx-c3fg), and a page's route rules didn't cover its `_payload.json` (GHSA-jxc9-w3j6-pwp2). Nuxt 3 gets no fix | 4.7 or later; never let a route rule be the only access check |
 | 4.7 | Nitro v3 is opt-in by adding `nitro` to dependencies, behind the default `nitroLegacy` layer; under v3, `/blog/*` also matches nested paths, multi-wildcard rules error, and server imports must be in the project's `package.json` | Test Nitro v3 with `nitroLegacy: false` before relying on it, and add every server dependency to `package.json` |
 | 4.7 | Vue must be at least 3.5.46 | Raise `vue` with `nuxt` |
 | 4.7 | `<NuxtClientFallback>` is deprecated, and `@nuxt/rspack-builder` is replaced by `@nuxt/rsbuild-builder` | `<NuxtErrorBoundary retry-on-client>`, and `@nuxt/rsbuild-builder` |

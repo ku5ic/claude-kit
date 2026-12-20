@@ -2,6 +2,15 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 13.0 | `mermaid.mermaidAPI` is removed, config is frozen after `initialize()`, and `render()` ignores its container argument and only throws on an error | `mermaid.initialize`, `render`, `parse`, and `run`; per-call config as `render(id, text, { config })` |
+| 13.0 | ELK, tidy-tree, hand-drawn, icons, math, interactions, and HTML labels are separate packages. Without the package the chart still renders, with a warning and a built-in fallback | `mermaid.registerPlugins([...])`, or `@mermaid-js/mermaid-max` for most of them at once |
+| 13.0 | ELK isn't the default layout, and `layout: elk` without `@mermaid-js/layout-elk` falls back to `layered` | Register the package where a chart depends on ELK |
+| 13.0 | `default` and `dark` are new themes, every diagram type draws in `default`, and `look` is ignored | `theme: classic` or `theme: classic-dark` for the 12.x colors |
+| 13.0 | The default flowchart edge curve is `rounded`, not `basis` | `flowchart.curve: 'basis'` for smooth curves |
+| 13.0 | An HTML tag past the basic inline set, such as `<div>` or `<table>`, renders as text, and `<img>` is off | `<b>`, `<i>`, `<br>`, and links in labels; `imageLabels: true` in `mermaid.initialize` for images |
+| 13.0 | `themeCSS` and `dompurifyConfig` are removed, and `securityLevel` `sandbox` and `antiscript` map to `strict` with a warning | `strict`, or the new `stricter`, which allows relative links only |
+| 13.0 | Imported from npm, Mermaid no longer renders `.mermaid` elements on page load; the CDN builds still do | `mermaid.run()`, or `startOnLoad: true` |
+| 13.0 | Native ESM on Node.js 20 or later and ES2022 browsers; the tiny build is gone | `@mermaid-js/mermaid-base` with the diagram packages a page needs |
 | 12.4 | `agentflow` is the keyword, and `agentflow-beta` stays as an alias | `agentflow` |
 | 12.3 | A flowchart edge ID may no longer contain `[ ] ( ) { } \|` | Rename the edge ID without them |
 | 12.3 | The legacy ER renderer is removed | None |
@@ -16,7 +25,6 @@
 | 11.16.1 | `mermaidAPI.setConfig()` is deprecated and has no effect | `mermaid.initialize` |
 | 11.15 | In a state diagram, a single `%` no longer starts a comment | `%%` |
 | 11.14 | Internal element IDs (nodes, edges, markers, clusters) are prefixed with the diagram's SVG id, so an exact selector such as `#arrowhead` stops matching | `[id$="-arrowhead"]` in custom CSS or JS |
-| 11.13 | The default flowchart edge curve is `rounded`, not `basis` | `flowchart.curve: 'basis'` for smooth curves |
 | 11.13 | `flowchart.htmlLabels` is deprecated | The root-level `htmlLabels` |
 | 11.13 | A plain flowchart label wraps on its own, `\n` breaks a line, and text that looks like markdown ("1.", "- x") stays plain | Markdown in double quotes and backticks: ``id["`_markdown_ **text**`"]`` |
 | 11.10 | `xychart`, `block`, and `sankey` drop the `-beta` suffix | The keyword without `-beta` |

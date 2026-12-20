@@ -5,7 +5,7 @@ description: PHP patterns for strict comparison, unsafe input, sessions, passwor
 
 # PHP patterns
 
-Default assumption: PHP 8.6, per the PHP supported versions page. 8.6, 8.5, and 8.4 have active support, and 8.3 and 8.2 security fixes only, 8.2 until 2026-12-31.
+Default assumption: PHP 8.6, per the PHP supported versions page. 8.6 and 8.5 have active support, 8.4 only until 2026-12-31. 8.3 gets security fixes only, and 8.2's end on 2026-12-31.
 
 A row applies when the project's `require.php` in `composer.json` allows only versions at or above it.
 

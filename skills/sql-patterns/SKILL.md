@@ -5,7 +5,7 @@ description: SQL on PostgreSQL, MySQL, and SQLite, with NULLs, injection, upsert
 
 # SQL patterns
 
-Default assumption: PostgreSQL 19, per the PostgreSQL versioning policy; MySQL 8.4 LTS and 9.7 LTS, per the MySQL release notes; SQLite 3.54, per the SQLite release log. PostgreSQL 15 to 18 are still supported, and MySQL 8.0 reached end of life in April 2026.
+Default assumption: PostgreSQL 19, per the PostgreSQL versioning policy; MySQL 8.4 LTS and 9.7 LTS, per the MySQL release notes; SQLite 3.55, per the SQLite release log. PostgreSQL 15 to 18 are still supported, and MySQL 8.0 reached end of life in April 2026.
 
 An entry with no engine name holds on all three engines. An entry or row named for an engine applies to that engine only, at or above its version. Code that builds SQL in an application language also follows that language's pattern skill.
 

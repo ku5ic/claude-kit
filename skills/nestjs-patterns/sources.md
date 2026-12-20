@@ -16,21 +16,22 @@ docs.nestjs.com renders in the browser, so its quotes were checked against the d
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/@nestjs/core, https://github.com/nestjs/nest/releases
+Checked: 2026-12-20 against https://registry.npmjs.org/@nestjs/core, https://github.com/nestjs/nest/releases
 
-- 12.6.3 (2026-11-26): `latest`. 12.0.0 shipped 2026-08-27, ESM-only, on Node 20.19 or 22.12 and later, not 21. 12.1 added `useSecurityHeaders()` and `enableCsrfProtection()`, and 12.5 a batch of default limits and advisory fixes.
-- 11.2.12 (2026-11-25): `legacy`, still patched. 11.0.0 shipped 2025-01-16 on npm, with Express 5 and Fastify 5.
+- 12.7.3 (2026-12-18): `latest`. 12.7.0 (2026-12-15) tightened file, array, and guard defaults. 12.0.0 shipped 2026-08-27, ESM-only, on Node 20.19 or 22.12 and later, not 21. 12.1 added `useSecurityHeaders()` and `enableCsrfProtection()`, and 12.5 a batch of default limits and advisory fixes.
+- 11.2.14 (2026-12-16): `legacy`, still patched. 11.0.0 shipped 2025-01-16 on npm, with Express 5 and Fastify 5.
 - The GitHub releases API answered 403, so the release pages stand in for it. No support or LTS policy page was found.
 
 ### Claims
 
-- 12.6 default, `legacy`, Node: https://registry.npmjs.org/@nestjs/core, https://docs.nestjs.com/migration-guide
+- 12.7 default, `legacy`, Node: https://registry.npmjs.org/@nestjs/core, https://docs.nestjs.com/migration-guide
 - Row gating, TypeScript and Express left to their skills: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
 
 ## reference/upgrades.md
 
 ### Claims
 
+- 12.7.3, 12.7, 11.2.13: https://github.com/nestjs/nest/releases/tag/v12.7.3, https://github.com/nestjs/nest/releases/tag/v12.7.0, https://github.com/nestjs/nest/releases/tag/v11.2.13
 - 12.6.3, 12.6.1, 12.6, 12.5, 12.2, 12.1.3, 12.1, 12.0.2: https://github.com/nestjs/nest/releases/tag/v12.6.3, https://github.com/nestjs/nest/releases/tag/v12.6.1, https://github.com/nestjs/nest/releases/tag/v12.6.0, https://github.com/nestjs/nest/releases/tag/v12.5.0, https://github.com/nestjs/nest/releases/tag/v12.2.0, https://github.com/nestjs/nest/releases/tag/v12.1.3, https://github.com/nestjs/nest/releases/tag/v12.1.0, https://github.com/nestjs/nest/releases/tag/v12.0.2
 - Advisories: https://github.com/nestjs/nest/security/advisories/GHSA-c8fr-c7pf-58pf, https://github.com/nestjs/nest/security/advisories/GHSA-9c5c-9qcx-q35q, https://github.com/nestjs/nest/security/advisories/GHSA-c987-fv5x-hmpg, https://github.com/nestjs/nest/security/advisories/GHSA-fvjq-6m4v-mw3m
 - 12.1 security headers and CSRF: https://docs.nestjs.com/security/helmet and https://docs.nestjs.com/security/csrf

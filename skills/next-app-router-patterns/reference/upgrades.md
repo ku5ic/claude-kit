@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 16.5.2, 15.5.31 | Security release of 2026-12-15, with five high-severity fixes: credentials disclosed through Server Action redirects, a `distDir` served as static files, and denial of service in streaming `GET` handlers and Image Optimization. 16.4 and earlier 16.x get no patch | 16.5.2 or later, or 15.5.31 or later on 15 |
 | 16.4 | Cache Components is recommended for every app, on by default in new `create-next-app` apps, and slated to become the default in 17 | Plan the move to `cacheComponents: true` with `partialPrefetching: true` (`next-config.md`) |
 | 16.3 | `retry` is stable in `error.tsx`, after `unstable_retry` in 16.2 | `retry()` to re-fetch and re-render; `reset()` only clears the error state (`segment-files.md`) |
 | 16.3 | `export const instant` opts a route into Instant Navigations, and `instant = false` allows a blocking route | Set `instant = false` on a route that must block |
@@ -9,7 +10,7 @@
 | 16.0 | `revalidateTag(tag)` with one argument is deprecated and a TypeScript error; `updateTag` and `refresh` are new, Server Actions only | `revalidateTag(tag, "max")`, `updateTag(tag)` for read-your-writes, `refresh()` for uncached data |
 | 16.0 | `middleware` is renamed `proxy`, and Proxy runs on Node.js only | Rename with `npx @next/codemod@canary middleware-to-proxy .`; keep `middleware.ts` only where the Edge runtime is needed |
 | 16.0 | Cache Components replaces `experimental.dynamicIO`, `experimental.useCache`, and the PPR flags; `cacheLife` and `cacheTag` drop the `unstable_` prefix; a segment exporting `dynamic`, `revalidate`, `fetchCache`, `dynamicParams`, or `runtime` fails the build with it on | Top-level `cacheComponents`, `cacheLife`, `cacheTag`, and no route segment config but `instant` |
-| 16.0 | Turbopack is the default for `next dev` and `next build`, and a custom `webpack` config fails the build | Move the config to top-level `turbopack`, or pass `--webpack` |
+| 16.0 | Turbopack is the default for `next dev` and `next build`, and a custom `webpack` config fails the build | Move the config to top-level `turbopack`. `--webpack` buys time only on 16, since 17, due in early 2027, removes webpack |
 | 16.0 | Every parallel route slot needs a `default.js`, or the build fails | Add `default.tsx` to each slot, returning `notFound()` where the slot has no fallback |
 | 16.0 | `next lint` and the `eslint` config option are removed, and `next build` no longer lints | `eslint .` with `eslint-config-next` in a flat config (`tooling.md`) |
 | 16.0 | `serverRuntimeConfig`, `publicRuntimeConfig`, AMP, and `unstable_rootParams` are removed | Environment variables in place of runtime config |

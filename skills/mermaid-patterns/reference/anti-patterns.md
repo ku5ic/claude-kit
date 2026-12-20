@@ -108,7 +108,7 @@ classDef dashed stroke-dasharray: 5\,5
 
 ## A flowchart over 500 edges or a diagram over 50000 characters
 
-`failure`. `maxEdges` defaults to 500 and `maxTextSize` to 50000, and both are secure keys, so frontmatter can't raise them. Only the site's `mermaid.initialize` can.
+`failure`. `maxEdges` defaults to 500, from 13 to 5,000, and `maxTextSize` to 50000. Both are secure keys, so frontmatter can't raise them. Only the site's `mermaid.initialize` can.
 
 ## `themeVariables` on a theme other than `base`
 
@@ -120,11 +120,11 @@ classDef dashed stroke-dasharray: 5\,5
 
 ## `securityLevel: loose` or `antiscript` on a site that renders untrusted diagrams
 
-`failure`. Both allow HTML tags in labels (`antiscript` removes only script elements) and enable click handlers. Keep the default `strict`, which encodes tags and disables clicks, or use `sandbox`, which renders in a sandboxed iframe.
+`failure`. Both allow HTML tags in labels (`antiscript` removes only script elements) and enable click handlers. Keep the default `strict`, which encodes tags and disables clicks. Before 13, `sandbox` renders in a sandboxed iframe; 13 maps `sandbox` and `antiscript` to `strict`.
 
 ## A subgraph no edge crosses, in a file with other charts
 
-`warning`. A viewer rendering the charts at once fails the layout with "undefined is not an object (evaluating '….get(E.id).node=E')": dagre lays out such a subgraph as a graph of its own through a module-level cluster map the renders share. Draw the grouping without a subgraph, or join it with an edge that crosses its border.
+`warning`. A viewer rendering the charts at once fails the layout with "undefined is not an object (evaluating '....get(E.id).node=E')": dagre lays out such a subgraph as a graph of its own through a module-level cluster map the renders share. Draw the grouping without a subgraph, or join it with an edge that crosses its border.
 
 ## The same id in two charts of one file
 
@@ -136,7 +136,7 @@ classDef dashed stroke-dasharray: 5\,5
 
 ## `mermaidAPI.render` called once per chart
 
-`warning`. It has no queue, so the calls render at once and share module-level state, the source of the three entries above; Mermaid's maintainers call making every diagram safe to render at once a large re-architecture. `mermaid.render` queues calls and runs them one at a time.
+`warning`. It has no queue, so the calls render at once and share module-level state, the source of the three entries above; Mermaid's maintainers call making every diagram safe to render at once a large re-architecture. `mermaid.render` queues calls and runs them one at a time, and 13 removes `mermaidAPI`.
 
 ## `mermaid.run` without `deterministicIds`
 

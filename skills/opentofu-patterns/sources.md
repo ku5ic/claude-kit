@@ -13,9 +13,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/opentofu/opentofu/releases and https://github.com/hashicorp/terraform/releases
+Checked: 2026-12-20 against https://github.com/opentofu/opentofu/releases and https://github.com/hashicorp/terraform/releases
 
-- OpenTofu 1.13.11 (2026-11-30); 1.13 supported until 2027-08-01, 1.12 (1.12.13) until 2027-02-01. 1.14 unreleased. The unversioned and v1.13 what's-new pages answer 404, so the changelogs are the release source.
+- OpenTofu 1.13.12 (2026-12-17); 1.13 supported until 2027-08-01, 1.12 (1.12.14) until 2027-02-01. 1.14 unreleased. The unversioned and v1.13 what's-new pages answer 404, so the changelogs are the release source.
 - Terraform 1.17.3 (2026-12-02), for the Terraform rows only.
 - 2026-12-02: rewritten to the pattern skill standard. The topic files went into the four standard files; the `kit run-checks` and bash-guard lines were cut as kit routing, which `skills/kit-rules/reference/workflow.md` owns.
 
@@ -39,6 +39,7 @@ Checked: 2026-12-02 against https://github.com/opentofu/opentofu/releases and ht
 - Provider `for_each`, 1.9: https://github.com/opentofu/opentofu/blob/v1.9/CHANGELOG.md
 - `.tofu` overrides and `use_legacy_workflow` removed, 1.8: https://github.com/opentofu/opentofu/blob/v1.8/CHANGELOG.md, https://opentofu.org/docs/language/files/
 - `removed` blocks, `import` `for_each`, and state encryption, 1.7: https://github.com/opentofu/opentofu/blob/v1.7/CHANGELOG.md
+- OpenTofu 1.13.12 and 1.12.14: https://github.com/opentofu/opentofu/security/advisories/GHSA-6v8p-grxf-g7q5
 - OpenTofu 1.13.11, SSH provisioner connections through a bastion check `bastion_host_key`: https://github.com/opentofu/opentofu/blob/v1.13/CHANGELOG.md
 
 ## reference/anti-patterns.md
