@@ -1,6 +1,6 @@
 module github.com/ku5ic/claude-kit/go
 
-go 1.26.6
+go 1.26.12
 
 require (
 	github.com/pelletier/go-toml/v2 v2.4.3
