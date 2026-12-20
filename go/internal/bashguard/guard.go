@@ -238,31 +238,6 @@ func (c *command) runsDownload() error {
 	return nil
 }
 
-// inlineCode is an option giving an interpreter its code or module in
-// place of a script: python -c and -m, node, perl, and ruby -e.
-var inlineCode = regexp.MustCompile(`^-[A-Za-z]*[cemE]`)
-
-// script is the source of the word naming the file an interpreter runs, ""
-// for none, or inline when its code comes from an option.
-func (c *command) script() (raw string, inline bool) {
-	if runsC(c.name) {
-		wrap, at := shellMode(c.values())
-		if at < 0 {
-			return "", wrap
-		}
-		return c.args[at].Raw, false
-	}
-	for _, w := range c.args {
-		switch {
-		case inlineCode.MatchString(w.Value):
-			return "", true
-		case !strings.HasPrefix(w.Value, "-"):
-			return w.Raw, false
-		}
-	}
-	return "", false
-}
-
 // fetches is whether word is a process substitution, <(...) or zsh's
 // =(...), that runs a fetcher.
 func (st *state) fetches(word string) bool {

