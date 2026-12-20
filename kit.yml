@@ -147,6 +147,11 @@ architecture_dir: ~/Architecture
 # and reported as a SKIP, never a block. The Stop hook itself allows 300.
 gate_timeout: 90
 
+# Days a scratch file is kept. The first session of a day prunes older ones,
+# as kit scratch-rotate does when given no days. Below 1 counts as unset, so
+# 14 applies; disabled_rules: [scratch-rotate] turns the daily prune off.
+scratch_days: 14
+
 # Each value is described in .claude-plugin/plugin.json userConfig.receipt.
 receipt: all
 

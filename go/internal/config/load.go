@@ -449,6 +449,10 @@ func applyDefaults(cfg *Config) {
 	if cfg.GateTimeout == 0 {
 		cfg.GateTimeout = 90
 	}
+	// 0 would empty every scratch folder each day.
+	if cfg.ScratchDays < 1 {
+		cfg.ScratchDays = 14
+	}
 }
 
 // readNode returns the top-level mapping of a YAML file, and what

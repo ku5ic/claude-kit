@@ -479,17 +479,32 @@ dependency_skills:
 			t.Errorf("tooling:\n%s", block)
 		}
 	})
-	t.Run("session start prunes scratch once a day", func(t *testing.T) {
-		t.Parallel()
-		e := contextSetup(t)
-		old := filepath.Join(e.claude, "scratch", "old.md")
-		testutil.Write(t, old, "")
-		testutil.Age(t, 40*24*time.Hour, old)
-		e.inject("s1", "").Want(t, 0)
-		if _, err := os.Stat(old); err == nil {
-			t.Error("a 40-day-old scratch report survived session start")
-		}
-	})
+	for _, tc := range []struct {
+		yml        string
+		gone, kept int // days old
+	}{
+		{"", 15, 13},
+		{"scratch_days: 3\n", 4, 2},
+		{"scratch_days: 0\n", 15, 0},
+	} {
+		t.Run(fmt.Sprintf("session start prunes scratch past scratch_days (%q)", tc.yml), func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.kitYML(tc.yml)
+			old, fresh := filepath.Join(e.claude, "scratch", "old.md"), filepath.Join(e.claude, "scratch", "fresh.md")
+			testutil.Write(t, old, "")
+			testutil.Write(t, fresh, "")
+			testutil.Age(t, time.Duration(tc.gone)*24*time.Hour, old)
+			testutil.Age(t, time.Duration(tc.kept)*24*time.Hour, fresh)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); err == nil {
+				t.Errorf("a %d-day-old report survived session start", tc.gone)
+			}
+			if _, err := os.Stat(fresh); err != nil {
+				t.Errorf("a %d-day-old report was pruned", tc.kept)
+			}
+		})
+	}
 
 	t.Run("disabled_rules scratch-rotate keeps scratch at session start", func(t *testing.T) {
 		t.Parallel()

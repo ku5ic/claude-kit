@@ -52,11 +52,11 @@ func InjectContext(h *hook.Hook) error {
 		h.Notify("claude-kit guards fail open until this is fixed. Missing: " + missing)
 		return nil
 	}
+	cfg := h.Config()
 	if !h.DryRun {
-		housekeeping(h, time.Now())
+		housekeeping(h, cfg, time.Now())
 	}
 	var out strings.Builder
-	cfg := h.Config()
 	compacted := h.Payload.String(hook.KeySource) == "compact"
 	if cfg != nil && compacted {
 		rearmRulesGate(h, cfg)
@@ -81,12 +81,12 @@ func InjectContext(h *hook.Hook) error {
 	return nil
 }
 
-// housekeeping prunes the cache, rotates scratch once a day, and drops
-// old restore points in the cwd's repo.
-func housekeeping(h *hook.Hook, now time.Time) {
+// housekeeping prunes the cache, rotates scratch once a day, unless kit.yml
+// can't be read, and drops old restore points in the cwd's repo.
+func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
 	cache.Prune(h.Paths.CacheDir(), now)
-	if !h.RuleDisabled("scratch-rotate") {
-		rotate.Daily(h.Paths, h.Home, now)
+	if cfg != nil && !h.RuleDisabled("scratch-rotate") {
+		rotate.Daily(h.Paths, h.Home, cfg.ScratchDays, now)
 	}
 	if top := git.Toplevel(h.Payload.Cwd()); top != "" {
 		run.PruneRestorePoints(top, now)

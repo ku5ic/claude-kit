@@ -26,9 +26,11 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - A prompt nobody typed, such as a subagent's report, keeps the reply target the last typed prompt set (`8e1fe1c6`).
 - A chat claim about code, a version, or a result carries its source (`25f52cc`). `claims.only` limits the claim checker to the kinds of text it lists, so it can run on posts alone.
 - Replies are short because a wall of text loses the reader's attention, which replaces a small working memory as the reason. `skills/kit-rules/reference/output.md` section 5 asks for sentences with one reading, and every prompt repeats its short form.
+- Scratch files are kept 14 days, down from 30, and `scratch_days` in the overlay changes it. A value below 1 counts as unset, because 0 would empty every scratch folder each day.
 
 ## Consequences
 
+- The first session after the upgrade deletes scratch files 14 to 30 days old in every registered project, for everyone who hasn't set `scratch_days`.
 - The rules take more of every session's and subagent's context. The 16 files of slop-patterns and engineering-fundamentals add 35 KB where both are global.
 - A new rule needs a reason someone can trace or the author gives, or it isn't ready to add.
 - Whether the shared row gets `practices.md` and `upgrades.md` read shows only in later sessions, by running the same count again.

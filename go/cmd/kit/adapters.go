@@ -100,8 +100,17 @@ func cmdScratchRotate(e *env, args []string) int {
 			arg = a
 		}
 	}
-	days, ok := parseDays(arg, e.stderr)
-	if !ok {
+	var days int
+	if arg == "" {
+		cfg, err := e.config()
+		if err != nil {
+			fmt.Fprintln(e.stderr, "kit:", err)
+			return 1
+		}
+		days = cfg.ScratchDays
+	} else if n, ok := parseDays(arg, e.stderr); ok {
+		days = n
+	} else {
 		return 2
 	}
 	return rotate.Run(e.paths, e.home, days, dryRun, e.stdout, e.stderr)
@@ -268,11 +277,8 @@ func cmdDetectStack(e *env, cfg *config.Config, _ []string) int {
 
 var wholeDays = regexp.MustCompile(`^(0|[1-9][0-9]*)$`)
 
-// parseDays reads a [days] argument: 0 or a positive integer, rotate.DefaultDays when absent.
+// parseDays reads a [days] argument: 0 or a positive integer.
 func parseDays(arg string, stderr io.Writer) (int, bool) {
-	if arg == "" {
-		return rotate.DefaultDays, true
-	}
 	if !wholeDays.MatchString(arg) {
 		fmt.Fprintf(stderr, "scratch-rotate: [days] must be 0 or a positive integer, got '%s'\n", arg)
 		return 0, false

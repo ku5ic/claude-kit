@@ -28,6 +28,7 @@ type Config struct {
 	DenyFlags             []string      `yaml:"deny_flags"`
 	GateEnv               []string      `yaml:"gate_env"`
 	GateTimeout           int           `yaml:"gate_timeout"`
+	ScratchDays           int           `yaml:"scratch_days"`
 	ArchitectureDir       string        `yaml:"architecture_dir"`
 	Receipt               string        `yaml:"receipt"`
 	StepPause             string        `yaml:"step_pause"`

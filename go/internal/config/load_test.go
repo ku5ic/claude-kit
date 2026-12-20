@@ -402,6 +402,21 @@ func TestDefaultsAndMissingOverlay(t *testing.T) {
 	}
 }
 
+// A retention below a day would empty every scratch folder daily, so it
+// falls back to the default.
+func TestScratchDays(t *testing.T) {
+	for overlay, want := range map[string]int{"scratch_days: 3\n": 3, "scratch_days: 0\n": 14, "scratch_days: -1\n": 14, "tools: [rg]\n": 14} {
+		dir := t.TempDir()
+		cfg, _, err := Load(Paths{Base: write(t, dir, "kit.yml", "tools: [jq]\n"), Overlay: write(t, dir, "over.yml", overlay)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ScratchDays != want {
+			t.Errorf("%q: scratch_days = %d, want %d", overlay, cfg.ScratchDays, want)
+		}
+	}
+}
+
 func TestLoadBaseIgnoresTheOverlay(t *testing.T) {
 	dir := t.TempDir()
 	base := write(t, dir, "kit.yml", "chat_bundle:\n  skills: [alpha]\n")
