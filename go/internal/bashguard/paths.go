@@ -55,9 +55,9 @@ func (st *state) afterScratchCd(target string) bool {
 	return err != nil
 }
 
-// mvMakes is whether an mv in seg may make target: its destination shares
-// target's name, is the current directory, or can't be read. One that moves
-// target away makes another file.
+// mvMakes is whether an mv in seg may make target: any but a plain mv or git
+// mv, with no options, whose destination is another path below the current
+// directory, spelled out.
 func mvMakes(seg Segment, target string) bool {
 	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
 		words := values(call.Words)
@@ -65,12 +65,13 @@ func mvMakes(seg Segment, target string) bool {
 		if at < 0 {
 			return false
 		}
-		last := len(words) - 1
-		if slices.ContainsFunc(words[at:last], func(w string) bool { return filepath.Clean(w) == filepath.Clean(target) }) {
-			return false
+		operands := words[at+1:]
+		if at > 0 && (at != 1 || words[0] != "git") || len(operands) < 2 ||
+			slices.ContainsFunc(operands, func(w string) bool { return strings.HasPrefix(w, "-") }) {
+			return true
 		}
-		dest := words[last]
-		return filepath.Base(dest) == filepath.Base(target) || filepath.Clean(dest) == "." || expansion.MatchString(dest)
+		dest := filepath.Clean(operands[len(operands)-1])
+		return !filepath.IsLocal(dest) || strings.ContainsAny(dest, "~$`*?[{") || dest == "." || dest == filepath.Clean(target)
 	})
 }
 
