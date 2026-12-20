@@ -55,8 +55,9 @@ func writeTurn(marker string, t turn) {
 const passTarget = "Pass it only when the extra words make the reply clearer or a fact correct, up to %d"
 
 // checkClaims stands in for verify-claims on chat replies: said before the
-// reply, since a check at Stop would show the reply twice.
-const checkClaims = "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it (skills/kit-rules/reference/evidence.md section 1)."
+// reply, since a check at Stop would show the reply twice. The source lets the
+// user reject a claim on sight.
+const checkClaims = "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it. Put the source beside each claim about code, a version, or a result, as its `file:line`, command, or URL (skills/kit-rules/reference/evidence.md section 1)."
 
 // checkTells is checkClaims for AI tells: ChatSlop reads a reply only once
 // it's on screen, and no rule sees every tell. Said while slopSkill is

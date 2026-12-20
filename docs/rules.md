@@ -38,6 +38,8 @@ A pattern skill's first row links every file an ordinary edit needs. From 2026-1
 
 **Check it or don't say it.** Up to 0.9.0 the rule was "check it or label it", with four confidence labels (`verified`, `likely`, `hypothesis`, `unknown`) and a provenance axis. In practice a label became a way to state an unchecked fact while looking careful, and the reader still had to do the check. A fact about the code, a version, or a result is now checked or left out. On 2026-11-21 the author dropped the last labels, since an idea offered as `likely` or `hypothesis` still handed the reader a guess to check. On 2026-11-24 the rule stopped saying a tool had checked the claim: Claude had read a file with a tool, then cited a line number it assumed. The source has to show the claim.
 
+**A chat claim carries its source.** No hook can hold a chat reply before it's on screen, and false claims in chat had got the author into trouble. The author had `verify-claims` off because it ran too often and slowed the session, and on 2026-12-20 chose a source beside each claim instead. The Stop pass then checks that the cited file, line, or SHA exists, not that it supports the claim.
+
 **Every statement, and its supporting detail.** From the same company page. A reader of a plan or report takes each line as checked, not only the conclusion, so a wrong number or a wrong "already does" list misleads as much as a wrong conclusion.
 
 **A result the user reports is taken as given.** Explaining why it happened, or adding caveats to it, spends the user's time on something they didn't ask about.

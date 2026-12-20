@@ -198,7 +198,7 @@ func TestReplyLength(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
 		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
-			prompt(k, p).Has(t, "Before you show the user a fact, read what proves it this session", "A command that ran proves nothing", "skills/kit-rules/reference/evidence.md section 1")
+			prompt(k, p).Has(t, "Before you show the user a fact, read what proves it this session", "A command that ran proves nothing", "Put the source beside each claim about code, a version, or a result", "skills/kit-rules/reference/evidence.md section 1")
 		}
 	})
 	t.Run("claims in disabled_rules drops the claims line", func(t *testing.T) {
