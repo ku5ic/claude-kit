@@ -309,6 +309,9 @@ func TestGuardBash(t *testing.T) {
 			{`mv mine.txt keep.txt; cd .claude/scratch/new; echo x > keep.txt`, `keep.txt`},
 			{`F=keep.txt; mv mine.txt "$F"; (cd .claude/scratch/new; echo x | tee ./keep.txt)`, `keep.txt`},
 			{`cd .claude/scratch/new; mv mine.txt keep.txt; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv docs/keep.txt .; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; F=keep.txt; mv mine.txt "$F"; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv keep.txt old.txt; mv mine.txt keep.txt; echo x > keep.txt`, `keep.txt`},
 			// The cd to scratch may never run.
 			{`if false; then cd .claude/scratch; fi; echo x > out.txt`, `out.txt`},
 			{`f() { cd .claude/scratch; }; echo x > out.txt`, `out.txt`},
@@ -339,6 +342,10 @@ func TestGuardBash(t *testing.T) {
 			`cd .claude/scratch/new || cd .claude/scratch; echo x > out.txt`,
 			`cd .claude/scratch/a || cd .claude/scratch/b || cd .claude/scratch; echo x > out.txt`,
 			`cd .claude/scratch/new; node a > out.txt; node b >> out.txt`,
+			// The mv takes the file away, or makes another one.
+			`(cd .claude/scratch; mv out.txt old.txt; echo x > out.txt)`,
+			`cd .claude/scratch/new; mv out.txt "out-$(date +%F).txt"; echo x > ./out.txt`,
+			`cd .claude/scratch/new; node a > out.txt; mv a.txt b.txt; node b > out.txt`,
 			// The write runs only once the cd worked.
 			`mv mine.txt keep.txt; cd .claude/scratch/new && echo x > keep.txt`,
 			`(cd .claude/scratch/new && node a > mine.txt)`,

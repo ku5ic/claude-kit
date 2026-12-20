@@ -45,7 +45,7 @@ func (st *state) afterScratchCd(target string) bool {
 	// What's made after the failed cd is the command's own, unless an mv
 	// made it from a file of the project's.
 	until := st.segs[m.at]
-	if slices.ContainsFunc(st.segs[m.at:st.at], runsMv) {
+	if slices.ContainsFunc(st.segs[m.at:st.at], func(seg Segment) bool { return mvMakes(seg, target) }) {
 		until = st.segs[st.at]
 	}
 	if m.from == "" || writtenBefore(until.src[:until.Calls[0].start], target) {
@@ -55,10 +55,22 @@ func (st *state) afterScratchCd(target string) bool {
 	return err != nil
 }
 
-// runsMv is whether seg runs mv, by itself or as git mv.
-func runsMv(seg Segment) bool {
+// mvMakes is whether an mv in seg may make target: its destination shares
+// target's name, is the current directory, or can't be read. One that moves
+// target away makes another file.
+func mvMakes(seg Segment, target string) bool {
 	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
-		return slices.ContainsFunc(call.Words, func(w Word) bool { return baseName(w.Value) == "mv" })
+		words := values(call.Words)
+		at := slices.IndexFunc(words, func(w string) bool { return baseName(w) == "mv" })
+		if at < 0 {
+			return false
+		}
+		last := len(words) - 1
+		if slices.ContainsFunc(words[at:last], func(w string) bool { return filepath.Clean(w) == filepath.Clean(target) }) {
+			return false
+		}
+		dest := words[last]
+		return filepath.Base(dest) == filepath.Base(target) || filepath.Clean(dest) == "." || expansion.MatchString(dest)
 	})
 }
 
