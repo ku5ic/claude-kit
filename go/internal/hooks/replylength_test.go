@@ -124,6 +124,9 @@ func TestReplyLength(t *testing.T) {
 		for name, text := range map[string]string{
 			"a hand-back that starts a turn":  startsTurn + handBack("Hooks: covered in detail."),
 			"a hand-back that lands mid-turn": handBack("Hooks: covered in detail."),
+			"a message that lands mid-turn":   "Another Claude session sent a message while you were working:\n" + handBack("Hooks: covered in detail."),
+			"another session's message":       "<cross-session-message from=\"s1\">\ncovered in detail\n</cross-session-message>",
+			"a teammate's message":            "<teammate-message teammate_id=\"lead\">\ncovered in detail\n</teammate-message>",
 			"a task notification":             "<task-notification>\n<result>covered in detail</result>\n</task-notification>",
 		} {
 			t.Run(name, func(t *testing.T) {
