@@ -2,6 +2,13 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 12.7.3 | On Fastify, a one-argument async function passed to `enableCors()` throws `TypeError` at startup; before, it fell back to the `@fastify/cors` defaults | `enableCors({ delegator: async (req) => ... })` |
+| 12.7 | `FileTypeValidator` with no `fileType` rejects every file. Before, it accepted every file | Pass `fileType`, and check older apps for a validator without one |
+| 12.7 | A guard whose `Observable` completes without a value denies access, not `EmptyError` | Emit `true` or `false` explicitly |
+| 12.7, 11.2.13 | `ParseArrayPipe({ items: String })` rejects an array or object item instead of joining it into a string | Expect 400 for nested input |
+| 12.7 | A multipart field name nests at most 5 levels, was 32 | `limits.fieldNestingDepth` for a form that nests deeper |
+| 12.7 | `ParseFilePipe` hands its validators the files of `FileFieldsInterceptor()` one at a time | Check each file's `fieldname` in a custom validator |
+| 12.7 | A value passed to `MiddlewareConsumer.apply()` that isn't a class or function fails startup. Before, it was dropped | Pass the class, not an instance or a `{ default }` import |
 | 12.6.3 | On Express, which matches paths in any case, `GET /users` and `GET /Users` are the same route, so `duplicate: 'error'` aborts bootstrap | Remove the case-only duplicate |
 | 12.6.1 | Since `@fastify/middie` 9.3.7, the Fastify adapter needs Node 20.19 or 22.12 and later. 11.2.12 has the same requirement | Upgrade Node first |
 | 12.6 | A method that overrides a `@Res({ passthrough: true })` handler with a plain `@Res()` no longer inherits `passthrough` | Repeat `passthrough: true` on the override |

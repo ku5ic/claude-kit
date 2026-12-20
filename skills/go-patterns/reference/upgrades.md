@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 1.27.5, 1.26.12 | Security fixes to `mime`, `mime/multipart`, and `net/http`, and in 1.27.5 to `encoding/json` | Build with 1.27.5 or later, or 1.26.12 or later on 1.26 |
 | 1.27 | `tls.Config.Rand` is deprecated | `testing/cryptotest.SetGlobalRandom` for deterministic tests |
 | 1.27 | Generic methods: a method may declare its own type parameters. Interface methods can't, and a generic method can't implement one | Keep interface methods non-generic |
 | 1.27 | `encoding/json` runs on v2, so error text may differ. `GOEXPERIMENT=nojsonv2` restores v1 until the opt-out is removed | Don't match `encoding/json` error strings; plan off `nojsonv2` |

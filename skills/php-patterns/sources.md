@@ -14,9 +14,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://www.php.net/supported-versions.php and https://www.php.net/releases/active.php
+Checked: 2026-12-20 against https://www.php.net/supported-versions.php and https://www.php.net/releases/active.php
 
-- 8.6 (8.6.0 on 2026-11-19, no patch yet): active to 2028-12-31, security to 2030-12-31. Secure session defaults, partial function application, readonly defaults, the mbregex deprecation. 8.5.13, 8.4.28, 8.3.37, and 8.2.36 shipped the same day as security releases.
+- 8.6 (8.6.0 on 2026-11-19, 8.6.1 on 2026-12-17): active to 2028-12-31, security to 2030-12-31. Secure session defaults, partial function application, readonly defaults, the mbregex deprecation. 8.5.14, 8.4.29, 8.3.38, and 8.2.37 shipped with 8.6.1 as security releases.
 - 8.5 (2025-11-20): active to 2027-12-31, security to 2029-12-31. 8.4 (2024-11-21): active to 2026-12-31, security to 2028-12-31.
 - 8.3 security to 2027-12-31, 8.2 to 2026-12-31. 8.1 is out of support.
 
@@ -29,6 +29,8 @@ Checked: 2026-12-02 against https://www.php.net/supported-versions.php and https
 ### Claims
 
 - Deprecations hidden in production: https://raw.githubusercontent.com/php/php-src/master/php.ini-production (`error_reporting = E_ALL & ~E_DEPRECATED`)
+- 2026-12-17 security releases: https://www.php.net/ChangeLog-8.php, https://raw.githubusercontent.com/php/php-src/PHP-8.6/NEWS
+- Composer 2.11.4: https://github.com/composer/composer/releases/tag/2.11.4
 - 8.6 rows: https://www.php.net/manual/en/migration86.deprecated.php, https://www.php.net/manual/en/migration86.incompatible.php, https://www.php.net/manual/en/migration86.other-changes.php, https://www.php.net/manual/en/migration86.new-features.php, https://www.php.net/manual/en/migration86.new-functions.php
 - 8.6, PCRE with `u` as the mbregex replacement: https://www.php.net/manual/en/migration86.deprecated.php
 - 8.5 rows: https://www.php.net/manual/en/migration85.deprecated.php, https://www.php.net/manual/en/migration85.incompatible.php, https://www.php.net/manual/en/migration85.new-features.php, https://www.php.net/manual/en/migration85.new-functions.php
@@ -82,11 +84,11 @@ Checked: 2026-12-02 against https://www.php.net/supported-versions.php and https
 
 ### Claims
 
-- PHPStan 2.3.7, levels: https://github.com/phpstan/phpstan/releases and https://phpstan.org/user-guide/rule-levels
+- PHPStan 2.4.0, levels: https://github.com/phpstan/phpstan/releases and https://phpstan.org/user-guide/rule-levels
 - phpstan-deprecation-rules: https://github.com/phpstan/phpstan-deprecation-rules
-- Psalm 7.24.1, error levels: https://github.com/vimeo/psalm/releases and https://psalm.dev/docs/running_psalm/error_levels/
+- Psalm 7.45.2, error levels: https://github.com/vimeo/psalm/releases, https://github.com/vimeo/psalm/releases/tag/7.44.0 and https://psalm.dev/docs/running_psalm/error_levels/; `LooseEqualityComparison`, `errorLevel`: https://github.com/vimeo/psalm/blob/7.44.0/docs/running_psalm/issues/LooseEqualityComparison.md, https://github.com/vimeo/psalm/blob/7.44.0/docs/running_psalm/dealing_with_code_issues.md
 - PHP_CodeSniffer 4.0.4, PSR12 default: https://github.com/PHPCSStandards/PHP_CodeSniffer/releases and https://github.com/PHPCSStandards/PHP_CodeSniffer/wiki/Version-4.0-Upgrade-Guide
 - PHPCompatibility 10.0.0-alpha3, `testVersion`: https://github.com/PHPCompatibility/PHPCompatibility/releases and https://github.com/PHPCompatibility/PHPCompatibility
-- PHP-CS-Fixer 3.95.32, `@PSR12` default, risky rules: https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases, https://cs.symfony.com/doc/config.html, https://cs.symfony.com/doc/rules/strict/strict_comparison.html, https://cs.symfony.com/doc/rules/strict/strict_param.html
-- Rector 2.9.2, `withPhpSets`: https://github.com/rectorphp/rector/releases and https://getrector.com/documentation/set-lists
-- Composer 2.11.3, `audit`, blocking: https://github.com/composer/composer/releases, https://getcomposer.org/doc/03-cli.md, https://getcomposer.org/doc/06-config.md
+- PHP-CS-Fixer 3.95.33, `@PSR12` default, risky rules: https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases, https://cs.symfony.com/doc/config.html, https://cs.symfony.com/doc/rules/strict/strict_comparison.html, https://cs.symfony.com/doc/rules/strict/strict_param.html
+- Rector 2.9.7, `withPhpSets`, `LevelSetList`: https://github.com/rectorphp/rector/releases/tag/2.9.7 and https://getrector.com/documentation/set-lists
+- Composer 2.11.4, `audit`, blocking: https://github.com/composer/composer/releases/tag/2.11.4, https://getcomposer.org/doc/03-cli.md, https://getcomposer.org/doc/06-config.md

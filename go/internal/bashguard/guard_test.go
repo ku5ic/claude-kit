@@ -253,7 +253,7 @@ func TestGuardBash(t *testing.T) {
 		{"no decision: a subcommand that only starts with a read-only one", `kit git-base.evil`, 0, nil, true},
 		{"no decision: a kit called by path", `/tmp/kit scratch-dir`, 0, nil, true},
 		// Sensitive reads through shell commands (kit.yml sensitive_paths).
-		{"block: cat ~/.aws/credentials", `cat ~/.aws/credentials`, 2, []string{`reading a sensitive file`}, false},
+		{"block: cat ~/.aws/credentials", `cat ~/.aws/credentials`, 2, []string{`reading a credential or key file`}, false},
 		{"block: a sensitive path after -- still counts", `cat -- ~/.ssh/id_rsa`, 2, nil, false},
 		{"block: grep reading .env as a file", `grep API_KEY .env`, 2, nil, false},
 		{"allow: && or ; inside a quoted message isn't a command separator", `git commit -m "fix a && b; rm -rf ~ is not run"`, 0, nil, false},
@@ -276,6 +276,8 @@ func TestGuardBash(t *testing.T) {
 		k := newSandbox(t)
 		repo := guardBashRepo(k, k.home, "feat")
 		testutil.Mkdir(t, filepath.Join(repo, ".claude/scratch"))
+		testutil.Mkdir(t, filepath.Join(repo, "docs"))
+		testutil.Touch(t, filepath.Join(repo, "mine.txt"))
 		for _, c := range []struct {
 			cmd, has string
 		}{
@@ -289,6 +291,43 @@ func TestGuardBash(t *testing.T) {
 			// A cd that may not run or work leaves the shell in the repo.
 			{`if cd /nonexistent; then cd /tmp; fi; echo x > out.txt`, `out.txt`},
 			{`cd /tmp/kit-no-such-dir; echo x > out.txt`, `out.txt`},
+			{`(cd docs && echo x > out.txt)`, `out.txt`},
+			// The shell leaves scratch again, by a subshell's end or by
+			// another cd.
+			{`(cd .claude/scratch && echo x > a.log); echo x > out.txt`, `out.txt`},
+			{`(cd docs; (cd ~/repo-feat/.claude/scratch && echo x > a.log); echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new; cd ../../..; echo x > out.txt`, `out.txt`},
+			{`(cd .claude/scratch; cd ../..; echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new; pushd docs; echo x > out.txt`, `out.txt`},
+			{`cd .claude/scratch/new; cd -; echo x > out.txt`, `out.txt`},
+			{`cd .claude/scratch/new; cd ~/repo-feat; echo x > out.txt`, `out.txt`},
+			// A failed cd would leave the write on a file that's there.
+			{`cd .claude/scratch/new; echo x > mine.txt`, `mine.txt`},
+			{`(cd .claude/scratch/new; echo x | tee ./mine.txt)`, `mine.txt`},
+			{`(cd docs; (cd ~/repo-feat/.claude/scratch; echo x > a.log))`, `a.log`},
+			// The file is there only once the command ran.
+			{`mv mine.txt keep.txt; cd .claude/scratch/new; echo x > keep.txt`, `keep.txt`},
+			{`F=keep.txt; mv mine.txt "$F"; (cd .claude/scratch/new; echo x | tee ./keep.txt)`, `keep.txt`},
+			{`cd .claude/scratch/new; mv mine.txt keep.txt; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv docs/keep.txt .; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv docs/keep.txt keep.txt .; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv docs/keep.txt ~/repo-feat; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv docs/keep.txt ../repo-feat; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv -t . docs/keep.txt docs/b.txt; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv {docs/keep.txt,.}; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; find docs -name keep.txt -exec mv {} . \;; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; F=keep.txt; mv mine.txt "$F"; echo x > keep.txt`, `keep.txt`},
+			{`cd .claude/scratch/new; mv keep.txt old.txt; mv mine.txt keep.txt; echo x > keep.txt`, `keep.txt`},
+			// The cd to scratch may never run.
+			{`if false; then cd .claude/scratch; fi; echo x > out.txt`, `out.txt`},
+			{`f() { cd .claude/scratch; }; echo x > out.txt`, `out.txt`},
+			{`cd docs || cd .claude/scratch; echo x > out.txt`, `out.txt`},
+			{`! cd .claude/scratch || cd .claude/scratch; echo x > out.txt`, `out.txt`},
+			{`if false; then cd .claude/scratch || cd .claude/scratch/new; fi; echo x > out.txt`, `out.txt`},
+			// The fallback runs from where the failed cd left the shell.
+			{`cd .claude/scratch/new || cd docs; echo x > out.txt`, `out.txt`},
+			{`(cd .claude/scratch/new || cd docs; echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new || cd .claude/scratch; echo x > mine.txt`, `mine.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -298,6 +337,24 @@ func TestGuardBash(t *testing.T) {
 			`cd /tmp && echo x > a.log`,
 			`cd /tmp; echo x > a.log`,
 			`cd .claude/scratch && (echo x > www.log &)`,
+			// The guard loses the cwd in these, and they land in scratch.
+			`(cd .claude/scratch/new && node a > out.txt)`,
+			`(cd .claude/scratch && cat a | tee b.json)`,
+			`S=.claude/scratch/p; (cd $S && git diff > p.diff)`,
+			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
+			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
+			`mkdir -p .claude/scratch/new && cd .claude/scratch/new; node a > out.txt`,
+			`(cd .claude/scratch 2>/dev/null || cd ~/repo-feat/.claude/scratch; echo x | tee b.json)`,
+			`cd .claude/scratch/new || cd .claude/scratch; echo x > out.txt`,
+			`cd .claude/scratch/a || cd .claude/scratch/b || cd .claude/scratch; echo x > out.txt`,
+			`cd .claude/scratch/new; node a > out.txt; node b >> out.txt`,
+			// The mv takes the file away, or makes another one.
+			`(cd .claude/scratch; mv out.txt old.txt; echo x > out.txt)`,
+			`cd .claude/scratch/new; git mv out.txt docs/old.txt; echo x > ./out.txt`,
+			`cd .claude/scratch/new; node a > out.txt; mv a.txt b.txt; node b > out.txt`,
+			// The write runs only once the cd worked.
+			`mv mine.txt keep.txt; cd .claude/scratch/new && echo x > keep.txt`,
+			`(cd .claude/scratch/new && node a > mine.txt)`,
 		} {
 			r := guardIn(k, repo, cmd)
 			r.Want(t, 0)
@@ -860,8 +917,8 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`S=$(mktemp -d); IFS=/; rm -rf $S`, "ask"},
 		{`S=$(mktemp -d); read S <<< /; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); printf -v S /; rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); declare S=/; rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); f() { S=/; }; f; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); declare S=/; rm -rf "$S"`, "block"},
+		{`S=$(mktemp -d); f() { S=/; }; f; rm -rf "$S"`, "block"},
 		{`S=$(mktemp -d); source ./env.sh; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); . ./env.sh; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; printf -v "$N" /; rm -rf "$S"`, "ask"},
@@ -922,7 +979,7 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`set -e; S=$(mktemp -d); H="$S/../x"; rm -rf "$H"`, "ask"},
 		{`set -e; H="$S/x"; S=$(mktemp -d); rm -rf "$H"`, "ask"},
 		{`set -e; S=$(mktemp -d); H="$S/x"; I="$H/y"; rm -rf "$I"`, "ask"},
-		{`set -e; S=$(mktemp -d); H="$S/x"; H=/; rm -rf "$H"`, "ask"},
+		{`set -e; S=$(mktemp -d); H="$S/x"; H=/; rm -rf "$H"`, "block"},
 		{`set -e; S=$(mktemp -d); H=$S/x; rm -rf "$H"`, "pass"},
 		{`set -e; S=$(mktemp -d); H='$S/x'; rm -rf "$H"`, "ask"},
 		{`set -e; S=$(mktemp -d); H=\$S/x; rm -rf "$H"`, "ask"},
@@ -1163,12 +1220,8 @@ func TestRmRecursiveOnScratchInTheCheckoutPasses(t *testing.T) {
 func wantRm(t *testing.T, cwd, cmd, want string) {
 	t.Helper()
 	r := newSandbox(t).hook("", cwd, strings.ReplaceAll(cmd, "ROOT", filepath.Dir(kitYML)))
-	got := "pass"
-	if strings.Contains(r.Output, `"ask"`) {
-		got = "ask"
-	}
-	if r.Status != 0 || got != want {
-		t.Errorf("status %d, got %s want %s: %s\n%s", r.Status, got, want, cmd, r.Output)
+	if got := r.verdict(); got != want {
+		t.Errorf("got %s want %s: %s\n%s", got, want, cmd, r.Output)
 	}
 }
 

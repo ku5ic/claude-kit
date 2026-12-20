@@ -252,7 +252,7 @@ dependency_skills:
 		testutil.Write(t, filepath.Join(e.root, "package.json"), `{"dependencies":{"react":"19.0.0"}}`+"\n")
 		r := e.inject("s1", "")
 		r.Want(t, 0)
-		r.Has(t, "<suggested-skills>\nLoad the skill before the first edit it covers:\nreact-patterns: React components\n</suggested-skills>")
+		r.Has(t, "<suggested-skills>\nLoading a skill isn't enough.", "before the work it covers.\nLoad the skill before the first edit it covers:\nreact-patterns: React components\n</suggested-skills>")
 	})
 	t.Run("a suggested skill logs a suggested-skill marker to skills.jsonl", func(t *testing.T) {
 		t.Parallel()
@@ -479,18 +479,50 @@ dependency_skills:
 			t.Errorf("tooling:\n%s", block)
 		}
 	})
-	t.Run("session start prunes scratch once a day", func(t *testing.T) {
-		t.Parallel()
-		e := contextSetup(t)
-		old := filepath.Join(e.claude, "scratch", "old.md")
-		testutil.Write(t, old, "")
-		testutil.Age(t, 40*24*time.Hour, old)
-		e.inject("s1", "").Want(t, 0)
-		if _, err := os.Stat(old); err == nil {
-			t.Error("a 40-day-old scratch report survived session start")
-		}
-	})
+	for _, tc := range []struct {
+		yml        string
+		gone, kept int // days old
+	}{
+		{"", 15, 13},
+		{"scratch_days: 3\n", 4, 2},
+		{"scratch_days: 0\n", 15, 0},
+	} {
+		t.Run(fmt.Sprintf("session start prunes scratch past scratch_days (%q)", tc.yml), func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.kitYML(tc.yml)
+			old, fresh := filepath.Join(e.claude, "scratch", "old.md"), filepath.Join(e.claude, "scratch", "fresh.md")
+			testutil.Write(t, old, "")
+			testutil.Write(t, fresh, "")
+			testutil.Age(t, time.Duration(tc.gone)*24*time.Hour, old)
+			testutil.Age(t, time.Duration(tc.kept)*24*time.Hour, fresh)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); err == nil {
+				t.Errorf("a %d-day-old report survived session start", tc.gone)
+			}
+			if _, err := os.Stat(fresh); err != nil {
+				t.Errorf("a %d-day-old report was pruned", tc.kept)
+			}
+		})
+	}
 
+	for name, overlay := range map[string]string{
+		"doesn't merge": "scratch_days: 90\ngate_timeout: soon\n",
+		"doesn't parse": "scratch_days: 90\ntools: [rg\n",
+	} {
+		t.Run("session start prunes nothing when the overlay "+name, func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.overlay(overlay)
+			old := filepath.Join(e.claude, "scratch", "old.md")
+			testutil.Write(t, old, "")
+			testutil.Age(t, 40*24*time.Hour, old)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); err != nil {
+				t.Error("pruned at the default, whatever the overlay's scratch_days says")
+			}
+		})
+	}
 	t.Run("disabled_rules scratch-rotate keeps scratch at session start", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)

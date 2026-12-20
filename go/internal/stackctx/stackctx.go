@@ -255,24 +255,32 @@ func listFiles(cfg *config.Config, root string) []string {
 	return files
 }
 
-// requiredReferences asks for every kit-rules reference at once, and leaves
-// when to read another required skill's to its own table. No hook checks
-// that they were read.
-const requiredReferences = `After loading kit-rules, read every file its "Before | Read" table links. After loading any other, read the files its table links when it says to. The rules are in those files.`
+// ReadReferences is what every hook that names a skill says of its
+// references. No hook checks that they were read.
+const ReadReferences = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers.`
 
-// RequiredBlock is the <required-skills> block, "" when there are none. It
-// names the rules gate's denial only when gated, so the block never states a
-// consequence that won't follow.
+// RequiredBlock is the <required-skills> block, "" when there are none.
 func (c Context) RequiredBlock(gated bool) string {
 	if len(c.Required) == 0 {
 		return ""
 	}
+	return RequiredText("This session's rules are in these skills: " + ToLoad(c.Required, gated))
+}
+
+// RequiredText is a <required-skills> block saying text, then that every
+// reference of the skills it names is read at load.
+func RequiredText(text string) string {
+	return "\n<required-skills>\n" + text + "\n" + ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n</required-skills>\n"
+}
+
+// ToLoad names skills and how they load. It names the rules gate's denial
+// only when gated, so it never states a consequence that won't follow.
+func ToLoad(skills []string, gated bool) string {
 	how := "Each loads through the Skill tool."
 	if gated {
 		how = "The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md."
 	}
-	return "\n<required-skills>\nThis session's rules are in these skills: " + strings.Join(c.Required, ", ") + ". " + how + "\n" +
-		requiredReferences + "\n</required-skills>\n"
+	return strings.Join(skills, ", ") + ". " + how
 }
 
 // SuggestedBlock is the <suggested-skills> block, "" when there are none:
@@ -282,7 +290,7 @@ func SuggestedBlock(cfg *config.Config, suggested []string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n<suggested-skills>\nLoad the skill before the first edit it covers:\n")
+	b.WriteString("\n<suggested-skills>\n" + ReadReferences + "\nLoad the skill before the first edit it covers:\n")
 	for _, skill := range suggested {
 		b.WriteString(skill)
 		if covers := cfg.SkillTriggers[skill]; covers != "" {

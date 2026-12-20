@@ -11,7 +11,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Claims
 
-- gh 2.106.0 (2026-11-25) and glab 1.134.0 (2026-12-01): https://github.com/cli/cli/releases/tag/v2.106.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.134.0
+- gh 2.108.0 (2026-12-16) and glab 1.140.0 (2026-12-15): https://github.com/cli/cli/releases/tag/v2.108.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.140.0
 - Row gating: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
 
 ## reference/github.md
@@ -51,9 +51,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/cli/cli/releases, https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases, the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
+Checked: 2026-12-20 against https://github.com/cli/cli/releases, https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases, the glab docs at https://gitlab.com/gitlab-org/cli/-/raw/main/docs/source and the GitLab docs source at https://gitlab.com/gitlab-org/gitlab/-/raw/master/doc
 
-- gh 2.106.0, glab 1.133.0 (2026-11-25): a withdrawn Dependabot alert returns 410 Gone. https://github.blog/changelog/2026-10-13-improved-detection-for-withdrawn-dependabot-alerts/
+- gh 2.108.0 (2026-12-16), glab 1.140.0 (2026-12-15). A withdrawn Dependabot alert returns 410 Gone. https://github.blog/changelog/2026-10-13-improved-detection-for-withdrawn-dependabot-alerts/
 - glab `mr create` pushes by default with `--fill`; `--push=false` skips it.
 - glab `mr merge` sets `--auto-merge` by default; `--auto-merge=false` turns it off.
 - glab 1.118 (2026-09-15) rejects bracketed field names in a JSON body, so the review rows send `position` as one JSON field. https://docs.gitlab.com/cli/api/
@@ -64,7 +64,9 @@ Checked: 2026-12-02 against https://github.com/cli/cli/releases, https://gitlab.
 ### Claims
 
 - glab rows: https://gitlab.com/gitlab-org/cli/-/releases/v1.122.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.118.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.108.0, https://docs.gitlab.com/cli/api/
-- gh rows: https://github.com/cli/cli/releases/tag/v2.99.0, https://github.com/cli/cli/releases/tag/v2.94.0, https://github.com/cli/cli/releases/tag/v2.87.0, https://github.com/cli/cli/releases/tag/v2.69.0
+- glab 1.139 config: https://gitlab.com/gitlab-org/cli/-/releases/v1.139.0
+- Async merge API: https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously, https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/
+- gh rows: https://github.com/cli/cli/releases/tag/v2.108.0, https://github.com/cli/cli/releases/tag/v2.99.0, https://github.com/cli/cli/releases/tag/v2.94.0, https://github.com/cli/cli/releases/tag/v2.87.0, https://github.com/cli/cli/releases/tag/v2.69.0
 - GitHub REST versions: https://docs.github.com/en/rest/about-the-rest-api/api-versions, https://docs.github.com/en/rest/about-the-rest-api/breaking-changes
 - Dependabot pagination: https://github.blog/changelog/2025-10-14-dependabot-alerts-api-pagination-parameters-deprecated/
 - GitLab deprecations: https://docs.gitlab.com/api/rest/deprecations/, https://docs.gitlab.com/api/merge_requests/
@@ -93,5 +95,5 @@ Checked: 2026-12-02 against https://github.com/cli/cli/releases, https://gitlab.
 
 - actionlint: https://github.com/rhysd/actionlint/releases/tag/v1.7.12, https://raw.githubusercontent.com/rhysd/actionlint/main/docs/checks.md
 - zizmor: https://github.com/zizmorcore/zizmor/releases/tag/v1.33.1, https://docs.zizmor.sh/audits/
-- ShellCheck: https://github.com/koalaman/shellcheck/releases/tag/v0.11.0, https://www.shellcheck.net/wiki/SC2016, https://www.shellcheck.net/wiki/SC1071
+- ShellCheck: https://github.com/koalaman/shellcheck/releases/tag/v0.12.0, https://www.shellcheck.net/wiki/SC2016, https://www.shellcheck.net/wiki/SC1071
 - `glab ci lint`: https://docs.gitlab.com/cli/ci/lint/

@@ -28,6 +28,7 @@ type Config struct {
 	DenyFlags             []string      `yaml:"deny_flags"`
 	GateEnv               []string      `yaml:"gate_env"`
 	GateTimeout           int           `yaml:"gate_timeout"`
+	ScratchDays           int           `yaml:"scratch_days"`
 	ArchitectureDir       string        `yaml:"architecture_dir"`
 	Receipt               string        `yaml:"receipt"`
 	StepPause             string        `yaml:"step_pause"`
@@ -56,6 +57,9 @@ type Config struct {
 	PackageLookups PackageLookups `yaml:"package_lookups"`
 	ChatBundle     ChatBundle     `yaml:"chat_bundle"`
 
+	// OverlayIgnored is true when the overlay exists and none of it applies,
+	// so a value here may not be the one the user set.
+	OverlayIgnored bool `yaml:"-"`
 	// Tag is "merged" when an overlay or /config options were merged in,
 	// else "base". Caches derived from the config carry it in their file
 	// name, so deleting the overlay can't leave its derived state in use.
@@ -113,7 +117,7 @@ var Rules = []string{
 	"find-delete", "find-exec-rm", "fork-bomb",
 	"gcloud-delete", "git-config-global", "git-dir-edit", "git-force-push", "git-no-verify",
 	"git-push-protected", "git-reset-hard", "git-tree-discard", "global-installs-invalid",
-	"interpreter-c-wrap", "keychain-delete", "kubectl-delete", "lockfile-edit",
+	"interpreter-c-wrap", "keychain-delete", "kubectl-delete", "lockfile-edit", "mv-home",
 	"pipe-to-shell", "pkg-global-install", "pkg-missing", "pkg-undeclared", "plan-changes", "plan-critic", "plan-done",
 	"pm-mismatch", "psql-destructive", "rc-edit", "rc-inplace-edit", "rc-redirect", "redis-destructive",
 	"review-checks", "review-pick", "review-report", "rm-recursive", "rules-gate", "scratch-rotate", "sensitive-read", "sensitive-write",

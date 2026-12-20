@@ -69,13 +69,16 @@ sanitize_skip: ["*.po", "*.pot", "*.svg", "*.html.j2", "*.j2", "*.jinja", "*.jin
 # checks what they don't cover with read-only tools. model and budget_usd
 # are passed to it, timeout is its limit in seconds (0 turns it off, and the
 # strict preset turns it on), and allow names more connector tools it may
-# call; a write tool is never let through.
+# call; a write tool is never let through. only names the kinds of text to
+# check, as size_budgets names them: plan, report, scratch, post. Empty
+# checks all four.
 # command replaces the claude call.
 claims:
   model: haiku
   timeout: 0
   budget_usd: 1
   allow: []
+  only: []
 
 # The prose words, fenced code excluded, a deliverable of each kind aims at;
 # check-size (go/internal/hooks/size.go) sends it back, once per text, past
@@ -143,6 +146,11 @@ architecture_dir: ~/Architecture
 # Seconds the Stop hook's checks run, in parallel, each killed after this
 # and reported as a SKIP, never a block. The Stop hook itself allows 300.
 gate_timeout: 90
+
+# Days a scratch file is kept. The first session of a day prunes older ones,
+# as kit scratch-rotate does when given no days. Below 1 counts as unset, so
+# 14 applies; disabled_rules: [scratch-rotate] turns the daily prune off.
+scratch_days: 14
 
 # Each value is described in .claude-plugin/plugin.json userConfig.receipt.
 receipt: all

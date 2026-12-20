@@ -6,7 +6,7 @@
 | rsync 3.5.0 | Fixes 33 security issues in path handling and the daemon protocol, CVE-2026-53791 rated critical | Upgrade both ends; an rsync daemon is the exposed side |
 | rsync 3.5.0 | A non-daemon receiver follows a symlinked destination directory only when root or the running user owns the symlink; one owned by another uid is refused. `--insecure-links` restores the old follow | Point the job at the real directory, or own the symlink; `--insecure-links` only as a last step |
 | rsync 3.4.0 | Fixes six CVEs, CVE-2024-12084 to CVE-2024-12088 and CVE-2024-12747, including file leaks from a malicious server and writes outside the destination | Never run an older rsync against a host you don't control |
-| restic 0.20.0 | Restore fixes two security issues: a snapshot could set a file's owner to uid 0, or write outside the target through a symlink and directory of the same name | Upgrade before restoring a snapshot from a repository others can write to |
+| restic 0.20.0 | Restore fixes two security issues: `--ownership-by-name` set a file's owner to uid 0 when a name didn't resolve, and a snapshot could write outside the target through a symlink and directory of the same name | Upgrade before restoring a snapshot from a repository others can write to |
 | restic 0.19.0 | `prune --repack-small` is deprecated, since `prune` repacks small packs by default | Drop the flag |
 | restic 0.19.0 | Paths named on the `backup` command line are no longer matched by excludes; their contents still are | Don't name a path you meant to exclude |
 | restic 0.19.0 | `backup` exits 3 when a source path is missing, and `forget` exits 3 when it fails to remove snapshots | Treat exit 3 as a failed run in the job |

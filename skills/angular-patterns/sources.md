@@ -14,9 +14,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://angular.dev/reference/releases, https://registry.npmjs.org/@angular/core, https://github.com/angular/angular/releases
+Checked: 2026-12-20 against https://angular.dev/reference/releases, https://registry.npmjs.org/@angular/core, https://github.com/angular/angular/releases
 
-- 22 (2026-06-03, latest 22.3.1 on 2026-11-25): active to 2027-06, LTS to 2028-06. TypeScript 6.0. `OnPush` by default, `resource`, `httpResource`, and Signal Forms stable. Majors now come every 12 months.
+- 22 (2026-06-03, latest 22.3.4 on 2026-12-16): active to 2027-06, LTS to 2028-06. TypeScript 6.0. `OnPush` by default, `resource`, `httpResource`, and Signal Forms stable. Majors now come every 12 months.
 - 21 (2025-11-19): LTS to 2027-06. Zoneless and Vitest by default for new projects.
 - 20 (2025-05-28): LTS ended 2026-11-28. Signal primitives stable, `*ngIf` and its siblings deprecated.
 - The release blog posts at blog.angular.dev answered 403, so the GitHub release notes stand in for them.
@@ -30,6 +30,8 @@ Checked: 2026-12-02 against https://angular.dev/reference/releases, https://regi
 
 ### Claims
 
+- 22.3.3 security fixes: https://github.com/angular/angular/releases/tag/v22.3.2, https://github.com/angular/angular/releases/tag/v22.3.3, https://github.com/angular/angular-cli/releases/tag/v22.3.1, https://github.com/angular/angular-cli/releases/tag/v22.3.2
+- 22.3 deprecations: https://github.com/angular/angular-cli/releases/tag/v22.3.0
 - 22.1: https://github.com/angular/angular/releases/tag/v22.1.0, https://angular.dev/guide/http/interceptors (JSONP and XSS)
 - 22.0 rows: https://github.com/angular/angular/releases/tag/v22.0.0, https://github.com/angular/angular-cli/releases/tag/v22.0.0, https://angular.dev/reference/versions, https://angular.dev/api/common/http/withFetch, https://angular.dev/guide/http/making-requests, https://angular.dev/guide/incremental-hydration, https://angular.dev/best-practices/skipping-subtrees
 - 22.0 stable APIs: https://angular.dev/api/core/resource, https://angular.dev/api/common/http/httpResource, https://angular.dev/api/forms/signals/form

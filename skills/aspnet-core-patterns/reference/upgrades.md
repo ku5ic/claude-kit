@@ -2,7 +2,8 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
-| 11 | A `WebApplication.CreateBuilder` app gets automatic CSRF protection from `Sec-Fetch-Site` and `Origin`, for Blazor SSR, minimal APIs that bind form data, and MVC antiforgery actions. A cross-origin form post answers 400 | Allow a legitimate origin through CORS; drop `AddAntiforgery` and `UseAntiforgery` unless the token system is needed |
+| 11.0.1, 10.0.16 | Security fixes of 2026-12-08. Those in `Microsoft.AspNetCore.Grpc.JsonTranscoding`, `System.Security.Cryptography.Cose`, and `System.Net.Http.WinHttpHandler` aren't in the shared framework, so a runtime update misses them | Update the runtime, and those package references, then rebuild and redeploy |
+| 11 | A `WebApplication.CreateBuilder` app gets automatic CSRF protection from `Sec-Fetch-Site` and `Origin`, for Blazor SSR, minimal APIs that bind form data, and MVC antiforgery actions. A cross-origin form post answers 400 | Allow a legitimate origin with `WithOrigins` and `.AllowCredentials()` on the endpoint's CORS policy; without `.AllowCredentials()`, or with `AllowAnyOrigin`, the origin isn't trusted. Drop `AddAntiforgery` and `UseAntiforgery` unless the token system is needed |
 | 11 | The `ConcurrencyLimiter` middleware is removed, and no 11 package is published | The rate-limiting middleware's concurrency limiter |
 | 11 | The MVC compatibility options, `CompatibilityVersion` and `SetCompatibilityVersion`, are removed, as are obsolete Blazor APIs, `ImageTagHelper` members, and a `ModelMetadataIdentity.ForProperty` overload | Delete the calls |
 | 11 | `Microsoft.OpenApi` 3.x: `OpenApiAny` gives way to `JsonNode` in transformers, and `OpenApiVersion` defaults to 3.2. `Microsoft.AspNetCore.Grpc.Swagger` is deprecated | Update document transformers; set `options.OpenApiVersion` to pin 3.1 |

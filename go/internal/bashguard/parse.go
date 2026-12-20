@@ -101,11 +101,17 @@ type collector struct {
 	// conditional is how many places the walk is inside that may not run:
 	// the right of && or ||, and any compound (if, case, a function body).
 	conditional int
-	loop        int // the outermost loop the walk is inside, 0 for none
-	loops       int // loop ids handed out
+	// skippable is how many of those may be skipped though nothing failed:
+	// the right of ||, and any compound but ( ) and { }.
+	skippable int
+	loop      int // the outermost loop the walk is inside, 0 for none
+	loops     int // loop ids handed out
 	// loopWords is each for variable of that loop, or of one nested in it,
 	// and the literal words it takes.
 	loopWords map[string][]string
+	// skipSubst leaves out what the source's own words substitute, but not
+	// what a command string in it does.
+	skipSubst bool
 	// substEnd is where the innermost substitution the walk is inside ends,
 	// 0 for none.
 	substEnd int
@@ -242,23 +248,19 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 	}
 	if bin, ok := s.Cmd.(*syntax.BinaryCmd); ok && (bin.Op == syntax.AndStmt || bin.Op == syntax.OrStmt) {
 		c.stmt(src, bin.X)
-		c.conditional++
-		c.stmt(src, bin.Y)
-		c.conditional--
+		c.mayNotRun(bin.Op == syntax.OrStmt, func() { c.stmt(src, bin.Y) })
 		return
 	}
 	parts := pipeline(s)
 	if parts == nil {
 		// A compound command: its own statements, and any substitution in
 		// its words (for items, case subjects, [[ ]] operands).
-		c.conditional++
-		c.inner(src, s.Cmd)
-		c.conditional--
+		c.mayNotRun(branches(s.Cmd), func() { c.inner(src, s.Cmd) })
 		c.compoundRedirs(src, s)
 		return
 	}
 
-	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, loop: c.loop, loopWords: c.loopWords}
+	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, loop: c.loop, loopWords: c.loopWords}
 	for _, p := range parts {
 		call, ok := p.Cmd.(*syntax.CallExpr)
 		if p.Cmd == nil {
@@ -275,9 +277,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		if !ok {
 			// ( ... ) or { ... } inside a pipeline: its statements and its
 			// redirects are segments of their own.
-			c.conditional++
-			c.inner(src, p.Cmd)
-			c.conditional--
+			c.mayNotRun(branches(p.Cmd), func() { c.inner(src, p.Cmd) })
 			c.compoundRedirs(src, p)
 			continue
 		}
@@ -289,6 +289,28 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		c.segs = append(c.segs, seg)
 	}
 	c.shellHeredocs(seg)
+}
+
+// mayNotRun collects a part that may not run, and with skips, one that may
+// be skipped though nothing failed.
+func (c *collector) mayNotRun(skips bool, collect func()) {
+	conditional, skippable := c.conditional, c.skippable
+	c.conditional++
+	if skips {
+		c.skippable++
+	}
+	collect()
+	c.conditional, c.skippable = conditional, skippable
+}
+
+// branches is whether cmd, a compound command, decides what in it runs:
+// every one but ( ) and { }.
+func branches(cmd syntax.Command) bool {
+	switch cmd.(type) {
+	case *syntax.Subshell, *syntax.Block:
+		return false
+	}
+	return true
 }
 
 // compoundRedirs is a compound command's own redirects ({ cat; } < .env,
@@ -369,7 +391,7 @@ func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr) Call
 		cl.start = int(p.Pos().Offset())
 	}
 	for _, w := range call.Args {
-		cl.Words = append(cl.Words, Word{wordValue(src, w), src[w.Pos().Offset():w.End().Offset()], int(w.End().Offset()), literal(w.Parts)})
+		cl.Words = append(cl.Words, wordOf(src, w))
 	}
 	c.embedded(&cl)
 	cl.Redirs = append(cl.Redirs, timeOutputs(cl.Words)...)
@@ -459,18 +481,18 @@ func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
 	if r.Word == nil {
 		return
 	}
-	value := wordValue(src, r.Word)
+	target := wordOf(src, r.Word)
 	switch op := r.Op.String(); {
 	case r.Op == syntax.WordHdoc: // bash <<< "rm -rf ~" runs its word
-		cl.Heredocs = append(cl.Heredocs, value)
+		cl.Heredocs = append(cl.Heredocs, target.Value)
 	case r.Op == syntax.RdrIn:
-		cl.Inputs = append(cl.Inputs, value)
+		cl.Inputs = append(cl.Inputs, target)
 	case strings.Contains(op, ">"):
 		// >&2 duplicates an fd and >&- closes one: the target is "&2" or
 		// "&-", never a file name. >& file writes file, like &>.
-		if r.Op == syntax.DplOut && fdTarget.MatchString(value) {
-			value = "&" + value
+		if r.Op == syntax.DplOut && fdTarget.MatchString(target.Value) {
+			target.Value = "&" + target.Value
 		}
-		cl.Redirs = append(cl.Redirs, Redir{op, Word{value, src[r.Word.Pos().Offset():r.Word.End().Offset()], int(r.Word.End().Offset()), literal(r.Word.Parts)}})
+		cl.Redirs = append(cl.Redirs, Redir{op, target})
 	}
 }

@@ -17,6 +17,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
 // ExpandHome turns a leading ~, $HOME, or ${HOME} into home.
@@ -93,6 +94,22 @@ func anyCase(glob string) string {
 // grep -r or a chained rg, catching it means walking the tree.
 func SearchesSensitive(cfg *config.Config, home, root, glob string, holds bool) bool {
 	return root != "" && matchSensitive(cfg, home, root, holds) || namesSensitive(cfg, glob)
+}
+
+// HoldsCredential is true when path, absolute, is the directory that
+// directly holds a "~/" credential file that exists, such as ~/.aws. Home
+// itself isn't one, nor is a directory further up (~/.config): reading one
+// is seldom a reach for the credential below it.
+func HoldsCredential(cfg *config.Config, home, path string) bool {
+	path = fsx.PhysicalPath(filepath.Clean(path))
+	return slices.ContainsFunc(cfg.SensitivePaths, func(entry string) bool {
+		rest, ok := strings.CutPrefix(entry, "~/")
+		if !ok || strings.HasSuffix(rest, "/") || !strings.Contains(rest, "/") {
+			return false
+		}
+		file := filepath.Join(home, rest)
+		return homeCase(fsx.PhysicalPath(filepath.Dir(file))) == homeCase(path) && fsx.IsFile(file)
+	})
 }
 
 // SearchFindsSensitive is SearchesSensitive, but a glob that names a
@@ -324,6 +341,18 @@ func checkout(paths config.Paths) bool {
 	root := fsx.PhysicalPath(paths.Root)
 	dotGit := filepath.Join(root, ".git")
 	return (fsx.IsDir(dotGit) || fsx.IsFile(dotGit)) && (paths.ClaudeDir == "" || !fsx.Within(fsx.PhysicalPath(paths.ClaudeDir), root))
+}
+
+// ReadBlock blocks a read of a credential file, by a tool or a command.
+const ReadBlock = "reading a credential or key file is not permitted"
+
+// RCWriteBlock blocks a write to a shell rc file, by a tool or a command.
+var RCWriteBlock = "direct write to a shell rc file\n" + layout.KV("do", "use the dotfiles repo")
+
+// ExcludedAllow says why search, which kit rewrote to skip credential
+// files, runs with no prompt.
+func ExcludedAllow(search string) string {
+	return "kit excluded credential files from " + search + " inside the project"
 }
 
 // KitSwitchAsk is the prompt for a write to what, as KitSwitch names it.

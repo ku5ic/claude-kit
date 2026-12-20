@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://raw.githubusercontent.com/rust-lang/rust/master/RELEASES.md
+Checked: 2026-12-20 against https://raw.githubusercontent.com/rust-lang/rust/master/RELEASES.md
 
 - 1.100.1 (2026-11-27), after 1.100.0 (2026-11-12): the never type is stable, and its fallback is `!` on every edition. 1.101 isn't out.
 - 1.97 to 1.99: `std::char` constants and the legacy integral modules deprecated.
@@ -94,5 +94,5 @@ Checked: 2026-12-02 against https://raw.githubusercontent.com/rust-lang/rust/mas
 - Clippy 0.1.100 and its groups: https://raw.githubusercontent.com/rust-lang/rust-clippy/rust-1.100.0/Cargo.toml and https://doc.rust-lang.org/clippy/
 - rustfmt 1.11.0: https://raw.githubusercontent.com/rust-lang/rustfmt/master/CHANGELOG.md and https://raw.githubusercontent.com/rust-lang/rustfmt/master/Configurations.md
 - cargo-audit 0.23.0: https://github.com/rustsec/rustsec/releases and https://github.com/rustsec/rustsec/tree/main/cargo-audit
-- cargo-deny 0.22.2: https://raw.githubusercontent.com/EmbarkStudios/cargo-deny/main/CHANGELOG.md and https://embarkstudios.github.io/cargo-deny/cli/check.html
+- cargo-deny 0.22.3: https://raw.githubusercontent.com/EmbarkStudios/cargo-deny/main/CHANGELOG.md and https://embarkstudios.github.io/cargo-deny/cli/check.html
 - Miri: https://github.com/rust-lang/miri; its version could not verify, since it ships as a nightly component

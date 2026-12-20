@@ -123,6 +123,11 @@ type Warning struct {
 
 func (w Warning) String() string { return w.File + ": " + w.Err.Error() }
 
+// removesNothing warns that path's !item is on no earlier list.
+func removesNothing(path, item string) Warning {
+	return Warning{path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)}
+}
+
 // Load reads kit.yml and, when present, the preset the overlay names and
 // then the overlay, each merged over the last: maps
 // merge and sequences append, and a "!x" item removes x (mergeNode names
@@ -167,7 +172,7 @@ func load(p Paths) (*Config, []Warning, error) {
 	}
 	for _, layer := range layers {
 		for _, item := range mergeNode(merged, layer.node) {
-			warnings = append(warnings, Warning{layer.path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)})
+			warnings = append(warnings, removesNothing(layer.path, item))
 		}
 		tag = "merged"
 	}
@@ -181,8 +186,9 @@ func load(p Paths) (*Config, []Warning, error) {
 		if cfg, ignored, err = decodeBaseOnly(p, layers); err != nil {
 			return nil, warnings, err
 		}
-		warnings, tag, from = append(warnings, ignored...), "base", p.Base
+		warnings, tag, from, layers = append(warnings, ignored...), "base", p.Base, nil
 	}
+	cfg.OverlayIgnored = overlayIgnored(p, layers)
 	applyDefaults(&cfg)
 	cfg.resolveReply()
 	if tag == "merged" {
@@ -234,7 +240,7 @@ func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
 // adds: mergeNode appends its list to kit.yml's, after the preset's, and
 // the /config options hold no list.
 func overlayInstalls(p Paths, layers []layer) int {
-	i := slices.IndexFunc(layers, func(l layer) bool { return l.path == p.Overlay })
+	i := overlayIndex(p, layers)
 	if i < 0 {
 		return 0
 	}
@@ -254,7 +260,7 @@ func (c *Config) keyProblems() []error {
 // it's among layers, else settings.json, whose /config options pick a preset
 // or set a key.
 func userFile(p Paths, layers []layer) string {
-	if slices.ContainsFunc(layers, func(l layer) bool { return l.path == p.Overlay }) {
+	if overlayIndex(p, layers) >= 0 {
 		return p.Overlay
 	}
 	return p.Settings
@@ -443,6 +449,10 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.GateTimeout == 0 {
 		cfg.GateTimeout = 90
+	}
+	// 0 would empty every scratch folder each day.
+	if cfg.ScratchDays < 1 {
+		cfg.ScratchDays = 14
 	}
 }
 

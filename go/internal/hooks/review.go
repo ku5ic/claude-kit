@@ -97,9 +97,9 @@ func forkedSkill(agentTranscript, parent string) string {
 	return ""
 }
 
-// ReviewChecks runs the full gate, scoped to what changed, when a forked
-// /code-review first stops (SubagentStop) in a checkout, and shows the user
-// every verdict. A failure sends the reviewer back with it, to handle per
+// ReviewChecks runs the full gate on the whole tree, as run-checks --all
+// does, when a forked /code-review first stops (SubagentStop) in a
+// checkout, and shows the user every verdict. A failure sends the reviewer back with it, to handle per
 // skills/kit-rules/reference/verify.md section 1; stop_hook_active lets the second stop through,
 // so it runs once and never loops. The tree it checked is kept, so the
 // turn's Stop doesn't check it again.
@@ -126,7 +126,7 @@ func ReviewChecks(h *hook.Hook) error {
 	cacheDir := h.Paths.CacheDir()
 	// Before the gates: an edit made while they run isn't one they checked.
 	tree, snapErr := git.Snapshot(root)
-	plan := enforce.Build(cfg, enforce.Options{Root: root, CacheDir: cacheDir, Home: h.Home, Ask: true, Timeout: gapfill.ClassifyTimeout, Changed: true})
+	plan := enforce.Build(cfg, enforce.Options{Root: root, CacheDir: cacheDir, Home: h.Home, Ask: true, Timeout: gapfill.ClassifyTimeout})
 	if plan.Classifier.Runs > 0 {
 		h.Log(kitlog.Guards, "gapfill", plan.Classifier.Pairs()...)
 	}
@@ -144,5 +144,5 @@ func ReviewChecks(h *hook.Hook) error {
 	}
 	return h.Block("the full gate failed\n"+report.String()+
 		layout.KV("do", "handle each FAIL per skills/kit-rules/reference/verify.md section 1")+"\n"+
-		layout.KV("then", "return your full report again, every finding you already had unchanged and in the same format"), "review-checks")
+		layout.KV("then", fullReport+" and in the same format"), "review-checks")
 }

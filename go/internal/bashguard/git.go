@@ -7,7 +7,6 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
@@ -28,9 +27,14 @@ func (c *command) git() error {
 			}
 		}
 		exported, bare := c.st.setVars()
+		env := append(slices.Clone(c.assigns), exported...)
 		switch {
-		case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(append(slices.Clone(c.assigns), exported...)):
+		case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(env):
 			if err := c.block("core.hooksPath set on the command line skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
+				return err
+			}
+		case slices.ContainsFunc(env, func(a string) bool { return managerOff[a] }):
+			if err := c.block("HUSKY=0 or LEFTHOOK=0 skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
 				return err
 			}
 		case hooksOffByEnv(bare):
@@ -50,6 +54,9 @@ func (c *command) git() error {
 	}
 	return nil
 }
+
+// managerOff are the assignments that make husky or lefthook run no hook.
+var managerOff = nameSet("HUSKY=0", "LEFTHOOK=0", "LEFTHOOK=false")
 
 // hooksOff is true when git's own options, the words before its
 // subcommand, point core.hooksPath anywhere: -c core.hooksPath=x or
@@ -181,15 +188,22 @@ var gitChecks = map[string]func(c *command, args []string, dir string) error{
 	"tag":    func(c *command, args []string, _ string) error { return c.gitDelete("tag", args) },
 	"config": (*command).gitConfig,
 	"add":    (*command).gitAdd,
+	"stage":  (*command).gitAdd,
+	"rm":     (*command).gitRm,
 }
 
-// gitAdd asks before staging a credential file: a commit carries it into
-// history, where taking it out means a rewrite and a key rotation.
-func (c *command) gitAdd(args []string, _ string) error {
-	if slices.ContainsFunc(nonOptions(args), func(p string) bool {
-		return guard.IsSensitive(c.st.cfg, c.st.home, c.st.abs(unquote(p)))
-	}) {
-		c.st.ask("git add stages a credential file, and a commit would carry it into history; confirm it belongs in the repo", "git-add-credential")
+// gitRm blocks git rm -f of the whole tree, which takes uncommitted edits
+// with it; --cached keeps the files, and a dry run removes nothing.
+func (c *command) gitRm(args []string, _ string) error {
+	options := args
+	if i := slices.Index(args, "--"); i >= 0 {
+		options = args[:i]
+	}
+	has := func(long, short string) bool {
+		return slices.ContainsFunc(options, func(a string) bool { return abbrevOf(a, long) || short != "" && shortCluster(a, short) })
+	}
+	if has("--force", "f") && !has("--cached", "") && !has("--dry-run", "n") && slices.ContainsFunc(nonOptions(args), treeWide) {
+		return c.block("git rm -f of the whole tree deletes every tracked file, uncommitted edits included\n"+layout.KV("do", "name the files, or pass --cached to keep them on disk"), "git-tree-discard")
 	}
 	return nil
 }
@@ -316,7 +330,7 @@ func (c *command) gitPush(args []string, dir string) error {
 		}
 		dsts = append(dsts, dst)
 	}
-	if len(p.refspecs) == 0 && !p.tagsOnly {
+	if len(p.refspecs) == 0 && !p.tagsOnly && !c.st.partial {
 		dsts = append(dsts, c.st.currentBranch(dir))
 	}
 	for _, dst := range dsts {

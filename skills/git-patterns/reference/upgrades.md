@@ -10,6 +10,8 @@
 | 3.0 | Scheduled: grafts are removed | `git replace` |
 | 3.0 | Scheduled: `git name-rev --stdin` is removed | `git name-rev --annotate-stdin` |
 | 3.0 | Scheduled: `core.commentString=auto` is removed; 2.52 deprecated `core.commentChar=auto` | An explicit comment character |
+| 3.0 | Scheduled: remotes kept as files in `.git/branches/` and `.git/remotes/` are no longer read, and `core.preferSymlinkRefs=true` is removed | `git remote add`; drop the setting |
+| 2.56.1, 2.55.1, 2.54.1, 2.53.1, 2.52.1, 2.51.3, 2.50.2 | Fixes six CVEs, among them code execution from a recursive clone of a hostile repository (CVE-2026-111760) and path traversal from a server's unborn `HEAD` (CVE-2026-113408) | The fixed patch of the installed 2.x line, or 2.56.1 or later, before cloning a repository you don't trust |
 | 2.56 | `-h` and `--help` exit 0, not 129 | Don't test for 129 after a help request |
 | 2.56 | `git checkout` and `git worktree add` error when the remote-tracking branch they guess from a name isn't unique | Name the remote, or set `checkout.defaultRemote` |
 | 2.46 | `git config` mode options such as `--get` are deprecated in favor of subcommands | `git config get <name>`, `git config set`, `git config list` |

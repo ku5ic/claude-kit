@@ -17,10 +17,10 @@ Apollo docs pages were checked against their source, https://github.com/apollogr
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/@apollo/client/latest, https://github.com/apollographql/apollo-client/releases, https://github.com/dotansimha/graphql-code-generator/releases
+Checked: 2026-12-20 against https://registry.npmjs.org/@apollo/client/latest, https://github.com/apollographql/apollo-client/releases, https://github.com/dotansimha/graphql-code-generator/releases
 
-- @apollo/client 4.3.8 (2026-11-09) `latest`; 4.3.0 (2026-09-11) deprecated `skip` for `skipToken`. Apollo's codegen guide recommends `typescript-operations` over the client preset for Apollo apps, so the default moves; the Guild's docs still lead with the client preset.
-- @graphql-codegen/client-preset 7.0.1 and @graphql-codegen/cli 8.0.0 (2026-11-07): GraphQL 14 and 15 and Node below 22.18 dropped.
+- @apollo/client 4.3.12 (2026-12-18) `latest`, 4.4 in alpha; 4.3.0 (2026-09-11) deprecated `skip` for `skipToken`. Apollo's codegen guide recommends `typescript-operations` over the client preset for Apollo apps, so the default moves; the Guild's docs still lead with the client preset.
+- @graphql-codegen/client-preset 7.0.1 (2026-11-26) and @graphql-codegen/cli 8.0.0 (2026-11-07): GraphQL 14 and 15 and Node below 22.18 dropped.
 - @apollo/client 4.0.0 (2025-08-21): hooks in `@apollo/client/react`, one `error`, `LocalState`. graphql 17.1.0 (2026-11-04) is `latest`, 16.15.0 `latest-16`; its changes are server-side and out of scope.
 
 ### Claims
@@ -32,6 +32,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/@apollo/client/latest, ht
 
 ### Claims
 
+- Apollo 4.3.9: https://github.com/apollographql/apollo-client/releases/tag/%40apollo%2Fclient%404.3.9
 - Apollo 4.3 and 4.2: https://github.com/apollographql/apollo-client/blob/main/CHANGELOG.md
 - Apollo 4.0 rows: https://github.com/apollographql/apollo-client/blob/main/docs/source/migrating/apollo-client-4-migration.mdx
 - Apollo 3.12 data masking: https://github.com/apollographql/apollo-client/releases/tag/v3.12.0

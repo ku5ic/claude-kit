@@ -1,6 +1,6 @@
 # Practices
 
-From the Grape README at the 4.1.0 tag, and grape-entity.
+From the Grape README at the 4.2.2 tag, and grape-entity.
 
 Contents: declared params, coercion, reusable and route params, declaration order, errors, versions, formats, responses, entities, and auth.
 
@@ -14,7 +14,7 @@ Contents: declared params, coercion, reusable and route params, declaration orde
 
 ## `helpers do params :pagination do`
 
-`info`. Define reusable params inside `helpers`, then `use :pagination`. In 4.1 a name `use` can't find raises when the API class is defined.
+`info`. Define reusable params inside `helpers`, then `use :pagination`. A name `use` can't find raises when the API class is defined on 4.1, and when the API compiles from 4.2, so call `compile!` at boot outside Rails.
 
 ## `route_param :id, type: Integer`
 
@@ -22,7 +22,7 @@ Contents: declared params, coercion, reusable and route params, declaration orde
 
 ## `before`, `after`, and `mount`
 
-`info`. `version`, `format`, `content_type`, and `prefix` apply only to routes declared after them. `before` and `after` callbacks are inherited whether declared before or after a `mount`.
+`info`. `version`, `format`, `content_type`, and `prefix` apply only to routes declared after them. Before 4.2 they also reach a namespace declared above them, and from 4.2 they don't. `before` and `after` callbacks are inherited whether declared before or after a `mount`.
 
 ## `rescue_from :grape_exceptions`
 

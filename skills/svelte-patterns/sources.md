@@ -13,15 +13,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/svelte, https://github.com/sveltejs/svelte/releases, https://github.com/sveltejs/svelte/blob/main/packages/svelte/CHANGELOG.md
+Checked: 2026-12-20 against https://registry.npmjs.org/svelte, https://github.com/sveltejs/svelte/releases, https://github.com/sveltejs/svelte/blob/main/packages/svelte/CHANGELOG.md
 
-- 5.60 (2026-12-02): `latest` on npm. `bind:this` in custom renderers; no breaking entry. https://github.com/sveltejs/svelte/releases
+- 5.62 (2026-12-19): `latest` on npm. Deprecates legacy mode, `use:`, `class:`, and, in async mode, `{#await}`.
+- 5.60 (2026-12-02): `bind:this` in custom renderers; no breaking entry. https://github.com/sveltejs/svelte/releases
 - 5.59 (2026-11-20, latest 5.59.2 on 2026-11-25): an experimental custom renderer API. 5.58.1 made `getAbortSignal()` in async mode a before-`await` call, the only breaking entry since 5.0. No Svelte 6 prerelease yet.
-- 5.36 to 5.56 (2025-07 to 2026-05): experimental `await`, `createContext`, `$state.eager`, declarations in the template. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 
-- 5.59.2 latest: https://registry.npmjs.org/svelte
+- 5.62.0 latest: https://registry.npmjs.org/svelte
 - Runes and legacy mode: https://svelte.dev/docs/svelte/legacy-overview
 - Row gating, TypeScript left to typescript-patterns: kit choice, 3ccac2e1
 
@@ -29,6 +29,8 @@ Checked: 2026-12-02 against https://registry.npmjs.org/svelte, https://github.co
 
 ### Claims
 
+- 5.62 rows: https://github.com/sveltejs/svelte/releases/tag/svelte%405.62.0; replacements: https://svelte.dev/docs/svelte/@attach, https://svelte.dev/docs/svelte/class, https://svelte.dev/docs/svelte/await-expressions, https://svelte.dev/docs/svelte/v5-migration-guide
+- 5.60.1 `{@debug}`: https://github.com/sveltejs/svelte/releases/tag/svelte%405.60.1; `$inspect`: https://svelte.dev/docs/svelte/$inspect
 - 5.58.1, 5.59, 5.56, 5.41, 5.36 rows: https://github.com/sveltejs/svelte/blob/main/packages/svelte/CHANGELOG.md, https://svelte.dev/docs/svelte/await-expressions, https://svelte.dev/docs/svelte/$state. `{const}`: https://sveltejs.github.io/eslint-plugin-svelte/rules/no-at-const-tags/
 - 5.29 attachments, `fromAction`: https://svelte.dev/docs/svelte/@attach, https://svelte.dev/docs/svelte/use
 - 5.25 writable deriveds: https://svelte.dev/docs/svelte/$derived
@@ -92,5 +94,5 @@ Checked: 2026-12-02 against https://registry.npmjs.org/svelte, https://github.co
 ### Claims
 
 - eslint-plugin-svelte 3.24.1 and `recommended`: https://registry.npmjs.org/eslint-plugin-svelte/latest, https://raw.githubusercontent.com/sveltejs/eslint-plugin-svelte/main/packages/eslint-plugin-svelte/src/configs/flat/recommended.ts
-- svelte-check 4.7.8: https://registry.npmjs.org/svelte-check/latest, https://raw.githubusercontent.com/sveltejs/language-tools/master/packages/svelte-check/README.md
+- svelte-check 4.8.1: https://registry.npmjs.org/svelte-check/latest, https://raw.githubusercontent.com/sveltejs/language-tools/master/packages/svelte-check/README.md
 - prettier-plugin-svelte 4.2.0: https://registry.npmjs.org/prettier-plugin-svelte/latest

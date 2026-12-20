@@ -15,15 +15,15 @@ storybook.js.org pages were checked against their source, https://github.com/sto
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/-/package/storybook/dist-tags, https://github.com/storybookjs/storybook/releases, https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
+Checked: 2026-12-20 against https://registry.npmjs.org/-/package/storybook/dist-tags, https://github.com/storybookjs/storybook/releases, https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
 
-- 11.0 (2026-12-01, latest 11.0.1 on 2026-12-02): `latest` on npm. Node 22.12 and TypeScript 5.9 minimum, `@storybook/test-runner` unsupported (the Vitest addon, Vitest 4), `ExternalDocs` and `parameters.componentSubtitle` removed, the Docs code panel on by default. https://github.com/storybookjs/storybook/blob/v11.0.1/MIGRATION.md, https://github.com/storybookjs/storybook/releases/tag/v11.0.0
-- 10.6.9 (2026-11-25): `latest`. 10.6.0 shipped 2026-09-02 and 10.0.0 on 2025-10-28, ESM-only. 11.0 is at rc.1, `next` on npm, and removes the test-runner.
+- 11.0 (2026-12-01, latest 11.0.7 on 2026-12-16): `latest` on npm. Node 22.12 and TypeScript 5.9 minimum, `@storybook/test-runner` unsupported (the Vitest addon, Vitest 4), `ExternalDocs` and `parameters.componentSubtitle` removed, the Docs code panel on by default. https://github.com/storybookjs/storybook/blob/v11.0.1/MIGRATION.md, https://github.com/storybookjs/storybook/releases/tag/v11.0.0
+- 10.6.9 (2026-11-25), with 10.6.11 the latest 10.x. 10.6.0 shipped 2026-09-02 and 10.0.0 on 2025-10-28, ESM-only.
 - 9.0 (2025-05-28): packages consolidated into `storybook`, `storybook/test`, essentials in core. Older guidance removed 2026-12-02; see git history.
 
 ### Claims
 
-- 10.6 default, `next`: https://registry.npmjs.org/-/package/storybook/dist-tags
+- 11.0 default: https://registry.npmjs.org/-/package/storybook/dist-tags
 - CSF Next next to CSF 3: https://storybook.js.org/docs/api/csf/csf-next
 - Row gating: kit choice, the pattern skill standard in `skills/meta-skill/reference/pattern-skill-content.md`
 
@@ -31,7 +31,8 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/storybook/dist-
 
 ### Claims
 
-- Every row: https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
+- 11.0 rows: https://github.com/storybookjs/storybook/blob/v11.0.7/MIGRATION.md
+- Every other row: https://github.com/storybookjs/storybook/blob/v10.6.9/MIGRATION.md
 
 ## reference/anti-patterns.md
 
@@ -50,7 +51,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/storybook/dist-
 - Keyboard, focus, and screen reader checks: kit choice, 67bb1290
 - Story ids from `name`: https://storybook.js.org/docs/api/csf, https://storybook.js.org/docs/configure/user-interface/sidebar-and-urls
 - Imported tags: https://storybook.js.org/docs/writing-tests/integrations/test-runner
-- Rules: https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/recommended.ts, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/csf-strict.ts, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/rules/await-interactions.ts. `TS2305`: kit probe, 9786c284
+- Rules: https://raw.githubusercontent.com/storybookjs/storybook/v11.0.7/code/lib/eslint-plugin/src/configs/flat/recommended.ts, https://raw.githubusercontent.com/storybookjs/storybook/v11.0.7/code/lib/eslint-plugin/src/configs/flat/csf-strict.ts, https://raw.githubusercontent.com/storybookjs/storybook/v11.0.7/code/lib/eslint-plugin/src/rules/await-interactions.ts. `TS2305`: kit probe, 9786c284
 
 ## reference/practices.md
 
@@ -73,6 +74,6 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/storybook/dist-
 
 ### Claims
 
-- eslint-plugin-storybook: https://registry.npmjs.org/eslint-plugin-storybook/latest, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/recommended.ts
+- eslint-plugin-storybook: https://registry.npmjs.org/eslint-plugin-storybook/latest, https://raw.githubusercontent.com/storybookjs/storybook/v11.0.7/code/lib/eslint-plugin/src/configs/flat/recommended.ts
 - `TS2305`: kit probe, 9786c284
 - The a11y addon: https://storybook.js.org/docs/writing-tests/accessibility-testing

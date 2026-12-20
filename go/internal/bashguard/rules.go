@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
@@ -15,10 +17,10 @@ type command struct {
 	name   string // basename, quotes removed: "rm", r''m, /bin/rm all read rm
 	args   []Word
 	redirs []Redir
-	inputs []string // < redirect sources
-	rest   string   // normalized source after the name, to the command's end
-	text   string   // name + rest: what the per-command regexes read
-	alone  bool     // the only command of its pipeline, outside a subshell
+	inputs []Word // < redirect sources
+	rest   string // normalized source after the name, to the command's end
+	text   string // name + rest: what the per-command regexes read
+	alone  bool   // the only command of its pipeline, outside a subshell
 	// assigns are the VAR=value words the command runs with: its own, and
 	// an env wrapper's before its name.
 	assigns []string
@@ -79,6 +81,29 @@ var (
 	dqQuoted    = regexp.MustCompile(`"[^"]*"`)
 )
 
+// printsToken blocks a command that prints a stored secret: it would stay
+// in the transcript.
+var printsToken = "this prints a stored token or password into the transcript\n" + layout.KV("do", "ask the user to run it, and never to paste the result")
+
+// secretPrinters matches, per command, the arguments that make it print a
+// stored secret, joined by spaces with their quotes off.
+var secretPrinters = func() map[string]*regexp.Regexp {
+	host := regexp.MustCompile(`^auth (token( |$)|git-credential get|status (.* )?(-[a-z]*t[a-z]*|--show-token(=true)?)( |$))`)
+	return map[string]*regexp.Regexp{
+		"gh": host, "glab": host,
+		// -w prints the password alone, -g among the item's other fields.
+		"security": regexp.MustCompile(`(^| )find-(generic|internet)-password (.* )?-[a-zA-Z]*[wg]`),
+	}
+}()
+
+// printsSecret blocks a secretPrinters command.
+func (c *command) printsSecret() error {
+	if re := secretPrinters[c.name]; re != nil && re.MatchString(strings.Join(c.values(), " ")) {
+		return c.block(printsToken, "sensitive-read")
+	}
+	return nil
+}
+
 // destructive is the commands blocked by pattern: one of names, with every
 // regex matching its text. %s in reason is the command's name.
 var destructive = []struct {
@@ -106,7 +131,7 @@ var destructive = []struct {
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall} {
+	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -132,13 +157,28 @@ func (c *command) check() error {
 // reads blocks a credential the command reads. Any command prints what <
 // feeds it: sort < .env reads it as well as cat.
 func (c *command) reads() error {
-	if err := c.readsSensitive(c.inputs); err != nil {
+	ops := c.readOperands()
+	if err := c.readsSensitive(ops); err != nil {
 		return err
 	}
-	if err := c.readsSensitive(c.readOperands()); err != nil {
+	named := append(c.naming(c.inputs, values(c.inputs)), c.naming(c.args, ops)...)
+	if err := c.readsSensitive(values(named)); err != nil {
 		return err
 	}
-	return c.globsSensitive(c.readOperands())
+	if err := c.globsSensitive(named); err != nil {
+		return err
+	}
+	whole := c.archived()
+	if err := c.readsSensitive(whole); err != nil {
+		return err
+	}
+	for _, w := range c.naming(c.args, c.treeOperands()) {
+		whole = append(whole, c.st.abs(w.Value))
+	}
+	if slices.ContainsFunc(whole, func(p string) bool { return guard.HoldsCredential(c.st.cfg, c.st.home, p) }) {
+		return c.block(guard.ReadBlock, "sensitive-read")
+	}
+	return nil
 }
 
 // destructive blocks each destructive pattern the command matches; a find
@@ -164,6 +204,7 @@ var commandChecks = map[string]func(*command) error{
 	"pushd": func(c *command) error { c.cd(); return nil },
 	"popd":  func(c *command) error { c.cd(); return nil },
 	"rm":    (*command).rm,
+	"mv":    (*command).mv,
 	"rsync": (*command).rsync,
 	"dd": func(c *command) error {
 		// dd with no of= writes only to stdout, as in dd if=bin skip=N | strings,
@@ -190,12 +231,12 @@ var commandChecks = map[string]func(*command) error{
 	"curl":   (*command).curl,
 	"wget":   (*command).wget,
 	"eval": func(c *command) error {
-		return c.block("eval runs a command string that bypasses the permission allow list\n"+layout.KV("do", "run the command directly as a Bash tool call"), "interpreter-c-wrap")
+		return c.block(wrapReason("eval"), "interpreter-c-wrap")
 	},
 	"su": func(c *command) error {
 		// Anywhere: after the user, and after --, the words go to the shell.
 		if slices.ContainsFunc(c.values(), commandOption) {
-			return c.block(wrapReason, "interpreter-c-wrap")
+			return c.block(wrapReason(commandC), "interpreter-c-wrap")
 		}
 		return nil
 	},
@@ -233,13 +274,28 @@ func (c *command) tee() error {
 // moves nothing; one ending a pipeline (zsh runs it in the current shell)
 // or inside a subshell loses the cwd, until the subshell ends.
 func (c *command) cd() {
+	if !c.movesShell {
+		return
+	}
+	c.st.moved(c.name, c.args)
 	switch {
-	case !c.movesShell:
 	case c.alone:
-		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.pinWords(c.args))
+		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.repoTop(c.st.pinWords(c.args)))
 	default:
 		c.st.loseIn(c.st.segs[c.st.at])
 	}
+}
+
+// repoTop is args with the $(git rev-parse --show-toplevel) a cd often
+// takes read as the work tree's top.
+func (st *state) repoTop(args []Word) []Word {
+	if len(args) != 1 || args[0].Value != "$(git rev-parse --show-toplevel)" || st.lost {
+		return args
+	}
+	if top := git.Toplevel(st.cwd); top != "" {
+		return []Word{{Value: top, Raw: top, literal: true}}
+	}
+	return args
 }
 
 // interpreterC blocks sh -c and its kin: the command string never surfaces
@@ -249,7 +305,7 @@ func (c *command) cd() {
 // the parser read it as commands, so every rule checked it (shellCString).
 func (c *command) interpreterC() error {
 	if wrap, _ := shellMode(c.values()); wrap && !c.shellString {
-		return c.block(wrapReason, "interpreter-c-wrap")
+		return c.block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	return nil
 }
@@ -291,35 +347,39 @@ func indexIf(ok bool, i int) int {
 	return -1
 }
 
-var wrapReason = "interpreter -c wrapping bypasses the permission allow list\n" + layout.KV("do", "run the command directly as a Bash tool call")
+// commandC names a -c command string in wrapReason.
+const commandC = "interpreter -c wrapping"
 
-// rcWriteReason blocks a write to a shell rc file, by redirect or command.
-var rcWriteReason = "direct write to a shell rc file\n" + layout.KV("do", "use the dotfiles repo")
+// wrapReason blocks what, which runs a command string.
+func wrapReason(what string) string {
+	return what + " bypasses the permission allow list\n" + layout.KV("do", "run the command directly as a Bash tool call")
+}
 
 // shellMode reads a shell's arguments: wrap when a -c runs a string, script
-// when an operand names a script file; neither, it reads stdin.
-func shellMode(values []string) (wrap, script bool) {
+// the index of the operand naming a script file, or -1; neither, it reads
+// stdin.
+func shellMode(values []string) (wrap bool, script int) {
 	for i := 0; i < len(values); i++ {
 		v := values[i]
 		switch {
 		case v == "--":
-			return false, i+1 < len(values)
+			return false, indexIf(i+1 < len(values), i+1)
 		case v == "-":
-			return false, false
+			return false, -1
 		case !strings.HasPrefix(v, "-") && !strings.HasPrefix(v, "+"):
-			return false, true
+			return false, i
 		case v == "--rcfile" || v == "--init-file":
 			i++ // its file, not an option
 		case strings.HasPrefix(v, "--"):
 		case v[0] == '-' && strings.Contains(v, "c"):
-			return true, false
+			return true, -1
 		case v[0] == '-' && strings.Contains(v, "s"):
-			return false, false // -s: operands are positional parameters
+			return false, -1 // -s: operands are positional parameters
 		case strings.ContainsAny(v[len(v)-1:], "oO"):
 			i++ // -o pipefail, +O extglob: the option's name
 		}
 	}
-	return false, false
+	return false, -1
 }
 
 func (c *command) chmod() error {

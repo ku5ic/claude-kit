@@ -12,7 +12,11 @@ func TestCalls(t *testing.T) {
 		"jq -re .version plugin.json | grep -Eq '^[0-9]+$'":                                      "jq -re .version plugin.json | grep -Eq ^[0-9]+$",
 		"find scripts -name '*.sh' -exec shellcheck -S warning {} +":                             "find scripts -name *.sh -exec shellcheck -S warning {} + | shellcheck -S warning",
 		"env FOO=1 eslint . && (cd web && npm test)":                                             "eslint . | npm test",
-		"$RUNNER test": "$",
+		"git ls-files | xargs --replace shellcheck {}":                                           "git ls-files | xargs --replace shellcheck {} | shellcheck {}",
+		"git ls-files | xargs -0n 1 shellcheck":                                                  "git ls-files | xargs -0n 1 shellcheck | shellcheck",
+		"find . -exec shellcheck {} + -exec shfmt {} +":                                          "find . -exec shellcheck {} + -exec shfmt {} + | shellcheck",
+		"fd -e sh -x shellcheck":                                                                 "fd -e sh -x shellcheck",
+		"$RUNNER test":                                                                           "$",
 	} {
 		if calls, ok := Calls(body); !ok || flat(calls) != want {
 			t.Errorf("%q: got %q (ok %v), want %q", body, flat(calls), ok, want)

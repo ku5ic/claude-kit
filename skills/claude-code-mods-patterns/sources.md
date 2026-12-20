@@ -23,15 +23,15 @@ LOC below is the plugin-authoring skill bundled with Claude Code 2.1.334: its `r
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/@anthropic-ai/claude-code and https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+Checked: 2026-12-20 against https://registry.npmjs.org/@anthropic-ai/claude-code and https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
 
-- 2.1.334 (2026-12-01) latest; stable is 2.1.331 (2026-11-23), per the npm dist-tags.
+- 2.1.353 (2026-12-18) latest; stable is 2.1.352 (2026-12-17), per the npm dist-tags. 2.1.339 raised the hook and `.catch` time limits.
 - 2026-12-02: rewritten to the pattern skill standard. `hooks.md`, `drawing.md`, and `state.md` went into the four standard files; `testing.md` stays as the area file for `*.test.ts`. The `claude plugin validate` refusals became Traps and a tooling row. Entries added from the docs, the changelog, and LOC; `next.signal` and serving a registered tool corrected. Nothing cut.
 - 2.1.333: `$.store` and `$.fs` compare-and-set, and `/compact` output on door `compaction`.
 
 ### Claims
 
-- 2.1.334 latest, 2.1.331 stable: https://registry.npmjs.org/@anthropic-ai/claude-code (`dist-tags`, `time`)
+- 2.1.353 latest, 2.1.352 stable: https://registry.npmjs.org/@anthropic-ai/claude-code (`dist-tags`, `time`)
 - Mods on by default from CLI 2.1.287 and Desktop 2.1.286: https://code.claude.com/docs/en/plugins/mods/overview
 - The types the engine writes are the version's reference: https://code.claude.com/docs/en/plugins/mods/create ("use these files as the reference for your version")
 
@@ -39,6 +39,8 @@ Checked: 2026-12-02 against https://registry.npmjs.org/@anthropic-ai/claude-code
 
 ### Claims
 
+- 2.1.348, 2.1.347, 2.1.336, 2.1.335 rows, and the 2.1.349 and 2.1.353 `validate` checks: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+- 2.1.339 time limits: https://code.claude.com/docs/en/plugins/mods/reference (Limits)
 - 2.1.334 SessionStart twice: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md ("a mod on that event can now hear it twice")
 - 2.1.333 door `compaction`, `$.store` and `$.fs` `ifVersion`: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
 - 2.1.326 `{ refuse }` keeps the whole plugin out: https://code.claude.com/docs/en/plugins/mods/events

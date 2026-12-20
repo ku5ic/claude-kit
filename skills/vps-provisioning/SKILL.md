@@ -12,7 +12,7 @@ Default assumption: Debian 13 (Trixie), Ubuntu 26.04 or 24.04 LTS.
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |

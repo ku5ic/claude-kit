@@ -65,13 +65,10 @@ func dailyStamp(paths config.Paths) string {
 	return filepath.Join(paths.CacheDir(), "scratch-rotate.stamp")
 }
 
-// DefaultDays is the retention window when none is given.
-const DefaultDays = 30
-
 // Daily prunes the scratch home and every registered project's scratch at
-// most once a day, past DefaultDays, printing nothing; the rotate log
-// lists what went. The cache dirs are cache.Prune's, run every session.
-func Daily(paths config.Paths, home string, now time.Time) {
+// most once a day, past days, printing nothing; the rotate log lists what
+// went. The cache dirs are cache.Prune's, run every session.
+func Daily(paths config.Paths, home string, days int, now time.Time) {
 	stamp := dailyStamp(paths)
 	if !due(stamp, now) {
 		return
@@ -80,8 +77,8 @@ func Daily(paths config.Paths, home string, now time.Time) {
 	_ = os.MkdirAll(paths.CacheDir(), 0o755)
 	_ = os.WriteFile(stamp, []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o644)
 	r := newRotator(paths, false, io.Discard, io.Discard)
-	r.pruneScratch(paths.ScratchHome(), DefaultDays)
-	r.registry(context.Background(), paths.ScratchRegistry(), home, DefaultDays)
+	r.pruneScratch(paths.ScratchHome(), days)
+	r.registry(context.Background(), paths.ScratchRegistry(), home, days)
 }
 
 // due is whether the run stamp records is more than a day before now.

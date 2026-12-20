@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| OpenTofu 1.13.12, 1.12.14 | Security fix: during `tofu init`, a third-party module could read any local file and send its content out through a child module's computed source address (GHSA-6v8p-grxf-g7q5) | 1.13.12 or later, or 1.12.14 or later on 1.12 |
 | OpenTofu 1.13.11 | SSH provisioner connections through a bastion check `bastion_host_key`, not `host_key` | Set `bastion_host_key` to the bastion's key |
 | OpenTofu 1.13 | The `winrm` connection type for provisioners is removed; 1.12 deprecated it | `ssh` |
 | OpenTofu 1.12 | A managed resource takes `lifecycle { destroy = false }`, as a `removed` block does. Terraform has it from 1.16 | Set it to drop the object from state without destroying it; a `removed` block is still the usual way |

@@ -475,16 +475,16 @@ func TestDailyRunsOnceADay(t *testing.T) {
 	paths := kitHome(t, dir)
 	touch(t, paths.ScratchHome(), "old.md", 40*day)
 	now := time.Now()
-	Daily(paths, dir, now)
+	Daily(paths, dir, 14, now)
 	if exists(filepath.Join(paths.ScratchHome(), "old.md")) {
 		t.Fatal("the first run of the day didn't prune")
 	}
 	touch(t, paths.ScratchHome(), "old.md", 40*day)
-	Daily(paths, dir, now.Add(time.Hour))
+	Daily(paths, dir, 14, now.Add(time.Hour))
 	if !exists(filepath.Join(paths.ScratchHome(), "old.md")) {
 		t.Error("a second run within a day pruned")
 	}
-	Daily(paths, dir, now.Add(25*time.Hour))
+	Daily(paths, dir, 14, now.Add(25*time.Hour))
 	if exists(filepath.Join(paths.ScratchHome(), "old.md")) {
 		t.Error("a run a day later didn't prune")
 	}
@@ -557,7 +557,7 @@ func TestDailyRunsWhenTheStampIsInTheFuture(t *testing.T) {
 	touch(t, paths.ScratchHome(), "old.md", 40*day)
 	now := time.Now()
 	testutil.Write(t, dailyStamp(paths), now.Add(30*24*time.Hour).UTC().Format(time.RFC3339)+"\n")
-	Daily(paths, dir, now)
+	Daily(paths, dir, 14, now)
 	if exists(filepath.Join(paths.ScratchHome(), "old.md")) {
 		t.Error("a stamp ahead of the clock held off the prune")
 	}
@@ -660,7 +660,7 @@ func TestRegistryRewriteLeavesTheRegistryAloneWhileAnotherWriterHoldsIt(t *testi
 	testutil.Write(t, paths.ScratchRegistry(), gone+"\n")
 	ctx := holdRegistryLock(t, paths)
 	var stdout, stderr strings.Builder
-	newRotator(paths, false, &stdout, &stderr).registry(ctx, paths.ScratchRegistry(), dir, DefaultDays)
+	newRotator(paths, false, &stdout, &stderr).registry(ctx, paths.ScratchRegistry(), dir, 14)
 	if got := testutil.Read(t, paths.ScratchRegistry()); got != gone+"\n" {
 		t.Errorf("rewrote the registry under another writer's lock: %q", got)
 	}

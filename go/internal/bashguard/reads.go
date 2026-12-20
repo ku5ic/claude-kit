@@ -174,7 +174,7 @@ func ReadTargets(cmd, home, cwd, shell string) []string {
 	var out []string
 	for w := range walk(segs, home, resolveDir(home, "/", cwd)) {
 		args := values(w.call.Words[w.i+1:])
-		for _, op := range append(readOperands(w.name, args), w.call.Inputs...) {
+		for _, op := range append(readOperands(w.name, args), values(w.call.Inputs)...) {
 			if path := resolveDir(home, w.cwd, op); fsx.IsFile(path) {
 				out = append(out, path)
 			}
@@ -303,6 +303,6 @@ func (st *state) excludeSensitive(segs []Segment, cmd string) string {
 	input := maps.Clone(st.h.Payload.Object(hook.KeyToolInput))
 	input["command"] = rewritten
 	st.h.UpdateInput(input)
-	st.h.Allow("kit excluded credential files from an rg inside the project")
+	st.h.Allow(guard.ExcludedAllow("an rg"))
 	return rewritten
 }

@@ -87,7 +87,7 @@ Enforced by: `phpcs` `PHPCompatibility.ParameterValues.NewHTMLEntitiesFlagsDefau
 
 `warning`. Loose comparison juggles types. Use `===` and `!==`. Since 8.0, `0 == "a"` is false.
 
-Enforced by: `phpstan-strict-rules` `disallowedLooseComparison`, on once the extension is installed.
+Enforced by: `phpstan-strict-rules` `disallowedLooseComparison`, on once the extension is installed; Psalm `LooseEqualityComparison`, only info by default.
 
 ## `if (strpos($haystack, $needle) == false)`
 

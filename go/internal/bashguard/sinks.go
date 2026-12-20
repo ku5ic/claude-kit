@@ -35,10 +35,7 @@ func (st *state) dirToNetwork(seg Segment) {
 			}
 			dir = st.firstWholeDir(ops[:len(ops)-1])
 		case name == "tar" && creates(args) || name == "zip":
-			if !slices.ContainsFunc(seg.Calls[ci+1:], func(c Call) bool {
-				j := lead(c.Words)
-				return j < len(c.Words) && networkSinks[baseName(c.Words[j].Value)]
-			}) {
+			if !runsAny(seg.Calls[ci+1:], networkSinks) {
 				continue
 			}
 			dir = st.firstWholeDir(nonOptions(args))
@@ -47,6 +44,14 @@ func (st *state) dirToNetwork(seg Segment) {
 			st.ask(fmt.Sprintf("%s sends %s, the project or a directory holding a credential file, to another host; confirm", name, dir), "network-sink")
 		}
 	}
+}
+
+// runsAny is whether one of calls runs a command in names.
+func runsAny(calls []Call, names map[string]bool) bool {
+	return slices.ContainsFunc(calls, func(c Call) bool {
+		i := lead(c.Words)
+		return i < len(c.Words) && names[baseName(c.Words[i].Value)]
+	})
 }
 
 // firstWholeDir is the first of ops naming a directory that is the

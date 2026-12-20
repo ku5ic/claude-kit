@@ -14,14 +14,14 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/vue, https://github.com/vuejs/core/blob/main/CHANGELOG.md, https://github.com/vuejs/core/blob/minor/CHANGELOG.md, https://blog.vuejs.org/posts/vue-3-5, https://blog.vuejs.org/posts/vue-3-4
+Checked: 2026-12-20 against https://registry.npmjs.org/vue, https://github.com/vuejs/core/blob/main/CHANGELOG.md, https://github.com/vuejs/core/blob/minor/CHANGELOG.md, https://blog.vuejs.org/posts/vue-3-5, https://blog.vuejs.org/posts/vue-3-4
 
-- 3.5 (2024-09-03, latest 3.5.46 on 2026-11-20): Reactive Props Destructure on by default, `useTemplateRef`, `useId`, `onWatcherCleanup`, numeric `deep`, deferred Teleport, lazy hydration, `data-allow-mismatch`. 3.6 is at 3.6.0-rc.17 (2026-11-27), with opt-in Vapor Mode.
+- 3.5 (2024-09-03, latest 3.5.48 on 2026-12-18): Reactive Props Destructure on by default, `useTemplateRef`, `useId`, `onWatcherCleanup`, numeric `deep`, deferred Teleport, lazy hydration, `data-allow-mismatch`. 3.6 is at 3.6.0-rc.20 (2026-12-18), with opt-in Vapor Mode.
 - 3.4 (2023-12-29): `defineModel` stable, `v-bind` shorthand, `once`, computed previous values; Reactivity Transform, `v-is`, and the global `JSX` namespace removed.
 
 ### Claims
 
-- 3.5.46 latest, 3.6 RC: https://registry.npmjs.org/vue, https://github.com/vuejs/core/blob/minor/CHANGELOG.md
+- 3.5.48 latest, 3.6 RC: https://registry.npmjs.org/vue, https://github.com/vuejs/core/blob/minor/CHANGELOG.md
 - Row gating, Vue 2 out of scope: kit choice, 9786c284
 
 ## reference/upgrades.md
@@ -78,7 +78,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/vue, https://github.com/v
 
 ### Claims
 
-- eslint-plugin-vue 10.12.1, its configs and severities: https://registry.npmjs.org/eslint-plugin-vue/latest, https://eslint.vuejs.org/user-guide/, https://raw.githubusercontent.com/vuejs/eslint-plugin-vue/master/lib/configs/flat/vue3-essential.ts
+- eslint-plugin-vue 10.13.0, its configs and severities: https://registry.npmjs.org/eslint-plugin-vue/latest, https://eslint.vuejs.org/user-guide/, https://raw.githubusercontent.com/vuejs/eslint-plugin-vue/master/lib/configs/flat/vue3-essential.ts
 - Uncategorized rules: https://eslint.vuejs.org/rules/
 - @vue/eslint-config-typescript 14.9.0: https://registry.npmjs.org/@vue/eslint-config-typescript/latest, https://github.com/vuejs/eslint-config-typescript
-- vue-tsc 3.3.14 and `vueCompilerOptions`: https://registry.npmjs.org/vue-tsc/latest, https://raw.githubusercontent.com/vuejs/language-tools/master/packages/language-core/README.md
+- vue-tsc 3.4.4 and `vueCompilerOptions`: https://registry.npmjs.org/vue-tsc/latest, https://raw.githubusercontent.com/vuejs/language-tools/master/packages/language-core/README.md

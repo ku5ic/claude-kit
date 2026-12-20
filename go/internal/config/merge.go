@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -104,4 +105,15 @@ func mappingValue(m *yaml.Node, key string) *yaml.Node {
 		}
 	}
 	return nil
+}
+
+// overlayIndex is where the user's overlay is in layers, -1 when it isn't.
+func overlayIndex(p Paths, layers []layer) int {
+	return slices.IndexFunc(layers, func(l layer) bool { return l.path == p.Overlay })
+}
+
+// overlayIgnored is whether the overlay exists and isn't among layers, the
+// ones that apply.
+func overlayIgnored(p Paths, layers []layer) bool {
+	return fsx.IsFile(p.Overlay) && overlayIndex(p, layers) < 0
 }

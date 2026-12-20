@@ -16,7 +16,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://rubygems.org/gems/sinatra and the CHANGELOG
+Checked: 2026-12-20 against https://rubygems.org/gems/sinatra and the CHANGELOG
 
 - 4.2.2 (2026-11-17): `PathTraversal` runs first, stricter leading-dot `permitted_hosts`, missing `Referer` checked against `Sec-Fetch-Site`. 4.2.0 (2025-10-08) fixed a ReDoS in `etag_matches?`.
 - 4.1.0 (2024-11-18): `host_authorization`, for CVE-2024-21510.
@@ -32,7 +32,7 @@ Checked: 2026-12-02 against https://rubygems.org/gems/sinatra and the CHANGELOG
 
 - Sinatra rows: https://raw.githubusercontent.com/sinatra/sinatra/main/CHANGELOG.md, the sections for 4.2.2, 4.2.0, 4.1.0, and 4.0.0
 - `permitted_hosts` empty outside development: https://raw.githubusercontent.com/sinatra/sinatra/main/README.md
-- Rack rows: https://raw.githubusercontent.com/rack/rack/main/CHANGELOG.md
+- Rack 3.2.9, 3.2.8, 3.1.24, and 3.1.23, and the other Rack rows: https://raw.githubusercontent.com/rack/rack/main/CHANGELOG.md
 - rack-session rows: https://raw.githubusercontent.com/rack/rack-session/main/releases.md
 
 ## reference/anti-patterns.md

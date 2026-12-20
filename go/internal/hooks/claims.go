@@ -64,7 +64,7 @@ func verifyStop(h *hook.Hook) error {
 	if marker == "" && p.Bool(hook.KeyStopHookActive) || marker != "" && fsx.IsFile(marker) {
 		return nil
 	}
-	u := unconfirmed(h, p.String(hook.KeyLastAssistantMessage), agentTranscript(p), "subagent report")
+	u := unconfirmed(h, config.KindReport, p.String(hook.KeyLastAssistantMessage), agentTranscript(p), "subagent report")
 	if len(u) == 0 {
 		if marker != "" && !h.DryRun {
 			_ = fsx.WriteAtomic(marker, []byte(seenMark), 0o644)
@@ -90,14 +90,14 @@ func earlierDeny(h *hook.Hook) bool {
 func verifyToolInput(h *hook.Hook) error {
 	p := h.Payload
 	tool := p.String(hook.KeyToolName)
-	var text, where, retry, marker string
+	var kind, text, where, retry, marker string
 	switch {
 	case tool == "SubagentHandback":
 		return verifyHandback(h)
 	case tool == "ExitPlanMode":
 		// Claude Code injects the plan's text and path (code.claude.com/docs/en/hooks).
 		plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-		text, where, retry = p.String(hook.KeyInputPlan), "the plan "+plan, "call ExitPlanMode again"
+		kind, text, where, retry = config.KindPlan, p.String(hook.KeyInputPlan), "the plan "+plan, "call ExitPlanMode again"
 		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "plan", plan)
 		// The plan changes after plan-critic's run, so while that run is
 		// being asked for, nothing.
@@ -119,19 +119,19 @@ func verifyToolInput(h *hook.Hook) error {
 		// statements are still checked into the ledger for where it goes next.
 		if sentBackBefore(marker) {
 			ledgerPending(h, marker, name, after)
-			_ = unconfirmed(h, after, agentTranscript(p), name)
+			_ = unconfirmed(h, config.KindScratch, after, agentTranscript(p), name)
 			return nil
 		}
-		return verifyOwnRun(h, after, name, "write the report again", marker)
+		return verifyOwnRun(h, config.KindScratch, after, name, "write the report again", marker)
 	default:
 		cfg := h.Config()
 		if cfg == nil || !connector.IsWrite(cfg.Connectors, tool) {
 			return nil
 		}
-		text, where, retry = strings.Join(p.Strings(hook.KeyToolInput, cfg.Connectors.CodeFields...), "\n\n"), "the "+tool+" input", "send it again"
+		kind, text, where, retry = config.KindPost, strings.Join(p.Strings(hook.KeyToolInput, cfg.Connectors.CodeFields...), "\n\n"), "the "+tool+" input", "send it again"
 		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", tool)
 	}
-	return verifyOwnRun(h, text, where, retry, marker)
+	return verifyOwnRun(h, kind, text, where, retry, marker)
 }
 
 // CheckPost is check-size and verify-claims on text, what a Bash command
@@ -151,7 +151,7 @@ func CheckPost(h *hook.Hook, text, where string) error {
 		return nil
 	}
 	// One marker per destination, so a send-back passes only its rewrite.
-	return verifyOwnRun(h, text, where, "send it again", h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", "Bash", textHash(where)[:12]))
+	return verifyOwnRun(h, config.KindPost, text, where, "send it again", h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", "Bash", textHash(where)[:12]))
 }
 
 // CheckBashReports is check-size and verify-claims on each scratch report
@@ -198,7 +198,7 @@ func CheckBashReports(h *hook.Hook, written []string) error {
 
 // verifyOwnRun checks a text with the hook's own run. The text is sent back
 // once, and the next text to where, its rewrite, goes through with no run.
-func verifyOwnRun(h *hook.Hook, text, where, retry, marker string) error {
+func verifyOwnRun(h *hook.Hook, kind, text, where, retry, marker string) error {
 	if marker == "" {
 		return nil
 	}
@@ -206,7 +206,7 @@ func verifyOwnRun(h *hook.Hook, text, where, retry, marker string) error {
 	if rewriteOf(marker) {
 		return nil
 	}
-	u := unconfirmed(h, text, agentTranscript(h.Payload), where)
+	u := unconfirmed(h, kind, text, agentTranscript(h.Payload), where)
 	if len(u) == 0 {
 		return nil
 	}
@@ -294,7 +294,7 @@ func verifyHandback(h *hook.Hook) error {
 		ledgerPending(h, marker, "your report", message)
 		return nil
 	}
-	u := unconfirmed(h, message, agentTranscript(h.Payload), "your report")
+	u := unconfirmed(h, config.KindReport, message, agentTranscript(h.Payload), "your report")
 	if len(u) == 0 {
 		if !h.DryRun {
 			_ = fsx.WriteAtomic(marker, []byte(seenMark), 0o644)
@@ -311,12 +311,12 @@ func verifyHandback(h *hook.Hook) error {
 }
 
 // unconfirmed is what the verifier found unconfirmed in text, logged with
-// its cost; nil when text states nothing or without kit.yml, and selfCheck
-// when the verifier fails. Only the statements no ledger holds go to the
+// its cost; nil when text states nothing, claims.only leaves its kind out,
+// or there's no kit.yml, and selfCheck when the verifier fails. Only the statements no ledger holds go to the
 // verifier; a text with none needs no run.
-func unconfirmed(h *hook.Hook, text, transcriptPath, where string) []claims.Unsupported {
+func unconfirmed(h *hook.Hook, kind, text, transcriptPath, where string) []claims.Unsupported {
 	cfg := h.Config()
-	if cfg == nil || h.DryRun || h.RuleDisabled("claims") || !claims.Declarative(text) {
+	if cfg == nil || h.DryRun || h.RuleDisabled("claims") || !cfg.Claims.Checks(kind) || !claims.Declarative(text) {
 		return nil
 	}
 	ledger := statementLedgers(h)

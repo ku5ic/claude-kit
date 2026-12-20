@@ -11,13 +11,11 @@ A row applies when the Django version the project pins, in its requirements file
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
-| Writing Django code, or raising its version | [reference/upgrades.md](reference/upgrades.md) |
-| Writing, changing, or reviewing Django code | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a queryset or a signal | [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing Django code, or raising the Django version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring ruff or running Django's checks | [reference/tooling.md](reference/tooling.md) |
 | Writing or changing `models.py` | [reference/models.md](reference/models.md) |
 | Writing or changing `views.py` or `forms.py` | [reference/views-and-forms.md](reference/views-and-forms.md) |

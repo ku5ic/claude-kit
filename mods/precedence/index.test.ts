@@ -371,5 +371,7 @@ async function contextOf($: Engine, extra: Partial<Parameters<Engine['prompt']['
 }
 
 // The two texts by what opens them, since the mod keeps both to itself.
-const SECTION = expect.stringMatching(/^Before you show the user a fact/)
+const SECTION = expect.stringMatching(
+  /^Before you show the user a fact[^\n]*Put the source beside each claim about code, a version, or a result/,
+)
 const REMINDER = expect.stringMatching(/^kit: The kit rules/)

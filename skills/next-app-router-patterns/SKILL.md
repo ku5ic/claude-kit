@@ -11,13 +11,11 @@ A row applies when the `next` version in the project's `package.json` and lockfi
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
-| Writing Next.js code, or raising the `next` version | [reference/upgrades.md](reference/upgrades.md) |
-| Writing, changing, or reviewing Next.js code | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Adding `"use client"`, caching or revalidating, streaming, images, fonts, `next/dynamic`, or a `runtime` export | [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing Next.js code, or raising the `next` version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring or running ESLint, the type check, `next build`, or a bundle analyzer | [reference/tooling.md](reference/tooling.md) |
 | Writing or changing a `"use server"` file or a Server Function | [reference/server-actions.md](reference/server-actions.md) |
 | Writing or changing `proxy.ts` or `middleware.ts` | [reference/proxy.md](reference/proxy.md) |

@@ -136,17 +136,33 @@ func (a Attribution) problems() []error {
 
 // Claims is go/internal/claims's verifier: the model and spend cap passed
 // to its claude -p call, its time limit in seconds, the tools it may call
-// besides its own read-only set, and Command, which replaces the call.
+// besides its own read-only set, the kinds of text it checks, every kind
+// when empty, and Command, which replaces the call.
 type Claims struct {
 	Command   []string `yaml:"command"`
 	Model     string   `yaml:"model"`
 	Timeout   int      `yaml:"timeout"`
 	BudgetUSD float64  `yaml:"budget_usd"`
 	Allow     []string `yaml:"allow"`
+	Only      []string `yaml:"only"`
+}
+
+// The kinds of text Claims.Only picks from and SizeBudgets limits.
+const (
+	KindPlan    = "plan"
+	KindReport  = "report"
+	KindScratch = "scratch"
+	KindPost    = "post"
+)
+
+// Checks is whether a text of kind gets checked.
+func (c Claims) Checks(kind string) bool {
+	return len(c.Only) == 0 || slices.Contains(c.Only, kind)
 }
 
 // problems names a limit below 0, which would silently mean "off": 0, or
-// no claims block at all, turns the verifier off.
+// no claims block at all, turns the verifier off. It names an unknown kind
+// too, which would silently check nothing.
 func (c Claims) problems() []error {
 	var errs []error
 	if c.Timeout < 0 {
@@ -154,6 +170,11 @@ func (c Claims) problems() []error {
 	}
 	if c.BudgetUSD < 0 {
 		errs = append(errs, fmt.Errorf("claims: budget_usd is %g; 0 turns the verifier off", c.BudgetUSD))
+	}
+	for _, kind := range c.Only {
+		if !slices.Contains([]string{KindPlan, KindReport, KindScratch, KindPost}, kind) {
+			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is plan, report, scratch, or post", kind))
+		}
 	}
 	return errs
 }
@@ -176,7 +197,7 @@ func (s SizeBudgets) problems() []error {
 	for _, b := range []struct {
 		name string
 		n    int
-	}{{"plan", s.Plan}, {"report", s.Report}, {"scratch", s.Scratch}, {"post", s.Post}} {
+	}{{KindPlan, s.Plan}, {KindReport, s.Report}, {KindScratch, s.Scratch}, {KindPost, s.Post}} {
 		if b.n < 0 {
 			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", b.name, b.n))
 		}

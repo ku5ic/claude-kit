@@ -133,7 +133,9 @@ Enforced by: `shellcheck` `SC2310`, off by default.
 
 ## `cmd | grep -q pattern` under `pipefail`
 
-`info`. `grep -q` exits at the first match, the writer dies of `SIGPIPE`, and `pipefail` reports the pipeline as failed.
+`info`. `grep -q` exits at the first match, the writer dies of `SIGPIPE`, and `pipefail` reports the pipeline as failed. Write `grep -q pattern < <(cmd)`.
+
+Enforced by: `shellcheck` `SC2337`, on by default since 0.12.0.
 
 ## `cmd | while read -r line; do count=$((count + 1)); done`
 

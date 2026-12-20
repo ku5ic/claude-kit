@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 6.1.4, 6.0.11, 5.2.20 | Security fixes: SQL injection in the `range` and `in` lookups, XSS in `truncatechars_html`, and two admin changelist leaks | The fixed patch of the installed line, or later |
 | 6.1.4, 5.2.20 | The `range` lookup requires exactly two right-hand side values, and `RasterField` defaults to `editable=False` | Pass two bounds; list a `RasterField` in a `ModelForm` explicitly |
 | 6.1.4, 5.2.20 | `build_absolute_uri()` with no location keeps dot segments | Clear caches keyed on its output after upgrading |
 | 6.1 | `ModelAdmin.list_select_related = True` is deprecated | A list or tuple of field names |
@@ -21,6 +22,7 @@
 | 6.0 | `DEFAULT_AUTO_FIELD` defaults to `BigAutoField`, and new projects no longer set it | Set it to `AutoField` explicitly if the project relies on it |
 | 6.0 | `forms.URLField` assumes https for a scheme-less URL | Expect `https://` on bare domains |
 | 6.0 | `urlize` and `urlizetrunc` defaulting to http is deprecated, https in Django 2028 | `URLIZE_ASSUME_HTTPS` |
+| 6.0 | A percent sign in a column alias or annotation name is deprecated, removed in Django 2028 | Rename the alias |
 | 6.0 | `ADMINS` and `MANAGERS` as tuples are deprecated | Lists |
 | 6.0 | `F()` assigned to a model field is refreshed from the database on `save()`. Before, it was evaluated and stored on every save | Don't rely on the old re-evaluation |
 | 6.0 | `Field.pre_save()` may run more than once per save | Don't count on one call per save |

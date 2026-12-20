@@ -11,11 +11,9 @@ A row applies when the `storybook` version in the project's `package.json` and l
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
-| Writing a story or `.storybook/` config, or raising the Storybook version | [reference/upgrades.md](reference/upgrades.md) |
-| Writing, changing, or reviewing a story, a `play` function, a mock, or the a11y setup | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a story, its meta, args, `play`, `beforeEach`, a11y parameters, or a link to a story | [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing a story, a `play` function, a mock, `.storybook/` config, or the a11y setup, or raising the Storybook version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring or running eslint-plugin-storybook, TypeScript, or the a11y addon | [reference/tooling.md](reference/tooling.md) |

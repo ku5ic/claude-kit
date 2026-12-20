@@ -14,15 +14,17 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://docs.oracle.com/en/java/javase/27/migrate/index.html
+Checked: 2026-12-20 against https://docs.oracle.com/en/java/javase/27/migrate/index.html
 
-- 27 (September 2026): G1 and compact object headers by default, JVMCI removed, no API removals. Primitive patterns, structured concurrency, lazy constants, and PEM still preview; the Vector API still incubating.
+- 27 (September 2026): G1 and compact object headers by default, JVMCI and `ThreadPoolExecutor.finalize()` removed. Primitive patterns, structured concurrency, lazy constants, and PEM still preview; the Vector API still incubating.
 - 26: `Thread.stop`, applets, and `jrunscript` removed; final-field mutation warnings.
 - 25: compact source files, flexible constructor bodies, module imports, and `ScopedValue` final; the Graal JIT removed.
-- Could not verify, since openjdk.org and oracle.com answered 403: the exact GA dates, the LTS releases and their support dates, and the JEP pages. JDK 28 isn't released.
+- LTS releases are 25, 21, 17, 11, and 8, per https://adoptium.net/support/. JDK 28 isn't released.
+- Could not verify, since openjdk.org answered 403: the exact GA dates and the JEP pages.
 
 ### Claims
 
+- LTS: https://adoptium.net/support/
 - Default 27: https://docs.oracle.com/en/java/javase/27/migrate/index.html
 
 ## reference/upgrades.md
@@ -34,7 +36,7 @@ Checked: 2026-12-02 against https://docs.oracle.com/en/java/javase/27/migrate/in
 - 25, `ScopedValue`: https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/ScopedValue.html
 - 25, Graal JIT: https://docs.oracle.com/en/java/javase/25/migrate/significant-changes-jdk-25.html. The removed-tools page lists the open-source Graal JIT under 16; the 25 page removes Oracle's optional experimental one.
 - 25, permission classes: https://docs.oracle.com/en/java/javase/27/migrate/removed-tools-components.html
-- 24 rows: https://docs.oracle.com/en/java/javase/24/migrate/significant-changes-jdk-24.html and https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html. "Enabling it at startup is an error": could not verify, JEP 486 answered 403.
+- 24 rows: https://docs.oracle.com/en/java/javase/24/migrate/significant-changes-jdk-24.html and https://docs.oracle.com/en/java/javase/27/docs/api/java.base/java/lang/System.html. Enabling it at startup is an error: https://docs.oracle.com/en/java/javase/24/security/security-manager-is-permanently-disabled.html
 - 24, `--enable-native-access`: https://docs.oracle.com/en/java/javase/27/migrate/migrating-from-jdk-8-later-jdk-releases.html
 - 23 rows: https://docs.oracle.com/en/java/javase/27/migrate/removed-apis.html and https://docs.oracle.com/en/java/javase/27/migrate/removed-tools-components.html
 - 23, string templates: https://docs.oracle.com/en/java/javase/27/language/java-language-changes-release.html
@@ -86,7 +88,7 @@ Checked: 2026-12-02 against https://docs.oracle.com/en/java/javase/27/migrate/in
 ### Claims
 
 - `javac` lint defaults: https://docs.oracle.com/en/java/javase/27/docs/specs/man/javac.html
-- Error Prone 2.53.0: https://github.com/google/error-prone/releases and https://errorprone.info/docs/installation
+- Error Prone 2.54.0: https://github.com/google/error-prone/releases and https://errorprone.info/docs/installation
 - SpotBugs 4.10.5: https://github.com/spotbugs/spotbugs/releases and https://spotbugs.readthedocs.io/en/latest/running.html
 - Find Security Bugs 1.14.0: https://github.com/find-sec-bugs/find-sec-bugs/releases
 - PMD 7.30.0: https://github.com/pmd/pmd/releases, https://docs.pmd-code.org/latest/pmd_userdocs_cli_reference.html, https://maven.apache.org/plugins/maven-pmd-plugin/pmd-mojo.html, https://docs.gradle.org/current/dsl/org.gradle.api.plugins.quality.PmdExtension.html

@@ -21,10 +21,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.python.org/downloads/ and https://docs.python.org/3.15/whatsnew/3.15.html
+Checked: 2026-12-20 against https://devguide.python.org/versions/, https://www.python.org/downloads/ and https://docs.python.org/3.15/whatsnew/3.15.html
 
-- 3.15 (2026-10-09, latest 3.15.2): UTF-8 default encoding (PEP 686), `strptime` `%d` without a year raises, `sqlite3.connect()` keyword-only, `__cached__` removed. Typing additions (PEP 747, 728, 800), `lazy import` (PEP 810), `sentinel`, and `frozendict` are additions with no entry. 3.11 to 3.13 are security-only; 3.11 ends 2027-10.
-- 3.14 (2025-10-07, latest 3.14.10): deferred annotations (PEP 649), the future import deprecated (PEP 749), free-threaded build supported (PEP 779), `forkserver` default on Unix other than macOS, `get_event_loop()` raises.
+- 3.15 (2026-10-09, latest 3.15.3 on 2026-12-08): UTF-8 default encoding (PEP 686), `strptime` `%d` without a year raises, `sqlite3.connect()` keyword-only, `__cached__` removed. Typing additions (PEP 747, 728, 800), `lazy import` (PEP 810), `sentinel`, and `frozendict` are additions with no entry. 3.11 to 3.13 are security-only; 3.11 ends 2027-10.
+- 3.14 (2025-10-07, latest 3.14.11 on 2026-12-08): deferred annotations (PEP 649), the future import deprecated (PEP 749), free-threaded build supported (PEP 779), `forkserver` default on Unix other than macOS, `get_event_loop()` raises.
 - 3.13 (2024-10-07, latest 3.13.18): free-threaded build experimental (PEP 703), PEP 594 modules removed.
 
 ### Claims
@@ -35,17 +35,19 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 
 ### Claims
 
+- 3.15.3 and 3.14.11 security releases: https://docs.python.org/3.15/whatsnew/changelog.html, https://docs.python.org/3.14/whatsnew/changelog.html
 - 3.15 rows: https://docs.python.org/3.15/whatsnew/3.15.html
 - 3.14 rows: https://docs.python.org/3.14/whatsnew/3.14.html
 - 3.13 rows: https://docs.python.org/3.13/whatsnew/3.13.html
 - 3.12 row: https://docs.python.org/3.12/whatsnew/3.12.html
 - ruff 0.17 and 0.16 rows: https://raw.githubusercontent.com/astral-sh/ruff/main/CHANGELOG.md, https://raw.githubusercontent.com/astral-sh/ruff/main/changelogs/0.16.x.md
-- mypy 2.0 row: https://mypy.readthedocs.io/en/stable/changelog.html
+- mypy 2.5 and 2.0 rows: https://mypy.readthedocs.io/en/stable/changelog.html
+- uv 0.14 rows: https://raw.githubusercontent.com/astral-sh/uv/main/CHANGELOG.md; uv 0.13.17: https://raw.githubusercontent.com/astral-sh/uv/main/changelogs/0.13.x.md
 - uv 0.8.18 row: https://raw.githubusercontent.com/astral-sh/uv/main/changelogs/0.8.x.md
 - Poetry 2.0 row: https://python-poetry.org/docs/pyproject/
 - 3.14 logging rows: https://docs.python.org/3/whatsnew/3.14.html, New deprecations; https://docs.python.org/3/library/logging.handlers.html
 - structlog rows: https://raw.githubusercontent.com/hynek/structlog/main/CHANGELOG.md, the sections for 26.1.0, 25.5.0, 25.4.0, and 25.3.0
-- prometheus-client rows: https://github.com/prometheus/client_python/releases/tag/v0.22.0, https://github.com/prometheus/client_python/releases/tag/v0.21.0
+- prometheus-client rows: https://github.com/prometheus/client_python/releases/tag/v0.27.0, https://github.com/prometheus/client_python/releases/tag/v0.22.0, https://github.com/prometheus/client_python/releases/tag/v0.21.0
 
 ## reference/anti-patterns.md
 
@@ -116,7 +118,7 @@ Checked: 2026-12-02 against https://devguide.python.org/versions/, https://www.p
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/; format: https://docs.astral.sh/ruff/formatter/
-- mypy 2.4.1 and `--strict`: https://pypi.org/project/mypy/, https://mypy.readthedocs.io/en/stable/command_line.html
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.8, https://docs.astral.sh/ruff/default-rules/; format: https://docs.astral.sh/ruff/formatter/
+- mypy 2.5.0 and `--strict`: https://pypi.org/project/mypy/, https://mypy.readthedocs.io/en/stable/command_line.html
 - pyright 1.1.414: https://github.com/microsoft/pyright/releases, https://raw.githubusercontent.com/microsoft/pyright/main/docs/configuration.md
 - pydeps 3.0.9: https://pypi.org/project/pydeps/

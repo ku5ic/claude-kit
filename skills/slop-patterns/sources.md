@@ -22,11 +22,11 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-03 against Wikipedia revision 1389312341 and the papers above
+Checked: 2026-12-20 against Wikipedia revision 1392426140 and the papers above
 
+- Wikipedia rev 1392426140 (2026-12-19): the era word lists are unchanged. The hedging entry widens from "does not by itself establish" to "does not [by itself] establish that", and its examples add "should be distinguished from". On Go's standard-library comments the two hit once and never. The `corrective-framing` rule is left as it is, since widening a blocking rule is the author's call. No paper since 2026-12-03 measures word or construction rates. https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&diff=1392426140&oldid=1389312341
 - Wikipedia rev 1389312341 (2026-12-03): the two revisions since 1388199657 add example quotes only, so no word list or construction changed and no word was probed. `commendable` and `comprehensive` trace to Liang et al. 2403.07183 Table 2 (Figure 1 gives `commendable` 9.8x), and `realm` to Juzek and Ward 2412.11385's focal-word table. principles.md no longer says arXiv 2509.19163 ranks density, relevance, and tone above word choice. https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&diff=1389312341&oldid=1388199657
 - Wikipedia rev 1387897756 (2026-11-25): added `causal`, `correlate`, and `challenge`, from the Grok and mid-2026 lists. Probed as tier 2 rules on 2.37M words of Go 1.26 standard-library comments, they hit 0, 2, and 4 times; `valuable` (6), `empirical` (7), `matters` (49), and `key` (1,981) stayed out. No Go tree from before 2022 was on hand, so the corpus is newer than the 151k-word one. `comprehensive`, `realm`, and `commendable` weren't found on either revision's lists, and stay pending a check of where they came from. https://en.wikipedia.org/w/index.php?title=Wikipedia:Signs_of_AI_writing&action=raw&oldid=1387897756
-- Wikipedia rev 1384793302 (2026-11-10): four era word lists, the newest "mid-2026 and on" citing one product review. Added `realm`, `groundbreaking`, `commendable`, `enduring`, `deep dive`, and the missing inflections; dropped `prioritize`, `practical`, `clearer`, `steady`, `seamless`. Human-corpus tier 2 hits went from 13 to 12.
 
 ## reference/principles.md
 

@@ -57,7 +57,7 @@ The batched `POST /pulls/<n>/reviews` posts a whole review in one call. Content 
 | Comment on a PR | `gh pr comment <n> -R <repo> --body <text>` |
 | Add a label | `gh pr edit <n> -R <repo> --add-label <label>` |
 | Wait for CI | `gh pr checks <n> -R <repo> --watch` |
-| Merge | `gh pr merge <n> -R <repo> --squash --delete-branch --match-head-commit <sha>` |
+| Merge | `gh pr merge <n> -R <repo> --squash --delete-branch --match-head-commit <sha>`; a stacked PR needs the async merge API, in upgrades.md |
 
 ### Dependabot alerts
 

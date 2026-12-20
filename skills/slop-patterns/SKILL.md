@@ -78,7 +78,7 @@ The joining colon is fine in code, paths, key-value pairs, times, ratios, and a 
 
 ## More
 
-Loading this skill isn't enough for these. Before the step a row names, read its file.
+Loading this skill isn't enough. Read every file in this table as soon as this skill loads, because the rest of its rules live in those files. A row names the step its file covers.
 
 | Before | Read |
 | --- | --- |

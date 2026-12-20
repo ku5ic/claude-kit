@@ -15,7 +15,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/restic/restic/releases and https://download.samba.org/pub/rsync/NEWS
+Checked: 2026-12-20 against https://github.com/restic/restic/releases and https://download.samba.org/pub/rsync/NEWS
 
 - restic 0.20.0 (2026-11-19) and rsync 3.5.2 (2026-11-04) are current. rsync 3.2.8 (2026-11-15) starts the 3.2 LTS line.
 - 2026-12-02: rewritten to the pattern skill standard and made tool agnostic. `copies-and-dumps.md` and `restore-testing.md` went into the four standard files. The PostgreSQL dump entries moved to sql-patterns, and the restic and rsync entries stayed, each named for its tool. The legacy pipe block became the restic 0.17.0 row in `upgrades.md`. The NIST SP 800-34 and SP 800-209 PDFs couldn't be read, so no entry cites them.
@@ -61,7 +61,7 @@ Checked: 2026-12-02 against https://github.com/restic/restic/releases and https:
 
 ### Claims
 
-- ShellCheck 0.11.0, optional checks, SC2164, SC2115: https://github.com/koalaman/shellcheck/releases/tag/v0.11.0, https://github.com/koalaman/shellcheck/wiki/Optional, https://www.shellcheck.net/wiki/SC2164, https://www.shellcheck.net/wiki/SC2115
+- ShellCheck 0.12.0, optional checks, SC2164, SC2115: https://github.com/koalaman/shellcheck/releases/tag/v0.12.0, https://github.com/koalaman/shellcheck/wiki/Optional, https://www.shellcheck.net/wiki/SC2164, https://www.shellcheck.net/wiki/SC2115
 - `systemd-analyze verify`, `--recursive-errors`: https://www.freedesktop.org/software/systemd/man/latest/systemd-analyze.html
 - gitleaks `generic-api-key`: https://github.com/gitleaks/gitleaks/blob/v8.30.1/cmd/generate/config/rules/generic.go
 - trufflehog default detectors, custom detectors as an alpha feature: https://github.com/trufflesecurity/trufflehog/blob/v3.100.1/README.md, https://github.com/trufflesecurity/trufflehog/blob/v3.100.1/pkg/engine/defaults/defaults.go, https://github.com/trufflesecurity/trufflehog/blob/v3.100.1/pkg/detectors/postgres/postgres.go

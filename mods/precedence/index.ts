@@ -12,7 +12,7 @@ import type {} from '../types.js'
 // Opens the section. The kit's prompt hook says it again on every prompt, as checkClaims in
 // go/internal/hooks/replylength.go.
 const FACTS =
-  "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it."
+  "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it. Put the source beside each claim about code, a version, or a result, as its `file:line`, command, or URL."
 
 // Fixed text: a thread keeps the prompt it recorded, so a section that changed mid-thread waits
 // for a new thread or a compaction. The two pause and length clauses also stay in the rules

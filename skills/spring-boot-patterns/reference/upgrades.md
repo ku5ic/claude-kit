@@ -2,6 +2,10 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Boot 4.2.1, 4.1.4, 4.0.11 | Bring Framework 7.1.1 or 7.0.12 and Security 7.2.1, 7.1.4, or 7.0.10, which fix path traversal in FreeMarker view names (CVE-2026-123896) and, in the Authorization Server, reuse of authorization codes and refresh tokens through a race (CVE-2026-59402, CVE-2026-59421) | One of these or later on its line |
+| Boot 4.2.1, 4.1.4 | gRPC reflection is off by default | `spring.grpc.server.reflection.enabled=true` where a client needs it, never on a public server |
+| Framework 7.1.1 | A request parameter name nests at most 5 levels, and a deeper one is a 400 | A flatter form object, or a raised limit on the `WebDataBinder` |
+| Framework 7.1.1 | A read-only transaction opens a read-only Hibernate Session | Don't change an entity inside `@Transactional(readOnly = true)` |
 | Boot 4.2 | Boot's `RestTemplate` support, `RestTemplateBuilder` and `RestTemplateCustomizer` among it, and `TestRestTemplate` are deprecated; Framework 7.1 deprecates `RestTemplate` for removal | `RestClient` and `RestClient.Builder`; `RestTestClient` in tests |
 | Boot 4.2 | `server.forward-headers-strategy` is deprecated, and setting it with its replacement fails startup. `X-Forwarded-Prefix` is ignored by default | `server.request.header.forwarded.strategy` |
 | Boot 4.2 | Defaults: `server.tomcat.servlet.use-relative-redirects` is `true`, GraphQL over HTTP accepts only POST, and WebFlux multipart allows 1MB per part and 50 parts | Check redirects, GraphQL GET clients, and large uploads after the upgrade |

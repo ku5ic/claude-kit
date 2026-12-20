@@ -18,6 +18,8 @@
 | MySQL 9.0 | The server's `mysql_native_password` plugin is removed; 8.4 disabled it by default | Move accounts off `mysql_native_password` before upgrading |
 | MySQL 8.4 | `restrict_fk_on_non_standard_key` is on, so a foreign key on a non-unique or partial key is rejected | Reference a primary or unique key |
 | MySQL 8.4 | `mysqlpump` is removed | `mysqldump` or the MySQL Shell dump utilities |
+| SQLite 3.55 | A DDL statement is blocked while another statement on the same connection is part-way through writing to its table | Finish or reset the write before the `ALTER` or `DROP` |
+| SQLite 3.55 | `ALTER TABLE RENAME COLUMN` errors on a column used in a `USING` clause or `NATURAL JOIN` where it can't be renamed correctly | Rewrite the join with `ON` first |
 | SQLite 3.54 | `ALTER TABLE` errors on adding, dropping, or renaming a column named `ROWID`, `_ROWID_`, or `OID` | Pick another name |
 | SQLite 3.53 | `ALTER TABLE` adds and drops NOT NULL and CHECK constraints | Use it in place of the table rebuild for those |
 | SQLite 3.53 | Floating-point to text conversion rounds to 17 significant digits, not 15 | Check output that formats floats as text |

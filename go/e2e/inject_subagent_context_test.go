@@ -26,7 +26,7 @@ func TestInjectSubagentContext(t *testing.T) {
 	t.Run("the kit's own rules all fit in one hook's context", func(t *testing.T) {
 		t.Parallel()
 		k := New(t)
-		k.Overlay("global_skills: [slop-patterns]\n")
+		k.Overlay("global_skills: [slop-patterns, engineering-fundamentals]\n")
 		r := k.Hook("inject-subagent-rules", map[string]any{"session_id": "s1", "agent_id": "a1", "cwd": t.TempDir()})
 		r.Want(t, 0)
 		ctx := startContext(t, r)

@@ -13,7 +13,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 
 | Topic | Owner |
 | --- | --- |
-| Reply length, shape, where output goes, writing files with Edit/Write, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
+| Reply length, shape, clear sentences, where output goes, writing files with Edit/Write, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
 | Minimal change, precedent, blast radius, dead code, comments, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |
@@ -49,7 +49,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A design token a UI edit uses that the project never defines, and contrast ratios | `go/internal/design` |
 | Telling an MCP tool that writes from one that only reads | `go/internal/connector`, its verbs in `kit.d/guards.yml` `connectors:` |
 | Checking a plan's, subagent report's, or post's claims against the session's evidence and tools before they're presented, and the note a main-session scratch report gets instead | When: `go/internal/hooks/claims.go`. How: `agents/claim-checker.md`. The hook's own run, and its no-model reference pass: `go/internal/claims` |
-| Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for `global_skills`, `requiredReferences` in `go/internal/stackctx` |
+| Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for a required or suggested skill, also `ReadReferences` in `go/internal/stackctx` |
 | Whether a plan's or a gatherer report's `file:line` citations exist | When: `go/internal/hooks/citations.go`. How: `go/internal/cite` |
 | Measuring the kit: rule fires, shadow blocks, and each claim-checker flag kept or dropped, in `claims.jsonl` | Logging: `go/internal/hooks/claimsledger.go`. Scoring and the report: `go/internal/stats` |
 | A deliverable over its word budget for its kind | Budgets: `kit.yml` `size_budgets:`. The check: `go/internal/hooks/size.go` |
@@ -60,7 +60,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Mods: where they live and how they're wired into the plugin | `mods/index.ts` |
 | Which binary the launcher runs, and what downloads it | `bin/kit`; the mod that has it downloaded at load, `mods/session/index.ts` |
 | Precedence of kit rules over default, mode, and built-in skill instructions | `mods/precedence`, main thread only; its reply-length and step-pause clauses also stay in `skills/kit-rules/reference/output.md` and `workflow.md`, which hold them when the mod is off |
-| Why each rule says what it says, for people (the model never loads it) | `docs/rules.md` |
+| The evidence behind each rule's reason, for people (the model never loads it); the reason itself is in the rule | `docs/rules.md` |
 | What the kit does and how it works, for people; the code wins on any disagreement | `README.md`, `docs/guards.md`, `docs/checks.md`, `docs/configuration.md`, `docs/commands.md`, `docs/skills.md`, `docs/cli.md`, `docs/dependencies.md`, `docs/adding-a-stack.md`, `docs/chat.md` (ADR 0009, ADR 0011) |
 | Where a project keeps its ADRs, which are accepted, and which files each cites | `go/internal/adr` |
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
@@ -75,7 +75,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |
 | Where the architecture model lives, and its fingerprint | `go/internal/codegraph`, `kit.yml` `architecture_dir:`; its layout, `skills/code-visual/SKILL.md` |
 | Which files import or use a given file, in every language | `go/internal/codegraph` `Importers`; `kit blast-radius` only prints it |
-| Personal register and typography | the user's own `~/.claude/rules/voice.md`, never the kit |
+| Personal register and typography | the user's own `~/.claude/CLAUDE.md`, never the kit |
 
 Skills and agents carry procedure and stack knowledge only. When one needs a rule above, it cites `skills/kit-rules/reference/<file>.md` instead of restating it.
 

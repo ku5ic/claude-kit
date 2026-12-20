@@ -105,17 +105,66 @@ func TestReplyLength(t *testing.T) {
 		stop(t, k, words(41), true)
 		prompt(k, "go").Has(t, over(41, 40))
 	})
-	t.Run("a turn with no prompt of its own gets the chat target", func(t *testing.T) {
+	// handBack is a subagent's report: with the line above it, it starts a
+	// turn; without, it lands while Claude works.
+	handBack := func(report string) string {
+		return "<agent-message from=\"a1\">\n" + report + "\n</agent-message>"
+	}
+	const startsTurn = "Another Claude session sent a message:\n"
+	t.Run("a turn with no prompt of its own keeps the last typed target", func(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
 		prompt(k, "/write-commit")
 		stop(t, k, words(30), false)
-		// A task notification's turn: no UserPromptSubmit, code not counted.
-		stop(t, k, words(30)+"\n```\n"+words(50)+"\n```", false)
-		prompt(k, "go").Lacks(t, "The last reply")
-		stop(t, k, words(30), false)
-		stop(t, k, words(41), false)
+		stop(t, k, words(30)+"\n```\n"+words(11)+"\n```", false)
 		prompt(k, "go").Has(t, over(41, 40))
+	})
+	t.Run("a prompt nobody typed sets no target in a fresh session", func(t *testing.T) {
+		t.Parallel()
+		for name, text := range map[string]string{
+			"a hand-back that starts a turn":  startsTurn + handBack("Hooks: covered in detail."),
+			"a hand-back that lands mid-turn": handBack("Hooks: covered in detail."),
+			"a message that lands mid-turn":   "Another Claude session sent a message while you were working:\n" + handBack("Hooks: covered in detail."),
+			"another session's message":       "<cross-session-message from=\"s1\">\ncovered in detail\n</cross-session-message>",
+			"a teammate's message":            "<teammate-message teammate_id=\"lead\">\ncovered in detail\n</teammate-message>",
+			"a task notification":             "<task-notification>\n<result>covered in detail</result>\n</task-notification>",
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				prompt(capped(t), text).Has(t, "Reply target this turn: 40 words (terse)")
+			})
+		}
+	})
+	t.Run("a hand-back keeps the typed prompt's target, before the reply and after it", func(t *testing.T) {
+		t.Parallel()
+		// Typed, each report would set a target other than want.
+		for typed, c := range map[string]struct{ report, want string }{
+			"/write-commit":       {"Done.", "40 words, code included"},
+			"Why does this fail?": {"Covered in detail.", "150 words"},
+			"/verify this branch": {"Done.", "No reply target this turn"},
+		} {
+			t.Run(typed, func(t *testing.T) {
+				t.Parallel()
+				k := capped(t)
+				prompt(k, typed)
+				prompt(k, handBack(c.report)).Has(t, c.want)
+				stop(t, k, words(10), false)
+				prompt(k, startsTurn+handBack(c.report)).Has(t, c.want)
+			})
+		}
+	})
+	t.Run("a reply after a hand-back is measured against the typed target", func(t *testing.T) {
+		t.Parallel()
+		k := capped(t)
+		prompt(k, "/write-commit")
+		prompt(k, handBack("Done."))
+		stop(t, k, "```text\n"+words(41)+"\n```", false)
+		prompt(k, startsTurn+handBack("Done.")).Has(t, over(41, 40))
+		prompt(k, "go").Lacks(t, "The last reply")
+	})
+	t.Run("a typed prompt that quotes a hand-back still sets its target", func(t *testing.T) {
+		t.Parallel()
+		prompt(capped(t), "Explain in detail what <agent-message from= means").Has(t, "No reply target this turn")
 	})
 	t.Run("a prompt queued before the last turn's Stop keeps its own target", func(t *testing.T) {
 		t.Parallel()
@@ -152,7 +201,14 @@ func TestReplyLength(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
 		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
-			prompt(k, p).Has(t, "Before you show the user a fact, read what proves it this session", "A command that ran proves nothing", "skills/kit-rules/reference/evidence.md section 1")
+			prompt(k, p).Has(t, "Before you show the user a fact, read what proves it this session", "A command that ran proves nothing", "Put the source beside each claim about code, a version, or a result", "skills/kit-rules/reference/evidence.md section 1")
+		}
+	})
+	t.Run("every prompt asks for sentences with one reading", func(t *testing.T) {
+		t.Parallel()
+		k := capped(t)
+		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
+			prompt(k, p).Has(t, "Put one idea in each sentence", "skills/kit-rules/reference/output.md section 5")
 		}
 	})
 	t.Run("claims in disabled_rules drops the claims line", func(t *testing.T) {

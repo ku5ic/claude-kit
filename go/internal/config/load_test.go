@@ -262,6 +262,19 @@ func TestNegativeReplyLimitsWarn(t *testing.T) {
 	}
 }
 
+func TestUnknownClaimKindWarns(t *testing.T) {
+	dir := t.TempDir()
+	base := write(t, dir, "kit.yml", "claims:\n  only: [post, posts]\n")
+	_, warnings, err := Load(Paths{Base: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `claims: only has "posts"; a kind is plan, report, scratch, or post`
+	if len(warnings) != 1 || warnings[0].Err.Error() != want {
+		t.Errorf("warnings = %v, want %q", warnings, want)
+	}
+}
+
 func TestBrokenSlopRulesWarn(t *testing.T) {
 	dir := t.TempDir()
 	base := write(t, dir, "kit.yml", `slop:
@@ -386,6 +399,21 @@ func TestDefaultsAndMissingOverlay(t *testing.T) {
 	}
 	if cfg.LogMaxLines != 10000 || cfg.GateTimeout != 90 {
 		t.Errorf("defaults: log_max_lines=%d gate_timeout=%d", cfg.LogMaxLines, cfg.GateTimeout)
+	}
+}
+
+// A retention below a day would empty every scratch folder daily, so it
+// falls back to the default.
+func TestScratchDays(t *testing.T) {
+	for overlay, want := range map[string]int{"scratch_days: 3\n": 3, "scratch_days: 0\n": 14, "scratch_days: -1\n": 14, "tools: [rg]\n": 14} {
+		dir := t.TempDir()
+		cfg, _, err := Load(Paths{Base: write(t, dir, "kit.yml", "tools: [jq]\n"), Overlay: write(t, dir, "over.yml", overlay)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.ScratchDays != want {
+			t.Errorf("%q: scratch_days = %d, want %d", overlay, cfg.ScratchDays, want)
+		}
 	}
 }
 

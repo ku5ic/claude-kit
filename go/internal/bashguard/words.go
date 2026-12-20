@@ -34,6 +34,12 @@ func literal(parts []syntax.WordPart) bool {
 	return true
 }
 
+// wordOf is w, parsed from src, as a Word.
+func wordOf(src string, w *syntax.Word) Word {
+	end := int(w.End().Offset())
+	return Word{wordValue(src, w), src[w.Pos().Offset():end], end, literal(w.Parts)}
+}
+
 // wordValue removes quotes and resolves escapes, leaving every expansion as
 // its source text.
 func wordValue(src string, w *syntax.Word) string {

@@ -15,6 +15,13 @@ Not for a request to change code. That's a plan or a direct edit.
 
 A plan goes through plan mode (`/plan`).
 
+Loading this skill isn't enough. Before the step a row names, read its file. The incident practice and the report's shape live only there.
+
+| Before | Read |
+| --- | --- |
+| Production, working a live incident or a firing alert | [reference/production.md](reference/production.md) |
+| Output, writing the report | [reference/report.md](reference/report.md) |
+
 <!-- chat: end -->
 
 ## Procedure
@@ -73,7 +80,7 @@ In claude.ai chat, nothing can be run, so read instead. Trace from the entry poi
 
 <!-- chat: skip -->
 
-For a live incident or a firing alert the user names. Read [reference/production.md](reference/production.md) first.
+For a live incident or a firing alert the user names.
 
 1. The monitoring, deploy, flag, and chat connectors, per `skills/kit-rules/reference/tooling.md` section 4. Read tools only until step 6, whose post is the only write. None, say so and ask for the alerts pasted.
 2. The onset, the earliest alert or rise in errors, with its source. Two candidates, ask.
@@ -100,8 +107,6 @@ In claude.ai chat, a symptom gets the same sections in the reply, with no report
 -->
 
 <!-- chat: skip -->
-
-The report's shape: [reference/report.md](reference/report.md).
 
 Questions the requester can answer: `skills/kit-rules/reference/workflow.md` section 4.
 

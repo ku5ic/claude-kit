@@ -14,9 +14,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://www.postgresql.org/support/versioning/, https://dev.mysql.com/doc/relnotes/mysql/9.0/en/, https://www.sqlite.org/changes.html
+Checked: 2026-12-20 against https://www.postgresql.org/support/versioning/, https://dev.mysql.com/doc/relnotes/mysql/9.0/en/, https://www.sqlite.org/changes.html
 
-- PostgreSQL 19.0 (2026-11-19) is current; 18.7, 17.12, 16.16, and 15.20 (2026-11-12) are the other supported minors, and 14 ended 2026-11-12. MySQL 8.4.13.1 and 9.7.4.1 (2026-11-24); 8.4 and 9.7 are LTS, and 8.0 reached end of life in April 2026. SQLite 3.54.1 (2026-10-16).
+- PostgreSQL 19.0 (2026-11-19) is current; 18.7, 17.12, 16.16, and 15.20 (2026-11-12) are the other supported minors, and 14 ended 2026-11-12. MySQL 8.4.13.1 and 9.7.4.1 (2026-11-24); 8.4 and 9.7 are LTS, and 8.0 reached end of life in April 2026. SQLite 3.55.0 (2026-12-07).
 - 2026-12-02: rewritten to the pattern skill standard and made engine agnostic. Rules that hold on PostgreSQL, MySQL, and SQLite carry no engine name; every other entry names its engine. `queries.md` and `schema.md` went into the four standard files; `migrations.md` stays as the area file for migration files. The pg_dump entries came from backup-patterns, and MySQL and SQLite dump entries were added beside them.
 - 18: `BUFFERS` on by default under `EXPLAIN ANALYZE`, `OLD` and `NEW` in `RETURNING`, NOT NULL constraints can be `NOT VALID`.
 
@@ -24,7 +24,7 @@ Checked: 2026-12-02 against https://www.postgresql.org/support/versioning/, http
 
 - PostgreSQL 19 current, 15 to 18 supported: https://www.postgresql.org/support/versioning/
 - MySQL 8.0 end of life, 8.4 and 9.7 LTS: https://www.mysql.com/support/eol-notice.html, https://dev.mysql.com/doc/refman/9.7/en/mysql-releases.html
-- SQLite 3.54.1: https://www.sqlite.org/changes.html
+- SQLite 3.55.0: https://www.sqlite.org/changes.html
 
 ## reference/anti-patterns.md
 
@@ -106,6 +106,6 @@ Checked: 2026-12-02 against https://www.postgresql.org/support/versioning/, http
 
 ### Claims
 
-- SQLFluff 4.5.0, `rules = all`, dialects, PG rules: https://github.com/sqlfluff/sqlfluff/releases/tag/4.5.0, https://docs.sqlfluff.com/en/stable/configuration/default_configuration.html, https://docs.sqlfluff.com/en/stable/configuration/rule_configuration.html, https://docs.sqlfluff.com/en/stable/reference/rules/postgres.html
-- Squawk 2.74.0 rules and opt-in list: https://github.com/sbdchd/squawk/releases/tag/v2.74.0, https://squawkhq.com/docs/rules, https://github.com/sbdchd/squawk/blob/v2.74.0/crates/squawk_linter/src/lib.rs
+- SQLFluff 4.6.1, `rules = all`, dialects, PG rules: https://github.com/sqlfluff/sqlfluff/releases/tag/4.6.1, https://docs.sqlfluff.com/en/stable/configuration/default_configuration.html, https://docs.sqlfluff.com/en/stable/configuration/rule_configuration.html, https://docs.sqlfluff.com/en/stable/reference/rules/postgres.html
+- Squawk 2.75.0 rules and opt-in list: https://github.com/sbdchd/squawk/releases/tag/v2.75.0, https://squawkhq.com/docs/rules, https://github.com/sbdchd/squawk/blob/v2.75.0/crates/squawk_linter/src/lib.rs
 - MySQL Shell upgrade checker: https://dev.mysql.com/doc/mysql-shell/8.4/en/mysql-shell-utilities-upgrade.html

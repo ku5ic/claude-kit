@@ -14,10 +14,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://laravel.com/docs/13.x/releases and https://packagist.org/packages/laravel/framework
+Checked: 2026-12-20 against https://laravel.com/docs/13.x/releases and https://packagist.org/packages/laravel/framework
 
-- 13 (2026-03-17, v13.45.0 on 2026-12-01): PHP 8.3 to 8.5. Bug fixes to Q3 2027, security fixes to 2028-03-17. `PreventRequestForgery`, PHP attributes across models, controllers, and jobs, `Queue::route()`. No 14 is announced; the 14.x docs answer 404.
-- 12 (2025-02-24): PHP 8.2 to 8.5. Bug fixes ended 2026-08-13, security fixes to 2027-02-24.
+- 13 (2026-03-17, v13.48.0 on 2026-12-16): PHP 8.3 to 8.6. Bug fixes to Q3 2027, security fixes to 2028-03-17. `PreventRequestForgery`, PHP attributes across models, controllers, and jobs, `Queue::route()`. No 14 is announced; the 14.x docs answer 404.
+- 12 (2025-02-24, v12.77.0 on 2026-12-10): PHP 8.2 to 8.5. Bug fixes ended 2026-08-13, security fixes to 2027-02-24.
 - 11 (2024-03-12): the slim application structure. Security fixes ended 2026-03-12.
 
 ### Claims
@@ -31,6 +31,8 @@ Checked: 2026-12-02 against https://laravel.com/docs/13.x/releases and https://p
 - 13 rows: https://laravel.com/docs/13.x/upgrade
 - 12 rows: https://laravel.com/docs/12.x/upgrade
 - 11 rows: https://laravel.com/docs/11.x/upgrade and https://laravel.com/docs/11.x/releases
+- 13.48: https://github.com/laravel/framework/releases/tag/v13.48.0
+- Security fixes: https://github.com/laravel/framework/security/advisories/GHSA-4829-mfp9-g3rr, https://github.com/laravel/framework/pull/62805, https://github.com/laravel/framework/security/advisories/GHSA-mgcq-m6gm-6rf9, https://github.com/laravel/framework/security/advisories/GHSA-hr84-34m6-4g4j
 - 13.45 and 12.75 `dimensions` and SVG: https://github.com/laravel/framework/releases/tag/v13.45.0, https://github.com/laravel/framework/pull/62716
 
 ## reference/anti-patterns.md
@@ -96,6 +98,6 @@ Checked: 2026-12-02 against https://laravel.com/docs/13.x/releases and https://p
 
 ### Claims
 
-- Pint 1.32.3, presets, installed in new apps: https://github.com/laravel/pint/releases, https://laravel.com/docs/13.x/pint, https://raw.githubusercontent.com/laravel/pint/main/resources/presets/laravel.php
-- Larastan 3.15.0, rule defaults: https://github.com/larastan/larastan/releases, https://raw.githubusercontent.com/larastan/larastan/3.x/extension.neon, https://raw.githubusercontent.com/larastan/larastan/3.x/docs/rules.md
-- psalm-plugin-laravel 4.24.0: https://github.com/psalm/psalm-plugin-laravel/releases and https://raw.githubusercontent.com/psalm/psalm-plugin-laravel/master/README.md
+- Pint 1.33.0, presets, installed in new apps: https://github.com/laravel/pint/releases, https://laravel.com/docs/13.x/pint, https://raw.githubusercontent.com/laravel/pint/main/resources/presets/laravel.php
+- Larastan 3.16.0, rule defaults: https://github.com/larastan/larastan/releases, https://raw.githubusercontent.com/larastan/larastan/3.x/extension.neon, https://raw.githubusercontent.com/larastan/larastan/3.x/docs/rules.md
+- psalm-plugin-laravel 4.29.1: https://github.com/psalm/psalm-plugin-laravel/releases and https://raw.githubusercontent.com/psalm/psalm-plugin-laravel/master/README.md

@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Apollo 4.3.9 | The client and cache read, write, and update methods infer `TVariables` only from the document, so variables of another type no longer compile | Pass the variables the typed document declares |
 | Apollo 4.3 | `skip` in `useQuery` and `useSubscription` is deprecated, and TypeScript 5.9 is the minimum | `skipToken` in place of the options |
 | Apollo 4.2 | Modern type signatures reject manual generic arguments, and `DeclareDefaultOptions` must register `errorPolicy` and `returnPartialData` | A typed document, no generics |
 | Apollo 4.0 | React hooks move to `@apollo/client/react`, `@apollo/client/core` to `@apollo/client`, and `@apollo/client/testing/core` to `@apollo/client/testing` | `import { useQuery } from "@apollo/client/react"` |

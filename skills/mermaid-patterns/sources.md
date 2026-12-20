@@ -13,14 +13,16 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/mermaid-js/mermaid/releases and https://github.com/mermaid-js/mermaid-cli/releases
+Checked: 2026-12-20 against https://github.com/mermaid-js/mermaid/releases and https://github.com/mermaid-js/mermaid-cli/releases
 
-- 12.4.1 (2026-12-01): current. 12.4.0 (2026-11-27) made `agentflow` the keyword. 11.17.2 (2026-08-25) is the last 11.x.
+- 13.0.0 (2026-12-16): current, a rewrite on a DOM-free core; the v12 syntax carries over. The `rounded` curve row moved from 11.13 to 13.0: the 11.13 changelog names it, but the 12.4.1 config schema and the 13 migration guide both give `basis` as the 12.x default.
+- 12.4.1 (2026-12-01): the last 12.x. 12.4.0 (2026-11-27) made `agentflow` the keyword. 11.17.2 (2026-08-25) is the last 11.x.
 - mermaid-cli 12.2.0 (2026-11-02) depends on `mermaid ^12.2.0`; `mmdc --version` prints only the CLI's version.
 - 2026-12-02: rewritten to the pattern skill standard. `syntax.md`, `config.md`, and `rendering.md` went into the four standard files. Added upgrade rows from 11.0 to 12.4, traps from the flowchart, sequence, state, class, ER, quadrant, xychart, theming, and usage pages, and the tooling rows. Cut: the pie and quadrant syntax lines, which state no failure, and `mermaid.init`, deprecated in v10 and still working; the directive deprecation joined the frontmatter practice. The theming page says every type but swimlane uses the global default layout, dagre, while the layouts page, the 12.0.0 changelog, and `config.schema.yaml` (`layout` default `elk`) say ELK; the upgrades row follows the three. Reproduced 2026-11-27 with Typora's bundled Mermaid 12.2.0, rendering one file's charts at once through `mermaidAPI.render`: shared ids swapped nodes between charts, and a pie's `title` showed in the others.
 
 ### Claims
 
+- Mermaid 13.0.0: https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4013.0.0
 - Mermaid 12.4.1: https://github.com/mermaid-js/mermaid/releases/tag/mermaid%4012.4.1
 - mermaid-cli 12.2.0 and its `mermaid` range: https://raw.githubusercontent.com/mermaid-js/mermaid-cli/12.2.0/package.json
 - `mmdc --version` prints the CLI's version: https://github.com/mermaid-js/mermaid-cli/blob/master/src/index.js
@@ -29,6 +31,7 @@ Checked: 2026-12-02 against https://github.com/mermaid-js/mermaid/releases and h
 
 ### Claims
 
+- 13.0 rows: https://mermaid.js.org/config/migration.html
 - 12.4 `agentflow`: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 12.3 edge IDs, the legacy ER renderer: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 12.1 `elk.orientFeedbackEdges`: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
@@ -41,7 +44,7 @@ Checked: 2026-12-02 against https://github.com/mermaid-js/mermaid/releases and h
 - 11.16.1 `mermaidAPI.setConfig()`: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md; `mermaid.initialize` preferred: https://mermaid.js.org/config/usage.html
 - 11.15 state diagram `%`: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 11.14 element ID prefix: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
-- 11.13 `rounded` curve, `htmlLabels`, plain labels: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
+- 11.13 `htmlLabels`, plain labels: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 11.10 `-beta` dropped: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 11.9 `packet`: https://raw.githubusercontent.com/mermaid-js/mermaid/develop/packages/mermaid/CHANGELOG.md
 - 11.0 `mermaidAPI` deprecated, `useMaxWidth`: https://github.com/mermaid-js/mermaid/releases/tag/v11.0.0

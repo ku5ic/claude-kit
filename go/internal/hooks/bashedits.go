@@ -320,7 +320,7 @@ func lostTests(h *hook.Hook, root string, olds map[string]string, changed []stri
 	if lost <= 0 {
 		return nil
 	}
-	return []string{fmt.Sprintf("this command leaves %d fewer assertion line(s): %s deleted or renamed out of the tests. Confirm only if they're redundant or moved", lost, strings.Join(gone, ", "))}
+	return []string{fmt.Sprintf("this command leaves %d fewer assertion line(s): %s deleted or renamed out of the tests"+confirmLost, lost, strings.Join(gone, ", "))}
 }
 
 // editChecks runs the PreToolUse edit checks on path's change from before

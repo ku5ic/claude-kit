@@ -50,7 +50,7 @@ func (c *command) rcWrite() error {
 	}
 	for _, p := range targets {
 		if guard.IsRCFile(c.st.cfg, c.st.home, p) {
-			return c.block(rcWriteReason, "rc-redirect")
+			return c.block(guard.RCWriteBlock, "rc-redirect")
 		}
 	}
 	return nil
@@ -181,21 +181,35 @@ func (c *command) inPlaceScript() bool {
 	return false
 }
 
+// homeOrRoot and wholeCwd are the words naming everything in the home
+// directory or on the disk, and everything here or one level up. Whole
+// words only: rm -rf *.log and rm -rf dist/* are asked, not blocked.
+var (
+	homeOrRoot = nameSet("/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "${HOME}/", "$HOME/*", "${HOME}/*")
+	wholeCwd   = nameSet(".", "..", "./", "../", "*")
+)
+
+// mv blocks moving the home directory or the root away; a destination
+// there is fine, and so is moving everything here somewhere else.
+func (c *command) mv() error {
+	moved := sources(c.values())
+	for _, w := range c.args {
+		if slices.Contains(moved, w.Value) && slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] }) {
+			return c.block("mv of the home directory or root moves everything in it", "mv-home")
+		}
+	}
+	return nil
+}
+
 func (c *command) rm() error {
-	// Whole words only: rm -rf *.log and rm -rf dist/* are asked, not blocked.
 	force, recursive, broad := false, false, false
-	for _, v := range c.values() {
-		switch {
-		case v == "--recursive":
-			force, recursive = true, true
-		case v == "--force":
-			force = true
-		case strings.HasPrefix(v, "--"):
-		case strings.HasPrefix(v, "-"):
-			force = force || strings.ContainsAny(v, "rRfF")
-			recursive = recursive || strings.ContainsAny(v, "rR")
-		case slices.Contains([]string{"/", "/*", "~", "~/", "~/*", "$HOME", "${HOME}", "$HOME/", "${HOME}/", "$HOME/*", "${HOME}/*", ".", "..", "./", "../", "*"}, v):
-			broad = true
+	for _, w := range c.args {
+		recursive = recursive || rmFlag(w.Value, "rR")
+		// What a variable holds counts for the block only: the ask below
+		// reads the words as written, as allScratch does.
+		for _, v := range c.held(w) {
+			force = force || rmFlag(v, "rRfF")
+			broad = broad || homeOrRoot[v] || wholeCwd[v]
 		}
 	}
 	if force && broad {
@@ -205,6 +219,12 @@ func (c *command) rm() error {
 		c.st.ask("rm -r deletes a directory tree; confirm the path", "rm-recursive")
 	}
 	return nil
+}
+
+// rmFlag is true when v is an rm option holding any of letters, or the long
+// form of one.
+func rmFlag(v, letters string) bool {
+	return shortCluster(v, letters) || v == "--recursive" || v == "--force" && strings.Contains(letters, "f")
 }
 
 // rsync asks when it deletes outside scratch: --del and --delete* in its
@@ -242,6 +262,8 @@ func rsyncArgs(args []Word) (ops []Word, deletes, removesSources, late bool) {
 	return ops, deletes, removesSources, late
 }
 
+var linkers = nameSet("ln")
+
 // linksBefore is true when an ln in the command can run before or beside
 // segment at. A link it makes isn't on disk yet for scratchTarget to
 // follow. A segment in a loop, a function body, a branch that may not run,
@@ -252,10 +274,7 @@ func (st *state) linksBefore(at int) bool {
 		if i > at && !anywhere {
 			break
 		}
-		if slices.ContainsFunc(seg.Calls, func(call Call) bool {
-			j := lead(call.Words)
-			return j < len(call.Words) && baseName(call.Words[j].Value) == "ln"
-		}) {
+		if runsAny(seg.Calls, linkers) {
 			return true
 		}
 	}
@@ -367,8 +386,8 @@ func redirectFiles(redirs []Redir) []string {
 // them first when it opens a subshell's move. One in a pipeline moves zsh
 // but not bash, so both stay.
 func (w *dirSet) cd(seg Segment, args []Word) {
-	if inner := len(seg.scopes) - 1; inner >= 0 && (len(w.saved) == 0 || w.saved[len(w.saved)-1].scope != seg.scopes[inner]) {
-		w.saved = append(w.saved, scopeDirs{seg.scopes[inner], slices.Clone(w.ds)})
+	if inner := seg.scope(); inner != 0 && (len(w.saved) == 0 || w.saved[len(w.saved)-1].scope != inner) {
+		w.saved = append(w.saved, scopeDirs{inner, slices.Clone(w.ds)})
 	}
 	moved := slices.Clone(w.ds)
 	for j := range moved {
@@ -440,8 +459,8 @@ func sedFiles(args []string) []string {
 }
 
 // sedOption reads sed's option a, rest the words after it: whether it
-// gives the script, and how many of rest it takes. BSD's -i takes the
-// suffix as the next word: -i ”, -Ei ”.
+// gives the script, and how many of rest it takes. BSD's -i, alone
+// or ending a cluster (-Ei), takes an empty suffix as a word of its own.
 func sedOption(a string, rest []string) (script bool, skip int) {
 	switch {
 	case a == "-e" || a == "--expression" || a == "-f" || a == "--file":

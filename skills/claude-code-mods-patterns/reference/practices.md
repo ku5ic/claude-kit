@@ -22,7 +22,7 @@
 
 ## A hook's time budget
 
-`info`. A hook has 10 s, or 50 ms for `prompt.edit`, and a `.catch` 1 s, past which the hook is skipped. Time inside `next` or a mods API call doesn't count, but `$.clock.sleep` and awaiting a promise of the hook's own do, so keep a wait for the person inside `$.ui.ask`.
+`info`. From 2.1.339 a hook has 40 s and a `.catch` 15 s; before, 10 s and 1 s. A `prompt.edit` hook has 50 ms on any version. Past the limit, the hook is skipped. Time inside `next` or a mods API call doesn't count, but `$.clock.sleep` and awaiting a promise of the hook's own do, so keep a wait for the person inside `$.ui.ask`.
 
 ## `next.signal`
 

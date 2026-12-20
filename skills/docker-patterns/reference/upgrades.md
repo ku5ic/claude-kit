@@ -2,6 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Engine 29.10.2, BuildKit 0.35.2 | Fixes nine BuildKit vulnerabilities, among them writes outside its state directory and build cache poisoning through Git references | Update the daemon, and any separate BuildKit builder |
 | Engine 29.10 | With `insecure-registries` set, loopback registries are no longer insecure by default, so pushes and pulls to a local HTTP registry can fail | List the local registry in `insecure-registries` |
 | Dockerfile 1.29 | An unknown flag on `ARG` or `STOPSIGNAL` is an error; earlier frontends ignored it silently | Drop the flag |
 | Engine 30.0 | Scheduled: `--link` on the default bridge network and the legacy link environment variables are removed | A user-defined network, reached by container or service name |

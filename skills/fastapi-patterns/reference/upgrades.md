@@ -2,6 +2,9 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Starlette 1.11.2 | Stops regex backtracking on a route with several parameters in one segment, such as `/date/{year}-{month}-{day}`, and `StaticFiles` on Windows rejects a path with a colon. A later parameter in the segment no longer matches the separator before it | 1.11.2 or later in the lockfile; a 404 where a value holds the separator is expected |
+| Starlette 1.11.1 | A path that ends in `%0A` no longer matches a literal route | 1.11.1 or later |
+| Starlette 1.9 | `TestClient` streams response bodies, so `client.stream()` returns before the app finishes | Read the stream to its end before asserting on side effects |
 | FastAPI 0.162.6 | Python 3.10 is dropped | Python 3.11 or later |
 | FastAPI 0.162.0 | An omitted `bool` form field uses its declared default or fails as missing, no longer `False` | `remember: Annotated[bool, Form()] = False` for an HTML checkbox |
 | Pydantic 2.14.2 | In JSON validation, a key that matches only an unused alias or field name is extra data, no longer dropped silently | Expect it to fail under `extra="forbid"` |

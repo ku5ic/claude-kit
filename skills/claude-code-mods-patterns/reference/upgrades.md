@@ -2,6 +2,12 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 2.1.348 | `ui.offer` also fires before a prompt suggestion is generated | Match `place: "toast"` to hear only toasts |
+| 2.1.347 | A mod's load and reload lines stay out of the transcript; failures still show | Don't wait for a reload line as proof a mod loaded |
+| 2.1.339 | A hook's time limit rises from 10 s to 40 s, and a `.catch`'s from 1 s to 15 s | Keep to the old limits while users run earlier releases |
+| 2.1.336 | `$.process.open` holds a long-lived child process | Gate it on 2.1.336 |
+| 2.1.335 | A hook can be registered with `on()` inside the `session.start` hook, from a fetch or MCP result | Register in `register` where an earlier release must work |
+| 2.1.335 | A cloud session loads the mods in a repository's `.claude/skills`, where a hook that reaches out of its plugin's folder with `../` fails | Keep every path inside the plugin's folder |
 | 2.1.334 | A plugin's SessionStart hook that loads after the session started now runs, so a mod on that event can hear it twice | Make a SessionStart hook safe to run twice |
 | 2.1.333 | `/compact`'s output reaches `session.append` by door `compaction`, not door `command` | Match door `compaction` for compaction output |
 | 2.1.333 | `$.store` and `$.fs` take compare-and-set: read a version, then write with `ifVersion` | `ifVersion` where two sessions can write one key or file |

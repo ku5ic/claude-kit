@@ -6,24 +6,29 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/project"
+	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
-// SkillsNudge is NudgeFiles for a Read's or an edit's file_path, or a
-// Grep's path and its glob joined to it. guard-dispatch runs it on an edit
-// only with guard-skills off. A Read is nudged too, so the skill can load
-// before the first edit of the file it covers.
+// SkillsNudge is nudgeFiles for an edit's file_path, and NudgeReads for a
+// Read's, or a Grep's path and its glob joined to it. guard-dispatch runs it
+// on an edit only with guard-skills off. A Read is nudged too, so the skill
+// can load before the first edit of the file it covers.
 func SkillsNudge(h *hook.Hook) error {
 	p := h.Payload
 	if p.Err != nil {
 		return p.Err
 	}
 	switch tool := p.String(hook.KeyToolName); {
-	case tool == "Read" || slices.Contains(filePathTools, tool):
-		return NudgeFiles(h, []string{p.FilePath()})
+	case slices.Contains(filePathTools, tool):
+		return nudgeFiles(h, []string{p.FilePath()})
+	case tool == "Read":
+		return NudgeReads(h, []string{p.FilePath()})
 	case tool == "Grep":
 		var paths []string
 		root := searchRoot(h)
@@ -33,15 +38,33 @@ func SkillsNudge(h *hook.Hook) error {
 		if glob := p.String(hook.KeyInputGlob); glob != "" {
 			paths = append(paths, filepath.Join(root, glob))
 		}
-		return NudgeFiles(h, paths)
+		return NudgeReads(h, paths)
 	}
 	return nil
 }
 
-// NudgeFiles names each patterns skill paths map to that the session hasn't
+// NudgeReads is nudgeFiles for the paths in the project. A file read
+// elsewhere is rarely about to be edited, and an edit there still nudges.
+func NudgeReads(h *hook.Hook, paths []string) error {
+	cfg, cwd := h.Config(), h.Payload.Cwd()
+	// Found once a path maps to a skill: outside a repo, Root runs git.
+	root := sync.OnceValue(func() string {
+		root, _ := project.Root(cwd)
+		return fsx.PhysicalPath(root)
+	})
+	return nudgeFiles(h, slices.DeleteFunc(paths, func(path string) bool {
+		if cfg == nil || len(stackctx.FileMapSkills(cfg.SkillFileMap, path)) == 0 {
+			return true
+		}
+		// ResolvedParent too, for a glob, whose parent may not exist.
+		return !fsx.Within(root(), fsx.ResolvedParent(fsx.PhysicalPath(fsx.Abs(cwd, path))))
+	}))
+}
+
+// nudgeFiles names each patterns skill paths map to that the session hasn't
 // loaded, with its "Before | Read" rows, once per skill per session, and
 // lets the call through.
-func NudgeFiles(h *hook.Hook, paths []string) error {
+func nudgeFiles(h *hook.Hook, paths []string) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
 	}
@@ -61,7 +84,7 @@ func NudgeFiles(h *hook.Hook, paths []string) error {
 		b.WriteString(skillNudge(filepath.Join(h.Paths.Root, "skills", skill), skill))
 	}
 	if b.Len() > 0 {
-		h.AddContext("PreToolUse", strings.TrimSuffix(b.String(), "\n"))
+		h.AddContext("PreToolUse", stackctx.ReadReferences+"\n"+strings.TrimSuffix(b.String(), "\n"))
 	}
 	return nil
 }
@@ -70,7 +93,7 @@ func NudgeFiles(h *hook.Hook, paths []string) error {
 // its SKILL.md's "Before | Read" table, the action and the file's path.
 func skillNudge(dir, skill string) string {
 	var b strings.Builder
-	b.WriteString(skill + " covers this file and isn't loaded this session; the Skill tool loads it. Its rows, each an edit and the file that holds its rules:\n")
+	b.WriteString(skill + " covers this file and isn't loaded this session; the Skill tool loads it. Its table:\n")
 	for _, row := range tableRows(dir) {
 		b.WriteString("- " + row.before + " -> " + strings.Join(row.files, ", ") + "\n")
 	}

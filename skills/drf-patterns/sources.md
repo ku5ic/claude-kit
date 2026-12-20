@@ -13,10 +13,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://www.django-rest-framework.org/community/release-notes/, https://pypi.org/project/djangorestframework/ and https://raw.githubusercontent.com/carltongibson/django-filter/main/CHANGES.rst
+Checked: 2026-12-20 against https://www.django-rest-framework.org/community/release-notes/, https://pypi.org/project/djangorestframework/ and https://raw.githubusercontent.com/carltongibson/django-filter/main/CHANGES.rst
 
 - 3.18.3 (2026-10-06): reverts a 3.18.2 ordering change. 3.18.2 (2026-10-06) fixes `TokenProxy` deletion (GHSA-xw6w-gcfp-cf8m) and hardens content negotiation. 3.18.0 (2026-08-07) moves list-serializer errors to a dict and drops Django 4.2 to 5.1.
-- 3.17.0 (2026-03-18): drops CoreAPI and Python 3.9. django-filter 26.1 (2026-07-11) requires DRF 3.18.
+- 3.17.0 (2026-03-18): drops CoreAPI and Python 3.9. django-filter 26.1 (2026-07-11) requires DRF 3.18, and 26.2 (2026-10-03) escapes `LinkWidget` labels.
 - 3.15.0 (2024-03-15): partial serializers lose required fields, `|` permission semantics change, `basename` must be unique.
 
 ### Claims
@@ -28,7 +28,7 @@ Checked: 2026-12-02 against https://www.django-rest-framework.org/community/rele
 ### Claims
 
 - DRF rows: https://raw.githubusercontent.com/encode/django-rest-framework/3.18.3/docs/community/release-notes.md, the sections for 3.18.2, 3.18.1, 3.18.0, 3.17.2, 3.17.0, and 3.15.0; list error format: https://www.django-rest-framework.org/api-guide/serializers/
-- django-filter rows: https://raw.githubusercontent.com/carltongibson/django-filter/main/CHANGES.rst, the sections for 26.1 and 25.1
+- django-filter rows: https://raw.githubusercontent.com/carltongibson/django-filter/main/CHANGES.rst, the sections for 26.2, 26.1, and 25.1
 
 ## reference/anti-patterns.md
 
@@ -76,5 +76,5 @@ Checked: 2026-12-02 against https://www.django-rest-framework.org/community/rele
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/; `DJ007`: https://docs.astral.sh/ruff/rules/django-all-with-model-form/
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.8, https://docs.astral.sh/ruff/default-rules/; `DJ007`: https://docs.astral.sh/ruff/rules/django-all-with-model-form/
 - `W001`: https://raw.githubusercontent.com/encode/django-rest-framework/master/rest_framework/checks.py

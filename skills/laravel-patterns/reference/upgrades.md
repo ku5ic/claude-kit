@@ -2,6 +2,10 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 13.48 | With routes cached, a request no route matches answers 404, not a HEAD-only 405 | Update tests that expect the 405 |
+| 13.46, 12.77 | Security fix: the two-argument form of `whereNot()`, `whereRelation()`, and `wherePivot()` read a value such as `<>` as the operator, so request input could match every row (GHSA-4829-mfp9-g3rr) | Upgrade, or pass the operator: `whereNot('email', '=', $value)`; `whereNotNull()` for a null check |
+| 13.46, 12.76 | Security fix: `TrustProxies` took any `X-Forwarded-Prefix`, which could point generated URLs and password reset links at another host (GHSA-mgcq-m6gm-6rf9) | Upgrade an app behind a trusted proxy |
+| 13.45 | Security fix: with trusted proxies set to `*`, a client could spoof its IP through `X-Forwarded-For` on 13.20 to 13.44 (GHSA-hr84-34m6-4g4j) | Upgrade, and name the proxies in place of `*` where they're known |
 | 13.45, 12.75 | The `dimensions` rule no longer passes every SVG upload; an SVG passes only when the rule explicitly allows it | Allow SVG on the rule where SVG uploads are wanted |
 | 13 | Requires PHP 8.3, `laravel/framework ^13.0`, `phpunit ^12.0`, `pest ^4.0`, `tinker ^3.0`, and `laravel/boost ^2.0` | Raise them together |
 | 13 | The CSRF middleware is `PreventRequestForgery`, which also checks the `Sec-Fetch-Site` header; `VerifyCsrfToken` and `ValidateCsrfToken` stay as deprecated aliases | Reference `PreventRequestForgery`, and exclude routes with `preventRequestForgery(except: [...])` |

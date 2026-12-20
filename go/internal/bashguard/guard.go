@@ -32,6 +32,13 @@ type state struct {
 	shadowed bool
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
+	// partial is true for a command another one runs, whose last words
+	// xargs or find adds only when it runs.
+	partial bool
+	// moves are the cds so far, for lastMove.
+	moves []move
+	// ran is where each segment so far runs, as here reads it.
+	ran []string
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the
@@ -72,15 +79,24 @@ func Check(h *hook.Hook) error {
 	p := parseFull(cmd, h.Shell)
 	st.askUnchecked(p)
 	st.begin(cmd, p.segs)
-	for i, seg := range p.segs {
+	if err := st.checkSegments(); err != nil {
+		return err
+	}
+	st.decide(p, cmd, norm)
+	return nil
+}
+
+// checkSegments runs the rules on each segment begin readied, in order.
+func (st *state) checkSegments() error {
+	for i, seg := range st.segs {
 		st.at = i
-		st.enter(p.segs, i)
+		st.enter(st.segs, i)
+		st.ran = append(st.ran, st.here())
 		if err := st.segment(seg); err != nil {
 			return err
 		}
 		st.track(i, seg)
 	}
-	st.decide(p, cmd, norm)
 	return nil
 }
 
@@ -123,6 +139,9 @@ func (st *state) decide(p parsed, cmd, norm string) {
 	}
 }
 
+// xargsRmBlock blocks xargs running rm with a flag that skips its prompts.
+const xargsRmBlock = "xargs rm with recursive or force flag"
+
 // wholeString runs the checks on the whole command string, distinctive
 // enough that quoted false positives aren't realistic.
 func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error {
@@ -140,14 +159,33 @@ func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error
 			}
 		}
 	}
-	if re := rcRedirect(cfg, home); re != nil && re.MatchString(normalize(withoutQuotedHeredocs(cmd))) {
-		if err := h.Block(rcWriteReason, "rc-redirect"); err != nil {
+	cmd = withoutQuotedHeredocs(cmd)
+	if re := rcRedirect(cfg, home); re != nil && re.MatchString(normalize(cmd)) {
+		if err := h.Block(guard.RCWriteBlock, "rc-redirect"); err != nil {
 			return err
 		}
 	}
-	// On a quote-stripped copy: a && or | inside a quoted literal isn't one.
-	if xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(cmd, ""), "")) {
-		return h.Block("xargs rm with recursive or force flag", "xargs-rm")
+	if xargsRemoves(cmd) {
+		return h.Block(xargsRmBlock, "xargs-rm")
+	}
+	return nil
+}
+
+// xargsRemoves is whether script has an xargs rm -rf, read on a
+// quote-stripped copy: a && or | inside a quoted literal isn't one.
+func xargsRemoves(script string) bool {
+	return xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(script, ""), ""))
+}
+
+// remoteShells run a heredoc as another user or on another machine, where
+// the guard can't follow, so its body isn't parsed as commands.
+var remoteShells = nameSet("ssh", "docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl", "vagrant", "su")
+
+// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in seg
+// reads; wholeString drops quoted bodies as text.
+func (st *state) remoteRemoval(seg Segment) error {
+	if runsAny(seg.Calls, remoteShells) && slices.ContainsFunc(seg.Calls, func(c Call) bool { return slices.ContainsFunc(c.Heredocs, xargsRemoves) }) {
+		return st.h.Block(xargsRmBlock, "xargs-rm")
 	}
 	return nil
 }
@@ -201,11 +239,53 @@ func resolveDir(home, base, dir string) string {
 // runtimes.
 var interpreters = func() map[string]bool {
 	m := maps.Clone(shells)
-	for _, name := range []string{"fish", "su", "node", "ruby", "perl"} {
+	for _, name := range []string{"fish", "su", "node", "ruby", "perl", "php"} {
 		m[name] = true
 	}
 	return m
 }()
+
+// interprets is whether name runs a script given to it.
+func interprets(name string) bool { return interpreters[name] || strings.HasPrefix(name, "python") }
+
+// fetchers download what they print.
+var fetchers = nameSet("curl", "wget")
+
+// fetchedCode blocks an interpreter reading what a fetcher downloads.
+const fetchedCode = "piping network content into an interpreter"
+
+// runsDownload blocks an interpreter, source, or . whose script is a
+// download in a process substitution, bash <(curl x), or, with no script,
+// whose input is one, bash < <(curl x).
+func (c *command) runsDownload() error {
+	if !interprets(c.name) && c.name != "source" && c.name != "." {
+		return nil
+	}
+	files := c.startFiles()
+	switch script, inline := c.script(); {
+	case inline:
+	case script == "" || stdinFiles[unquote(script)]:
+		files = append(files, values(c.inputs)...)
+	default:
+		files = append(files, script)
+	}
+	if slices.ContainsFunc(files, c.st.fetches) {
+		return c.block(fetchedCode, "pipe-to-shell")
+	}
+	return nil
+}
+
+// processSubstitution is whether word is one, <(...) or zsh's =(...).
+func processSubstitution(word string) bool {
+	return strings.HasPrefix(word, "<(") || strings.HasPrefix(word, "=(")
+}
+
+// fetches is whether word is a process substitution that runs a fetcher.
+func (st *state) fetches(word string) bool {
+	return processSubstitution(word) && slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
+		return runsAny(seg.Calls, fetchers)
+	})
+}
 
 // pipeToShell blocks a download piped into an interpreter later in the
 // same pipeline (curl x | sh, wget -O- x | tee log | sudo bash), and any
@@ -226,7 +306,7 @@ func (st *state) pipeToShell(seg Segment) error {
 		if err := st.pipedInto(call, start, fetched, fed, heredoc); err != nil {
 			return err
 		}
-		fetched = fetched || name == "curl" || name == "wget"
+		fetched = fetched || fetchers[name]
 		fed = fed || !catsHeredoc(name, words[1:], call.Heredocs)
 	}
 	return nil
@@ -239,18 +319,18 @@ func (st *state) pipeToShell(seg Segment) error {
 func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) error {
 	words := call.Words[start:]
 	name := baseName(words[0].Value)
-	if fetched && (interpreters[name] || strings.HasPrefix(name, "python") || rootShell(call.Words[:start+1])) {
-		return st.h.Block("piping network content into an interpreter", "pipe-to-shell")
+	if fetched && (interprets(name) || rootShell(call.Words[:start+1])) {
+		return st.h.Block(fetchedCode, "pipe-to-shell")
 	}
 	if fed && startsRootShell(call.Words) {
-		return st.h.Block(wrapReason, "interpreter-c-wrap")
+		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	if !runsC(name) || !fed && (name != "fish" || !heredoc) {
 		return nil
 	}
 	shell := command{args: words[1:]}
-	if wrap, script := shellMode(shell.values()); !wrap && !script {
-		return st.h.Block(wrapReason, "interpreter-c-wrap")
+	if wrap, script := shellMode(shell.values()); !wrap && script < 0 {
+		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	return nil
 }
@@ -271,13 +351,16 @@ func (st *state) segment(seg Segment) error {
 	if err := st.pipeToShell(seg); err != nil {
 		return err
 	}
+	if err := st.remoteRemoval(seg); err != nil {
+		return err
+	}
 	st.dirToNetwork(seg)
 	for ci, call := range seg.Calls {
 		if err := st.redirects(call); err != nil {
 			return err
 		}
 		if runsString(call.Words) {
-			return st.h.Block(wrapReason, "interpreter-c-wrap")
+			return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 		}
 		if err := st.call(seg, ci, call); err != nil {
 			return err
@@ -292,7 +375,7 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	start := lead(call.Words)
 	if start >= len(call.Words) {
 		// A redirect with no command still reads its input: x=$(<.env).
-		return (&command{st: st}).readsSensitive(call.Inputs)
+		return (&command{st: st, inputs: call.Inputs}).reads()
 	}
 	// $(echo rm) -rf ~ names its command only at runtime, as does
 	// sh <<< "$(echo rm -rf ~)" once its body is parsed.
@@ -346,7 +429,7 @@ func (st *state) redirects(call Call) error {
 		// The quote-removed target: the whole-string regex misses >> "$HOME/.zshrc".
 		// '$HOME/.zshrc' is a literal name in cwd, not the rc file.
 		if !strings.HasPrefix(r.Target.Raw, "'") && guard.IsRCFile(st.cfg, st.home, target) {
-			if err := st.h.Block(rcWriteReason, "rc-redirect"); err != nil {
+			if err := st.h.Block(guard.RCWriteBlock, "rc-redirect"); err != nil {
 				return err
 			}
 		}

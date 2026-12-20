@@ -2,6 +2,23 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 4.2, 4.1.1, 4.0.2, 3.3.6 | Fixes GHSA-5xm8-8cc5-hhjg, rated critical: an API served directly, or a subclass of it, skipped an `http_basic`, `auth`, or `use` that read `configuration`, so its routes answered without it | The fixed patch of the installed line, since 4.1.0 is still open; then check that each such API answers 401 |
+| 4.2 | ActiveSupport 8.0 and Rack 3.1 are the minimums, so Rails 7.2 and Rack 2.2 and 3.0 are dropped, and `Grape::Util::Header` is removed | Upgrade Rails and Rack first; `Rack::Headers` |
+| 4.2 | `use`, `auth`, `http_basic`, callbacks, `rescue_from`, and `helpers` reach every route of their scope, the ones declared above them too, and a public route above an `http_basic` answers 401 | A namespace that holds only the routes to cover |
+| 4.2 | `version`, `format`, `prefix`, and other settings declared after a namespace no longer reach it | Declare settings above the namespaces they apply to |
+| 4.2 | A mounted API keeps what its superclass declares: helpers, callbacks, middleware, `auth`, `prefix`, `version`, and `format` | Check the paths of mounted subclasses, and drop a callback repeated as a workaround |
+| 4.2 | `API.configure` values reach every mount and subclass | `mount Admin, with: { public: false }` to keep a mount as it was |
+| 4.2 | `==`, `!=`, and `!` on `configuration[:key]` in a class body raise `UnevaluatedConfiguration` | Compare inside a `mounted` block |
+| 4.2 | A `rescue_from :all` in a namespace or mounted API outranks the enclosing scope's handlers | Re-test errors raised under a nested catch-all |
+| 4.2 | `version` raises `ArgumentError` on a Float, `nil`, or a positional options Hash | `version '1.10', using: :header, vendor: 'acme'` |
+| 4.2 | An upload's tempfile is deleted once the response closes | Copy the file before handing its path to a job |
+| 4.2 | A missing `requires` param reports only `is missing`, and its other validators don't run | Update specs that match the second message |
+| 4.2 | With several versions, a request none of them serves answers 404, not the last version's 406 | `cascade: false` on the last version to keep the 406 |
+| 4.2 | A format with no formatter raises `InvalidFormatter` for a body that isn't a String | Register a `formatter` |
+| 4.2 | A `values:` Proc that needs more than one argument raises `ArgumentError` when the API is defined | A custom validator |
+| 4.2 | Rails with `eager_load` compiles mounted APIs at boot, so a middleware's `initialize` runs before the workers fork | Open connections and start threads on the first request |
+| 4.2 | Deprecated until 5.0: `declared` in `before_validation`, and a custom validator that reads `@scope`, takes the scope in `initialize`, or omits it from `validate` | `declared` in `after_validation`; `validation_error!(attr_name, message)` |
+| 4.2 | `Grape.config.allow_undeclared_params = false` answers 400 to an undeclared param, and 5.0 makes it the default | Set it to `false` in the test suite now |
 | 4.1 | Ruby 3.3.1 is the minimum | Upgrade Ruby first |
 | 4.1 | `error!` raises `Grape::Exceptions::Halt` instead of throwing `:error`, skips `rescue_from` (`:all` included), and rolls back a transaction it leaves | Rescue `Halt` first where code rescues around `error!` |
 | 4.1 | `logger` applies only to the API it's set on and the mounted APIs that set none | Set `logger` on each API that needs its own |

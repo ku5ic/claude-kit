@@ -39,7 +39,7 @@ type Call struct {
 	plainValues [][2]int
 	Words       []Word
 	Redirs      []Redir
-	Inputs      []string // < redirect sources, quotes removed
+	Inputs      []Word // < redirect sources
 	// Heredocs are the raw bodies of this command's here-documents and
 	// here-strings.
 	Heredocs []string
@@ -73,6 +73,9 @@ type Segment struct {
 	// conditional is a pipeline that may not run: on the right of && or
 	// ||, or inside a compound command.
 	conditional bool
+	// skippable is a pipeline that may not run though nothing before it
+	// failed: on the right of ||, or inside a compound but ( ) and { }.
+	skippable bool
 	// loop is the outermost for, while, until, or repeat loop holding the
 	// pipeline, 0 for none: its body reruns, so an assignment anywhere in
 	// it may be in effect.
@@ -80,6 +83,14 @@ type Segment struct {
 	// loopWords is each for variable of that loop, or of one nested in it,
 	// and the literal words it takes.
 	loopWords map[string][]string
+}
+
+// scope is the id of the innermost subshell holding s, 0 for none.
+func (s Segment) scope() int {
+	if len(s.scopes) == 0 {
+		return 0
+	}
+	return s.scopes[len(s.scopes)-1]
 }
 
 // Rest is the normalized source text after call's word, to the end of that

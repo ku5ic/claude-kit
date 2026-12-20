@@ -253,7 +253,7 @@ func skillsNudge(h *hook.Hook) error {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
 		return hooks.SkillsNudge(h)
 	}
-	return hooks.NudgeFiles(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
+	return hooks.NudgeReads(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
 }
 
 // hookMargin is the time a hook keeps past its last git call to answer.

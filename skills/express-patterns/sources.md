@@ -13,9 +13,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/express, https://github.com/expressjs/express/releases, https://expressjs.com/en/support/
+Checked: 2026-12-20 against https://registry.npmjs.org/express, https://github.com/expressjs/express/releases, https://expressjs.com/en/support/
 
-- 5.3.0 (2026-10-09): `latest` on npm. Invalid body-parser `limit` values throw. 5.x and 4.x are both supported, each in its latest release only.
+- 5.3.0 (2026-10-09): `latest` on npm. Invalid body-parser `limit` values throw; `qs` and `proxy-addr` fixes. path-to-regexp 9 is out, and Express stays on 8. 5.x and 4.x are both supported, each in its latest release only.
 - 4.22.3 (2026-09-14): `latest-4` on npm, with path-to-regexp 0.1.13 for CVE-2026-4867.
 - 5.2.1 (2025-12-01) reverted 5.2.0's fix for CVE-2024-51999, which was rejected. The GitHub releases API answered 403, so the release pages and the npm registry stand in for it.
 
@@ -30,6 +30,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/express, https://github.c
 
 - body-parser 2.4.0 and 1.20.9: https://github.com/expressjs/body-parser/security/advisories/GHSA-27r3-jxmh-p828
 - 5.3 `limit`: https://github.com/expressjs/express/releases/tag/v5.3.0, https://github.com/expressjs/body-parser/security/advisories/GHSA-v422-hmwv-36x6
+- 5.3 `qs`, `proxy-addr`, `Content-Disposition`, and redirect HTML: https://github.com/expressjs/express/releases/tag/v5.3.0
 - 5.2 redirect warning: https://github.com/expressjs/express/releases/tag/v5.2.0
 - path-to-regexp 8.4.0: https://github.com/pillarjs/path-to-regexp/security/advisories/GHSA-27v5-c462-wpq7, https://github.com/pillarjs/path-to-regexp/security/advisories/GHSA-j3q9-mxjg-w52f
 - 4.21.2 and 4.22.3: https://github.com/pillarjs/path-to-regexp/security/advisories/GHSA-rhx6-c78j-4q9w, https://github.com/pillarjs/path-to-regexp/security/advisories/GHSA-37ch-88jc-xwx2, https://github.com/expressjs/express/releases/tag/v4.22.3

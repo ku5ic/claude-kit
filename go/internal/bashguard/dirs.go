@@ -42,10 +42,10 @@ func (d *dirs) enter(segs []Segment, j int) {
 // subshell, it's lost for good.
 func (d *dirs) loseIn(seg Segment) {
 	switch {
-	case len(seg.scopes) == 0:
+	case seg.scope() == 0:
 		d.maybe, d.lost = nil, true
 	case d.lostIn == 0:
-		d.lostIn, d.lostBefore, d.lost = seg.scopes[len(seg.scopes)-1], d.lost, true
+		d.lostIn, d.lostBefore, d.lost = seg.scope(), d.lost, true
 	}
 }
 

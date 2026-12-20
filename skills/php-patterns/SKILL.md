@@ -5,7 +5,7 @@ description: PHP patterns for strict comparison, unsafe input, sessions, passwor
 
 # PHP patterns
 
-Default assumption: PHP 8.6, per the PHP supported versions page. 8.6, 8.5, and 8.4 have active support, and 8.3 and 8.2 security fixes only, 8.2 until 2026-12-31.
+Default assumption: PHP 8.6, per the PHP supported versions page. 8.6 and 8.5 have active support, and 8.4 has it until 2026-12-31. 8.3 gets security fixes only, and 8.2 gets them until 2026-12-31.
 
 A row applies when the project's `require.php` in `composer.json` allows only versions at or above it.
 
@@ -13,11 +13,9 @@ Laravel is laravel-patterns.
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
-| Writing PHP code, or raising the PHP version | [reference/upgrades.md](reference/upgrades.md) |
-| Writing, changing, or reviewing PHP code | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Starting a PHP file, writing a `switch` or `match`, hashing a password, or session config | [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing PHP code, or raising the PHP version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring PHPStan, Psalm, PHP_CodeSniffer, PHP-CS-Fixer, Rector, or `composer audit` | [reference/tooling.md](reference/tooling.md) |

@@ -14,7 +14,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://flask.palletsprojects.com/en/stable/changes/, https://pypi.org/pypi/Flask/json and https://werkzeug.palletsprojects.com/en/stable/changes/
+Checked: 2026-12-20 against https://flask.palletsprojects.com/en/stable/changes/, https://pypi.org/pypi/Flask/json and https://werkzeug.palletsprojects.com/en/stable/changes/
 
 - 3.1.3 (2026-02-18 in the changelog, uploaded to PyPI 2026-02-19), on Werkzeug 3.1.9 (2026-09-27): the session is marked accessed on `in` and `len`; Werkzeug's `safe_join` blocks Windows device names, and urlencoded forms are limited by `max_content_length` only.
 - 3.1.0 (2024-11-13): `SECRET_KEY_FALLBACKS`, form limits, `TRUSTED_HOSTS`, `SERVER_NAME` no longer restricts requests.
@@ -48,7 +48,7 @@ Checked: 2026-12-02 against https://flask.palletsprojects.com/en/stable/changes/
 - `g`: https://flask.palletsprojects.com/en/stable/appcontext/
 - `request` across threads: https://flask.palletsprojects.com/en/stable/reqcontext/
 - Background tasks in async views: https://flask.palletsprojects.com/en/stable/async-await/
-- Rules: https://docs.astral.sh/ruff/rules/flask-debug-true/, https://docs.astral.sh/ruff/rules/hardcoded-password-string/, https://docs.astral.sh/ruff/rules/unsafe-markup-use/, https://docs.astral.sh/ruff/rules/hardcoded-sql-expression/
+- Rules: https://docs.astral.sh/ruff/rules/flask-debug-true/, https://docs.astral.sh/ruff/rules/hardcoded-password-string/, https://docs.astral.sh/ruff/rules/unsafe-markup-use/, https://docs.astral.sh/ruff/rules/suspicious-sql-string-construction/
 
 ## reference/practices.md
 
@@ -70,4 +70,4 @@ Checked: 2026-12-02 against https://flask.palletsprojects.com/en/stable/changes/
 
 ### Claims
 
-- ruff 0.17.6 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.6, https://docs.astral.sh/ruff/default-rules/
+- ruff 0.17.8 and its defaults: https://github.com/astral-sh/ruff/releases/tag/0.17.8, https://docs.astral.sh/ruff/default-rules/

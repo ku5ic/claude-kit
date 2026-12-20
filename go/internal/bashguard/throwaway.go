@@ -434,7 +434,7 @@ func freshTemp(h *hook.Hook, segs []Segment, c commit, init int) bool {
 	}
 	st := newState(h, h.Payload.String(hook.KeyInputCommand), segs, c.cwd)
 	st.reach(init)
-	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, false)
+	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, func(string) bool { return false })
 }
 
 // andChain is true when segment to runs only if segment from succeeded:
@@ -448,13 +448,21 @@ func andChain(segs []Segment, from, to int) bool {
 		if seg.subshell && i != to {
 			continue
 		}
-		if len(seg.Calls) == 0 || seg.src != prev.src || prev.end > seg.Calls[0].start ||
-			strings.TrimRight(strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start]), "( \t") != "&&" {
+		if strings.TrimRight(joint(prev, seg), "( \t") != "&&" {
 			return false
 		}
 		prev = seg
 	}
 	return true
+}
+
+// joint is the source between prev and the next segment, seg: the operator
+// that joins them and any paren or brace, "" when they share no source.
+func joint(prev, seg Segment) string {
+	if len(seg.Calls) == 0 || seg.src != prev.src || prev.end > seg.Calls[0].start {
+		return ""
+	}
+	return strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start])
 }
 
 // standalone is true when nothing but ; or a newline follows seg, and no !

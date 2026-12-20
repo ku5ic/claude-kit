@@ -3,7 +3,7 @@
 # File-to-skills map consumed by guard-dispatch's skills gate or skills
 # nudge, and by <suggested-skills> for every file in the repo.
 # The gate checks every Edit/Write/MultiEdit target, the nudge every Read,
-# Grep, and Bash read target too; matching is
+# Grep, and Bash read target in the project too; matching is
 # cumulative (a single file can satisfy multiple entries). Order matters:
 # test entries precede the per-language extension entries so a .test.tsx
 # file picks up test-patterns first.

@@ -54,7 +54,8 @@ Nothing else is cut, and the model already knowing an entry is never a reason. A
 | `reference/tooling.md` | Tools |
 | `reference/<area>.md` | Traps and Practices for one kind of file |
 
-- The four standard files exist in every pattern skill, each with a Before | Read row. One with no entries says "None for this stack."
+- The four standard files exist in every pattern skill, each linked from a Before | Read row. One with no entries says "None for this stack."
+- The files every edit needs share the table's first row, because a file with a narrower row of its own gets skipped. They are `upgrades.md`, `anti-patterns.md`, and `practices.md`, less any the `apart` map in `go/e2e/kit_repo_test.go` names for a special job.
 - An area file exists only when its trigger names a kind of file of its own: one the framework names or places, such as `models.py`, `admin.py`, migrations, tests, templates, or `app/` routes, even when the main trigger's globs also match it. A topic, such as error handling, is no kind of file. An entry that applies only to those files lives there, and every other entry goes in a standard file.
 - A file whose content fits no standard file is allowed when its first line says why.
 - Each entry lives in exactly one file.

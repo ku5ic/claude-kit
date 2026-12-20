@@ -47,16 +47,18 @@ func InjectSubagentRules(h *hook.Hook) error {
 	return nil
 }
 
-// subagentRules is the injected skills' bodies, then the required skills
-// left to load.
+// subagentRules names the injected skills and the required ones left to
+// load, then gives the injected ones' bodies. One block names both, so
+// contextRoom pays for what it says of references once.
 func subagentRules(required, injected []string, bodies string, gated bool) string {
-	rest := slices.DeleteFunc(slices.Clone(required), func(skill string) bool { return slices.Contains(injected, skill) })
-	named := stackctx.Context{Required: rest}.RequiredBlock(gated)
 	if len(injected) == 0 {
-		return named
+		return stackctx.Context{Required: required}.RequiredBlock(gated)
 	}
-	return fmt.Sprintf("\n<required-skills>\nThis subagent's rules are in these skills, loaded below: %s. Read the files each \"Before | Read\" table links before the work they cover.\n</required-skills>\n%s",
-		strings.Join(injected, ", "), bodies) + named
+	text := "This subagent's rules are in these skills, loaded below: " + strings.Join(injected, ", ") + "."
+	if rest := slices.DeleteFunc(slices.Clone(required), func(skill string) bool { return slices.Contains(injected, skill) }); len(rest) > 0 {
+		text += "\nThe rest are in these skills: " + stackctx.ToLoad(rest, gated)
+	}
+	return stackctx.RequiredText(text) + bodies
 }
 
 // requiredSkill is skill's SKILL.md under the base directory line the Skill

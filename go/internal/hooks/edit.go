@@ -72,7 +72,7 @@ func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool
 	if guard.SensitiveOutsideScratch(cfg, h.Paths, h.Home, path) {
 		reason, rule := "writing a credential or key file is not permitted", "sensitive-write"
 		if reading {
-			reason, rule = "reading a credential or key file is not permitted", "sensitive-read"
+			reason, rule = guard.ReadBlock, "sensitive-read"
 		}
 		if err := h.Block(reason, rule); err != nil {
 			return err
@@ -100,7 +100,7 @@ func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
 		}
 	}
 	if guard.IsRCFile(cfg, h.Home, path) {
-		if err := h.Block("direct edit to a shell rc file\n"+layout.KV("do", "use the dotfiles repo"), "rc-edit"); err != nil {
+		if err := h.Block(guard.RCWriteBlock, "rc-edit"); err != nil {
 			return err
 		}
 	}
@@ -147,7 +147,7 @@ func guardSearch(h *hook.Hook, cfg *config.Config) error {
 			input = maps.Clone(input)
 			input["glob"] = excluded
 			h.UpdateInput(input)
-			h.Allow("kit excluded credential files from a Grep inside the project")
+			h.Allow(guard.ExcludedAllow("a Grep"))
 		}
 	}
 	return nil
@@ -255,7 +255,7 @@ func GuardSkills(h *hook.Hook) error {
 		return nil
 	}
 	if missing := unloadedSkills(h, []string{h.Payload.FilePath()}, nil); len(missing) > 0 {
-		h.Deny("this edit needs "+strings.Join(missing, ", ")+" loaded\n"+layout.KV("do", "load it via the Skill tool, then retry the edit"), "skills-gate")
+		h.Deny("this edit needs "+strings.Join(missing, ", ")+" loaded\n"+layout.KV("do", "load it via the Skill tool, then retry the edit. "+stackctx.ReadReferences), "skills-gate")
 	}
 	return nil
 }

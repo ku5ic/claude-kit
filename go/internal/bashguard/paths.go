@@ -5,18 +5,152 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/project"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
 // looseWrite asks before a write (op is > or tee) that lands loose in the
 // current directory, unless git tracks the target: that file is the
-// project's already. Where the shell may be elsewhere, it asks.
+// project's already. Where the shell may be elsewhere, it asks unless the
+// write lands in scratch (afterScratchCd).
 func (st *state) looseWrite(op, target string) {
-	if (!strings.Contains(target, "/") || strings.HasPrefix(target, "./")) && looseWriteTarget(target) && (st.lost || st.inWorktree() && !st.tracked(target)) {
+	if strings.Contains(target, "/") && !strings.HasPrefix(target, "./") || !looseWriteTarget(target) {
+		return
+	}
+	var loose bool
+	if st.lost {
+		loose = !st.afterScratchCd(target)
+	} else {
+		loose = st.inWorktree() && !st.tracked(target)
+	}
+	if loose {
 		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
 	}
+}
+
+// afterScratchCd is whether a write to target follows a cd to scratch and,
+// should that cd fail, adds at most a stray file: it's skipped then, or no
+// file is there to overwrite, now or once the command made one.
+func (st *state) afterScratchCd(target string) bool {
+	m, ok := st.lastMove(st.segs[st.at])
+	if !ok || !m.scratch {
+		return false
+	}
+	if andChain(st.segs, m.at, st.at) {
+		return true
+	}
+	// What's made after the failed cd is the command's own, unless an mv
+	// made it from a file of the project's.
+	until := st.segs[m.at]
+	if slices.ContainsFunc(st.segs[m.at:st.at], func(seg Segment) bool { return mvMakes(seg, target) }) {
+		until = st.segs[st.at]
+	}
+	if m.from == "" || writtenBefore(until.src[:until.Calls[0].start], target) {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(m.from, target))
+	return err != nil
+}
+
+// mvMakes is whether an mv in seg may make target: any but a plain mv or git
+// mv, with no options, whose destination is another path below the current
+// directory, spelled out.
+func mvMakes(seg Segment, target string) bool {
+	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
+		words := values(call.Words)
+		at := slices.IndexFunc(words, func(w string) bool { return baseName(w) == "mv" })
+		if at < 0 {
+			return false
+		}
+		operands := words[at+1:]
+		if at > 0 && (at != 1 || words[0] != "git") || len(operands) < 2 ||
+			slices.ContainsFunc(operands, func(w string) bool { return strings.HasPrefix(w, "-") }) {
+			return true
+		}
+		dest := filepath.Clean(operands[len(operands)-1])
+		return !filepath.IsLocal(dest) || strings.ContainsAny(dest, "~$`*?[{") || dest == "." || dest == filepath.Clean(target)
+	})
+}
+
+// move is one cd, pushd, or popd: its segment, the subshell whose directory
+// it moves, 0 for the command line's own shell, the cwd before it, where a
+// failed one leaves the shell, "" when that's lost, where it leads (leads),
+// and whether it goes to scratch.
+type move struct {
+	at, scope int
+	from, to  string
+	scratch   bool
+}
+
+// moved records name, the cd, pushd, or popd in the current segment, before
+// it moves st. One that may be skipped doesn't count as going to scratch,
+// but a fallback does: where it's skipped, the cd before it went there.
+func (st *state) moved(name string, args []Word) {
+	defer func(was dirs) { st.dirs = was }(st.dirs)
+	seg := st.segs[st.at]
+	to := st.leads(name, args)
+	runs := !seg.skippable
+	if first, ok := st.fallbackFor(seg); ok {
+		st.cwd, st.lost, runs = first.from, false, true
+	}
+	m := move{at: st.at, scope: seg.scope(), to: to}
+	if !st.lost {
+		m.from = st.cwd
+	}
+	m.scratch = runs && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
+	st.moves = append(st.moves, m)
+}
+
+// leads is the directory the current segment's cd, with args, leaves its
+// shell in; "" for any other command, one that may be skipped, or where the
+// guard can't tell.
+func (st *state) leads(name string, args []Word) string {
+	seg := st.segs[st.at]
+	d := dirs{home: st.home, cwd: st.here()}
+	args = st.repoTop(st.pinWords(args))
+	if name != "cd" || seg.skippable || len(seg.Calls) > 1 || !d.tracks(args) {
+		return ""
+	}
+	d.cd(args)
+	if !filepath.IsAbs(d.cwd) || !fsx.IsDir(d.cwd) {
+		return ""
+	}
+	return d.cwd
+}
+
+// here is the directory the current segment runs in, "" when the guard
+// can't tell. It follows a cd in a subshell, where cwd is lost, on the guess
+// that the cd ran, so only a check that asks may read it.
+func (st *state) here() string {
+	if !st.lost {
+		return st.cwd
+	}
+	m, _ := st.lastMove(st.segs[st.at])
+	return m.to
+}
+
+// fallbackFor is the cd to scratch whose failure alone runs seg, as in
+// cd a || cd b, so seg starts where that cd did.
+func (st *state) fallbackFor(seg Segment) (first move, ok bool) {
+	m, ok := st.lastMove(seg)
+	if !ok || !m.scratch || m.from == "" || m.at != st.at-1 || m.scope != seg.scope() {
+		return move{}, false
+	}
+	prev := st.segs[m.at]
+	return m, !inverted(prev) && joint(prev, seg) == "||"
+}
+
+// lastMove is the last move that reaches seg; ok is false for none.
+func (st *state) lastMove(seg Segment) (last move, ok bool) {
+	for _, m := range slices.Backward(st.moves) {
+		if m.scope == 0 || slices.Contains(seg.scopes, m.scope) {
+			return m, true
+		}
+	}
+	return move{}, false
 }
 
 // inWorktree is true when the tracked cwd (after any cd) is in a git work
@@ -86,18 +220,24 @@ func (st *state) scratchPath(p string) (string, bool) {
 		dir, err := project.ScratchDir(st.h.Paths, runsIn, false)
 		return dir + rest, err == nil && !strings.ContainsAny(rest, "$`")
 	}
-	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
-		if st.cwd != "" && fsx.Within(pwd, p) {
-			if st.lost {
-				return "", false
-			}
-			p = st.cwd + p[len(pwd):]
-			break
-		}
-	}
+	p = st.expandPwd(p)
 	ok := st.placed(p)
 	p = st.abs(p)
 	return p, ok && !strings.ContainsAny(p, "$`")
+}
+
+// expandPwd is p with a leading $PWD, in any of its spellings, read as the
+// cwd; as written where the shell may be elsewhere.
+func (st *state) expandPwd(p string) string {
+	if st.lost || st.cwd == "" {
+		return p
+	}
+	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
+		if fsx.Within(pwd, p) {
+			return st.cwd + p[len(pwd):]
+		}
+	}
+	return p
 }
 
 // onDisk is true when p, absolute, is in scratch as written and on disk:

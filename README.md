@@ -43,7 +43,7 @@ Each row is a correction round you no longer spend. The mechanism, and every exc
 | UI that uses only the design tokens your project defines        | An undefined token is blocked                                                                                                                                                                                                         |
 | Your rules ahead of output styles and harness defaults          | A system-prompt section and a reminder on every prompt put the kit's rules first, reply length and the step pause included                                                                                                            |
 | Advice that fits your stack, in subagents too                   | Pattern skills load for the files and dependencies your repo has, and every subagent gets the same rules and repo context                                                                                                             |
-| No `out.log` or downloads in your repo root                     | Temporary files go to `.claude/scratch/`, pruned once a day after 30 days                                                                                                                                                             |
+| No `out.log` or downloads in your repo root                     | Temporary files go to `.claude/scratch/`, pruned once a day after 14 days                                                                                                                                                             |
 | A kit bug that never blocks you                                 | A crashing hook fails open, and the session's first one is shown to you                                                                                                                                                               |
 
 Permission rules alone can't do this. A prefix rule can't tell `git push` from `git push --force origin main`, never sees a command inside a pipeline, and a plugin can't ship deny rules at all. Hooks can.
@@ -164,7 +164,7 @@ The kit is opinionated about tools: it steers Claude to `rg`, `fd`, `ast-grep`, 
 | [docs/skills.md](docs/skills.md)               | The skills Claude loads on its own for your stack, and when each loads                        |
 | [docs/guards.md](docs/guards.md)               | Every guard, what it stops, whether it blocks or asks, and what to do when one is in your way |
 | [docs/checks.md](docs/checks.md)               | Which of your project's checks run before "done", and how tools are resolved                  |
-| [docs/rules.md](docs/rules.md)                 | The seven rule files, and why each says what it says                                          |
+| [docs/rules.md](docs/rules.md)                 | The evidence behind the rules: the numbers, dates, and incidents                              |
 | [docs/configuration.md](docs/configuration.md) | Presets, every overlay key, and what's on by default                                          |
 | [docs/dependencies.md](docs/dependencies.md)   | What to install, what a fresh macOS or Linux already has, and what each tool adds             |
 | [docs/cli.md](docs/cli.md)                     | The `kit` CLI, how it's built, the status line, and shell completion                          |

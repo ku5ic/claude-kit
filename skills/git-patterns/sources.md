@@ -14,21 +14,22 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/git/git/tags, https://github.com/git/git/blob/master/Documentation/BreakingChanges.adoc, and https://www.conventionalcommits.org/en/v1.0.0/
+Checked: 2026-12-20 against https://github.com/git/git/tags, https://github.com/git/git/blob/master/Documentation/BreakingChanges.adoc, and https://www.conventionalcommits.org/en/v1.0.0/
 
-- git 2.56.0 (2026-09-28), 2.56.1 (2026-10-26). `v2.98.0-rc0` is tagged (2026-11-30), and its notes call 2.98 the antepenultimate release before 3.0; 3.0 has no date. Conventional Commits 1.0.0, unchanged.
+- git 2.56.0 (2026-09-28), 2.56.1 (2026-10-26). 2.56.1 fixes six CVEs. `v2.98.0-rc2` is tagged (2026-12-14) with no final release, and its notes call 2.98 the antepenultimate release before 3.0; 3.0 has no date. Conventional Commits 1.0.0, unchanged.
 - 2026-12-02: rewritten to the pattern skill standard. `conventional-commits.md`, `history.md`, and `tools.md` went into the standard files. Cut: repeated merges of `main` into a feature branch, which Pro Git leaves to the team ("it's up to you to decide").
 
 ### Claims
 
-- 2.56.0 and 2.56.1 dates, the 2.98.0-rc0 tag: https://github.com/git/git/tags, https://github.com/git/git/blob/master/Documentation/RelNotes/2.98.0.adoc
+- 2.56.0 and 2.56.1 dates, the 2.98.0-rc2 tag: https://github.com/git/git/tags, https://github.com/git/git/blob/master/Documentation/RelNotes/2.98.0.adoc
 - Conventional Commits 1.0.0: https://www.conventionalcommits.org/en/v1.0.0/
 
 ## reference/upgrades.md
 
 ### Claims
 
-- The 3.0 rows (default branch, SHA-256, reftable, `safe.bareRepository`, `whatchanged` and `git log --raw`, `pack-redundant` and `--i-still-use-this`, grafts and `git replace`, `name-rev --annotate-stdin`, `core.commentString=auto`): https://github.com/git/git/blob/master/Documentation/BreakingChanges.adoc
+- The 3.0 rows (default branch, SHA-256, reftable, `safe.bareRepository`, `whatchanged` and `git log --raw`, `pack-redundant` and `--i-still-use-this`, grafts and `git replace`, `name-rev --annotate-stdin`, `core.commentString=auto`, `.git/branches/` and `.git/remotes/`, `core.preferSymlinkRefs`): https://github.com/git/git/blob/master/Documentation/BreakingChanges.adoc
+- 2.56.1 and its backports: https://github.com/git/git/blob/master/Documentation/RelNotes/2.56.1.adoc, https://github.com/git/git/blob/master/Documentation/RelNotes/2.50.2.adoc
 - `--show-object-format`: https://git-scm.com/docs/git-rev-parse; `--object-format`: https://git-scm.com/docs/git-init
 - `core.commentChar=auto` deprecated in 2.52: https://github.com/git/git/blob/master/Documentation/RelNotes/2.52.0.adoc
 - Help exits 0, and the non-unique remote-tracking guess errors, in 2.56: https://github.com/git/git/blob/master/Documentation/RelNotes/2.56.0.adoc

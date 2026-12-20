@@ -14,10 +14,10 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core
+Checked: 2026-12-20 against https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core
 
-- C# 15 and .NET 11 (2026-11-10): STS, supported to 2028-11-14. `closed` and `union` keywords, labeled `break` and `continue`; memory safety the one preview.
-- C# 14 and .NET 10 (2025-11-11): LTS, supported to 2028-11-14. The `field` and `extension` keywords; NuGet pruning, NU1015, transitive audit, `.slnx`.
+- C# 15 and .NET 11 (2026-11-10, latest 11.0.1 on 2026-12-08): STS, supported to 2028-11-14. `closed` and `union` keywords, labeled `break` and `continue`; memory safety the one preview.
+- C# 14 and .NET 10 (2025-11-11, latest 10.0.16 on 2026-12-08): LTS, supported to 2028-11-14. The `field` and `extension` keywords; NuGet pruning, NU1015, transitive audit, `.slnx`.
 - C# 13 and .NET 9 (2024-11-12): out of support since 2026-11-10, as is .NET 8. `Lock`, `params` span overloads; `BinaryFormatter` throws.
 
 ### Claims
@@ -33,6 +33,7 @@ Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/
 - C# 15 `closed` exhaustiveness and labeled `break` and `continue`, IDE0410: https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-15
 - C# 14 `field` and `extension`: https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/breaking-changes/compiler%20breaking%20changes%20-%20dotnet%2010 and https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14
 - C# 14 null-conditional assignment: https://learn.microsoft.com/en-us/dotnet/csharp/whats-new/csharp-14
+- NuGet 7.0.4: https://learn.microsoft.com/en-us/nuget/release-notes/nuget-7.0, https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md
 - .NET 10 pruning, NU1510 and NU1511: https://learn.microsoft.com/en-us/nuget/consume-packages/package-references-in-project-files
 - .NET 10 NU1015: https://learn.microsoft.com/en-us/dotnet/core/compatibility/sdk/10.0/nu1015-packagereference-version
 - .NET 10 transitive audit: https://learn.microsoft.com/en-us/dotnet/core/compatibility/sdk/10.0/nugetaudit-transitive-packages
@@ -88,7 +89,7 @@ Checked: 2026-12-02 against https://dotnet.microsoft.com/en-us/platform/support/
 ### Claims
 
 - .NET SDK analyzers, default mode, .NET 5 or later: https://learn.microsoft.com/en-us/dotnet/fundamentals/code-analysis/overview and https://learn.microsoft.com/en-us/dotnet/core/project-sdk/msbuild-props
-- `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.100: https://www.nuget.org/packages/Microsoft.CodeAnalysis.NetAnalyzers
+- `Microsoft.CodeAnalysis.NetAnalyzers` 11.0.101: https://www.nuget.org/packages/Microsoft.CodeAnalysis.NetAnalyzers
 - Nullable as errors: https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/compiler-options/errors-warnings
 - `dotnet format`: https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-format
 - Threading analyzers: https://microsoft.github.io/vs-threading/analyzers/index.html, https://microsoft.github.io/vs-threading/analyzers/installation.html, https://www.nuget.org/packages/Microsoft.VisualStudio.Threading.Analyzers
