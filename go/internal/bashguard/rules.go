@@ -72,6 +72,9 @@ var (
 	findDelete  = regexp.MustCompile(`find[[:space:]].*-delete($|[[:space:]])`)
 	findExecRm  = regexp.MustCompile(`find[[:space:]].*-exec[[:space:]]+rm([[:space:]]|$)`)
 	keychainDel = regexp.MustCompile(`security[[:space:]]+delete-keychain`)
+	// -w prints the password alone, -g among the item's other fields.
+	keychainGet = regexp.MustCompile(`security[[:space:]].*find-(generic|internet)-password[[:space:]](.*[[:space:]])?-[a-zA-Z]*[wg]`)
+	hostToken   = regexp.MustCompile(`^[a-z]+[[:space:]]+auth[[:space:]]+(token([[:space:]]|$)|status[[:space:]](.*[[:space:]])?(-[a-z]*t|--show-token(=true)?)([[:space:]]|$))`)
 	gitWriters  = regexp.MustCompile(` (checkout|restore|apply|mv|rm|stash|reset) `)
 	forkBomb    = regexp.MustCompile(`:\(\)[[:space:]]*\{`)
 	deviceWrite = regexp.MustCompile(`>[[:space:]]*/dev/(sd|nvme|disk|rdisk)`)
@@ -79,6 +82,10 @@ var (
 	sqQuoted    = regexp.MustCompile(`'[^']*'`)
 	dqQuoted    = regexp.MustCompile(`"[^"]*"`)
 )
+
+// printsToken blocks a command that prints a stored secret: it would stay
+// in the transcript.
+var printsToken = "this prints a stored token or password into the transcript\n" + layout.KV("do", "ask the user to run it, and never to paste the result")
 
 // destructive is the commands blocked by pattern: one of names, with every
 // regex matching its text. %s in reason is the command's name.
@@ -103,6 +110,8 @@ var destructive = []struct {
 	{[]string{"find"}, []*regexp.Regexp{findDelete}, "find -delete", "find-delete"},
 	{[]string{"find"}, []*regexp.Regexp{findExecRm}, "find -exec rm", "find-exec-rm"},
 	{[]string{"security"}, []*regexp.Regexp{keychainDel}, "keychain deletion", "keychain-delete"},
+	{[]string{"security"}, []*regexp.Regexp{keychainGet}, printsToken, "sensitive-read"},
+	{[]string{"gh", "glab"}, []*regexp.Regexp{hostToken}, printsToken, "sensitive-read"},
 }
 
 func (c *command) check() error {
