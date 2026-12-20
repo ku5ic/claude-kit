@@ -11,11 +11,9 @@ A row applies when the `@nestjs/core` version in the project's `package.json` an
 
 ## Reference files
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
-| Writing NestJS code, or raising the version of `@nestjs/*` or Node | [reference/upgrades.md](reference/upgrades.md) |
-| Writing, changing, or reviewing NestJS code or its security setup | [reference/anti-patterns.md](reference/anti-patterns.md) |
-| Writing a provider, a module, a pipe, a guard, a filter, middleware, config, or a test | [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing NestJS code or its security setup, or raising the version of `@nestjs/*` or Node | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring or running oxlint, ESLint, or the TypeScript compiler on a NestJS app | [reference/tooling.md](reference/tooling.md) |

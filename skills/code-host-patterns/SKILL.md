@@ -11,13 +11,12 @@ A row applies when the installed `gh --version` or `glab --version` is at least 
 
 A skill names an operation (the PR's head SHA, a line comment, the PR template), and the host's file gives its command.
 
-Loading this skill isn't enough. Before your next edit, read the file of every row that matches it. The rules live in those files, and this one only points at them.
+Loading this skill isn't enough. Before your next edit, read every file in each row that matches it. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |
+| Writing or reviewing a `gh` or `glab` call or a workflow using one, or updating either CLI | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md) |
 | A `gh` call, or any PR operation on GitHub | [reference/github.md](reference/github.md) |
 | A `glab` call, or any MR operation on GitLab | [reference/gitlab.md](reference/gitlab.md) |
-| A `gh` or `glab` call, or updating either CLI | [reference/upgrades.md](reference/upgrades.md) |
-| Writing or reviewing a `gh` or `glab` call, or a workflow using one | [reference/anti-patterns.md](reference/anti-patterns.md) |
 | Paginating, or handling a rate limit | [reference/practices.md](reference/practices.md) |
 | Linting a workflow or script that calls `gh` or `glab` | [reference/tooling.md](reference/tooling.md) |

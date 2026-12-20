@@ -547,6 +547,39 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	// A file with a narrower row of its own gets skipped before an edit it
+	// covers, so the files every edit needs share the first row.
+	t.Run("a pattern skill's first row links every file an ordinary edit needs", func(t *testing.T) {
+		// A file only a special job needs, such as an upgrade, keeps its row.
+		apart := map[string]string{
+			"c-patterns": "practices.md", "code-host-patterns": "practices.md",
+			"git-patterns": "upgrades.md", "logging-patterns": "upgrades.md",
+			"monitoring-patterns": "upgrades.md", "security-patterns": "upgrades.md",
+		}
+		skills, err := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, skillMD := range append(skills, filepath.Join(kitRoot, "templates", "pattern-skill", "SKILL.md")) {
+			name := filepath.Base(filepath.Dir(skillMD))
+			if slices.Contains(exempt, name) {
+				continue
+			}
+			files := []string{"upgrades.md", "anti-patterns.md", "practices.md"}
+			if name == "test-patterns" {
+				files = []string{"anti-patterns.md", "principles.md"}
+			}
+			_, table, _ := strings.Cut(Read(t, skillMD), "\n| ---")
+			_, rows, _ := strings.Cut(table, "\n")
+			first, _, _ := strings.Cut(rows, "\n")
+			for _, file := range files {
+				if linked := strings.Contains(first, "](reference/"+file+")"); linked == (file == apart[name]) {
+					t.Errorf("%s: first row links reference/%s: %v, want %v", name, file, linked, !linked)
+				}
+			}
+		}
+	})
+
 	t.Run("a pattern skill points only at files that hold entries", func(t *testing.T) {
 		const empty = "None for this stack."
 		owners := []string{"test-patterns"}
@@ -569,9 +602,12 @@ func TestKitRepo(t *testing.T) {
 			text := Read(t, skillMD)
 			_, h1, _ := strings.Cut(text, "\n# ")
 			stack, _, _ := strings.Cut(h1, " patterns")
-			for file, before := range beforeCells(text) {
+			cells := beforeCells(text)
+			for file, before := range cells {
 				want, standard := templateRows[file]
-				if standard && isEmpty(file) && before != strings.ReplaceAll(want, "<Stack>", stack) {
+				// The row every edit shares names no one file's topics.
+				shared := before == cells["anti-patterns.md"]
+				if standard && !shared && isEmpty(file) && before != strings.ReplaceAll(want, "<Stack>", stack) {
 					t.Errorf("%s: the row for reference/%s names topics, but the file says %q; use the template's row", name, file, empty)
 				}
 			}
@@ -790,12 +826,13 @@ func beforeCells(text string) map[string]string {
 	link := regexp.MustCompile(`\]\(reference/([^)]+)\)`)
 	cells := map[string]string{}
 	for line := range strings.SplitSeq(text, "\n") {
-		m := link.FindStringSubmatch(line)
-		if m == nil || !strings.HasPrefix(line, "|") {
+		if !strings.HasPrefix(line, "|") {
 			continue
 		}
 		before, _, _ := strings.Cut(strings.TrimPrefix(line, "|"), " | ")
-		cells[m[1]] = strings.TrimSpace(before)
+		for _, m := range link.FindAllStringSubmatch(line, -1) {
+			cells[m[1]] = strings.TrimSpace(before)
+		}
 	}
 	return cells
 }
