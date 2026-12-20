@@ -160,6 +160,9 @@ func TestRulesGate(t *testing.T) {
 		r := startAgent(t, k, "a1")
 		r.Has(t, `<required-skill name=\"kit-rules\">`, `<required-skill name=\"small\">`, "in these skills: big. The rules gate denies")
 		r.Lacks(t, `<required-skill name=\"big\">`)
+		if n := strings.Count(r.Output, "Loading a skill isn't enough."); n != 1 {
+			t.Errorf("the subagent is told %d times that loading isn't enough, want once:\n%s", n, r.Output)
+		}
 		denied := call(k, "Bash", "a1", bash)
 		denied.Denied(t)
 		denied.Has(t, "the big skill isn't loaded yet")

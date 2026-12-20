@@ -17,6 +17,7 @@ The hard rules, each owned by the section it names:
 - A plan stops where `step_pause` says: `skills/kit-rules/reference/workflow.md` section 3.
 - Done means the checks ran after the last edit: `skills/kit-rules/reference/verify.md` section 4.
 - Temporary files go to `kit scratch-dir`: `skills/kit-rules/reference/output.md` section 3.
+- Loading a skill isn't enough, because its rules are in the reference files its table names: `skills/kit-rules/reference/tooling.md` section 1.
 
 Read every file in this table as soon as this skill loads. The rules live in those files, and this one only points at them.
 

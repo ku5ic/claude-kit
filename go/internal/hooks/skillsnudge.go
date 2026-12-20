@@ -10,6 +10,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
 // SkillsNudge is NudgeFiles for a Read's or an edit's file_path, or a
@@ -61,7 +62,7 @@ func NudgeFiles(h *hook.Hook, paths []string) error {
 		b.WriteString(skillNudge(filepath.Join(h.Paths.Root, "skills", skill), skill))
 	}
 	if b.Len() > 0 {
-		h.AddContext("PreToolUse", strings.TrimSuffix(b.String(), "\n"))
+		h.AddContext("PreToolUse", stackctx.ReadReferences+"\n"+strings.TrimSuffix(b.String(), "\n"))
 	}
 	return nil
 }
@@ -70,7 +71,7 @@ func NudgeFiles(h *hook.Hook, paths []string) error {
 // its SKILL.md's "Before | Read" table, the action and the file's path.
 func skillNudge(dir, skill string) string {
 	var b strings.Builder
-	b.WriteString(skill + " covers this file and isn't loaded this session; the Skill tool loads it. Its rows, each an edit and the file that holds its rules:\n")
+	b.WriteString(skill + " covers this file and isn't loaded this session; the Skill tool loads it. Its table:\n")
 	for _, row := range tableRows(dir) {
 		b.WriteString("- " + row.before + " -> " + strings.Join(row.files, ", ") + "\n")
 	}

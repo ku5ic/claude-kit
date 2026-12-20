@@ -456,7 +456,7 @@ func TestSkillsNudge(t *testing.T) {
 
 	first := nudge("s1")
 	first.Allowed(t)
-	first.Has(t, "bash-patterns covers this file and isn't loaded this session", "skills/bash-patterns/reference/anti-patterns.md")
+	first.Has(t, "bash-patterns covers this file and isn't loaded this session", "Loading a skill isn't enough.", "skills/bash-patterns/reference/anti-patterns.md")
 
 	second := nudge("s1")
 	second.Allowed(t)
@@ -629,7 +629,7 @@ func TestGuardSkills(t *testing.T) {
 		t.Parallel()
 		r := guard(skillsSandbox(t, bashSkillMap, ""), "/tmp/project/foo.sh", "s1")
 		r.Denied(t)
-		r.Has(t, "this edit needs bash-patterns loaded", "do    load it via the Skill tool, then retry the edit")
+		r.Has(t, "this edit needs bash-patterns loaded", "do    load it via the Skill tool, then retry the edit. Loading a skill isn't enough.")
 		r.Lacks(t, "/tmp/project/foo.sh", "Blocked by")
 	})
 

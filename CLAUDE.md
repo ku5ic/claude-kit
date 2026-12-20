@@ -49,7 +49,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A design token a UI edit uses that the project never defines, and contrast ratios | `go/internal/design` |
 | Telling an MCP tool that writes from one that only reads | `go/internal/connector`, its verbs in `kit.d/guards.yml` `connectors:` |
 | Checking a plan's, subagent report's, or post's claims against the session's evidence and tools before they're presented, and the note a main-session scratch report gets instead | When: `go/internal/hooks/claims.go`. How: `agents/claim-checker.md`. The hook's own run, and its no-model reference pass: `go/internal/claims` |
-| Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for `global_skills`, `requiredReferences` in `go/internal/stackctx` |
+| Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for a required or suggested skill, also `ReadReferences` in `go/internal/stackctx` |
 | Whether a plan's or a gatherer report's `file:line` citations exist | When: `go/internal/hooks/citations.go`. How: `go/internal/cite` |
 | Measuring the kit: rule fires, shadow blocks, and each claim-checker flag kept or dropped, in `claims.jsonl` | Logging: `go/internal/hooks/claimsledger.go`. Scoring and the report: `go/internal/stats` |
 | A deliverable over its word budget for its kind | Budgets: `kit.yml` `size_budgets:`. The check: `go/internal/hooks/size.go` |

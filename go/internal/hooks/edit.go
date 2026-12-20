@@ -255,7 +255,7 @@ func GuardSkills(h *hook.Hook) error {
 		return nil
 	}
 	if missing := unloadedSkills(h, []string{h.Payload.FilePath()}, nil); len(missing) > 0 {
-		h.Deny("this edit needs "+strings.Join(missing, ", ")+" loaded\n"+layout.KV("do", "load it via the Skill tool, then retry the edit"), "skills-gate")
+		h.Deny("this edit needs "+strings.Join(missing, ", ")+" loaded\n"+layout.KV("do", "load it via the Skill tool, then retry the edit. "+stackctx.ReadReferences), "skills-gate")
 	}
 	return nil
 }

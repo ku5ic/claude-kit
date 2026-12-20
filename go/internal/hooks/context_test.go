@@ -252,7 +252,7 @@ dependency_skills:
 		testutil.Write(t, filepath.Join(e.root, "package.json"), `{"dependencies":{"react":"19.0.0"}}`+"\n")
 		r := e.inject("s1", "")
 		r.Want(t, 0)
-		r.Has(t, "<suggested-skills>\nLoad the skill before the first edit it covers:\nreact-patterns: React components\n</suggested-skills>")
+		r.Has(t, "<suggested-skills>\nLoading a skill isn't enough.", "before the work it covers.\nLoad the skill before the first edit it covers:\nreact-patterns: React components\n</suggested-skills>")
 	})
 	t.Run("a suggested skill logs a suggested-skill marker to skills.jsonl", func(t *testing.T) {
 		t.Parallel()

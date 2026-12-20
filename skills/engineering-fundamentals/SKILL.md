@@ -42,7 +42,7 @@ How to design the test itself is `test-patterns`.
 
 ## Lookups
 
-Before the step a row names, read its file.
+Loading this skill isn't enough. Before the step a row names, read its file. The rest of this skill's rules live in those files.
 
 | Before | Read |
 | --- | --- |
