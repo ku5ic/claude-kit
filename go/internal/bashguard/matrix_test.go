@@ -438,7 +438,7 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("pass", `cat ~/.zsh_history`)
 		// A command that prints a stored token reads it as well.
 		for _, cmd := range []string{`gh auth token`, `gh auth token -h github.com`, `T=$(gh auth token)`, `gh auth token | pbcopy`,
-			`gh auth status --show-token`, `gh auth status -h github.com -t`, `gh auth status -at`, `gh auth status --show-token=true`, `glab auth status -t`,
+			`gh auth status --show-token`, `gh auth status -h github.com -t`, `gh auth status -at`, `gh auth status -ta`, `gh auth status --show-token=true`, `glab auth status -t`,
 			`security find-generic-password -s x -w`, `security find-generic-password -gs x`, `security find-internet-password -w -s x`,
 			`ls | xargs -n1 security find-generic-password -w -s`} {
 			probe("block", cmd)

@@ -74,7 +74,7 @@ var (
 	keychainDel = regexp.MustCompile(`security[[:space:]]+delete-keychain`)
 	// -w prints the password alone, -g among the item's other fields.
 	keychainGet = regexp.MustCompile(`security[[:space:]].*find-(generic|internet)-password[[:space:]](.*[[:space:]])?-[a-zA-Z]*[wg]`)
-	hostToken   = regexp.MustCompile(`^[a-z]+[[:space:]]+auth[[:space:]]+(token([[:space:]]|$)|status[[:space:]](.*[[:space:]])?(-[a-z]*t|--show-token(=true)?)([[:space:]]|$))`)
+	hostToken   = regexp.MustCompile(`^[a-z]+[[:space:]]+auth[[:space:]]+(token([[:space:]]|$)|status[[:space:]](.*[[:space:]])?(-[a-z]*t[a-z]*|--show-token(=true)?)([[:space:]]|$))`)
 	gitWriters  = regexp.MustCompile(` (checkout|restore|apply|mv|rm|stash|reset) `)
 	forkBomb    = regexp.MustCompile(`:\(\)[[:space:]]*\{`)
 	deviceWrite = regexp.MustCompile(`>[[:space:]]*/dev/(sd|nvme|disk|rdisk)`)
