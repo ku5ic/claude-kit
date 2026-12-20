@@ -31,7 +31,7 @@ func TestBashDispatch(t *testing.T) {
 	}
 }
 
-// bash-dispatch names the patterns skill for a file a command reads.
+// bash-dispatch names the patterns skill for a project file a command reads.
 func TestBashDispatchNudgesOnARead(t *testing.T) {
 	t.Parallel()
 	k := NewPlugin(t)
@@ -39,10 +39,16 @@ func TestBashDispatchNudgesOnARead(t *testing.T) {
 	Write(t, filepath.Join(k.Claude, "logs/skills.jsonl"), "")
 	dir := t.TempDir()
 	Write(t, filepath.Join(dir, "run.sh"), "echo hi\n")
-	r := k.Hook("bash-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": dir,
-		"tool_name": "Bash", "tool_input": map[string]any{"command": "cat run.sh"}})
-	r.Want(t, 0)
-	r.Has(t, "bash-patterns covers this file")
+	outside := t.TempDir()
+	Write(t, filepath.Join(outside, "run.sh"), "echo hi\n")
+	cat := func(path string) Result {
+		r := k.Hook("bash-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": dir,
+			"tool_name": "Bash", "tool_input": map[string]any{"command": "cat " + path}})
+		r.Want(t, 0)
+		return r
+	}
+	cat(filepath.Join(outside, "run.sh")).Lacks(t, "bash-patterns covers this file")
+	cat("run.sh").Has(t, "bash-patterns covers this file")
 }
 
 // bash-dispatch gives a file a command writes the path rules an Edit gets.

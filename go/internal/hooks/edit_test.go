@@ -198,6 +198,7 @@ func TestGuardDispatch(t *testing.T) {
 			"tool_input": map[string]any{"file_path": path, "content": content},
 			"session_id": "s1",
 			"tool_name":  tool,
+			"cwd":        "/tmp/project",
 		})
 	}
 	skillsLog := func(k *sandbox, body string) { testutil.Write(k.t, k.paths.LogFile(kitlog.Skills), body) }
@@ -479,8 +480,28 @@ func TestSkillsNudge(t *testing.T) {
 	read.Allowed(t)
 	read.Has(t, "bash-patterns covers this file")
 
+	// A Read outside the project leaves the nudge for one inside it.
+	for _, r := range []struct {
+		path   string
+		nudges bool
+	}{{"/tmp/other/run.sh", false}, {"/tmp/project/run.sh", true}, {"/tmp/project/run.sh", false}} {
+		got := k.run("skills-nudge", editPayload("Read", r.path, "s4", "/tmp/project"))
+		if nudged := strings.Contains(got.Output, "bash-patterns covers this file"); nudged != r.nudges {
+			t.Errorf("Read of %s: nudged = %v, want %v", r.path, nudged, r.nudges)
+		}
+	}
+
 	dir := t.TempDir()
 	testutil.Write(t, filepath.Join(dir, "run.sh"), "echo hi\n")
+	outside := t.TempDir()
+	testutil.Write(t, filepath.Join(outside, "run.sh"), "echo hi\n")
+	// linked is dir, and fileLink a file in it, each by another path.
+	linked, fileLink := filepath.Join(t.TempDir(), "dir"), filepath.Join(t.TempDir(), "link.sh")
+	for link, target := range map[string]string{linked: dir, fileLink: filepath.Join(dir, "run.sh")} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Fatal(err)
+		}
+	}
 	grep := func(input map[string]any) map[string]any {
 		return map[string]any{"tool_name": "Grep", "cwd": dir, "tool_input": input}
 	}
@@ -492,6 +513,12 @@ func TestSkillsNudge(t *testing.T) {
 		{"a Grep of one file nudges", grep(map[string]any{"pattern": "hi", "path": filepath.Join(dir, "run.sh")}), true},
 		{"a Grep whose glob names the file type nudges", grep(map[string]any{"pattern": "hi", "glob": "**/*.sh"}), true},
 		{"a Grep of a directory with no glob doesn't", grep(map[string]any{"pattern": "hi", "path": dir}), false},
+		{"a Grep of a file outside the project doesn't", grep(map[string]any{"pattern": "hi", "path": filepath.Join(outside, "run.sh")}), false},
+		{"a Grep whose glob is outside the project doesn't", grep(map[string]any{"pattern": "hi", "path": outside, "glob": "**/*.sh"}), false},
+		{"a Read outside the project doesn't", editPayload("Read", filepath.Join(outside, "run.sh"), "", dir), false},
+		{"an Edit outside the project nudges", editPayload("Edit", filepath.Join(outside, "run.sh"), "", dir), true},
+		{"a Read from a symlinked working directory nudges", editPayload("Read", filepath.Join(linked, "run.sh"), "", linked), true},
+		{"a Read through a link to a project file nudges", editPayload("Read", fileLink, "", dir), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
