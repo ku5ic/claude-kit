@@ -305,10 +305,20 @@ func TestGuardBash(t *testing.T) {
 			{`cd .claude/scratch/new; echo x > mine.txt`, `mine.txt`},
 			{`(cd .claude/scratch/new; echo x | tee ./mine.txt)`, `mine.txt`},
 			{`(cd docs; (cd ~/repo-feat/.claude/scratch; echo x > a.log))`, `a.log`},
+			// The file is there only once the command ran.
+			{`mv mine.txt keep.txt; cd .claude/scratch/new; echo x > keep.txt`, `keep.txt`},
+			{`F=keep.txt; mv mine.txt "$F"; (cd .claude/scratch/new; echo x | tee ./keep.txt)`, `keep.txt`},
+			{`cd .claude/scratch/new; mv mine.txt keep.txt; echo x > keep.txt`, `keep.txt`},
 			// The cd to scratch may never run.
 			{`if false; then cd .claude/scratch; fi; echo x > out.txt`, `out.txt`},
 			{`f() { cd .claude/scratch; }; echo x > out.txt`, `out.txt`},
 			{`cd docs || cd .claude/scratch; echo x > out.txt`, `out.txt`},
+			{`! cd .claude/scratch || cd .claude/scratch; echo x > out.txt`, `out.txt`},
+			{`if false; then cd .claude/scratch || cd .claude/scratch/new; fi; echo x > out.txt`, `out.txt`},
+			// The fallback runs from where the failed cd left the shell.
+			{`cd .claude/scratch/new || cd docs; echo x > out.txt`, `out.txt`},
+			{`(cd .claude/scratch/new || cd docs; echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new || cd .claude/scratch; echo x > mine.txt`, `mine.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -325,7 +335,12 @@ func TestGuardBash(t *testing.T) {
 			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
 			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
 			`mkdir -p .claude/scratch/new && cd .claude/scratch/new; node a > out.txt`,
+			`(cd .claude/scratch 2>/dev/null || cd ~/repo-feat/.claude/scratch; echo x | tee b.json)`,
+			`cd .claude/scratch/new || cd .claude/scratch; echo x > out.txt`,
+			`cd .claude/scratch/a || cd .claude/scratch/b || cd .claude/scratch; echo x > out.txt`,
+			`cd .claude/scratch/new; node a > out.txt; node b >> out.txt`,
 			// The write runs only once the cd worked.
+			`mv mine.txt keep.txt; cd .claude/scratch/new && echo x > keep.txt`,
 			`(cd .claude/scratch/new && node a > mine.txt)`,
 		} {
 			r := guardIn(k, repo, cmd)

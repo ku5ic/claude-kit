@@ -22,6 +22,13 @@ const unreadStdin = "stdin isn't in the command"
 // readableForms are the ways to give a guard text it can read, past inline.
 const readableForms = "a \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"
 
+// writtenBefore is whether before, the command up to a call that uses file,
+// names file: it's likely written there, so what's on disk now is stale.
+// Named after the call (an rm) it isn't.
+func writtenBefore(before, file string) bool {
+	return strings.Contains(before, filepath.Base(file))
+}
+
 // readNamed is the text of file, named from dir or under home by a call
 // that follows before in its command; unread says why it can't be told.
 func readNamed(file, dir, home, before string) (text, unread string) {
@@ -29,9 +36,7 @@ func readNamed(file, dir, home, before string) (text, unread string) {
 	switch {
 	case expansion.MatchString(file):
 		return "", "an expansion names the file"
-	// Named before the call, the file is likely written there first: what's
-	// on disk now is stale. Named after (an rm) it isn't.
-	case strings.Contains(before, filepath.Base(file)):
+	case writtenBefore(before, file):
 		return "", "the command writes the file first"
 	}
 	data, err := os.ReadFile(fsx.Abs(dir, file))

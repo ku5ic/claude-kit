@@ -448,13 +448,21 @@ func andChain(segs []Segment, from, to int) bool {
 		if seg.subshell && i != to {
 			continue
 		}
-		if len(seg.Calls) == 0 || seg.src != prev.src || prev.end > seg.Calls[0].start ||
-			strings.TrimRight(strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start]), "( \t") != "&&" {
+		if strings.TrimRight(joint(prev, seg), "( \t") != "&&" {
 			return false
 		}
 		prev = seg
 	}
 	return true
+}
+
+// joint is the source between prev and the next segment, seg: the operator
+// that joins them and any paren or brace, "" when they share no source.
+func joint(prev, seg Segment) string {
+	if len(seg.Calls) == 0 || seg.src != prev.src || prev.end > seg.Calls[0].start {
+		return ""
+	}
+	return strings.TrimSpace(prev.src[prev.end:seg.Calls[0].start])
 }
 
 // standalone is true when nothing but ; or a newline follows seg, and no !

@@ -33,7 +33,7 @@ func (st *state) looseWrite(op, target string) {
 
 // afterScratchCd is whether a write to target follows a cd to scratch and,
 // should that cd fail, adds at most a stray file: it's skipped then, or no
-// file is there to overwrite.
+// file is there to overwrite, now or once the command made one.
 func (st *state) afterScratchCd(target string) bool {
 	m, ok := st.lastMove(st.segs[st.at])
 	if !ok || !m.scratch {
@@ -42,11 +42,24 @@ func (st *state) afterScratchCd(target string) bool {
 	if andChain(st.segs, m.at, st.at) {
 		return true
 	}
-	if m.from == "" {
+	// What's made after the failed cd is the command's own, unless an mv
+	// made it from a file of the project's.
+	until := st.segs[m.at]
+	if slices.ContainsFunc(st.segs[m.at:st.at], runsMv) {
+		until = st.segs[st.at]
+	}
+	if m.from == "" || writtenBefore(until.src[:until.Calls[0].start], target) {
 		return false
 	}
 	_, err := os.Lstat(filepath.Join(m.from, target))
 	return err != nil
+}
+
+// runsMv is whether seg runs mv, by itself or as git mv.
+func runsMv(seg Segment) bool {
+	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
+		return slices.ContainsFunc(call.Words, func(w Word) bool { return baseName(w.Value) == "mv" })
+	})
 }
 
 // move is one cd, pushd, or popd: its segment, the subshell whose directory
@@ -59,13 +72,33 @@ type move struct {
 	scratch   bool
 }
 
-// moved records the cd, pushd, or popd in the current segment.
-func (st *state) moved(scratch bool) {
-	m := move{at: st.at, scope: st.segs[st.at].scope(), scratch: scratch}
+// moved records name, the cd, pushd, or popd in the current segment, before
+// it moves st. One that may be skipped doesn't count as going to scratch,
+// but a fallback does: where it's skipped, the cd before it went there.
+func (st *state) moved(name string, args []Word) {
+	defer func(was dirs) { st.dirs = was }(st.dirs)
+	seg := st.segs[st.at]
+	runs := !seg.skippable
+	if first, ok := st.fallbackFor(seg); ok {
+		st.cwd, st.lost, runs = first.from, false, true
+	}
+	m := move{at: st.at, scope: seg.scope()}
 	if !st.lost {
 		m.from = st.cwd
 	}
+	m.scratch = runs && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
 	st.moves = append(st.moves, m)
+}
+
+// fallbackFor is the cd to scratch whose failure alone runs seg, as in
+// cd a || cd b, so seg starts where that cd did.
+func (st *state) fallbackFor(seg Segment) (first move, ok bool) {
+	m, ok := st.lastMove(seg)
+	if !ok || !m.scratch || m.from == "" || m.at != st.at-1 || m.scope != seg.scope() {
+		return move{}, false
+	}
+	prev := st.segs[m.at]
+	return m, !inverted(prev) && joint(prev, seg) == "||"
 }
 
 // lastMove is the last move that reaches seg; ok is false for none.

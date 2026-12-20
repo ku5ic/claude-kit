@@ -440,8 +440,8 @@ func sedFiles(args []string) []string {
 }
 
 // sedOption reads sed's option a, rest the words after it: whether it
-// gives the script, and how many of rest it takes. BSD's -i takes the
-// suffix as the next word: -i ", -Ei ".
+// gives the script, and how many of rest it takes. BSD's -i, alone
+// or ending a cluster (-Ei), takes an empty suffix as a word of its own.
 func sedOption(a string, rest []string) (script bool, skip int) {
 	switch {
 	case a == "-e" || a == "--expression" || a == "-f" || a == "--file":
