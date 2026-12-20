@@ -164,7 +164,7 @@ The kit is opinionated about tools: it steers Claude to `rg`, `fd`, `ast-grep`, 
 | [docs/skills.md](docs/skills.md)               | The skills Claude loads on its own for your stack, and when each loads                        |
 | [docs/guards.md](docs/guards.md)               | Every guard, what it stops, whether it blocks or asks, and what to do when one is in your way |
 | [docs/checks.md](docs/checks.md)               | Which of your project's checks run before "done", and how tools are resolved                  |
-| [docs/rules.md](docs/rules.md)                 | The seven rule files, and why each says what it says                                          |
+| [docs/rules.md](docs/rules.md)                 | The evidence behind the rules: the numbers, dates, and incidents                              |
 | [docs/configuration.md](docs/configuration.md) | Presets, every overlay key, and what's on by default                                          |
 | [docs/dependencies.md](docs/dependencies.md)   | What to install, what a fresh macOS or Linux already has, and what each tool adds             |
 | [docs/cli.md](docs/cli.md)                     | The `kit` CLI, how it's built, the status line, and shell completion                          |

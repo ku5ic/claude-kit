@@ -60,7 +60,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Mods: where they live and how they're wired into the plugin | `mods/index.ts` |
 | Which binary the launcher runs, and what downloads it | `bin/kit`; the mod that has it downloaded at load, `mods/session/index.ts` |
 | Precedence of kit rules over default, mode, and built-in skill instructions | `mods/precedence`, main thread only; its reply-length and step-pause clauses also stay in `skills/kit-rules/reference/output.md` and `workflow.md`, which hold them when the mod is off |
-| Why each rule says what it says, for people (the model never loads it) | `docs/rules.md` |
+| The evidence behind each rule's reason, for people (the model never loads it); the reason itself is in the rule | `docs/rules.md` |
 | What the kit does and how it works, for people; the code wins on any disagreement | `README.md`, `docs/guards.md`, `docs/checks.md`, `docs/configuration.md`, `docs/commands.md`, `docs/skills.md`, `docs/cli.md`, `docs/dependencies.md`, `docs/adding-a-stack.md`, `docs/chat.md` (ADR 0009, ADR 0011) |
 | Where a project keeps its ADRs, which are accepted, and which files each cites | `go/internal/adr` |
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |

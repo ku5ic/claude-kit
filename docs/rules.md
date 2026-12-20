@@ -2,7 +2,7 @@
 
 # Why the rules say what they say
 
-The rules in `skills/kit-rules/reference/` are written for the model: one line each, a condition then an action. This page holds the reasoning, the examples, and the exceptions that were cut from them. It's for people. The model never loads it, and a rule never cites it.
+The rules in `skills/kit-rules/reference/` are written for the model, each a plain sentence with a short reason. This page holds the evidence behind those reasons, meaning the numbers, dates, and incidents, plus the examples and exceptions that were cut from the rules. It's for people. The model never loads it, and a rule never cites it.
 
 A rule a hook already enforces isn't in the rule text. The block message carries it at the moment it matters. Where that happened, the section below names the hook.
 
