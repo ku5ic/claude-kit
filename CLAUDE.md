@@ -75,7 +75,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |
 | Where the architecture model lives, and its fingerprint | `go/internal/codegraph`, `kit.yml` `architecture_dir:`; its layout, `skills/code-visual/SKILL.md` |
 | Which files import or use a given file, in every language | `go/internal/codegraph` `Importers`; `kit blast-radius` only prints it |
-| Personal register and typography | the user's own `~/.claude/rules/voice.md`, never the kit |
+| Personal register and typography | the user's own `~/.claude/CLAUDE.md`, never the kit |
 
 Skills and agents carry procedure and stack knowledge only. When one needs a rule above, it cites `skills/kit-rules/reference/<file>.md` instead of restating it.
 
