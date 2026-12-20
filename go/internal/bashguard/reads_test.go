@@ -193,6 +193,15 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`rsync -at ~/.aws/ /tmp/x`,
 			`tar czf x.tgz ~/.aws`,
 			`tar czf x.tgz -C ~/.aws .`,
+			`tar czf x.tgz -C ~ .aws`,
+			`tar -C ~ -czf x.tgz .aws`,
+			`tar czf x.tgz --directory=$HOME .aws`,
+			`tar czf x.tgz --directory "$HOME" .aws`,
+			`tar -zcC ~ -f x.tgz .aws`,
+			`tar czf x.tgz -C / a -C ~ .aws`,
+			`D=.aws; tar czf x.tgz -C ~ "$D"`,
+			`tar czf x.tgz -C ~ .aws/credentials`,
+			`tar czf x.tgz -C ~/.aws credentials`,
 			`zip -r /tmp/x.zip ~/.aws`,
 		},
 		"pass": {
@@ -207,6 +216,8 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`cp config ~/.aws`,
 			`rsync -a config ~/.aws`,
 			`tar xzf x.tgz -C ~/.aws`,
+			`tar czf x.tgz -C ~ notes`,
+			`tar czf x.tgz .aws -C ~`,
 			`rg x ~`,
 			`rg x ~/.config`,
 			`rg x ~/.dotfiles`,
@@ -231,6 +242,31 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			if got := k.hook("", t.TempDir(), cmd).verdict(); got != want {
 				t.Errorf("got %s want %s: %s", got, want, cmd)
 			}
+		}
+	}
+}
+
+// #, ^, and an inner ~ are zsh glob operators only where the command spells
+// them unquoted: zsh leaves a variable's value and a quoted word alone.
+func TestZshOperatorsCountOnlyUnquotedInTheSource(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	repo := gitRepo(t, filepath.Join(k.home, "repo"), "feat")
+	testutil.Put(t, repo, ".env", "K=1\n")
+	for cmd, want := range map[string]string{
+		`T="#123"; gh issue view "$T"`:     "pass",
+		`REF="HEAD~1"; git diff "$REF"`:    "pass",
+		`BASE=HEAD~3; git log $BASE..HEAD`: "pass",
+		`C='#fff'; mytool "$C"`:            "pass",
+		`git diff "HEAD~1"`:                "pass",
+		`gh issue view '#123'`:             "pass",
+		`D=.; cat $D/^x`:                   "block",
+		`D=.; cat "$D"/.e#nv`:              "block",
+		`cat ".env"~x`:                     "block",
+		`F=.e*; cat $F`:                    "block",
+	} {
+		if got := k.hook("", repo, cmd).verdict(); got != want {
+			t.Errorf("got %s want %s: %s", got, want, cmd)
 		}
 	}
 }

@@ -77,11 +77,11 @@ func mvMakes(seg Segment, target string) bool {
 
 // move is one cd, pushd, or popd: its segment, the subshell whose directory
 // it moves, 0 for the command line's own shell, the cwd before it, where a
-// failed one leaves the shell, "" when that's lost, and whether it goes to
-// scratch.
+// failed one leaves the shell, "" when that's lost, where it leads (leads),
+// and whether it goes to scratch.
 type move struct {
 	at, scope int
-	from      string
+	from, to  string
 	scratch   bool
 }
 
@@ -91,16 +91,45 @@ type move struct {
 func (st *state) moved(name string, args []Word) {
 	defer func(was dirs) { st.dirs = was }(st.dirs)
 	seg := st.segs[st.at]
+	to := st.leads(name, args)
 	runs := !seg.skippable
 	if first, ok := st.fallbackFor(seg); ok {
 		st.cwd, st.lost, runs = first.from, false, true
 	}
-	m := move{at: st.at, scope: seg.scope()}
+	m := move{at: st.at, scope: seg.scope(), to: to}
 	if !st.lost {
 		m.from = st.cwd
 	}
 	m.scratch = runs && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
 	st.moves = append(st.moves, m)
+}
+
+// leads is the directory the current segment's cd, with args, leaves its
+// shell in; "" for any other command, one that may be skipped, or where the
+// guard can't tell.
+func (st *state) leads(name string, args []Word) string {
+	seg := st.segs[st.at]
+	d := dirs{home: st.home, cwd: st.here()}
+	args = st.repoTop(st.pinWords(args))
+	if name != "cd" || seg.skippable || len(seg.Calls) > 1 || !d.tracks(args) {
+		return ""
+	}
+	d.cd(args)
+	if !filepath.IsAbs(d.cwd) || !fsx.IsDir(d.cwd) {
+		return ""
+	}
+	return d.cwd
+}
+
+// here is the directory the current segment runs in, "" when the guard
+// can't tell. It follows a cd in a subshell, where cwd is lost, on the guess
+// that the cd ran, so only a check that asks may read it.
+func (st *state) here() string {
+	if !st.lost {
+		return st.cwd
+	}
+	m, _ := st.lastMove(st.segs[st.at])
+	return m.to
 }
 
 // fallbackFor is the cd to scratch whose failure alone runs seg, as in

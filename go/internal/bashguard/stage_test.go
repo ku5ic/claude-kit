@@ -43,6 +43,18 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 	testutil.Put(t, covered, ".env", "K=1\n")
 	testutil.Put(t, covered, ".gitignore", ".env\n")
 
+	covers := gitRepo(t, filepath.Join(k.home, "covers"), "feat")
+	testutil.Put(t, covers, ".gitignore", "# secrets\n.env\n!keep\n")
+	testutil.Put(t, covers, ".env", "K=1\n")
+	testutil.Put(t, covers, "sub/.gitignore", "tmp\n")
+	testutil.Git(t, covers, "add", ".gitignore", "sub")
+
+	outer := gitRepo(t, filepath.Join(k.home, "outer"), "feat")
+	testutil.Put(t, outer, ".gitignore", ".env\n")
+	testutil.Put(t, outer, "inner/.env", "K=1\n")
+	testutil.Put(t, outer, "inner/sub/a.go", "package a\n")
+	inner := filepath.Join(outer, "inner")
+
 	scratch := gitRepo(t, filepath.Join(k.home, ".claude/scratch/r"), "feat")
 	testutil.Put(t, scratch, ".env", "K=1\n")
 
@@ -87,6 +99,42 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 		{oneLoose, `git add -A && echo .env >> .gitignore`, ".env"},
 		{oneLoose, `echo .env >> .gitignore && git add -Af`, ".env"},
 		{loose, `echo .env >> .gitignore && git add -A`, "sub/key.pem"},
+		// A > replaces the .gitignore, so what only it ignored is loose again.
+		{covers, `echo dist > .gitignore && git add -A`, ".env"},
+		{covers, `> .gitignore; git add .`, ".env"},
+		{covers, "cat > .gitignore <<'EOF'\ndist\nEOF\ngit add -A", ".env"},
+		{covers, `echo .env > .gitignore && git add -A`, ""},
+		{covers, `echo dist >> .gitignore && git add -A`, ""},
+		{covers, `echo dist > sub/.gitignore && git add -A`, ""},
+		{covers, `jq -r .x a.json > .gitignore; git add -A`, ""},
+		// Each write lands where the shell was then.
+		{oneLoose, `cd src && echo .env >> .gitignore && cd .. && git add -A`, ".env"},
+		{oneLoose, `echo .env >> .gitignore && cd src && git add -A`, ""},
+		{oneLoose, `(cd src && echo .env >> ../src/.gitignore); git add -A`, ".env"},
+		{oneLoose, `(cd src && echo .env >> ../.gitignore) && git add -A`, ""},
+		// A repo the command makes inside another takes none of its rules.
+		{inner, `git init && git add -A`, ".env"},
+		{inner, `git init -q -b main . && git add .`, ".env"},
+		{inner, `git init -qb main && git add .`, ".env"},
+		{outer, `git init inner && cd inner && git add -A`, ".env"},
+		{outer, `git init inner && git -C inner add -A`, ".env"},
+		{inner, `git init && cd sub && git add -A`, ".env"},
+		{inner, `git init && echo .env > ` + inner + `/.gitignore && git add -A`, ""},
+		{inner, `git init /nosuch && git add -A`, ""},
+		{inner, `git add -A`, ""},
+		{outer, `git init && git add -A`, ""},
+		{tracked, `git init && git add -A`, ""},
+		{loose, `git -C "$PWD" add -A`, ".env"},
+		{loose, `git -C "$(pwd)/sub" add .`, "sub/key.pem"},
+		{filepath.Join(loose, "src"), `git -C "$(git rev-parse --show-toplevel)" add -A`, ".env"},
+		{loose, `(cd sub && git add -A)`, ".env"},
+		{loose, `(cd src && cd ../sub && git add .)`, "sub/key.pem"},
+		{loose, `(cd sub && ls && git add .)`, "sub/key.pem"},
+		{loose, `(cd src; (cd ../sub && ls); git add .)`, ""},
+		{loose, `(cd src && git add .)`, ""},
+		{loose, `(cd "$X" && git add -A)`, ""},
+		{loose, `(cd src || cd sub; git add .)`, ""},
+		{ignored, `(cd keys && git add -A)`, ""},
 		{unborn, `git add -A`, ""},
 		{loose, `git add src`, ""},
 		{loose, `git add src/a.go`, ""},

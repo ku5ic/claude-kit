@@ -36,15 +36,19 @@ func zshOperator(word string) bool {
 	return len(word) > 2 && strings.Contains(word[1:len(word)-1], "~")
 }
 
+// quotesMasked is raw, a word's source, with each quoted part read as a
+// plain character: g/".e"#nv is g/_#nv, whose # still counts.
+func quotesMasked(raw string) string {
+	return dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(raw, "_"), "_")
+}
+
 // globsSensitive blocks a read of an unquoted glob the shell expands into a
 // credential file. Where the guard knows the cwd and can expand the glob
 // itself, the files it matches now decide (cat docs/adr/*12* reads no
 // *.p12); otherwise a glob that names one blocks (cat .e*).
 func (c *command) globsSensitive(words []Word) error {
 	for _, a := range words {
-		// The parser keeps no record of which bytes were quoted, so a quoted
-		// operator counts too (g/".e"#nv quotes only part of the word).
-		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(a.Value)
+		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(quotesMasked(a.Raw))
 		if !glob {
 			continue
 		}
@@ -221,7 +225,8 @@ func (spec patternFlag) inCluster(v string) (value string, isFile, found bool) {
 }
 
 // naming is each of words whose value is in ops, and what it names once the
-// variables in it that the command set are read. A process substitution
+// variables in it that the command set are read, with the word's own source:
+// zsh takes no operator from a variable's value. A process substitution
 // names no file, and its commands are checked on their own.
 func (c *command) naming(words []Word, ops []string) []Word {
 	var out []Word
@@ -231,15 +236,15 @@ func (c *command) naming(words []Word, ops []string) []Word {
 		}
 		out = append(out, w)
 		for _, v := range c.st.refValues(c.st.segs[c.st.at], w) {
-			out = append(out, Word{Value: v, Raw: v, literal: wholeQuoted(w.Raw)})
+			out = append(out, Word{Value: v, Raw: w.Raw, literal: wholeQuoted(w.Raw)})
 		}
 	}
 	return out
 }
 
 // treeOperands are the operands command c reads whole when they name a
-// directory: what a recursive search or copy takes in, an archive's files,
-// and the directory -C gives tar. rg --files prints only names.
+// directory: what a recursive search or copy takes in, and a zip's files
+// (a tar's are archived). rg --files prints only names.
 func (c *command) treeOperands() []string {
 	args := c.values()
 	switch c.name {
@@ -258,14 +263,38 @@ func (c *command) treeOperands() []string {
 		if ops, _, _, _ := rsyncArgs(c.args); len(ops) > 1 {
 			return values(ops[:len(ops)-1])
 		}
-	case "tar", "gtar":
-		if creates(args) {
-			return nonOptions(args)
-		}
 	case "zip":
 		return nonOptions(args)
 	}
 	return nil
+}
+
+// archived are the paths a tar that creates an archive reads: each operand,
+// from the -C before it, and each -C directory itself.
+func (c *command) archived() []string {
+	if c.name != "tar" && c.name != "gtar" || !creates(c.values()) {
+		return nil
+	}
+	var out []string
+	base, named := c.st.cwd, false
+	for _, w := range c.args {
+		dir, attached := strings.CutPrefix(w.Value, "--directory=")
+		if !attached {
+			dir, attached = strings.CutPrefix(w.Value, "-C")
+		}
+		switch {
+		case named || attached && dir != "":
+			base, named = fsx.Abs(base, c.st.expand(dir)), false
+			out = append(out, base)
+		case w.Value == "--directory" || shortCluster(w.Value, "C") && strings.HasSuffix(w.Value, "C"):
+			named = true
+		case !strings.HasPrefix(w.Value, "-"):
+			for _, v := range c.held(w) {
+				out = append(out, fsx.Abs(base, c.st.expand(v)))
+			}
+		}
+	}
+	return out
 }
 
 // grepsTree is whether a grep with args searches directories, or a git grep

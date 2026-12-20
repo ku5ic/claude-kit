@@ -54,6 +54,10 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			"ssh host <<'EOF'\nls | xargs rm -rf\nEOF",
 			"docker exec -i c sh <<'EOF'\nls | xargs rm -rf\nEOF",
 			"cat <<'EOF' | ssh host\nls | xargs rm -rf\nEOF",
+			"su - bob <<'EOF'\nls | xargs rm -rf\nEOF",
+			"docker-compose exec -T c sh <<'EOF'\nls | xargs rm -rf\nEOF",
+			"nerdctl exec -i c sh <<'EOF'\nls | xargs rm -rf\nEOF",
+			"vagrant ssh <<'EOF'\nls | xargs rm -rf\nEOF",
 			fmt.Sprintf(`find %s -name x -execdir rm {} +`, root),
 		},
 		"pass": {

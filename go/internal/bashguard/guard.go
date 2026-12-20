@@ -37,6 +37,8 @@ type state struct {
 	partial bool
 	// moves are the cds so far, for lastMove.
 	moves []move
+	// ran is where each segment so far runs, as here reads it.
+	ran []string
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the
@@ -89,6 +91,7 @@ func (st *state) checkSegments() error {
 	for i, seg := range st.segs {
 		st.at = i
 		st.enter(st.segs, i)
+		st.ran = append(st.ran, st.here())
 		if err := st.segment(seg); err != nil {
 			return err
 		}
@@ -174,9 +177,9 @@ func xargsRemoves(script string) bool {
 	return xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(script, ""), ""))
 }
 
-// remoteShells run a heredoc somewhere the guard can't follow, so its body
-// isn't parsed as commands.
-var remoteShells = nameSet("ssh", "docker", "podman", "kubectl")
+// remoteShells run a heredoc as another user or on another machine, where
+// the guard can't follow, so its body isn't parsed as commands.
+var remoteShells = nameSet("ssh", "docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl", "vagrant", "su")
 
 // remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in seg
 // reads; wholeString drops quoted bodies as text.

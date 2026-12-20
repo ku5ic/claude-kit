@@ -168,10 +168,15 @@ func (c *command) reads() error {
 	if err := c.globsSensitive(named); err != nil {
 		return err
 	}
+	whole := c.archived()
+	if err := c.readsSensitive(whole); err != nil {
+		return err
+	}
 	for _, w := range c.naming(c.args, c.treeOperands()) {
-		if guard.HoldsCredential(c.st.cfg, c.st.home, c.st.abs(w.Value)) {
-			return c.block(guard.ReadBlock, "sensitive-read")
-		}
+		whole = append(whole, c.st.abs(w.Value))
+	}
+	if slices.ContainsFunc(whole, func(p string) bool { return guard.HoldsCredential(c.st.cfg, c.st.home, p) }) {
+		return c.block(guard.ReadBlock, "sensitive-read")
 	}
 	return nil
 }

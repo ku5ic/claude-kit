@@ -15,6 +15,10 @@ import (
 // gitAdd asks before staging a credential file: a commit carries it into
 // history, where taking it out means a rewrite and a key rotation.
 func (c *command) gitAdd(args []string, dir string) error {
+	if here := c.st.here(); here != "" {
+		defer func(was dirs) { c.st.dirs = was }(c.st.dirs)
+		c.st.cwd, c.st.lost = here, false
+	}
 	named := nonOptions(args)
 	i := slices.IndexFunc(named, func(p string) bool {
 		return guard.IsSensitive(c.st.cfg, c.st.home, c.st.abs(unquote(p)))
@@ -35,10 +39,11 @@ func (c *command) gitAdd(args []string, dir string) error {
 // top, that git add with args, run in dir, would sweep in; "" for none, or
 // where the guard can't tell. With -f, one git ignores counts too.
 func (c *command) looseCredential(args []Word, dir string) string {
+	dir = c.st.repoTop([]Word{{Value: c.st.expandPwd(dir)}})[0].Value
 	if !c.st.placed(dir) {
 		return ""
 	}
-	dir = c.st.abs(dir)
+	dir = fsx.PhysicalPath(filepath.Clean(c.st.abs(dir)))
 	options := values(args)
 	if i := slices.Index(options, "--"); i >= 0 {
 		options = options[:i]
@@ -56,13 +61,16 @@ func (c *command) looseCredential(args []Word, dir string) string {
 	}
 	var list []string
 	top := git.Toplevel(dir)
-	if top == "" {
-		empty, remove := c.st.unmadeRepo()
+	if made := c.st.madeRepo(dir); made != "" && (top == "" || !fsx.Within(made, top)) {
+		empty, remove := emptyRepo()
 		if empty == "" {
 			return ""
 		}
 		defer remove()
-		top, list = dir, []string{"--git-dir=" + empty, "--work-tree=" + dir}
+		top, list = made, []string{"--git-dir=" + empty, "--work-tree=" + made}
+	}
+	if top == "" {
+		return ""
 	}
 	if len(specs) == 0 {
 		dir = top
@@ -84,57 +92,124 @@ func (c *command) looseCredential(args []Word, dir string) string {
 	return ""
 }
 
-// ignoredFirst is each line an echo, printf, or heredoc earlier in the
-// command redirects into the .gitignore at top, which git can't read yet.
+// ignoredFirst is the patterns the command's earlier redirects into the
+// .gitignore at top leave in it, which git can't read yet: each line an echo,
+// printf, or heredoc writes, after the undoing of those a > replaces.
 func (st *state) ignoredFirst(top string) []string {
 	ignore := fsx.PhysicalPath(filepath.Join(top, ".gitignore"))
-	var texts []string
-	for _, seg := range st.segs[:st.at] {
+	var patterns []string
+	for i, seg := range st.segs[:st.at] {
 		for _, call := range seg.Calls {
-			if slices.ContainsFunc(call.Redirs, func(r Redir) bool { return fsx.PhysicalPath(st.abs(r.Target.Value)) == ignore }) {
-				texts = append(append(texts, printed(call)...), call.Heredocs...)
+			at := slices.IndexFunc(call.Redirs, func(r Redir) bool { return fsx.PhysicalPath(st.from(i, r.Target.Value)) == ignore })
+			if at < 0 {
+				continue
+			}
+			text, known := printed(call)
+			if known && !strings.Contains(call.Redirs[at].Op, ">>") {
+				patterns = undone(ignore)
+			}
+			for line := range strings.SplitSeq(strings.ReplaceAll(text, `\n`, "\n"), "\n") {
+				if strings.TrimSpace(line) != "" {
+					patterns = append(patterns, line)
+				}
 			}
 		}
 	}
-	lines := strings.Split(strings.ReplaceAll(strings.Join(texts, "\n"), `\n`, "\n"), "\n")
-	return slices.DeleteFunc(lines, func(line string) bool { return strings.TrimSpace(line) == "" })
+	return patterns
 }
 
-// printed is the text an echo writes, its words on one line, or each
-// argument of a printf, whose format can give each a line of its own.
-func printed(call Call) []string {
+// undone is, for each pattern in the .gitignore at path, the one that takes
+// it back. Given on git's command line, that outranks every ignore file, so
+// a file another of them ignores by the same pattern reads as loose too.
+func undone(path string) []string {
+	data, _ := os.ReadFile(path)
+	var out []string
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimRight(line, "\r\n")
+		if strings.TrimSpace(line) != "" && line[0] != '#' && line[0] != '!' {
+			out = append(out, "!"+line)
+		}
+	}
+	return out
+}
+
+// from is p as an absolute path, read from where segment i ran; "" when
+// that's relative to a directory the guard can't tell.
+func (st *state) from(i int, p string) string {
+	if p = fsx.Abs(st.ran[i], st.expand(p)); filepath.IsAbs(p) {
+		return p
+	}
+	return ""
+}
+
+// printed is the text call writes: an echo's words on one line, each
+// argument of a printf, whose format can give each a line of its own, and
+// any heredoc. A redirect alone writes none. known is false for any other.
+func printed(call Call) (text string, known bool) {
 	i := lead(call.Words)
 	if i >= len(call.Words) {
-		return nil
+		return "", true
 	}
 	args := values(call.Words[i+1:])
+	lines := call.Heredocs
 	switch baseName(call.Words[i].Value) {
 	case "echo":
 		for len(args) > 0 && shortCluster(args[0], "neE") {
 			args = args[1:]
 		}
-		return []string{strings.Join(args, " ")}
+		lines = []string{strings.Join(args, " ")}
 	case "printf":
-		return args
+		lines = args
 	}
-	return nil
+	return strings.Join(lines, "\n"), len(lines) > 0
 }
 
-// unmadeRepo is an empty repo standing in for the one a git init earlier in
-// the command will make, since git lists files only for a repo; "" when the
-// command has none. remove deletes it.
-func (st *state) unmadeRepo() (dir string, remove func()) {
-	inits := func(call Call) bool {
-		i := lead(call.Words)
-		if i >= len(call.Words) || baseName(call.Words[i].Value) != "git" {
-			return false
+// initValued are the options of git init whose value is the next word.
+var initValued = nameSet("-b", "--initial-branch", "--template", "--separate-git-dir", "--object-format", "--ref-format")
+
+// madeRepo is the deepest directory holding dir that a git init earlier in
+// the command makes a repo in, "" for none.
+func (st *state) madeRepo(dir string) string {
+	made := ""
+	for i, seg := range st.segs[:st.at] {
+		for _, call := range seg.Calls {
+			at := lead(call.Words)
+			if at >= len(call.Words) || baseName(call.Words[at].Value) != "git" {
+				continue
+			}
+			sub, args, in := classify.GitSubcommand(values(call.Words[at+1:]))
+			if sub != "init" {
+				continue
+			}
+			top := st.from(i, fsx.Abs(st.expand(in), st.expand(initTarget(args))))
+			if top == "" {
+				continue
+			}
+			if top = fsx.PhysicalPath(top); fsx.Within(top, dir) && len(top) > len(made) {
+				made = top
+			}
 		}
-		sub, _, _ := classify.GitSubcommand(values(call.Words[i+1:]))
-		return sub == "init"
 	}
-	if !slices.ContainsFunc(st.segs[:st.at], func(seg Segment) bool { return slices.ContainsFunc(seg.Calls, inits) }) {
-		return "", nil
+	return made
+}
+
+// initTarget is the directory a git init with args names, "" for none.
+func initTarget(args []string) string {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case initValued[a] || shortCluster(a, "b") && strings.HasSuffix(a, "b"):
+			i++
+		case !strings.HasPrefix(a, "-"):
+			return a
+		}
 	}
+	return ""
+}
+
+// emptyRepo is an empty repo standing in for one a git init will make, since
+// git lists files only for a repo; "" when it can't be made. remove deletes
+// it.
+func emptyRepo() (dir string, remove func()) {
 	dir, err := os.MkdirTemp("", "kit-git-add-")
 	if err != nil {
 		return "", nil
