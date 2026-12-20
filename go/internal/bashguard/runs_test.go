@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // What find -exec, xargs, or fd -x runs blocks where the same command
@@ -39,6 +40,9 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			`fd -HX sh -c 'rm -rf ~'`,
 			`export HUSKY=0; ls | xargs git commit -m`,
 			`cd ~/.ssh && ls | xargs cat id_rsa`,
+			`ls | HUSKY=0 xargs -n1 git commit -m`,
+			`ls | GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x xargs git commit -m`,
+			`git branch | xargs -n1 git push origin main`,
 			// The same words as before, however the flags read.
 			`ls | xargs rm -rf`,
 			`ls | xargs --replace rm -rf {}`,
@@ -46,6 +50,9 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			`docker exec c xargs rm -rf`,
 			`X=find; $X . -exec rm {} +`,
 			"bash <<'EOF'\nls | xargs rm -rf\nEOF",
+			"ssh host <<'EOF'\nls | xargs rm -rf\nEOF",
+			"docker exec -i c sh <<'EOF'\nls | xargs rm -rf\nEOF",
+			"cat <<'EOF' | ssh host\nls | xargs rm -rf\nEOF",
 			fmt.Sprintf(`find %s -name x -execdir rm {} +`, root),
 		},
 		"pass": {
@@ -79,6 +86,46 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			if got := k.hook("", t.TempDir(), cmd).verdict(); got != want {
 				t.Errorf("got %s want %s: %s", got, want, cmd)
 			}
+		}
+	}
+}
+
+// xargs adds the branch to push or delete only when it runs, so a call
+// with none named isn't a push of the branch checked out.
+func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	repo := gitRepo(t, filepath.Join(k.home, "repo"), "main")
+	for cmd, want := range map[string]string{
+		`git branch -r --merged | xargs -n1 git push origin --delete`: "pass",
+		`echo feature | xargs git push origin`:                        "pass",
+		`find . -name .git -execdir git push \;`:                      "pass",
+		`echo x | xargs git push origin main`:                         "block",
+		`git push origin`:                                             "block",
+	} {
+		if got := k.hook("", repo, cmd).verdict(); got != want {
+			t.Errorf("got %s want %s: %s", got, want, cmd)
+		}
+	}
+}
+
+// Each command is checked once however deep it sits. Checked again at every
+// level, the time doubles with each: 14 took seconds, and a few more outran
+// the hook's timeout, which fails open.
+func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for _, form := range []string{"ls | xargs echo $(%s)", "ls | xargs cat <(%s)"} {
+		cmd := "ls"
+		for range 14 {
+			cmd = fmt.Sprintf(form, cmd)
+		}
+		start := time.Now()
+		if got := k.hook("", "", cmd).verdict(); got != "pass" {
+			t.Errorf("got %s want pass: %s", got, form)
+		}
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("14 levels of %s took %s", form, took)
 		}
 	}
 }

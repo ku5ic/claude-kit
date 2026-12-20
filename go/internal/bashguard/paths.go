@@ -191,18 +191,24 @@ func (st *state) scratchPath(p string) (string, bool) {
 		dir, err := project.ScratchDir(st.h.Paths, runsIn, false)
 		return dir + rest, err == nil && !strings.ContainsAny(rest, "$`")
 	}
-	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
-		if st.cwd != "" && fsx.Within(pwd, p) {
-			if st.lost {
-				return "", false
-			}
-			p = st.cwd + p[len(pwd):]
-			break
-		}
-	}
+	p = st.expandPwd(p)
 	ok := st.placed(p)
 	p = st.abs(p)
 	return p, ok && !strings.ContainsAny(p, "$`")
+}
+
+// expandPwd is p with a leading $PWD, in any of its spellings, read as the
+// cwd; as written where the shell may be elsewhere.
+func (st *state) expandPwd(p string) string {
+	if st.lost || st.cwd == "" {
+		return p
+	}
+	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
+		if fsx.Within(pwd, p) {
+			return st.cwd + p[len(pwd):]
+		}
+	}
+	return p
 }
 
 // onDisk is true when p, absolute, is in scratch as written and on disk:

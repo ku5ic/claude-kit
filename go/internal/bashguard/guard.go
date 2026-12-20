@@ -32,6 +32,9 @@ type state struct {
 	shadowed bool
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
+	// partial is true for a command another one runs, whose last words
+	// xargs or find adds only when it runs.
+	partial bool
 	// moves are the cds so far, for lastMove.
 	moves []move
 }
@@ -159,9 +162,27 @@ func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error
 			return err
 		}
 	}
-	// On a quote-stripped copy: a && or | inside a quoted literal isn't one.
-	if xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(cmd, ""), "")) {
+	if xargsRemoves(cmd) {
 		return h.Block(xargsRmBlock, "xargs-rm")
+	}
+	return nil
+}
+
+// xargsRemoves is whether script has an xargs rm -rf, read on a
+// quote-stripped copy: a && or | inside a quoted literal isn't one.
+func xargsRemoves(script string) bool {
+	return xargsRm.MatchString(dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(script, ""), ""))
+}
+
+// remoteShells run a heredoc somewhere the guard can't follow, so its body
+// isn't parsed as commands.
+var remoteShells = nameSet("ssh", "docker", "podman", "kubectl")
+
+// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in seg
+// reads; wholeString drops quoted bodies as text.
+func (st *state) remoteRemoval(seg Segment) error {
+	if runsAny(seg.Calls, remoteShells) && slices.ContainsFunc(seg.Calls, func(c Call) bool { return slices.ContainsFunc(c.Heredocs, xargsRemoves) }) {
+		return st.h.Block(xargsRmBlock, "xargs-rm")
 	}
 	return nil
 }
@@ -215,7 +236,7 @@ func resolveDir(home, base, dir string) string {
 // runtimes.
 var interpreters = func() map[string]bool {
 	m := maps.Clone(shells)
-	for _, name := range []string{"fish", "su", "node", "ruby", "perl"} {
+	for _, name := range []string{"fish", "su", "node", "ruby", "perl", "php"} {
 		m[name] = true
 	}
 	return m
@@ -237,12 +258,13 @@ func (c *command) runsDownload() error {
 	if !interprets(c.name) && c.name != "source" && c.name != "." {
 		return nil
 	}
-	files := values(c.inputs)
+	files := c.startFiles()
 	switch script, inline := c.script(); {
 	case inline:
-		return nil
-	case script != "":
-		files = []string{script}
+	case script == "" || stdinFiles[unquote(script)]:
+		files = append(files, values(c.inputs)...)
+	default:
+		files = append(files, script)
 	}
 	if slices.ContainsFunc(files, c.st.fetches) {
 		return c.block(fetchedCode, "pipe-to-shell")
@@ -324,6 +346,9 @@ func catsHeredoc(name string, args []Word, heredocs []string) bool {
 // segment runs the per-command checks on every command of a pipeline.
 func (st *state) segment(seg Segment) error {
 	if err := st.pipeToShell(seg); err != nil {
+		return err
+	}
+	if err := st.remoteRemoval(seg); err != nil {
 		return err
 	}
 	st.dirToNetwork(seg)

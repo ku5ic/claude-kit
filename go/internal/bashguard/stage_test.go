@@ -28,6 +28,12 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 	testutil.Git(t, tracked, "add", ".env")
 	testutil.Put(t, tracked, ".env.example", "K=\n")
 
+	unborn := filepath.Join(k.home, "unborn")
+	testutil.Put(t, unborn, ".env", "K=1\n")
+	covered := filepath.Join(k.home, "covered")
+	testutil.Put(t, covered, ".env", "K=1\n")
+	testutil.Put(t, covered, ".gitignore", ".env\n")
+
 	scratch := gitRepo(t, filepath.Join(k.home, ".claude/scratch/r"), "feat")
 	testutil.Put(t, scratch, ".env", "K=1\n")
 
@@ -49,6 +55,13 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 		{k.home, `git -C "` + loose + `" add sub`, "sub/key.pem"},
 		{ignored, `git add -Af`, ".env"},
 		{ignored, `git add --force keys`, "keys/a.pem"},
+		{filepath.Join(loose, "src"), `cd "$(git rev-parse --show-toplevel)" && git add -A`, ".env"},
+		{loose, `git add "$PWD"`, ".env"},
+		{loose, `git add "${PWD}/sub"`, "sub/key.pem"},
+		{unborn, `git init && git add -A`, ".env"},
+		{unborn, `git init -q; git add .`, ".env"},
+		{covered, `git init && git add -A`, ""},
+		{unborn, `git add -A`, ""},
 		{loose, `git add src`, ""},
 		{loose, `git add src/a.go`, ""},
 		{loose, `cd src && git add .`, ""},

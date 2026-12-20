@@ -109,6 +109,9 @@ type collector struct {
 	// loopWords is each for variable of that loop, or of one nested in it,
 	// and the literal words it takes.
 	loopWords map[string][]string
+	// skipSubst leaves out what the source's own words substitute, but not
+	// what a command string in it does.
+	skipSubst bool
 	// substEnd is where the innermost substitution the walk is inside ends,
 	// 0 for none.
 	substEnd int

@@ -1,10 +1,12 @@
 package bashguard
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
@@ -48,14 +50,23 @@ func (c *command) looseCredential(args []Word, dir string) string {
 		return ""
 	}
 	specs := c.pathspecs(args)
-	top := git.Toplevel(dir)
-	if top == "" || len(specs) == 0 && (len(nonOptions(values(args))) > 0 || !has("A", "--all")) {
+	if len(specs) == 0 && (len(nonOptions(values(args))) > 0 || !has("A", "--all")) {
 		return ""
+	}
+	var list []string
+	top := git.Toplevel(dir)
+	if top == "" {
+		empty, remove := c.st.unmadeRepo()
+		if empty == "" {
+			return ""
+		}
+		defer remove()
+		top, list = dir, []string{"--git-dir=" + empty, "--work-tree=" + dir}
 	}
 	if len(specs) == 0 {
 		dir = top
 	}
-	list := []string{"ls-files", "-z", "--full-name", "--others"}
+	list = append(list, "ls-files", "-z", "--full-name", "--others")
 	if !has("f", "--force") {
 		list = append(list, "--exclude-standard")
 	}
@@ -69,13 +80,40 @@ func (c *command) looseCredential(args []Word, dir string) string {
 	return ""
 }
 
+// unmadeRepo is an empty repo standing in for the one a git init earlier in
+// the command will make, since git lists files only for a repo; "" when the
+// command has none. remove deletes it.
+func (st *state) unmadeRepo() (dir string, remove func()) {
+	inits := func(call Call) bool {
+		i := lead(call.Words)
+		if i >= len(call.Words) || baseName(call.Words[i].Value) != "git" {
+			return false
+		}
+		sub, _, _ := classify.GitSubcommand(values(call.Words[i+1:]))
+		return sub == "init"
+	}
+	if !slices.ContainsFunc(st.segs[:st.at], func(seg Segment) bool { return slices.ContainsFunc(seg.Calls, inits) }) {
+		return "", nil
+	}
+	dir, err := os.MkdirTemp("", "kit-git-add-")
+	if err != nil {
+		return "", nil
+	}
+	remove = func() { _ = os.RemoveAll(dir) }
+	if _, err := git.Output(dir, "init", "-q", "--bare"); err != nil {
+		remove()
+		return "", nil
+	}
+	return dir, remove
+}
+
 // pathspecs are the operands among args as git gets them. One the shell
 // still has to expand is left out: git would read * as every file, dotfiles
 // included, where the shell passes only the others.
 func (c *command) pathspecs(args []Word) []string {
 	var out []string
 	for _, w := range nonOptionsOf(c.st.pinWords(args), func(w Word) string { return w.Value }) {
-		spec := c.st.expand(w.Value)
+		spec := c.st.expand(c.st.expandPwd(w.Value))
 		if !strings.Contains(spec, "$") && (w.literal || !strings.ContainsAny(spec, "*?[{`")) {
 			out = append(out, spec)
 		}

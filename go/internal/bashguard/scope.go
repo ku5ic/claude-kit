@@ -12,6 +12,9 @@ func (c *collector) inner(src string, n syntax.Node) {
 		return
 	}
 	syntax.Walk(n, func(node syntax.Node) bool {
+		if c.skipSubst && c.depth == 0 && isSubst(node) {
+			return false
+		}
 		var stmts []*syntax.Stmt
 		end := c.substEnd
 		switch v := node.(type) {
@@ -41,6 +44,15 @@ func (c *collector) inner(src string, n syntax.Node) {
 		c.substEnd = saved
 		return false
 	})
+}
+
+// isSubst is whether node is a command or process substitution.
+func isSubst(node syntax.Node) bool {
+	switch node.(type) {
+	case *syntax.CmdSubst, *syntax.ProcSubst:
+		return true
+	}
+	return false
 }
 
 // openSubshell enters a subshell with an id of its own, so a walk over

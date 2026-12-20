@@ -134,7 +134,7 @@ var metadataOnly = map[string]bool{
 
 // patternFirst is how many leading operands are a pattern, script, or
 // filter rather than a path.
-var patternFirst = map[string]int{"grep": 1, "rg": 1, "sed": 1, "awk": 1, "jq": 1, "yq": 1, "sd": 2, "git grep": 1}
+var patternFirst = map[string]int{"grep": 1, "egrep": 1, "fgrep": 1, "rg": 1, "sed": 1, "awk": 1, "jq": 1, "yq": 1, "sd": 2, "git grep": 1}
 
 // patternFlag is how a patternFirst command takes its pattern or script from
 // a flag instead, which leaves every operand a path: the short letters giving
@@ -145,8 +145,12 @@ type patternFlag struct {
 	long                  map[string]bool
 }
 
+var grepFlags = patternFlag{"e", "f", "ABCDdm", map[string]bool{"--regexp": false, "--file": true}}
+
 var patternFlags = map[string]patternFlag{
-	"grep":     {"e", "f", "ABCDdm", map[string]bool{"--regexp": false, "--file": true}},
+	"grep":     grepFlags,
+	"egrep":    grepFlags,
+	"fgrep":    grepFlags,
 	"git grep": {"e", "f", "ABCm", map[string]bool{"--file": true}},
 	"rg":       {"e", "f", "ABCEMTgjmrt", map[string]bool{"--regexp": false, "--file": true}},
 	"sed":      {"e", "f", "il", map[string]bool{"--expression": false, "--file": true}},
@@ -227,7 +231,7 @@ func (c *command) naming(words []Word, ops []string) []Word {
 		}
 		out = append(out, w)
 		for _, v := range c.st.refValues(c.st.segs[c.st.at], w) {
-			out = append(out, Word{Value: v, Raw: v, literal: strings.HasPrefix(w.Raw, `"`)})
+			out = append(out, Word{Value: v, Raw: v, literal: wholeQuoted(w.Raw)})
 		}
 	}
 	return out
@@ -244,17 +248,17 @@ func (c *command) treeOperands() []string {
 			return nil
 		}
 		return c.readOperands()
-	case "grep":
-		if slices.ContainsFunc(args, func(v string) bool { return shortCluster(v, "rR") || strings.HasSuffix(v, "recursive") }) {
+	case "grep", "egrep", "fgrep", "git":
+		if grepsTree(c.name, args) {
 			return c.readOperands()
 		}
 	case "cp":
 		return sources(args)
-	case "rsync":
+	case "rsync", "ditto":
 		if ops, _, _, _ := rsyncArgs(c.args); len(ops) > 1 {
 			return values(ops[:len(ops)-1])
 		}
-	case "tar":
+	case "tar", "gtar":
 		if creates(args) {
 			return nonOptions(args)
 		}
@@ -262,6 +266,18 @@ func (c *command) treeOperands() []string {
 		return nonOptions(args)
 	}
 	return nil
+}
+
+// grepsTree is whether a grep with args searches directories, or a git grep
+// searches outside the repo. grep takes -d recurse as well as -r.
+func grepsTree(name string, args []string) bool {
+	if name == "git" {
+		sub, _, _ := classify.GitSubcommand(args)
+		return sub == "grep" && slices.Contains(args, "--no-index")
+	}
+	return slices.ContainsFunc(args, func(v string) bool {
+		return shortCluster(v, "rR") || strings.HasSuffix(v, "recursive") || strings.HasSuffix(v, "recurse")
+	})
 }
 
 func (c *command) readOperands() []string { return readOperands(c.name, c.values()) }

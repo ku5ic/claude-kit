@@ -13,6 +13,7 @@ The guards read a command line, not what it does when it runs. A pass means the 
 Each of these could be caught. It's open because catching it would add a prompt, block ordinary work, or take more code than the route is worth.
 
 - Skipping commit hooks: `git config core.hooksPath`, a config file passed in `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM`, `SKIP=<hook>` for pre-commit, and `HUSKY=0` set from a variable or in front of a `bash -c` that commits. `GIT_CONFIG_GLOBAL=/dev/null` is how a test repo is isolated, so it isn't blocked.
+- A flag held in a variable, as in `F=--no-verify; git commit $F`, except for `rm`, or a function that passes its arguments on, as in `f() { git "$@"; }; f push --force`.
 - A command another one runs: `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string that isn't literal. What `find -exec`, `xargs`, or `fd -x` runs is only ever blocked, so a command that would ask when typed alone, such as `xargs git push`, passes.
 - Credential reads: a loop over `~/.aws/*`, a wildcard before the last `/`, a variable set twice, `cd ~/.aws && rg x`, a search of `~` or `~/.config`, and moving a credential folder.
 - Printing a secret: `kubectl config view --raw`, `aws configure export-credentials`, `git credential fill`, and `security dump-keychain -d`.

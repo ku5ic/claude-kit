@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
@@ -72,9 +73,6 @@ var (
 	findDelete  = regexp.MustCompile(`find[[:space:]].*-delete($|[[:space:]])`)
 	findExecRm  = regexp.MustCompile(`find[[:space:]].*-exec[[:space:]]+rm([[:space:]]|$)`)
 	keychainDel = regexp.MustCompile(`security[[:space:]]+delete-keychain`)
-	// -w prints the password alone, -g among the item's other fields.
-	keychainGet = regexp.MustCompile(`security[[:space:]].*find-(generic|internet)-password[[:space:]](.*[[:space:]])?-[a-zA-Z]*[wg]`)
-	hostToken   = regexp.MustCompile(`^[a-z]+[[:space:]]+auth[[:space:]]+(token([[:space:]]|$)|status[[:space:]](.*[[:space:]])?(-[a-z]*t[a-z]*|--show-token(=true)?)([[:space:]]|$))`)
 	gitWriters  = regexp.MustCompile(` (checkout|restore|apply|mv|rm|stash|reset) `)
 	forkBomb    = regexp.MustCompile(`:\(\)[[:space:]]*\{`)
 	deviceWrite = regexp.MustCompile(`>[[:space:]]*/dev/(sd|nvme|disk|rdisk)`)
@@ -86,6 +84,25 @@ var (
 // printsToken blocks a command that prints a stored secret: it would stay
 // in the transcript.
 var printsToken = "this prints a stored token or password into the transcript\n" + layout.KV("do", "ask the user to run it, and never to paste the result")
+
+// secretPrinters matches, per command, the arguments that make it print a
+// stored secret, joined by spaces with their quotes off.
+var secretPrinters = func() map[string]*regexp.Regexp {
+	host := regexp.MustCompile(`^auth (token( |$)|git-credential get|status (.* )?(-[a-z]*t[a-z]*|--show-token(=true)?)( |$))`)
+	return map[string]*regexp.Regexp{
+		"gh": host, "glab": host,
+		// -w prints the password alone, -g among the item's other fields.
+		"security": regexp.MustCompile(`(^| )find-(generic|internet)-password (.* )?-[a-zA-Z]*[wg]`),
+	}
+}()
+
+// printsSecret blocks a secretPrinters command.
+func (c *command) printsSecret() error {
+	if re := secretPrinters[c.name]; re != nil && re.MatchString(strings.Join(c.values(), " ")) {
+		return c.block(printsToken, "sensitive-read")
+	}
+	return nil
+}
 
 // destructive is the commands blocked by pattern: one of names, with every
 // regex matching its text. %s in reason is the command's name.
@@ -110,13 +127,11 @@ var destructive = []struct {
 	{[]string{"find"}, []*regexp.Regexp{findDelete}, "find -delete", "find-delete"},
 	{[]string{"find"}, []*regexp.Regexp{findExecRm}, "find -exec rm", "find-exec-rm"},
 	{[]string{"security"}, []*regexp.Regexp{keychainDel}, "keychain deletion", "keychain-delete"},
-	{[]string{"security"}, []*regexp.Regexp{keychainGet}, printsToken, "sensitive-read"},
-	{[]string{"gh", "glab"}, []*regexp.Regexp{hostToken}, printsToken, "sensitive-read"},
 }
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
+	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -260,10 +275,22 @@ func (c *command) cd() {
 	c.st.moved(c.name, c.args)
 	switch {
 	case c.alone:
-		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.pinWords(c.args))
+		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.repoTop(c.st.pinWords(c.args)))
 	default:
 		c.st.loseIn(c.st.segs[c.st.at])
 	}
+}
+
+// repoTop is args with the $(git rev-parse --show-toplevel) a cd often
+// takes read as the work tree's top.
+func (st *state) repoTop(args []Word) []Word {
+	if len(args) != 1 || args[0].Value != "$(git rev-parse --show-toplevel)" || st.lost {
+		return args
+	}
+	if top := git.Toplevel(st.cwd); top != "" {
+		return []Word{{Value: top, Raw: top, literal: true}}
+	}
+	return args
 }
 
 // interpreterC blocks sh -c and its kin: the command string never surfaces

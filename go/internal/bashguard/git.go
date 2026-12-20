@@ -330,7 +330,7 @@ func (c *command) gitPush(args []string, dir string) error {
 		}
 		dsts = append(dsts, dst)
 	}
-	if len(p.refspecs) == 0 && !p.tagsOnly {
+	if len(p.refspecs) == 0 && !p.tagsOnly && !c.st.partial {
 		dsts = append(dsts, c.st.currentBranch(dir))
 	}
 	for _, dst := range dsts {

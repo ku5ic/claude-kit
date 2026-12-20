@@ -16,12 +16,13 @@ type scriptOptions struct {
 }
 
 // interpreterOptions are from each one's own help: python 3, perl 5, ruby,
-// and node. perl's and ruby's -l and -0 take only digits, so the letters
+// php, and node. perl's and ruby's -l and -0 take only digits, so the letters
 // after those still count (-lane).
 var interpreterOptions = map[string]scriptOptions{
 	"python": {inline: "cm", next: "WX"},
 	"perl":   {inline: "eE", next: "I", rest: "CDFimMVx"},
 	"ruby":   {inline: "e", next: "CEIr", rest: "FKTWix"},
+	"php":    {inline: "BERr", next: "Scdtz"},
 	"node": {inline: "ep", next: "Cr", inlineLong: []string{"--eval", "--print"},
 		nextLong: []string{"--conditions", "--env-file", "--experimental-loader", "--import", "--loader", "--require"}},
 }
@@ -44,6 +45,21 @@ func (o scriptOptions) read(w string) (inline, next bool) {
 		}
 	}
 	return false, false
+}
+
+// stdinFiles name an interpreter's own stdin.
+var stdinFiles = nameSet("/dev/stdin", "/dev/fd/0", "/proc/self/fd/0")
+
+// startFiles are the files bash reads as it starts, given with --rcfile or
+// --init-file.
+func (c *command) startFiles() []string {
+	var out []string
+	for i, w := range c.args {
+		if i > 0 && runsC(c.name) && (c.args[i-1].Value == "--rcfile" || c.args[i-1].Value == "--init-file") {
+			out = append(out, w.Raw)
+		}
+	}
+	return out
 }
 
 // script is the source of the word naming the file an interpreter runs, ""

@@ -201,12 +201,6 @@ func (c *command) mv() error {
 	return nil
 }
 
-// held is w's value, and each word it holds when it's a variable the
-// command set (plainFields).
-func (c *command) held(w Word) []string {
-	return append(c.st.plainFields(c.st.segs[c.st.at], w), w.Value)
-}
-
 func (c *command) rm() error {
 	force, recursive, broad := false, false, false
 	for _, w := range c.args {

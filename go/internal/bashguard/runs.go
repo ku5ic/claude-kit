@@ -49,9 +49,17 @@ func (c *command) run(words []Word) error {
 		raw = append(raw, w.Raw)
 	}
 	cmd := strings.Join(raw, " ")
-	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, shadowed: true}
-	child.begin(cmd, parseSource(cmd, c.st.h.Shell).segs)
+	// c's own parse already listed what the words substitute.
+	p := &collector{lang: shellLang(c.st.h.Shell), skipSubst: true}
+	p.parse(cmd, 0)
+	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, shadowed: true, partial: true}
+	child.begin(cmd, p.segs)
 	maps.Copy(child.vars, c.st.vars)
 	maps.Copy(child.exported, c.st.exported)
+	// The command inherits what c runs with, as in HUSKY=0 xargs git commit.
+	for _, a := range c.assigns {
+		name, value, _ := strings.Cut(a, "=")
+		child.vars[name], child.exported[name] = value, true
+	}
 	return child.checkSegments()
 }
