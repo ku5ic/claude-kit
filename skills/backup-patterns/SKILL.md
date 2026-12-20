@@ -15,5 +15,5 @@ Loading this skill isn't enough. Before your next edit, read every file in each 
 
 | Before | Read |
 | --- | --- |
-| Writing, changing, or reviewing a backup script or job, or raising the restic or rsync version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing a backup script or job, choosing where copies go, retention, a schedule, or a restore test, or raising the restic or rsync version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Running ShellCheck, `systemd-analyze verify`, or a secret scanner on a job | [reference/tooling.md](reference/tooling.md) |

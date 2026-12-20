@@ -15,5 +15,5 @@ Loading this skill isn't enough. Before your next edit, read every file in each 
 
 | Before | Read |
 | --- | --- |
-| Writing, changing, or reviewing a story, a `play` function, a mock, or the a11y setup, or raising the Storybook version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
+| Writing, changing, or reviewing a story, a `play` function, a mock, `.storybook/` config, or the a11y setup, or raising the Storybook version | [reference/upgrades.md](reference/upgrades.md), [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Configuring or running eslint-plugin-storybook, TypeScript, or the a11y addon | [reference/tooling.md](reference/tooling.md) |

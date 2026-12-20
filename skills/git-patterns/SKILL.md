@@ -15,6 +15,6 @@ Loading this skill isn't enough. Before your next edit, read every file in each 
 
 | Before | Read |
 | --- | --- |
-| Any commit, rebase, push, reset, stash, or history rewrite, or reading history across a path | [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
+| Any commit, rebase, push, reset, stash, or history rewrite, reading history across a path, recovering lost commits, bisecting, using a worktree, or finding the ignore rule for a path | [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
 | Upgrading git, or scripting a git command | [reference/upgrades.md](reference/upgrades.md) |
 | Configuring commitlint, gitleaks, or git's own safety settings | [reference/tooling.md](reference/tooling.md) |
