@@ -233,8 +233,12 @@ func (c *command) tee() error {
 // moves nothing; one ending a pipeline (zsh runs it in the current shell)
 // or inside a subshell loses the cwd, until the subshell ends.
 func (c *command) cd() {
+	if !c.movesShell {
+		return
+	}
+	// Read before the move, since the operand is relative to where it starts.
+	c.st.moved(c.st.segs[c.st.at], c.name == "cd" && len(c.args) == 1 && c.st.scratchDir(c.args[0]))
 	switch {
-	case !c.movesShell:
 	case c.alone:
 		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.pinWords(c.args))
 	default:

@@ -289,6 +289,16 @@ func TestGuardBash(t *testing.T) {
 			// A cd that may not run or work leaves the shell in the repo.
 			{`if cd /nonexistent; then cd /tmp; fi; echo x > out.txt`, `out.txt`},
 			{`cd /tmp/kit-no-such-dir; echo x > out.txt`, `out.txt`},
+			{`(cd docs && echo x > out.txt)`, `out.txt`},
+			// The shell leaves scratch again, by a subshell's end or by
+			// another cd.
+			{`(cd .claude/scratch && echo x > a.log); echo x > out.txt`, `out.txt`},
+			{`(cd docs; (cd ~/repo-feat/.claude/scratch && echo x > a.log); echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new; cd ../../..; echo x > out.txt`, `out.txt`},
+			{`(cd .claude/scratch; cd ../..; echo x > out.txt)`, `out.txt`},
+			{`cd .claude/scratch/new; pushd docs; echo x > out.txt`, `out.txt`},
+			{`cd .claude/scratch/new; cd -; echo x > out.txt`, `out.txt`},
+			{`cd .claude/scratch/new; cd ~/repo-feat; echo x > out.txt`, `out.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -298,6 +308,13 @@ func TestGuardBash(t *testing.T) {
 			`cd /tmp && echo x > a.log`,
 			`cd /tmp; echo x > a.log`,
 			`cd .claude/scratch && (echo x > www.log &)`,
+			// The guard loses the cwd in these, and they land in scratch.
+			`(cd .claude/scratch/new && node a > out.txt)`,
+			`(cd .claude/scratch && cat a | tee b.json)`,
+			`S=.claude/scratch/p; (cd $S && git diff > p.diff)`,
+			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
+			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
+			`(cd docs; (cd ~/repo-feat/.claude/scratch && echo x > a.log))`,
 		} {
 			r := guardIn(k, repo, cmd)
 			r.Want(t, 0)

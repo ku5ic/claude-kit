@@ -16,13 +16,42 @@ import (
 // anywhere cwd passed through. A check that passes a path by where it
 // lands reads cwd only while lost is false. lostIn is the subshell a cd
 // moved, which the walk doesn't follow: the cwd is lost until it ends, then
-// lostBefore again.
+// lostBefore again. moves are the cds so far, for toScratch.
 type dirs struct {
 	home, cwd, prev string
 	maybe           []int
 	lost            bool
 	lostIn          int
 	lostBefore      bool
+	moves           []move
+}
+
+// move is one cd, pushd, or popd: the subshell whose directory it moves, 0
+// for the command line's own shell, and whether it goes to scratch.
+type move struct {
+	scope   int
+	scratch bool
+}
+
+// moved records a cd, pushd, or popd in seg.
+func (d *dirs) moved(seg Segment, scratch bool) {
+	scope := 0
+	if len(seg.scopes) > 0 {
+		scope = seg.scopes[len(seg.scopes)-1]
+	}
+	d.moves = append(d.moves, move{scope, scratch})
+}
+
+// toScratch is whether the last move that reaches seg went to scratch, as
+// if it ran and worked. While lost is true that's a guess, so only a check
+// whose worst case is a stray file reads it.
+func (d *dirs) toScratch(seg Segment) bool {
+	for _, m := range slices.Backward(d.moves) {
+		if m.scope == 0 || slices.Contains(seg.scopes, m.scope) {
+			return m.scratch
+		}
+	}
+	return false
 }
 
 // enter readies d for segment j of segs: one past the subshell a cd moved

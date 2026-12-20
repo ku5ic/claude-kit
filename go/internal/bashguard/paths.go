@@ -12,9 +12,17 @@ import (
 
 // looseWrite asks before a write (op is > or tee) that lands loose in the
 // current directory, unless git tracks the target: that file is the
-// project's already. Where the shell may be elsewhere, it asks.
+// project's already. Where the shell may be elsewhere, it asks unless the
+// last cd went to scratch: if that cd failed, the cost is one stray file.
 func (st *state) looseWrite(op, target string) {
-	if (!strings.Contains(target, "/") || strings.HasPrefix(target, "./")) && looseWriteTarget(target) && (st.lost || st.inWorktree() && !st.tracked(target)) {
+	if strings.Contains(target, "/") && !strings.HasPrefix(target, "./") || !looseWriteTarget(target) {
+		return
+	}
+	loose := st.inWorktree() && !st.tracked(target)
+	if st.lost {
+		loose = !st.toScratch(st.segs[st.at])
+	}
+	if loose {
 		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
 	}
 }

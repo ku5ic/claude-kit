@@ -434,7 +434,7 @@ func freshTemp(h *hook.Hook, segs []Segment, c commit, init int) bool {
 	}
 	st := newState(h, h.Payload.String(hook.KeyInputCommand), segs, c.cwd)
 	st.reach(init)
-	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, false)
+	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, func(string) bool { return false })
 }
 
 // andChain is true when segment to runs only if segment from succeeded:

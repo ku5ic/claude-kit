@@ -55,14 +55,22 @@ var inertBuiltins = nameSet(":", "[", "break", "cd", "continue", "dirs", "echo",
 // scratchOperand is true for a scratch target, quoted when it expands
 // anything, or a quoted scratch variable, with a path after it with no ..
 // only when it can't be empty there, since an empty S makes "$S/x" /x.
-func (st *state) scratchOperand(w Word) bool { return st.scratchWord(w, true) }
+func (st *state) scratchOperand(w Word) bool {
+	return st.scratchWord(w, func(rest string) bool { return rest == "" })
+}
 
-// scratchWord is scratchOperand, and when bareEmpty is false, a bare "$S"
-// must not be empty either, as an empty git -C is the cwd.
-func (st *state) scratchWord(w Word, bareEmpty bool) bool {
+// scratchDir is scratchOperand for a cd's operand, where S may be empty: the
+// cost is then one stray file (looseWrite).
+func (st *state) scratchDir(w Word) bool {
+	return w.Value != "-" && st.scratchWord(w, func(string) bool { return true })
+}
+
+// scratchWord is scratchOperand with the caller's say on where "$S" and
+// the path rest after it may have an empty S.
+func (st *state) scratchWord(w Word, mayBeEmpty func(rest string) bool) bool {
 	quoted := strings.HasPrefix(w.Raw, `"`) && strings.HasSuffix(w.Raw, `"`)
 	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && !strings.Contains(m[4], "..") && st.scratchVar(m[1]+m[2], 1) &&
-		(m[4] == "" && bareEmpty || st.nonEmpty(m[1]+m[2], m[3] != "", st.at)) {
+		(mayBeEmpty(m[4]) || st.nonEmpty(m[1]+m[2], m[3] != "", st.at)) {
 		path, fresh := st.varPath(m[1]+m[2], 1)
 		return fresh || path != "" && st.onDisk(path+m[4], false)
 	}
