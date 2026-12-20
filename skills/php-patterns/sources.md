@@ -30,6 +30,7 @@ Checked: 2026-12-20 against https://www.php.net/supported-versions.php and https
 
 - Deprecations hidden in production: https://raw.githubusercontent.com/php/php-src/master/php.ini-production (`error_reporting = E_ALL & ~E_DEPRECATED`)
 - 2026-12-17 security releases: https://www.php.net/ChangeLog-8.php, https://raw.githubusercontent.com/php/php-src/PHP-8.6/NEWS
+- Composer 2.11.4: https://github.com/composer/composer/releases/tag/2.11.4
 - 8.6 rows: https://www.php.net/manual/en/migration86.deprecated.php, https://www.php.net/manual/en/migration86.incompatible.php, https://www.php.net/manual/en/migration86.other-changes.php, https://www.php.net/manual/en/migration86.new-features.php, https://www.php.net/manual/en/migration86.new-functions.php
 - 8.6, PCRE with `u` as the mbregex replacement: https://www.php.net/manual/en/migration86.deprecated.php
 - 8.5 rows: https://www.php.net/manual/en/migration85.deprecated.php, https://www.php.net/manual/en/migration85.incompatible.php, https://www.php.net/manual/en/migration85.new-features.php, https://www.php.net/manual/en/migration85.new-functions.php
@@ -85,7 +86,7 @@ Checked: 2026-12-20 against https://www.php.net/supported-versions.php and https
 
 - PHPStan 2.4.0, levels: https://github.com/phpstan/phpstan/releases and https://phpstan.org/user-guide/rule-levels
 - phpstan-deprecation-rules: https://github.com/phpstan/phpstan-deprecation-rules
-- Psalm 7.45.2, error levels: https://github.com/vimeo/psalm/releases, https://github.com/vimeo/psalm/releases/tag/7.44.0 and https://psalm.dev/docs/running_psalm/error_levels/
+- Psalm 7.45.2, error levels: https://github.com/vimeo/psalm/releases, https://github.com/vimeo/psalm/releases/tag/7.44.0 and https://psalm.dev/docs/running_psalm/error_levels/; `LooseEqualityComparison`, `errorLevel`: https://github.com/vimeo/psalm/blob/7.44.0/docs/running_psalm/issues/LooseEqualityComparison.md, https://github.com/vimeo/psalm/blob/7.44.0/docs/running_psalm/dealing_with_code_issues.md
 - PHP_CodeSniffer 4.0.4, PSR12 default: https://github.com/PHPCSStandards/PHP_CodeSniffer/releases and https://github.com/PHPCSStandards/PHP_CodeSniffer/wiki/Version-4.0-Upgrade-Guide
 - PHPCompatibility 10.0.0-alpha3, `testVersion`: https://github.com/PHPCompatibility/PHPCompatibility/releases and https://github.com/PHPCompatibility/PHPCompatibility
 - PHP-CS-Fixer 3.95.33, `@PSR12` default, risky rules: https://github.com/PHP-CS-Fixer/PHP-CS-Fixer/releases, https://cs.symfony.com/doc/config.html, https://cs.symfony.com/doc/rules/strict/strict_comparison.html, https://cs.symfony.com/doc/rules/strict/strict_param.html

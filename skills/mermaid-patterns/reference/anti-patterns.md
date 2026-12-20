@@ -106,9 +106,9 @@ classDef dashed stroke-dasharray: 5\,5
 
 `failure`. Values are positive numbers, up to two decimal places. A negative value is an error.
 
-## A flowchart over 500 edges or a diagram over 50000 characters
+## A flowchart over `maxEdges` edges or a diagram over `maxTextSize` characters
 
-`failure`. `maxEdges` defaults to 500, from 13 to 5,000, and `maxTextSize` to 50000. Both are secure keys, so frontmatter can't raise them. Only the site's `mermaid.initialize` can.
+`failure`. `maxEdges` defaults to 500 on 12.x and to 5,000 on 13. `maxTextSize` defaults to 50000. Both are secure keys, so frontmatter can't raise them. Only the site's `mermaid.initialize` can.
 
 ## `themeVariables` on a theme other than `base`
 
@@ -118,9 +118,9 @@ classDef dashed stroke-dasharray: 5\,5
 
 `warning`. The theming engine recognizes only hex colors: `#ff0000` works, `red` doesn't.
 
-## `securityLevel: loose` or `antiscript` on a site that renders untrusted diagrams
+## `securityLevel: loose`, or `antiscript` before 13, on a site that renders untrusted diagrams
 
-`failure`. Both allow HTML tags in labels (`antiscript` removes only script elements) and enable click handlers. Keep the default `strict`, which encodes tags and disables clicks. Before 13, `sandbox` renders in a sandboxed iframe; 13 maps `sandbox` and `antiscript` to `strict`.
+`failure`. `loose` allows HTML tags in labels and enables click handlers. So does `antiscript` before 13, which removes only script elements. Keep the default `strict`, which encodes tags and disables clicks. Before 13, `sandbox` renders in a sandboxed iframe; 13 maps `sandbox` and `antiscript` to `strict`.
 
 ## A subgraph no edge crosses, in a file with other charts
 

@@ -2,10 +2,10 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
-| 5.62 | Legacy mode is deprecated, and the compiler warns about deprecated syntax in both modes, `{@const}` in runes mode included | Move each component to runes, with `npx sv migrate svelte-5` for the first pass |
+| 5.62 | Legacy mode is deprecated, and the compiler warns about deprecated syntax in both modes, `{@const}` in runes mode included | Move each component to runes, with `npx sv migrate svelte-5` for the first pass, and write `{const x = ...}` for `{@const}` |
 | 5.62 | `use:` actions are deprecated | `{@attach}`, with `fromAction` around an action from a library |
 | 5.62 | `class:` directives are deprecated | The `class` attribute with an object or array: `class={{ active }}` |
-| 5.62 | `{#await}` blocks are deprecated where `experimental.async` is on | `await` in the component, under a `<svelte:boundary>` with a `pending` snippet |
+| 5.62 | `{#await}` blocks are deprecated where `experimental.async` is on | In a project that already turned the flag on, `await` in the component under a `<svelte:boundary>` with a `pending` snippet; with the flag off, keep `{#await}` |
 | 5.62 | `SvelteComponent`, `compatibility.componentApi`, `EventDispatcher`, and `hydrate`'s `events` option are deprecated | The `Component` type, `mount`, and callback props |
 | 5.60.1 | `{@debug}` is deprecated | `$inspect` |
 | 5.58.1 | In experimental async mode, `getAbortSignal()` must be called before an `await` | Call it at the top of the function |

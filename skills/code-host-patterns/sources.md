@@ -65,7 +65,7 @@ Checked: 2026-12-20 against https://github.com/cli/cli/releases, https://gitlab.
 
 - glab rows: https://gitlab.com/gitlab-org/cli/-/releases/v1.122.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.118.0, https://gitlab.com/gitlab-org/cli/-/releases/v1.108.0, https://docs.gitlab.com/cli/api/
 - glab 1.139 config: https://gitlab.com/gitlab-org/cli/-/releases/v1.139.0
-- Async merge API: https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/
+- Async merge API: https://docs.github.com/en/rest/pulls/pulls?apiVersion=2026-03-10#merge-a-pull-request-asynchronously, https://github.blog/changelog/2026-10-01-github-async-merge-api-generally-available/
 - gh rows: https://github.com/cli/cli/releases/tag/v2.108.0, https://github.com/cli/cli/releases/tag/v2.99.0, https://github.com/cli/cli/releases/tag/v2.94.0, https://github.com/cli/cli/releases/tag/v2.87.0, https://github.com/cli/cli/releases/tag/v2.69.0
 - GitHub REST versions: https://docs.github.com/en/rest/about-the-rest-api/api-versions, https://docs.github.com/en/rest/about-the-rest-api/breaking-changes
 - Dependabot pagination: https://github.blog/changelog/2025-10-14-dependabot-alerts-api-pagination-parameters-deprecated/

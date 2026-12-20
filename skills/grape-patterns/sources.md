@@ -23,6 +23,7 @@ Checked: 2026-12-20 against https://rubygems.org/gems/grape and https://raw.gith
 
 ### Claims
 
+- Supported versions: https://raw.githubusercontent.com/ruby-grape/grape/v4.2.2/SECURITY.md
 - Default 4.2, Ruby 3.3.1, ActiveSupport 8.0, Rack 3.1: https://raw.githubusercontent.com/ruby-grape/grape/v4.2.2/grape.gemspec and https://rubygems.org/gems/grape
 
 ## reference/upgrades.md

@@ -3,8 +3,8 @@
 | Since | Change | Do instead |
 | --- | --- | --- |
 | DRF 3.18.2 | Fixes three advisories: large `Accept` headers, non-text encoding charsets, and a `TokenProxy` deletion that kept the token | Upgrade to 3.18.2 or later |
-| django-filter 26.2 | `LinkWidget` escapes label text, and Python 3.10 is dropped | `mark_safe()` on a label meant to hold HTML, never on one built from user input |
 | DRF 3.18.2 | A `blank=True` field in a unique constraint is no longer treated as required | Expect it to be optional |
+| django-filter 26.2 | `LinkWidget` escapes label text, and Python 3.10 is dropped | Python 3.11 or later; `mark_safe()` on a label meant to hold HTML, never on one built from user input |
 | DRF 3.18.1 | `FloatField` rejects `nan` and `inf` | Send finite values |
 | DRF 3.18.0 | Errors from a `many=True` serializer are a dict keyed by the index of each invalid item; `LIST_SERIALIZER_ERRORS_AS_DICT = False` restores the list format until 3.20 | Read errors by item index |
 | DRF 3.18.0 | Django 4.2, 5.0, and 5.1 are dropped | Django 5.2 or later, or stay on DRF 3.17 |

@@ -73,9 +73,9 @@ Checked: 2026-12-20 against https://www.open-std.org/jtc1/sc22/wg14/www/projects
 
 - GCC: https://gcc.gnu.org/onlinedocs/gcc/Warning-Options.html, https://gcc.gnu.org/gcc-14/porting_to.html; `-fanalyzer`: https://gcc.gnu.org/onlinedocs/gcc/Static-Analyzer-Options.html
 - Clang: https://clang.llvm.org/docs/DiagnosticsReference.html; analyzer: https://clang.llvm.org/docs/analyzer/checkers.html
-- clang-tidy default: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.7/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp; aliases: https://clang.llvm.org/extra/clang-tidy/checks/list.html
+- clang-tidy default: https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-23.1.8/clang-tools-extra/clang-tidy/tool/ClangTidyMain.cpp; aliases: https://clang.llvm.org/extra/clang-tidy/checks/list.html
 - cppcheck 2.23 severity change: https://github.com/danmar/cppcheck/releases/tag/2.23.0
-- cppcheck: https://raw.githubusercontent.com/danmar/cppcheck/2.22.0/man/cppcheck.1.xml
+- cppcheck: https://cppcheck.sourceforge.io/manual.html
 - MSVC: https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level, https://learn.microsoft.com/en-us/cpp/build/reference/analyze-code-analysis
 - Sanitizers: https://gcc.gnu.org/onlinedocs/gcc/Instrumentation-Options.html, https://clang.llvm.org/docs/UndefinedBehaviorSanitizer.html, https://clang.llvm.org/docs/AddressSanitizer.html
 - clang-format: https://clang.llvm.org/docs/ClangFormat.html

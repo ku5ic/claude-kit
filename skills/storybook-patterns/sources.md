@@ -74,6 +74,6 @@ Checked: 2026-12-20 against https://registry.npmjs.org/-/package/storybook/dist-
 
 ### Claims
 
-- eslint-plugin-storybook: https://registry.npmjs.org/eslint-plugin-storybook/latest, https://raw.githubusercontent.com/storybookjs/storybook/v10.6.9/code/lib/eslint-plugin/src/configs/flat/recommended.ts
+- eslint-plugin-storybook: https://registry.npmjs.org/eslint-plugin-storybook/latest, https://raw.githubusercontent.com/storybookjs/storybook/v11.0.7/code/lib/eslint-plugin/src/configs/flat/recommended.ts
 - `TS2305`: kit probe, 9786c284
 - The a11y addon: https://storybook.js.org/docs/writing-tests/accessibility-testing

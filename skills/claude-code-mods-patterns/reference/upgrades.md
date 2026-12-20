@@ -5,7 +5,6 @@
 | 2.1.348 | `ui.offer` also fires before a prompt suggestion is generated | Match `place: "toast"` to hear only toasts |
 | 2.1.347 | A mod's load and reload lines stay out of the transcript; failures still show | Don't wait for a reload line as proof a mod loaded |
 | 2.1.339 | A hook's time limit rises from 10 s to 40 s, and a `.catch`'s from 1 s to 15 s | Keep to the old limits while users run earlier releases |
-| 2.1.339 | A mod's own code runs without a JIT, so heavy computation takes longer | Move heavy work to a child process |
 | 2.1.336 | `$.process.open` holds a long-lived child process | Gate it on 2.1.336 |
 | 2.1.335 | A hook can be registered with `on()` inside the `session.start` hook, from a fetch or MCP result | Register in `register` where an earlier release must work |
 | 2.1.335 | A cloud session loads the mods in a repository's `.claude/skills`, where a hook that reaches out of its plugin's folder with `../` fails | Keep every path inside the plugin's folder |

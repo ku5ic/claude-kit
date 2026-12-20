@@ -15,10 +15,10 @@
 | 12.3 | A flowchart edge ID may no longer contain `[ ] ( ) { } \|` | Rename the edge ID without them |
 | 12.3 | The legacy ER renderer is removed | None |
 | 12.1 | `elk.orientFeedbackEdges` is on by default: an edge feeding back into a subgraph routes downstream, so existing ELK layouts with one change | `elk.orientFeedbackEdges: false` keeps the old routing |
-| 12.0 | ELK is bundled and the default layout for flowchart, state, class, ER, requirement, use case, and agentflow diagrams. The tiny build omits ELK and falls back to dagre | `layout: dagre` for the old layout |
-| 12.0 | `redux-color` is the default theme and `neo` the default look for ten diagram types, by config key `agentflow`, `flowchart`, `swimlane`, `class`, `er`, `requirement`, `sequence`, `state`, `usecase`, and `venn`; every other type keeps `default` and `classic` | `theme: default` with `look: classic` for the old look |
+| 12.0 | On 12.x, ELK is bundled and the default layout for flowchart, state, class, ER, requirement, use case, and agentflow diagrams. The tiny build omits ELK and falls back to dagre | `layout: dagre` for the old layout, on 12.x only |
+| 12.0 | `redux-color` is the default theme and `neo` the default look for ten diagram types, by config key `agentflow`, `flowchart`, `swimlane`, `class`, `er`, `requirement`, `sequence`, `state`, `usecase`, and `venn`; every other type keeps `default` and `classic` | On 12.x, `theme: default` with `look: classic` for the old look; on 13, the 13.0 theme row |
 | 12.0 | `defaultRenderer` is gone from the flowchart, class, and state config. An old setting is ignored, not rejected | `layout` |
-| 12.0 | Mermaid requires ES2024, Safari 17.4 or later, and Node.js 22.12 or later | Stay on 11.17.2, the last 11.x, where the runtime is older |
+| 12.0 | Mermaid 12.x requires ES2024, Safari 17.4 or later, and Node.js 22.12 or later | Stay on 11.17.2, the last 11.x, where the runtime is older |
 | mmdc 12.0 | `--pdfFit` is removed and PDFs fit by default; `--width` and `--height` are replaced by `--size`; `--iconPacks` loads only from `node_modules`; `--cssFile` goes through `themeCSS`. Needs Puppeteer 25 and Node.js 22.13 | `--pdf-paper-format=Letter` for the old PDF size, `--size`, and `--iconPacksNamesAndUrls` for an icon pack URL |
 | 11.17 | `classDiagram` renders with the unified renderer by default | `class: { defaultRenderer: 'dagre-d3' }` for the legacy one, on 11.x only |
 | 11.17 | A quoted name before an xychart series, `bar "name" [...]`, adds it to the legend; an unnamed series stays out | Name each series the legend should show |

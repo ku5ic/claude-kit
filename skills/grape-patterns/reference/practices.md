@@ -22,7 +22,7 @@ Contents: declared params, coercion, reusable and route params, declaration orde
 
 ## `before`, `after`, and `mount`
 
-`info`. `version`, `format`, `content_type`, and `prefix` apply only to routes, and from 4.2 namespaces, declared after them. `before` and `after` callbacks are inherited whether declared before or after a `mount`.
+`info`. `version`, `format`, `content_type`, and `prefix` apply only to routes declared after them. Before 4.2 they also reach a namespace declared above them, and from 4.2 they don't. `before` and `after` callbacks are inherited whether declared before or after a `mount`.
 
 ## `rescue_from :grape_exceptions`
 

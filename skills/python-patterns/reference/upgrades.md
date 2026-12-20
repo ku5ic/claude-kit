@@ -3,11 +3,11 @@
 | Since | Change | Do instead |
 | --- | --- | --- |
 | 3.15.3, 3.14.11 | Security releases of 2026-12-08: `socket.getaddrinfo()` rejects a null byte in the host or port, and `http.cookies` raises `CookieError` on a value with `;` | One of these or later on its line |
-| uv 0.14 | Removed: the global `--isolated`, `uv init --virtual`, `uv venv --system`, `--python-fetch`, and the `native-tls` options. `UV_LOCKED` and `UV_FROZEN` now need a script's lockfile too, and an invalid `exclude-newer` is an error | `--no-config` for `--isolated`, `uv init --no-package` for `--virtual`, and a pinned uv in CI |
+| uv 0.14 | Removed: the global `--isolated`, `uv init --virtual`, `uv venv --system`, `--python-fetch`, and the `native-tls` options. `UV_LOCKED` and `UV_FROZEN` now need a script's lockfile too, and an invalid `exclude-newer` is an error | `--no-config` for `--isolated`, `uv init --no-package` for `--virtual`, and `--tls-ca-store` for `native-tls`; commit a script's lockfile where `UV_LOCKED` or `UV_FROZEN` is set |
 | uv 0.14 | System certificates are used by default on macOS and Windows | `--tls-ca-store bundled` for the old store |
 | uv 0.14 | `UV_SYSTEM_PYTHON` is deprecated, and so is an `exclude-newer` date with no UTC offset | `UV_PIP_SYSTEM_PYTHON`; a date with an offset |
 | uv 0.13.17 | Security fix: an installed wheel could change cached files through a hardlink or symlink | 0.13.17 or later |
-| prometheus-client 0.27.0 | Python 3.9 is dropped, and creating a metric rejects duplicate label names, repeated or NaN histogram bounds, and repeated `Enum` states | Strictly increasing buckets and unique labels |
+| prometheus-client 0.27.0 | Python 3.9 is dropped, and creating a metric rejects duplicate label names, repeated or NaN histogram bounds, and repeated `Enum` states | Python 3.10 or later; strictly increasing buckets, and unique label names and `Enum` states |
 | mypy 2.5 | `--no-fixed-format-cache` is deprecated, and inference combines types with `Any` differently | Expect new errors on upgrade, and drop the flag |
 | 3.15 | `open()` and other text I/O with no `encoding` use UTF-8 whatever the locale (PEP 686) | `encoding="utf-8"` always, or `encoding="locale"` where the locale is meant |
 | 3.15 | `datetime.strptime()` raises `ValueError` on a `%d` format with no year directive, deprecated since 3.13 | Add `%Y` to the format |
@@ -33,7 +33,7 @@
 | Poetry 2.0 | Poetry reads PEP 621 `[project]`, and the docs point `tool.poetry.dependencies` to `project.dependencies` | `[project]` `dependencies` |
 | 3.13 | The free-threaded build is experimental (`python3.13t`, PEP 703), and C-extension packages need pip 24.1 or newer | The default build in production |
 | 3.13 | The PEP 594 modules are removed: `cgi`, `cgitb`, `crypt`, `telnetlib`, `nntplib`, `pipes`, `imghdr`, `uu`, and others | The replacements the 3.13 notes name, such as `telnetlib3` from PyPI |
-| prometheus-client 0.22.0 | Python 3.8 support is removed | Python 3.9 or later |
+| prometheus-client 0.22.0 | Python 3.8 support is removed | Python 3.9 or later, until 0.27 |
 | prometheus-client 0.21.0 | The exporters reject HTTP methods other than GET and OPTIONS | Probe and scrape `/metrics` with GET |
 | prometheus-client 0.21.0 | `None` as a label value raises an error | Pass a string for every label value |
 | 3.12 | `datetime.utcnow()` and `utcfromtimestamp()` are deprecated, in favor of timezone-aware objects | `datetime.now(tz=UTC)`, `datetime.fromtimestamp(ts, tz=UTC)` |

@@ -39,7 +39,7 @@ Checked: 2026-12-20 against https://registry.npmjs.org/@anthropic-ai/claude-code
 
 ### Claims
 
-- 2.1.348, 2.1.347, 2.1.336, 2.1.335 rows, 2.1.339 without a JIT, and the 2.1.349 and 2.1.353 `validate` checks: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
+- 2.1.348, 2.1.347, 2.1.336, 2.1.335 rows, and the 2.1.349 and 2.1.353 `validate` checks: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md
 - 2.1.339 time limits: https://code.claude.com/docs/en/plugins/mods/reference (Limits)
 - 2.1.334 SessionStart twice: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md ("a mod on that event can now hear it twice")
 - 2.1.333 door `compaction`, `$.store` and `$.fs` `ifVersion`: https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md

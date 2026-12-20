@@ -2,7 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
-| 6.1.4, 6.0.11, 5.2.20 | Security fixes: SQL injection in the `range` and `in` lookups, XSS in `truncatechars_html`, and two admin changelist leaks | Upgrade to one of the three |
+| 6.1.4, 6.0.11, 5.2.20 | Security fixes: SQL injection in the `range` and `in` lookups, XSS in `truncatechars_html`, and two admin changelist leaks | The fixed patch of the installed line, or later |
 | 6.1.4, 5.2.20 | The `range` lookup requires exactly two right-hand side values, and `RasterField` defaults to `editable=False` | Pass two bounds; list a `RasterField` in a `ModelForm` explicitly |
 | 6.1.4, 5.2.20 | `build_absolute_uri()` with no location keeps dot segments | Clear caches keyed on its output after upgrading |
 | 6.1 | `ModelAdmin.list_select_related = True` is deprecated | A list or tuple of field names |

@@ -1,9 +1,10 @@
 # Upgrades
 
-Kotlin rows follow the Kotlin Gradle plugin version; `kotlinx.coroutines` rows follow `kotlinx-coroutines-core`.
+Kotlin rows follow the Kotlin Gradle plugin version; `kotlinx.coroutines` rows follow `kotlinx-coroutines-core`, and a ktlint row ktlint's own version.
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| ktlint 2.0 | The Maven group is `io.github.ktlint.core`, not `com.pinterest.ktlint`, and the rule `context-receiver-list-wrapping` is `context-parameter-list-wrapping` | Change the dependency's group, and the rule's name in `.editorconfig` |
 | 2.5 | The unused return value checker is on by default in `check` mode, and warns when the result of a marked function, most of the standard library included, is ignored | Use the result, assign it to `_`, or mark your own function `@IgnorableReturnValue` |
 | 2.5 | A nullable operand is no longer smart cast to non-null after `==` or `===` with a type parameter or Java flexible type | An explicit null check |
 | 2.5 | Errors now: conflicting inherited `toString()`, `equals()`, or `hashCode()`, an upper bound violated in `as` and `is`, and changing a Java collection annotated `@Unmodifiable` or `@UnmodifiableView` | Override the function; fix the type; copy the collection |

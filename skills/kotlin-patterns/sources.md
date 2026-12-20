@@ -30,6 +30,7 @@ Checked: 2026-12-20 against https://kotlinlang.org/docs/releases.html and https:
 ### Claims
 
 - 2.5 rows: https://kotlinlang.org/docs/compatibility-guide-25.html and https://kotlinlang.org/docs/whatsnew25.html
+- ktlint 2.0: https://github.com/ktlint/ktlint/releases/tag/2.0.0
 - 2.5 return value checker: https://kotlinlang.org/docs/unused-return-value-checker.html
 - 2.4 rows: https://kotlinlang.org/docs/compatibility-guide-24.html and https://kotlinlang.org/docs/whatsnew24.html
 - 2.4, context parameters replace context receivers: https://kotlinlang.org/docs/context-parameters.html

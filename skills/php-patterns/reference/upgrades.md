@@ -5,6 +5,7 @@
 | Since | Change | Do instead |
 | --- | --- | --- |
 | 8.6.1, 8.5.14, 8.4.29, 8.3.38, 8.2.37 | Security releases of 2026-12-17, among them SQL injection past MySQL string escaping under the gb18030 charset (CVE-2026-151070) and a use-after-free in the Apache module (CVE-2026-151113) | One of these or later on its line; prepared statements in place of escaping |
+| Composer 2.11.4 | Security fixes, among them project code that ran in an untrusted folder even with `--no-plugins --no-scripts` | 2.11.4 or later |
 | 8.6 | `session.use_strict_mode` and `session.cookie_httponly` default to 1, and `session.cookie_samesite` to `Lax` (was unset) | A cross-site POST flow sets `SameSite=None` with `session.cookie_secure=1` |
 | 8.6 | A save handler passed to `session_set_save_handler()` without both `create_sid()` and `validateId()` is deprecated; strict mode needs them | Implement both on a custom session handler |
 | 8.6 | `return` inside `finally` is deprecated, and so is returning a value from `__construct` or `__destruct` | Move the `return` out of `finally`; a constructor ends with a bare `return;` or none |

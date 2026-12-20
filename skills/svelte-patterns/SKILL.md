@@ -7,7 +7,7 @@ description: Svelte 5 patterns for runes, props, snippets, effects, attachments,
 
 Default assumption: Svelte 5.62, per the Svelte releases.
 
-A row applies when the `svelte` version in the project's `package.json` and lockfile is at least its version. A component that uses a rune, or sets `runes: true`, is in runes mode, and legacy features stop working in it. 5.62 deprecates legacy mode. TypeScript itself is typescript-patterns.
+A row applies when the `svelte` version in the project's `package.json` and lockfile is at least its version. A component that uses a rune, or sets `runes: true`, is in runes mode, and legacy features stop working in it. TypeScript itself is typescript-patterns.
 
 ## Reference files
 

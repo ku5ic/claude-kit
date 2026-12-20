@@ -2,7 +2,7 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
-| 4.2, 4.1.1, 4.0.2, 3.3.6 | Fixes GHSA-5xm8-8cc5-hhjg, rated critical: an API served directly, or a subclass of it, skipped an `http_basic`, `auth`, or `use` that read `configuration`, so its routes answered without it | One of these or later; check that each such API now answers 401 |
+| 4.2, 4.1.1, 4.0.2, 3.3.6 | Fixes GHSA-5xm8-8cc5-hhjg, rated critical: an API served directly, or a subclass of it, skipped an `http_basic`, `auth`, or `use` that read `configuration`, so its routes answered without it | The fixed patch of the installed line, since 4.1.0 is still open; then check that each such API answers 401 |
 | 4.2 | ActiveSupport 8.0 and Rack 3.1 are the minimums, so Rails 7.2 and Rack 2.2 and 3.0 are dropped, and `Grape::Util::Header` is removed | Upgrade Rails and Rack first; `Rack::Headers` |
 | 4.2 | `use`, `auth`, `http_basic`, callbacks, `rescue_from`, and `helpers` reach every route of their scope, the ones declared above them too, and a public route above an `http_basic` answers 401 | A namespace that holds only the routes to cover |
 | 4.2 | `version`, `format`, `prefix`, and other settings declared after a namespace no longer reach it | Declare settings above the namespaces they apply to |

@@ -44,7 +44,7 @@ Checked: 2026-12-20 against https://registry.npmjs.org/-/package/typescript/dist
 ### Claims
 
 - `@ts-ignore` against `@ts-expect-error`: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-9.html. `ban-ts-comment` and its description lengths: https://typescript-eslint.io/rules/ban-ts-comment/
-- `any` turns off checking: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html. `no-explicit-any` and disable comments: https://typescript-eslint.io/rules/no-explicit-any/. The `no-unsafe-*` rules: https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.74.0/packages/eslint-plugin/src/configs/flat/recommended-type-checked.ts
+- `any` turns off checking: https://www.typescriptlang.org/docs/handbook/declaration-files/do-s-and-don-ts.html. `no-explicit-any` and disable comments: https://typescript-eslint.io/rules/no-explicit-any/. The `no-unsafe-*` rules: https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.76.0/packages/eslint-plugin/src/configs/flat/recommended-type-checked.ts
 - `as unknown as` compiles, `TS2352` fires only without overlap: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html, https://raw.githubusercontent.com/microsoft/TypeScript/release-6.0/src/compiler/diagnosticMessages.json. `no-unsafe-type-assertion`: https://typescript-eslint.io/rules/no-unsafe-type-assertion/. A comment for each: kit choice, 9786c284
 - No runtime check behind an assertion: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html
 - `!`: https://www.typescriptlang.org/docs/handbook/2/everyday-types.html. `no-non-null-assertion`: https://typescript-eslint.io/rules/no-non-null-assertion/
@@ -113,6 +113,6 @@ Checked: 2026-12-20 against https://registry.npmjs.org/-/package/typescript/dist
 ### Claims
 
 - `tsc` 7.1.2 and the `strict` family: https://registry.npmjs.org/typescript/latest, https://www.typescriptlang.org/tsconfig#strict
-- typescript-eslint 8.76.0, its configs and peer range: https://registry.npmjs.org/typescript-eslint/latest, https://typescript-eslint.io/users/configs/, https://typescript-eslint.io/users/dependency-versions/, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.74.0/packages/eslint-plugin/src/configs/flat/strict-type-checked.ts
+- typescript-eslint 8.76.0, its configs and peer range: https://registry.npmjs.org/typescript-eslint/latest, https://typescript-eslint.io/users/configs/, https://typescript-eslint.io/users/dependency-versions/, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.76.0/packages/eslint-plugin/src/configs/flat/strict-type-checked.ts
 - ESLint 10.17.0 and `no-fallthrough`: https://registry.npmjs.org/eslint/latest, https://raw.githubusercontent.com/eslint/eslint/main/packages/js/src/configs/eslint-recommended.js
 - madge 8.0.0, dependency-cruiser 18.9.1: https://registry.npmjs.org/madge/latest, https://registry.npmjs.org/dependency-cruiser/latest

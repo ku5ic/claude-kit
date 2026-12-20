@@ -16,5 +16,5 @@ Loading this skill isn't enough. Before your next edit, read every file in each 
 | Before | Read |
 | --- | --- |
 | Writing or reviewing code that handles auth, sessions, cookies, secrets, or input, setting a CSP, CORS, or security headers, rating a security finding, or handling a dependency or a leaked secret | [reference/anti-patterns.md](reference/anti-patterns.md), [reference/practices.md](reference/practices.md) |
-| Upgrading npm, gitleaks, trufflehog, or OSV-Scanner, or moving to a newer standard | [reference/upgrades.md](reference/upgrades.md) |
+| Upgrading npm, gitleaks, trufflehog, OSV-Scanner, or CodeQL, or moving to a newer standard | [reference/upgrades.md](reference/upgrades.md) |
 | Running or configuring gitleaks, trufflehog, OSV-Scanner, Semgrep, CodeQL, or a dependency audit | [reference/tooling.md](reference/tooling.md) |
