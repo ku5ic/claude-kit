@@ -85,6 +85,14 @@ type Segment struct {
 	loopWords map[string][]string
 }
 
+// scope is the id of the innermost subshell holding s, 0 for none.
+func (s Segment) scope() int {
+	if len(s.scopes) == 0 {
+		return 0
+	}
+	return s.scopes[len(s.scopes)-1]
+}
+
 // Rest is the normalized source text after call's word, to the end of that
 // call and its redirects: what the per-command regexes match on, so a later
 // command of the pipeline (| grep -- delete) never reads as this one's

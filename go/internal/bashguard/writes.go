@@ -367,8 +367,8 @@ func redirectFiles(redirs []Redir) []string {
 // them first when it opens a subshell's move. One in a pipeline moves zsh
 // but not bash, so both stay.
 func (w *dirSet) cd(seg Segment, args []Word) {
-	if inner := len(seg.scopes) - 1; inner >= 0 && (len(w.saved) == 0 || w.saved[len(w.saved)-1].scope != seg.scopes[inner]) {
-		w.saved = append(w.saved, scopeDirs{seg.scopes[inner], slices.Clone(w.ds)})
+	if inner := seg.scope(); inner != 0 && (len(w.saved) == 0 || w.saved[len(w.saved)-1].scope != inner) {
+		w.saved = append(w.saved, scopeDirs{inner, slices.Clone(w.ds)})
 	}
 	moved := slices.Clone(w.ds)
 	for j := range moved {

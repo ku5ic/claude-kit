@@ -32,6 +32,8 @@ type state struct {
 	shadowed bool
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
+	// moves are the cds so far, for lastMove.
+	moves []move
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the

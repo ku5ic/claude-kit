@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -45,12 +46,18 @@ func SkillsNudge(h *hook.Hook) error {
 // NudgeReads is nudgeFiles for the paths in the project. A file read
 // elsewhere is rarely about to be edited, and an edit there still nudges.
 func NudgeReads(h *hook.Hook, paths []string) error {
-	cwd := h.Payload.Cwd()
-	root, _ := project.Root(cwd)
-	root = fsx.PhysicalPath(root)
+	cfg, cwd := h.Config(), h.Payload.Cwd()
+	// Found once a path maps to a skill: outside a repo, Root runs git.
+	root := sync.OnceValue(func() string {
+		root, _ := project.Root(cwd)
+		return fsx.PhysicalPath(root)
+	})
 	return nudgeFiles(h, slices.DeleteFunc(paths, func(path string) bool {
+		if cfg == nil || len(stackctx.FileMapSkills(cfg.SkillFileMap, path)) == 0 {
+			return true
+		}
 		// ResolvedParent too, for a glob, whose parent may not exist.
-		return !fsx.Within(root, fsx.ResolvedParent(fsx.PhysicalPath(fsx.Abs(cwd, path))))
+		return !fsx.Within(root(), fsx.ResolvedParent(fsx.PhysicalPath(fsx.Abs(cwd, path))))
 	}))
 }
 

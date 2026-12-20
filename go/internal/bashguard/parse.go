@@ -245,8 +245,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 	}
 	if bin, ok := s.Cmd.(*syntax.BinaryCmd); ok && (bin.Op == syntax.AndStmt || bin.Op == syntax.OrStmt) {
 		c.stmt(src, bin.X)
-		skips := bin.Op == syntax.OrStmt
-		c.mayNotRun(skips, func() { c.stmt(src, bin.Y) })
+		c.mayNotRun(bin.Op == syntax.OrStmt, func() { c.stmt(src, bin.Y) })
 		return
 	}
 	parts := pipeline(s)
@@ -292,13 +291,13 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 // mayNotRun collects a part that may not run, and with skips, one that may
 // be skipped though nothing failed.
 func (c *collector) mayNotRun(skips bool, collect func()) {
+	conditional, skippable := c.conditional, c.skippable
 	c.conditional++
 	if skips {
 		c.skippable++
-		defer func() { c.skippable-- }()
 	}
 	collect()
-	c.conditional--
+	c.conditional, c.skippable = conditional, skippable
 }
 
 // branches is whether cmd, a compound command, decides what in it runs:

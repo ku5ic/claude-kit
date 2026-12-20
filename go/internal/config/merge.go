@@ -1,10 +1,10 @@
 package config
 
 import (
-	"os"
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -115,6 +115,5 @@ func overlayIndex(p Paths, layers []layer) int {
 // overlayIgnored is whether the overlay exists and isn't among layers, the
 // ones that apply.
 func overlayIgnored(p Paths, layers []layer) bool {
-	_, err := os.Stat(p.Overlay)
-	return err == nil && overlayIndex(p, layers) < 0
+	return fsx.IsFile(p.Overlay) && overlayIndex(p, layers) < 0
 }

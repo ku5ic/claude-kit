@@ -239,7 +239,7 @@ func (c *command) cd() {
 	// Read before the move, since the operand is relative to where it starts.
 	// One that may be skipped doesn't count as going to scratch.
 	seg := c.st.segs[c.st.at]
-	c.st.moved(c.st.segs, c.st.at, !seg.skippable && c.name == "cd" && len(c.args) == 1 && c.st.scratchDir(c.args[0]))
+	c.st.moved(!seg.skippable && c.name == "cd" && len(c.args) == 1 && c.st.scratchDir(c.args[0]))
 	switch {
 	case c.alone:
 		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.pinWords(c.args))

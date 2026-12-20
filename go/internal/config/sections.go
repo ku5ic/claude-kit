@@ -147,12 +147,12 @@ type Claims struct {
 	Only      []string `yaml:"only"`
 }
 
-// The kinds of text Claims.Only picks from, named as SizeBudgets names them.
+// The kinds of text Claims.Only picks from and SizeBudgets limits.
 const (
-	ClaimsPlan    = "plan"
-	ClaimsReport  = "report"
-	ClaimsScratch = "scratch"
-	ClaimsPost    = "post"
+	KindPlan    = "plan"
+	KindReport  = "report"
+	KindScratch = "scratch"
+	KindPost    = "post"
 )
 
 // Checks is whether a text of kind gets checked.
@@ -172,7 +172,7 @@ func (c Claims) problems() []error {
 		errs = append(errs, fmt.Errorf("claims: budget_usd is %g; 0 turns the verifier off", c.BudgetUSD))
 	}
 	for _, kind := range c.Only {
-		if !slices.Contains([]string{ClaimsPlan, ClaimsReport, ClaimsScratch, ClaimsPost}, kind) {
+		if !slices.Contains([]string{KindPlan, KindReport, KindScratch, KindPost}, kind) {
 			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is plan, report, scratch, or post", kind))
 		}
 	}
@@ -197,7 +197,7 @@ func (s SizeBudgets) problems() []error {
 	for _, b := range []struct {
 		name string
 		n    int
-	}{{"plan", s.Plan}, {"report", s.Report}, {"scratch", s.Scratch}, {"post", s.Post}} {
+	}{{KindPlan, s.Plan}, {KindReport, s.Report}, {KindScratch, s.Scratch}, {KindPost, s.Post}} {
 		if b.n < 0 {
 			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", b.name, b.n))
 		}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -19,9 +20,11 @@ func (st *state) looseWrite(op, target string) {
 	if strings.Contains(target, "/") && !strings.HasPrefix(target, "./") || !looseWriteTarget(target) {
 		return
 	}
-	loose := st.inWorktree() && !st.tracked(target)
+	var loose bool
 	if st.lost {
 		loose = !st.afterScratchCd(target)
+	} else {
+		loose = st.inWorktree() && !st.tracked(target)
 	}
 	if loose {
 		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
@@ -39,8 +42,40 @@ func (st *state) afterScratchCd(target string) bool {
 	if andChain(st.segs, m.at, st.at) {
 		return true
 	}
+	if m.from == "" {
+		return false
+	}
 	_, err := os.Lstat(filepath.Join(m.from, target))
-	return m.from != "" && err != nil
+	return err != nil
+}
+
+// move is one cd, pushd, or popd: its segment, the subshell whose directory
+// it moves, 0 for the command line's own shell, the cwd before it, where a
+// failed one leaves the shell, "" when that's lost, and whether it goes to
+// scratch.
+type move struct {
+	at, scope int
+	from      string
+	scratch   bool
+}
+
+// moved records the cd, pushd, or popd in the current segment.
+func (st *state) moved(scratch bool) {
+	m := move{at: st.at, scope: st.segs[st.at].scope(), scratch: scratch}
+	if !st.lost {
+		m.from = st.cwd
+	}
+	st.moves = append(st.moves, m)
+}
+
+// lastMove is the last move that reaches seg; ok is false for none.
+func (st *state) lastMove(seg Segment) (last move, ok bool) {
+	for _, m := range slices.Backward(st.moves) {
+		if m.scope == 0 || slices.Contains(seg.scopes, m.scope) {
+			return m, true
+		}
+	}
+	return move{}, false
 }
 
 // inWorktree is true when the tracked cwd (after any cd) is in a git work
