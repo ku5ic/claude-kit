@@ -165,7 +165,7 @@ func (s hostCall) read(where, file string) prText {
 		t.text = s.call.Heredocs[0]
 		return t
 	case file == "-" && len(s.call.Inputs) > 0:
-		file = s.call.Inputs[0]
+		file = s.call.Inputs[0].Value
 	case file == "-":
 		t.unread = unreadStdin
 		return t

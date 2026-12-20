@@ -15,10 +15,10 @@ type command struct {
 	name   string // basename, quotes removed: "rm", r''m, /bin/rm all read rm
 	args   []Word
 	redirs []Redir
-	inputs []string // < redirect sources
-	rest   string   // normalized source after the name, to the command's end
-	text   string   // name + rest: what the per-command regexes read
-	alone  bool     // the only command of its pipeline, outside a subshell
+	inputs []Word // < redirect sources
+	rest   string // normalized source after the name, to the command's end
+	text   string // name + rest: what the per-command regexes read
+	alone  bool   // the only command of its pipeline, outside a subshell
 	// assigns are the VAR=value words the command runs with: its own, and
 	// an env wrapper's before its name.
 	assigns []string
@@ -132,7 +132,7 @@ func (c *command) check() error {
 // reads blocks a credential the command reads. Any command prints what <
 // feeds it: sort < .env reads it as well as cat.
 func (c *command) reads() error {
-	if err := c.readsSensitive(c.inputs); err != nil {
+	if err := c.readsSensitive(values(c.inputs)); err != nil {
 		return err
 	}
 	if err := c.readsSensitive(c.readOperands()); err != nil {

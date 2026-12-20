@@ -174,7 +174,7 @@ func ReadTargets(cmd, home, cwd, shell string) []string {
 	var out []string
 	for w := range walk(segs, home, resolveDir(home, "/", cwd)) {
 		args := values(w.call.Words[w.i+1:])
-		for _, op := range append(readOperands(w.name, args), w.call.Inputs...) {
+		for _, op := range append(readOperands(w.name, args), values(w.call.Inputs)...) {
 			if path := resolveDir(home, w.cwd, op); fsx.IsFile(path) {
 				out = append(out, path)
 			}

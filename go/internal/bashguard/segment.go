@@ -39,7 +39,7 @@ type Call struct {
 	plainValues [][2]int
 	Words       []Word
 	Redirs      []Redir
-	Inputs      []string // < redirect sources, quotes removed
+	Inputs      []Word // < redirect sources
 	// Heredocs are the raw bodies of this command's here-documents and
 	// here-strings.
 	Heredocs []string

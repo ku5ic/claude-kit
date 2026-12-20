@@ -237,7 +237,7 @@ func (c *command) runsDownload() error {
 	if !interprets(c.name) && c.name != "source" && c.name != "." {
 		return nil
 	}
-	files := c.inputs
+	files := values(c.inputs)
 	switch script, inline := c.script(); {
 	case inline:
 		return nil
@@ -346,7 +346,7 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	start := lead(call.Words)
 	if start >= len(call.Words) {
 		// A redirect with no command still reads its input: x=$(<.env).
-		return (&command{st: st}).readsSensitive(call.Inputs)
+		return (&command{st: st}).readsSensitive(values(call.Inputs))
 	}
 	// $(echo rm) -rf ~ names its command only at runtime, as does
 	// sh <<< "$(echo rm -rf ~)" once its body is parsed.

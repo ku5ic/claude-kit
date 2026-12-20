@@ -388,7 +388,7 @@ func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr) Call
 		cl.start = int(p.Pos().Offset())
 	}
 	for _, w := range call.Args {
-		cl.Words = append(cl.Words, Word{wordValue(src, w), src[w.Pos().Offset():w.End().Offset()], int(w.End().Offset()), literal(w.Parts)})
+		cl.Words = append(cl.Words, wordOf(src, w))
 	}
 	c.embedded(&cl)
 	cl.Redirs = append(cl.Redirs, timeOutputs(cl.Words)...)
@@ -478,18 +478,18 @@ func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
 	if r.Word == nil {
 		return
 	}
-	value := wordValue(src, r.Word)
+	target := wordOf(src, r.Word)
 	switch op := r.Op.String(); {
 	case r.Op == syntax.WordHdoc: // bash <<< "rm -rf ~" runs its word
-		cl.Heredocs = append(cl.Heredocs, value)
+		cl.Heredocs = append(cl.Heredocs, target.Value)
 	case r.Op == syntax.RdrIn:
-		cl.Inputs = append(cl.Inputs, value)
+		cl.Inputs = append(cl.Inputs, target)
 	case strings.Contains(op, ">"):
 		// >&2 duplicates an fd and >&- closes one: the target is "&2" or
 		// "&-", never a file name. >& file writes file, like &>.
-		if r.Op == syntax.DplOut && fdTarget.MatchString(value) {
-			value = "&" + value
+		if r.Op == syntax.DplOut && fdTarget.MatchString(target.Value) {
+			target.Value = "&" + target.Value
 		}
-		cl.Redirs = append(cl.Redirs, Redir{op, Word{value, src[r.Word.Pos().Offset():r.Word.End().Offset()], int(r.Word.End().Offset()), literal(r.Word.Parts)}})
+		cl.Redirs = append(cl.Redirs, Redir{op, target})
 	}
 }
