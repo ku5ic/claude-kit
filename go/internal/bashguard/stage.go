@@ -44,13 +44,7 @@ func (c *command) looseCredential(args []Word, dir string) string {
 		return ""
 	}
 	dir = fsx.PhysicalPath(filepath.Clean(c.st.abs(dir)))
-	options := values(args)
-	if i := slices.Index(options, "--"); i >= 0 {
-		options = options[:i]
-	}
-	has := func(letters string, long ...string) bool {
-		return slices.ContainsFunc(options, func(a string) bool { return slices.Contains(long, a) || shortCluster(a, letters) })
-	}
+	has := optionTest(args)
 	// -u and -p take only files git tracks, and -n stages nothing.
 	if has("unp", "--update", "--dry-run", "--patch") {
 		return ""
@@ -59,16 +53,8 @@ func (c *command) looseCredential(args []Word, dir string) string {
 	if len(specs) == 0 && (len(nonOptions(values(args))) > 0 || !has("A", "--all")) {
 		return ""
 	}
-	var list []string
-	top := git.Toplevel(dir)
-	if made := c.st.madeRepo(dir); made != "" && (top == "" || !fsx.Within(made, top)) {
-		empty, remove := emptyRepo()
-		if empty == "" {
-			return ""
-		}
-		defer remove()
-		top, list = made, []string{"--git-dir=" + empty, "--work-tree=" + made}
-	}
+	top, list, done := c.st.listRoot(dir)
+	defer done()
 	if top == "" {
 		return ""
 	}
@@ -90,6 +76,35 @@ func (c *command) looseCredential(args []Word, dir string) string {
 		}
 	}
 	return ""
+}
+
+// optionTest reports whether args, up to a "--", hold one of the long
+// options or a short cluster with one of the letters.
+func optionTest(args []Word) func(letters string, long ...string) bool {
+	options := values(args)
+	if i := slices.Index(options, "--"); i >= 0 {
+		options = options[:i]
+	}
+	return func(letters string, long ...string) bool {
+		return slices.ContainsFunc(options, func(a string) bool { return slices.Contains(long, a) || shortCluster(a, letters) })
+	}
+}
+
+// listRoot is the work tree a git add in dir lists untracked files from,
+// "" where the guard can't tell, and the git options that reach it. A repo
+// a git init earlier in the command makes, outside the one git finds, is
+// listed through an empty repo, which done removes.
+func (st *state) listRoot(dir string) (top string, list []string, done func()) {
+	top = git.Toplevel(dir)
+	made := st.madeRepo(dir)
+	if made == "" || top != "" && fsx.Within(made, top) {
+		return top, nil, func() {}
+	}
+	empty, remove := emptyRepo()
+	if empty == "" {
+		return "", nil, func() {}
+	}
+	return made, []string{"--git-dir=" + empty, "--work-tree=" + made}, remove
 }
 
 // ignoredFirst is the patterns the command's earlier redirects into the
