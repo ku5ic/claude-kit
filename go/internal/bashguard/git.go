@@ -28,9 +28,14 @@ func (c *command) git() error {
 			}
 		}
 		exported, bare := c.st.setVars()
+		env := append(slices.Clone(c.assigns), exported...)
 		switch {
-		case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(append(slices.Clone(c.assigns), exported...)):
+		case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(env):
 			if err := c.block("core.hooksPath set on the command line skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
+				return err
+			}
+		case slices.ContainsFunc(env, func(a string) bool { return managerOff[a] }):
+			if err := c.block("HUSKY=0 or LEFTHOOK=0 skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
 				return err
 			}
 		case hooksOffByEnv(bare):
@@ -50,6 +55,9 @@ func (c *command) git() error {
 	}
 	return nil
 }
+
+// managerOff are the assignments that make husky or lefthook run no hook.
+var managerOff = nameSet("HUSKY=0", "LEFTHOOK=0", "LEFTHOOK=false")
 
 // hooksOff is true when git's own options, the words before its
 // subcommand, point core.hooksPath anywhere: -c core.hooksPath=x or
