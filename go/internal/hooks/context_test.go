@@ -506,6 +506,23 @@ dependency_skills:
 		})
 	}
 
+	for name, overlay := range map[string]string{
+		"doesn't merge": "scratch_days: 90\ngate_timeout: soon\n",
+		"doesn't parse": "scratch_days: 90\ntools: [rg\n",
+	} {
+		t.Run("session start prunes nothing when the overlay "+name, func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.overlay(overlay)
+			old := filepath.Join(e.claude, "scratch", "old.md")
+			testutil.Write(t, old, "")
+			testutil.Age(t, 40*24*time.Hour, old)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); err != nil {
+				t.Error("pruned at the default, whatever the overlay's scratch_days says")
+			}
+		})
+	}
 	t.Run("disabled_rules scratch-rotate keeps scratch at session start", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)

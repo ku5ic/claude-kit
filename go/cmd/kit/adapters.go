@@ -107,6 +107,10 @@ func cmdScratchRotate(e *env, args []string) int {
 			fmt.Fprintln(e.stderr, "kit:", err)
 			return 1
 		}
+		if cfg.OverlayIgnored {
+			fmt.Fprintln(e.stderr, "kit: the overlay was ignored, so its scratch_days isn't known; fix it, or give [days]")
+			return 1
+		}
 		days = cfg.ScratchDays
 	} else if n, ok := parseDays(arg, e.stderr); ok {
 		days = n

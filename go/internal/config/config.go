@@ -57,6 +57,9 @@ type Config struct {
 	PackageLookups PackageLookups `yaml:"package_lookups"`
 	ChatBundle     ChatBundle     `yaml:"chat_bundle"`
 
+	// OverlayIgnored is true when the overlay exists and none of it applies,
+	// so a value here may not be the one the user set.
+	OverlayIgnored bool `yaml:"-"`
 	// Tag is "merged" when an overlay or /config options were merged in,
 	// else "base". Caches derived from the config carry it in their file
 	// name, so deleting the overlay can't leave its derived state in use.

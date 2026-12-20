@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"slices"
 	"strings"
 
@@ -104,4 +105,16 @@ func mappingValue(m *yaml.Node, key string) *yaml.Node {
 		}
 	}
 	return nil
+}
+
+// overlayIndex is where the user's overlay is in layers, -1 when it isn't.
+func overlayIndex(p Paths, layers []layer) int {
+	return slices.IndexFunc(layers, func(l layer) bool { return l.path == p.Overlay })
+}
+
+// overlayIgnored is whether the overlay exists and isn't among layers, the
+// ones that apply.
+func overlayIgnored(p Paths, layers []layer) bool {
+	_, err := os.Stat(p.Overlay)
+	return err == nil && overlayIndex(p, layers) < 0
 }

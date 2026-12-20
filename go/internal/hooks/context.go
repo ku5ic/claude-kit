@@ -81,11 +81,12 @@ func InjectContext(h *hook.Hook) error {
 	return nil
 }
 
-// housekeeping prunes the cache, rotates scratch once a day, unless kit.yml
-// can't be read, and drops old restore points in the cwd's repo.
+// housekeeping prunes the cache, rotates scratch once a day, and drops old
+// restore points in the cwd's repo. Scratch stays while kit.yml or the
+// overlay can't be read, since its scratch_days may be longer.
 func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
 	cache.Prune(h.Paths.CacheDir(), now)
-	if cfg != nil && !h.RuleDisabled("scratch-rotate") {
+	if cfg != nil && !cfg.OverlayIgnored && !h.RuleDisabled("scratch-rotate") {
 		rotate.Daily(h.Paths, h.Home, cfg.ScratchDays, now)
 	}
 	if top := git.Toplevel(h.Payload.Cwd()); top != "" {

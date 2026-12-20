@@ -89,6 +89,18 @@ func TestScratchRotate(t *testing.T) {
 		gone(t, filepath.Join(scratch, "four.md"))
 		kept(t, filepath.Join(scratch, "two.md"))
 	})
+	t.Run("with an overlay it can't read, it asks for days", func(t *testing.T) {
+		t.Parallel()
+		k, scratch, _ := setup(t)
+		k.Overlay("scratch_days: 90\ngate_timeout: soon\n")
+		touch(t, filepath.Join(scratch, "old.md"), 40*day)
+		r := k.Run("", "scratch-rotate")
+		r.Want(t, 1)
+		r.Has(t, "scratch_days")
+		kept(t, filepath.Join(scratch, "old.md"))
+		k.Run("", "scratch-rotate", "30").Want(t, 0)
+		gone(t, filepath.Join(scratch, "old.md"))
+	})
 	t.Run("0 empties scratch whatever scratch_days says", func(t *testing.T) {
 		t.Parallel()
 		k, scratch, _ := setup(t)

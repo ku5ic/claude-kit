@@ -138,7 +138,8 @@ func EditReport(cacheDir, root string) string {
 // expiry rule for state, scratch, worktrees, restore points, and gap-fill
 // answers.
 func Older(t time.Time, days int, now time.Time) bool {
-	return now.Sub(t) > time.Duration(days)*24*time.Hour
+	// Compared in days: that many hours overflow a Duration past 106,751.
+	return now.Sub(t).Hours()/24 > float64(days)
 }
 
 // Expired is every regular file in dir Older than days.
