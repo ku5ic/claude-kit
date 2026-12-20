@@ -250,13 +250,14 @@ func (c *command) runsDownload() error {
 	return nil
 }
 
-// fetches is whether word is a process substitution, <(...) or zsh's
-// =(...), that runs a fetcher.
+// processSubstitution is whether word is one, <(...) or zsh's =(...).
+func processSubstitution(word string) bool {
+	return strings.HasPrefix(word, "<(") || strings.HasPrefix(word, "=(")
+}
+
+// fetches is whether word is a process substitution that runs a fetcher.
 func (st *state) fetches(word string) bool {
-	if !strings.HasPrefix(word, "<(") && !strings.HasPrefix(word, "=(") {
-		return false
-	}
-	return slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
+	return processSubstitution(word) && slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
 		return runsAny(seg.Calls, fetchers)
 	})
 }
@@ -346,7 +347,7 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	start := lead(call.Words)
 	if start >= len(call.Words) {
 		// A redirect with no command still reads its input: x=$(<.env).
-		return (&command{st: st}).readsSensitive(values(call.Inputs))
+		return (&command{st: st, inputs: call.Inputs}).reads()
 	}
 	// $(echo rm) -rf ~ names its command only at runtime, as does
 	// sh <<< "$(echo rm -rf ~)" once its body is parsed.

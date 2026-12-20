@@ -96,6 +96,22 @@ func SearchesSensitive(cfg *config.Config, home, root, glob string, holds bool) 
 	return root != "" && matchSensitive(cfg, home, root, holds) || namesSensitive(cfg, glob)
 }
 
+// HoldsCredential is true when path, absolute, is the directory that
+// directly holds a "~/" credential file that exists, such as ~/.aws. Home
+// itself isn't one, nor is a directory further up (~/.config): reading one
+// is seldom a reach for the credential below it.
+func HoldsCredential(cfg *config.Config, home, path string) bool {
+	path = fsx.PhysicalPath(filepath.Clean(path))
+	return slices.ContainsFunc(cfg.SensitivePaths, func(entry string) bool {
+		rest, ok := strings.CutPrefix(entry, "~/")
+		if !ok || strings.HasSuffix(rest, "/") || !strings.Contains(rest, "/") {
+			return false
+		}
+		file := filepath.Join(home, rest)
+		return homeCase(fsx.PhysicalPath(filepath.Dir(file))) == homeCase(path) && fsx.IsFile(file)
+	})
+}
+
 // SearchFindsSensitive is SearchesSensitive, but a glob that names a
 // credential file counts only when a file under root it picks out is one:
 // a Grep for *12* over docs/ reads no *.p12 when docs/ holds none. A glob

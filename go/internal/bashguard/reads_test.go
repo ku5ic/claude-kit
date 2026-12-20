@@ -1,6 +1,7 @@
 package bashguard
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -134,5 +135,87 @@ func TestWriteTargets(t *testing.T) {
 				t.Errorf("WriteTargets(%q) = %q, want %q", tc.cmd, got, tc.want)
 			}
 		})
+	}
+}
+
+// A credential is read however the command names it: a glob, a variable the
+// command set, or the folder that holds it.
+func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for _, f := range []string{".aws/credentials", ".ssh/id_rsa", ".dotfiles/gh/hosts.yml", "notes/a.txt", ".cargo/env", ".kube/x"} {
+		testutil.Put(t, k.home, f, "x\n")
+	}
+	testutil.Mkdir(t, filepath.Join(k.home, ".config"))
+	if err := os.Symlink(filepath.Join(k.home, ".dotfiles/gh"), filepath.Join(k.home, ".config/gh")); err != nil {
+		t.Fatal(err)
+	}
+	for want, cmds := range map[string][]string{
+		"block": {
+			`cat ~/.aws/*`,
+			`cat $HOME/.aws/c*`,
+			`cat "$HOME"/.aws/c*`,
+			`cat ~/.aws/{credentials,x}`,
+			`cd "$X" && cat ~/.aws/*`,
+			`sort < ~/.aws/cred*`,
+			`x=$(< ~/.aws/cred*)`,
+			`K=~/.ssh/id_rsa; cat $K`,
+			`K=~/.ssh/id_rsa; cat "$K"`,
+			`K=~/.ssh/id_rsa && cat "${K}"`,
+			`K=~/.ssh/id_rsa; sort < $K`,
+			`K="a ~/.ssh/id_rsa"; cat $K`,
+			`D=~/.aws; cat "$D/credentials"`,
+			`D=$HOME/.aws; cat $D/cred*`,
+			`for f in .env; do cat $f; done`,
+			`for d in a ~/.aws; do cat "$d/credentials"; done`,
+			`rg x ~/.aws`,
+			`rg x ~/.aws/`,
+			`rg -l x "$HOME/.aws"`,
+			`D=~/.aws; rg x $D`,
+			`rg x ~/.config/gh`,
+			`rg x ~/.dotfiles/gh`,
+			`grep -r x ~/.aws`,
+			`grep -Rn x ~/.aws`,
+			`cp -r ~/.aws /tmp/x`,
+			`cp -rt /tmp/x ~/.aws`,
+			`rsync -a ~/.aws /tmp/x`,
+			`rsync -at ~/.aws/ /tmp/x`,
+			`tar czf x.tgz ~/.aws`,
+			`tar czf x.tgz -C ~/.aws .`,
+			`zip -r /tmp/x.zip ~/.aws`,
+		},
+		"pass": {
+			`K=~/.ssh/id_rsa; cat '$K'`,
+			`K=~/.ssh/id_rsa; ls -l "$K"`,
+			`K=$(ls .env*); cat "$K"`,
+			`for f in .env; do [ -f $f ] && echo $f; done`,
+			`ls ~/.aws`,
+			`ls ~/.aws/*`,
+			`rg --files ~/.aws`,
+			`grep x ~/.aws`,
+			`cp config ~/.aws`,
+			`rsync -a config ~/.aws`,
+			`tar xzf x.tgz -C ~/.aws`,
+			`rg x ~`,
+			`rg x ~/.config`,
+			`rg x ~/.dotfiles`,
+			`rg x ~/.cargo`,
+			`rg x ~/.kube`,
+			`mv ~/.config/gh dotfiles/gh`,
+			`D=/tmp; while read l; do echo "$l"; done < <(jq -r ".x | .key" "$D/a.json")`,
+			`D=/tmp; diff <(jq -r ".x | .key" "$D/a.json") b`,
+			`for c in 'cat .env' 'cat x.pem'; do jq -n --arg c "$c" '$c'; done`,
+			`M="renew the x.pem"; gh issue create --title "$M"`,
+			`cat ~/notes/*`,
+			`cat ~/nosuch/*`,
+			`cat ~other/*`,
+			`while read l; do echo "$l"; done < <(ls *.pem)`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := k.hook("", t.TempDir(), cmd).verdict(); got != want {
+				t.Errorf("got %s want %s: %s", got, want, cmd)
+			}
+		}
 	}
 }

@@ -40,12 +40,12 @@ func zshOperator(word string) bool {
 // credential file. Where the guard knows the cwd and can expand the glob
 // itself, the files it matches now decide (cat docs/adr/*12* reads no
 // *.p12); otherwise a glob that names one blocks (cat .e*).
-func (c *command) globsSensitive(ops []string) error {
-	for _, a := range c.args {
+func (c *command) globsSensitive(words []Word) error {
+	for _, a := range words {
 		// The parser keeps no record of which bytes were quoted, so a quoted
 		// operator counts too (g/".e"#nv quotes only part of the word).
 		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(a.Value)
-		if !glob || !slices.Contains(ops, a.Value) {
+		if !glob {
 			continue
 		}
 		hits, ok := c.st.expandGlob(a.Value)
@@ -61,18 +61,26 @@ func (c *command) globsSensitive(ops []string) error {
 	return nil
 }
 
+// knowsDir is whether the guard can list the directory path starts from:
+// it's absolute, or the tracked cwd is sure and a directory.
+func (st *state) knowsDir(path string) bool {
+	return filepath.IsAbs(path) || !st.lost && fsx.IsDir(st.cwd)
+}
+
 // expandGlob is every file glob could match from the cwd, whatever the
 // shell's options: names compare in any case and dotfiles count, so
 // nocaseglob, CASE_GLOB, and dotglob can only shrink what the shell
-// expands. A name holding a zsh extendedglob operator (# ^ ~, which a
+// expands. A leading ~/ or $HOME/ is the home directory. A name holding a zsh extendedglob operator (# ^ ~, which a
 // .zshrc can turn on) counts as *, any file in its directory, since the
 // guard doesn't read them. ok is false when the guard can't do that: the
-// cwd is lost or isn't a directory it can read (cd "$X"), the glob starts
-// at ~ or holds an expansion, a zsh ** or qualifier, too many {a,b}, a
+// cwd a relative glob starts from is lost or isn't a directory it can read
+// (cd "$X"), the glob starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too many {a,b}, a
 // bracket, whose classes differ between shells ([!x], [[:alpha:]]), or a
 // wildcard or extendedglob operator before its last "/".
 func (st *state) expandGlob(glob string) (hits []string, ok bool) {
-	if st.lost || !fsx.IsDir(st.cwd) || strings.HasPrefix(glob, "~") || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
+	otherHome := strings.HasPrefix(glob, "~") && !strings.HasPrefix(glob, "~/")
+	glob = st.expand(glob)
+	if otherHome || !st.knowsDir(glob) || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
 		return nil, false
 	}
 	alts, ok := guard.Braces(glob)
@@ -206,6 +214,54 @@ func (spec patternFlag) inCluster(v string) (value string, isFile, found bool) {
 		}
 	}
 	return "", false, false
+}
+
+// naming is each of words whose value is in ops, and what it names once the
+// variables in it that the command set are read. A process substitution
+// names no file, and its commands are checked on their own.
+func (c *command) naming(words []Word, ops []string) []Word {
+	var out []Word
+	for _, w := range words {
+		if !slices.Contains(ops, w.Value) || processSubstitution(w.Value) {
+			continue
+		}
+		out = append(out, w)
+		for _, v := range c.st.refValues(c.st.segs[c.st.at], w) {
+			out = append(out, Word{Value: v, Raw: v, literal: strings.HasPrefix(w.Raw, `"`)})
+		}
+	}
+	return out
+}
+
+// treeOperands are the operands command c reads whole when they name a
+// directory: what a recursive search or copy takes in, an archive's files,
+// and the directory -C gives tar. rg --files prints only names.
+func (c *command) treeOperands() []string {
+	args := c.values()
+	switch c.name {
+	case "rg":
+		if slices.Contains(args, "--files") {
+			return nil
+		}
+		return c.readOperands()
+	case "grep":
+		if slices.ContainsFunc(args, func(v string) bool { return shortCluster(v, "rR") || strings.HasSuffix(v, "recursive") }) {
+			return c.readOperands()
+		}
+	case "cp":
+		return sources(args)
+	case "rsync":
+		if ops, _, _, _ := rsyncArgs(c.args); len(ops) > 1 {
+			return values(ops[:len(ops)-1])
+		}
+	case "tar":
+		if creates(args) {
+			return nonOptions(args)
+		}
+	case "zip":
+		return nonOptions(args)
+	}
+	return nil
 }
 
 func (c *command) readOperands() []string { return readOperands(c.name, c.values()) }

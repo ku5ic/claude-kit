@@ -27,7 +27,7 @@ func TestGuardBashParsing(t *testing.T) {
 			`R=ls; repeat 2 { $R -rf ~; R=rm }`:        "block",
 			`R=ls; repeat 2 do $R -rf ~; R=rm; done`:   "block",
 			`for R (rm) $R -rf ~`:                      "block",
-			`for f (.env) cat $f`:                      "ask",
+			`for f (.env) cat $f`:                      "block",
 			`for a b (rm -rf) $a $b ~`:                 "block",
 			`for a b in rm -rf; do echo $a $b; done`:   "ask",
 			`() { "$@" } rm -rf ~`:                     "ask",

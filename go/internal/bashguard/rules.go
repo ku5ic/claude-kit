@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
@@ -132,13 +133,23 @@ func (c *command) check() error {
 // reads blocks a credential the command reads. Any command prints what <
 // feeds it: sort < .env reads it as well as cat.
 func (c *command) reads() error {
-	if err := c.readsSensitive(values(c.inputs)); err != nil {
+	ops := c.readOperands()
+	if err := c.readsSensitive(ops); err != nil {
 		return err
 	}
-	if err := c.readsSensitive(c.readOperands()); err != nil {
+	named := append(c.naming(c.inputs, values(c.inputs)), c.naming(c.args, ops)...)
+	if err := c.readsSensitive(values(named)); err != nil {
 		return err
 	}
-	return c.globsSensitive(c.readOperands())
+	if err := c.globsSensitive(named); err != nil {
+		return err
+	}
+	for _, w := range c.naming(c.args, c.treeOperands()) {
+		if guard.HoldsCredential(c.st.cfg, c.st.home, c.st.abs(w.Value)) {
+			return c.block(guard.ReadBlock, "sensitive-read")
+		}
+	}
+	return nil
 }
 
 // destructive blocks each destructive pattern the command matches; a find
