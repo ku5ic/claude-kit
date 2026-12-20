@@ -16,7 +16,7 @@ import (
 // anywhere cwd passed through. A check that passes a path by where it
 // lands reads cwd only while lost is false. lostIn is the subshell a cd
 // moved, which the walk doesn't follow: the cwd is lost until it ends, then
-// lostBefore again. moves are the cds so far, for toScratch.
+// lostBefore again. moves are the cds so far, for lastMove.
 type dirs struct {
 	home, cwd, prev string
 	maybe           []int
@@ -26,32 +26,36 @@ type dirs struct {
 	moves           []move
 }
 
-// move is one cd, pushd, or popd: the subshell whose directory it moves, 0
-// for the command line's own shell, and whether it goes to scratch.
+// move is one cd, pushd, or popd: its segment, the subshell whose directory
+// it moves, 0 for the command line's own shell, the cwd before it, where a
+// failed one leaves the shell, "" when that's lost, and whether it goes to
+// scratch.
 type move struct {
-	scope   int
-	scratch bool
+	at, scope int
+	from      string
+	scratch   bool
 }
 
-// moved records a cd, pushd, or popd in seg.
-func (d *dirs) moved(seg Segment, scratch bool) {
-	scope := 0
-	if len(seg.scopes) > 0 {
-		scope = seg.scopes[len(seg.scopes)-1]
+// moved records the cd, pushd, or popd in segment at of segs.
+func (d *dirs) moved(segs []Segment, at int, scratch bool) {
+	m := move{at: at, scratch: scratch}
+	if !d.lost {
+		m.from = d.cwd
 	}
-	d.moves = append(d.moves, move{scope, scratch})
+	if scopes := segs[at].scopes; len(scopes) > 0 {
+		m.scope = scopes[len(scopes)-1]
+	}
+	d.moves = append(d.moves, m)
 }
 
-// toScratch is whether the last move that reaches seg went to scratch, as
-// if it ran and worked. While lost is true that's a guess, so only a check
-// whose worst case is a stray file reads it.
-func (d *dirs) toScratch(seg Segment) bool {
+// lastMove is the last move that reaches seg; ok is false for none.
+func (d *dirs) lastMove(seg Segment) (m move, ok bool) {
 	for _, m := range slices.Backward(d.moves) {
 		if m.scope == 0 || slices.Contains(seg.scopes, m.scope) {
-			return m.scratch
+			return m, true
 		}
 	}
-	return false
+	return move{}, false
 }
 
 // enter readies d for segment j of segs: one past the subshell a cd moved

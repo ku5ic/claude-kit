@@ -73,6 +73,9 @@ type Segment struct {
 	// conditional is a pipeline that may not run: on the right of && or
 	// ||, or inside a compound command.
 	conditional bool
+	// skippable is a pipeline that may not run though nothing before it
+	// failed: on the right of ||, or inside a compound but ( ) and { }.
+	skippable bool
 	// loop is the outermost for, while, until, or repeat loop holding the
 	// pipeline, 0 for none: its body reruns, so an assignment anywhere in
 	// it may be in effect.

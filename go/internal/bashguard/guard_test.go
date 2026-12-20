@@ -276,6 +276,8 @@ func TestGuardBash(t *testing.T) {
 		k := newSandbox(t)
 		repo := guardBashRepo(k, k.home, "feat")
 		testutil.Mkdir(t, filepath.Join(repo, ".claude/scratch"))
+		testutil.Mkdir(t, filepath.Join(repo, "docs"))
+		testutil.Touch(t, filepath.Join(repo, "mine.txt"))
 		for _, c := range []struct {
 			cmd, has string
 		}{
@@ -299,6 +301,14 @@ func TestGuardBash(t *testing.T) {
 			{`cd .claude/scratch/new; pushd docs; echo x > out.txt`, `out.txt`},
 			{`cd .claude/scratch/new; cd -; echo x > out.txt`, `out.txt`},
 			{`cd .claude/scratch/new; cd ~/repo-feat; echo x > out.txt`, `out.txt`},
+			// A failed cd would leave the write on a file that's there.
+			{`cd .claude/scratch/new; echo x > mine.txt`, `mine.txt`},
+			{`(cd .claude/scratch/new; echo x | tee ./mine.txt)`, `mine.txt`},
+			{`(cd docs; (cd ~/repo-feat/.claude/scratch; echo x > a.log))`, `a.log`},
+			// The cd to scratch may never run.
+			{`if false; then cd .claude/scratch; fi; echo x > out.txt`, `out.txt`},
+			{`f() { cd .claude/scratch; }; echo x > out.txt`, `out.txt`},
+			{`cd docs || cd .claude/scratch; echo x > out.txt`, `out.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -314,7 +324,9 @@ func TestGuardBash(t *testing.T) {
 			`S=.claude/scratch/p; (cd $S && git diff > p.diff)`,
 			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
 			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
-			`(cd docs; (cd ~/repo-feat/.claude/scratch && echo x > a.log))`,
+			`mkdir -p .claude/scratch/new && cd .claude/scratch/new; node a > out.txt`,
+			// The write runs only once the cd worked.
+			`(cd .claude/scratch/new && node a > mine.txt)`,
 		} {
 			r := guardIn(k, repo, cmd)
 			r.Want(t, 0)

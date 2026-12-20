@@ -5,6 +5,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/project"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -13,18 +14,33 @@ import (
 // looseWrite asks before a write (op is > or tee) that lands loose in the
 // current directory, unless git tracks the target: that file is the
 // project's already. Where the shell may be elsewhere, it asks unless the
-// last cd went to scratch: if that cd failed, the cost is one stray file.
+// write lands in scratch (afterScratchCd).
 func (st *state) looseWrite(op, target string) {
 	if strings.Contains(target, "/") && !strings.HasPrefix(target, "./") || !looseWriteTarget(target) {
 		return
 	}
 	loose := st.inWorktree() && !st.tracked(target)
 	if st.lost {
-		loose = !st.toScratch(st.segs[st.at])
+		loose = !st.afterScratchCd(target)
 	}
 	if loose {
 		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
 	}
+}
+
+// afterScratchCd is whether a write to target follows a cd to scratch and,
+// should that cd fail, adds at most a stray file: it's skipped then, or no
+// file is there to overwrite.
+func (st *state) afterScratchCd(target string) bool {
+	m, ok := st.lastMove(st.segs[st.at])
+	if !ok || !m.scratch {
+		return false
+	}
+	if andChain(st.segs, m.at, st.at) {
+		return true
+	}
+	_, err := os.Lstat(filepath.Join(m.from, target))
+	return m.from != "" && err != nil
 }
 
 // inWorktree is true when the tracked cwd (after any cd) is in a git work
