@@ -112,4 +112,4 @@ jobs:
               printf '\n**Full Changelog**: https://github.com/%s/compare/%s...v%s\n' "$GITHUB_REPOSITORY" "$prev" "$VERSION"
             fi
           } >"$notes"
-          gh release create "v$VERSION" --target "$GITHUB_SHA" --notes-file "$notes" bin/kit-"$VERSION"-* bin/kit-chat-"$VERSION".zip
+          gh release create "v$VERSION" --title "v$VERSION" --target "$GITHUB_SHA" --notes-file "$notes" bin/kit-"$VERSION"-* bin/kit-chat-"$VERSION".zip
