@@ -15,11 +15,11 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://www.ruby-lang.org/en/downloads/releases/, https://www.ruby-lang.org/en/downloads/branches/, and https://www.ruby-lang.org/en/news/
+Checked: 2026-12-20 against https://www.ruby-lang.org/en/downloads/releases/, https://www.ruby-lang.org/en/downloads/branches/, and https://www.ruby-lang.org/en/news/
 
 - 4.0 (4.0.0 on 2025-12-25, 4.0.10 current on 2026-11-18): `Set` and `Pathname` in core, leading-operator line continuation, `Ractor::Port`, more default gems made bundled. 4.0 and 3.4 (3.4.13) are in normal maintenance, 3.3 (3.3.14) in legacy maintenance with end of life expected 2027-03-31, and 3.2 reached end of life on 2026-04-01. 4.0.10, 3.4.13, and 3.3.14 fix the Regexp and String case-conversion vulnerabilities of 2026-11-18.
 - 3.4 (2024-12-25): `it`, Prism by default, chilled string literals, new error-message quoting.
-- 4.1.0-preview1 (2026-10-12) is not released. Its NEWS removes `ObjectSpace._id2ref`, deprecates `ruby2_keywords` for removal in 4.4, freezes `Regexp` instances and `Symbol#to_s` results, and makes prism a bundled gem.
+- 4.1.0 is not released; preview2 shipped 2026-12-08. Its NEWS makes `Class.allocate` raise, removes `Socket.gethostbyname` and `ObjectSpace._id2ref`, deprecates `ruby2_keywords` for removal in 4.4, freezes `Regexp` instances and `Symbol#to_s` results, and makes prism a bundled gem.
 
 ### Claims
 

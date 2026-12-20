@@ -5,7 +5,7 @@ description: TypeScript patterns for strictness, any vs unknown, satisfies, unio
 
 # TypeScript patterns
 
-Default assumption: TypeScript 7.0 with `strict` on, per the TypeScript release notes.
+Default assumption: TypeScript 7.1 with `strict` on, per the TypeScript release notes.
 
 A row applies when the `typescript` version in the project's `package.json` and lockfile is at least its version.
 

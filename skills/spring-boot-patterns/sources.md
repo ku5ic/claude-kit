@@ -13,11 +13,11 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
+Checked: 2026-12-20 against https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
 
-- 4.2.0 (2026-11-19): Framework 7.1, Security 7.2. `RestTemplate` and `TestRestTemplate` support deprecated; forwarded-header and GraphQL defaults changed. OSS support to 2027-12-31.
-- 4.1.0 (2026-06-10): Framework 7.0. LiveReload and Derby deprecated. OSS support to 2027-07-31.
-- 4.0.0 (2025-11-20): Framework 7.0, Security 7.0, Jackson 3, split starters. OSS support to 2026-12-31.
+- 4.2.0 (2026-11-19, latest 4.2.1 on 2026-12-18): Framework 7.1, Security 7.2. `RestTemplate` and `TestRestTemplate` support deprecated; forwarded-header and GraphQL defaults changed. OSS support to 2027-12-31.
+- 4.1.0 (2026-06-10, latest 4.1.4 on 2026-12-18): Framework 7.0. LiveReload and Derby deprecated. OSS support to 2027-07-31.
+- 4.0.0 (2025-11-20, latest 4.0.11 on 2026-12-18): Framework 7.0, Security 7.0, Jackson 3, split starters. OSS support to 2026-12-31.
 - 3.5's OSS support ended 2026-06-30. 4.3 isn't out.
 
 ### Claims
@@ -29,6 +29,8 @@ Checked: 2026-12-02 against https://github.com/spring-projects/spring-boot/wiki/
 
 ### Claims
 
+- Boot 4.2.1, 4.1.4, 4.0.11: https://github.com/spring-projects/spring-boot/releases/tag/v4.2.1, https://github.com/spring-projects/spring-boot/releases/tag/v4.1.4, https://github.com/spring-projects/spring-boot/releases/tag/v4.0.11, https://spring.io/security/cve-2026-123896, https://spring.io/security/cve-2026-59402, https://spring.io/security/cve-2026-59421
+- Framework 7.1.1: https://github.com/spring-projects/spring-framework/releases/tag/v7.1.1, https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes
 - Boot 4.2 rows: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.2-Release-Notes
 - Framework 7.1 row: https://github.com/spring-projects/spring-framework/wiki/Spring-Framework-7.1-Release-Notes and https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-data-binding.html
 - Boot 4.1 rows: https://github.com/spring-projects/spring-boot/wiki/Spring-Boot-4.1-Release-Notes

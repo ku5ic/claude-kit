@@ -2,12 +2,18 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| 5.62 | Legacy mode is deprecated, and the compiler warns about deprecated syntax in both modes, `{@const}` in runes mode included | Move each component to runes, with `npx sv migrate svelte-5` for the first pass |
+| 5.62 | `use:` actions are deprecated | `{@attach}`, with `fromAction` around an action from a library |
+| 5.62 | `class:` directives are deprecated | The `class` attribute with an object or array: `class={{ active }}` |
+| 5.62 | `{#await}` blocks are deprecated where `experimental.async` is on | `await` in the component, under a `<svelte:boundary>` with a `pending` snippet |
+| 5.62 | `SvelteComponent`, `compatibility.componentApi`, `EventDispatcher`, and `hydrate`'s `events` option are deprecated | The `Component` type, `mount`, and callback props |
+| 5.60.1 | `{@debug}` is deprecated | `$inspect` |
 | 5.58.1 | In experimental async mode, `getAbortSignal()` must be called before an `await` | Call it at the top of the function |
 | 5.56 | Declarations are allowed in the template, as `{const}` | `{const x = ...}` in place of `{@const}`; `svelte/no-at-const-tags`, off by default, reports the old form |
 | 5.53 | Error boundaries work on the server | Expect `<svelte:boundary>` to catch server rendering errors too |
 | 5.41 | `$state.eager` shows an update at once, for feedback on user action | Use it sparingly, only for that feedback |
 | 5.36 | `await` works in components, behind `experimental.async`; the API may break outside a major, and the flag goes in Svelte 6 | Keep it out of production code until the flag is gone |
-| 5.29 | Attachments, `{@attach}`, are fully reactive, and `fromAction` (5.32) wraps an existing action | `{@attach}` in place of `use:` for new code |
+| 5.29 | Attachments, `{@attach}`, are fully reactive, and `fromAction` (5.32) wraps an existing action | `{@attach}` in place of `use:` |
 | 5.25 | A `$derived` not declared `const` can be reassigned, for optimistic updates; before 5.25 deriveds were read-only | Reassign the derived in place of a `$state` copy kept in sync |
 | 5.20 | `$props.id()` gives an id unique to the component instance | It for form and ARIA ids within a component |
 | 5.14 | `$inspect.trace()` logs which state made an effect or derived re-run | It in place of `console.log` in the effect |

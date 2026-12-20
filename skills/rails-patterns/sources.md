@@ -15,7 +15,7 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://rubygems.org/gems/rails and https://rubyonrails.org/maintenance
+Checked: 2026-12-20 against https://rubygems.org/gems/rails and https://rubyonrails.org/maintenance
 
 - 8.1 (8.1.0 on 2025-10-22, 8.1.4.1 current on 2026-11-04): Job Continuations, the Event Reporter, `bin/ci`, sorted `schema.rb` columns, order-dependent finders deprecated. The maintenance page lists 8.1 with bug fixes until 2026-10-10 and security fixes until 2027-10-10, and 8.0 until 2026-05-07 and 2026-11-07. 8.0.5.2 shipped on 2026-11-04 and 7.2.4 on 2026-09-24, though 7.2 isn't on the page.
 - 8.0 (2024-11-07): `params.expect`, Solid Queue, Cache, and Cable, Propshaft, the authentication generator, keyword `enum` removed.

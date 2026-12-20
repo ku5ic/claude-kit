@@ -21,7 +21,7 @@ OWASP-X below is `https://cheatsheetseries.owasp.org/cheatsheets/X_Cheat_Sheet.h
 
 ### Version notes
 
-Checked: 2026-12-02 against https://top10.owasp.org/2025, https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release, https://www.w3.org/TR/CSP3/, and the tool release pages in tooling.md's Claims
+Checked: 2026-12-20 against https://top10.owasp.org/2025, https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release, https://www.w3.org/TR/CSP3/, and the tool release pages in tooling.md's Claims
 
 - OWASP Top 10 2025 current; ASVS 5.0.0 (2025-05-30); CSP Level 3 still a W3C Working Draft. SLSA 1.2 current, with a Source track.
 - 2026-12-02: rewritten to the pattern skill standard and made language and framework agnostic. `frontend.md`, `backend-django.md`, `backend-node.md`, `dependencies.md`, and `secrets.md` went into the four standard files, each framework entry rewritten as a generic rule; the severity rubric moved to practices.md as a kit choice. Corrected: session cookies prefer `SameSite=Strict`, RFC 9110's safe methods include TRACE, OSV lists no Ruby advisory database, push protection is off by default for repositories, rotation follows risk rather than a 90-day calendar, and npm 12 blocks install scripts. Cut: the N+1 half of the Django query entry, which django-patterns `reference/practices.md` holds; the Django 6.0 CSP middleware specifics, which are now the generic built-in-protection practice.
@@ -37,6 +37,8 @@ Checked: 2026-12-02 against https://top10.owasp.org/2025, https://github.com/OWA
 
 ### Claims
 
+- CodeQL CLI 2.27.7: https://github.com/github/codeql-cli-binaries/releases/tag/v2.27.7
+- OSV-Scanner 2.8.0: https://github.com/google/osv-scanner/releases/tag/v2.8.0
 - npm 12.0.0 install scripts blocked: https://github.com/npm/cli/releases/tag/v12.0.0
 - Top 10 2025 A03, SSRF into A01, A10 new: https://top10.owasp.org/2025/0x00_2025-Introduction
 - ASVS 5.0: https://github.com/OWASP/ASVS/releases/tag/v5.0.0_release
@@ -108,8 +110,8 @@ Checked: 2026-12-02 against https://top10.owasp.org/2025, https://github.com/OWA
 ### Claims
 
 - gitleaks 8.30.1 (2026-03-21), security patches only, the pre-commit hook, default rules and allowlist: https://github.com/gitleaks/gitleaks, https://github.com/gitleaks/gitleaks/blob/master/.pre-commit-hooks.yaml, https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml; the action: https://github.com/gitleaks/gitleaks-action
-- trufflehog 3.100.1 (2026-11-23), `--results`, `--fail` exit 183: https://github.com/trufflesecurity/trufflehog
-- OSV-Scanner 2.7.1 (2026-11-09), `-r`, exit codes: https://google.github.io/osv-scanner/usage/scan-source, https://google.github.io/osv-scanner/output/
-- Semgrep 1.187.0 (2026-11-24), `--error`: https://docs.semgrep.dev/customize-semgrep-ce
-- CodeQL 2.27.6 (2026-11-24), the suites: https://docs.github.com/en/code-security/code-scanning/managing-your-code-scanning-configuration/codeql-query-suites
-- pip-audit 2.10.1: https://github.com/pypa/pip-audit; bundler-audit 0.9.3: https://rubygems.org/gems/bundler-audit; govulncheck 1.10.0: https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck; npm audit: https://docs.npmjs.com/cli/v12/commands/npm-audit; cargo-audit: https://github.com/rustsec/rustsec/blob/main/cargo-audit/README.md
+- trufflehog 3.100.2 (2026-12-17), `--results`, `--fail` exit 183: https://github.com/trufflesecurity/trufflehog
+- OSV-Scanner 2.8.0 (2026-12-17), `-r`, exit codes: https://google.github.io/osv-scanner/usage/scan-source, https://google.github.io/osv-scanner/output/
+- Semgrep 1.190.0 (2026-12-17), `--error`: https://docs.semgrep.dev/customize-semgrep-ce
+- CodeQL 2.27.7 (2026-12-14), the suites: https://docs.github.com/en/code-security/code-scanning/managing-your-code-scanning-configuration/codeql-query-suites
+- pip-audit 2.10.1: https://github.com/pypa/pip-audit; bundler-audit 0.9.3: https://rubygems.org/gems/bundler-audit; govulncheck 1.11.0: https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck; npm audit: https://docs.npmjs.com/cli/v12/commands/npm-audit; cargo-audit: https://github.com/rustsec/rustsec/blob/main/cargo-audit/README.md

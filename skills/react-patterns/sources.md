@@ -14,9 +14,9 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://react.dev/versions, https://registry.npmjs.org/react, https://github.com/facebook/react/blob/main/CHANGELOG.md, and the posts at https://react.dev/blog/2026/09/09/react-19-3, https://react.dev/blog/2025/10/01/react-19-2, https://react.dev/blog/2024/12/05/react-19
+Checked: 2026-12-20 against https://react.dev/versions, https://registry.npmjs.org/react, https://github.com/facebook/react/blob/main/CHANGELOG.md, and the posts at https://react.dev/blog/2026/09/09/react-19-3, https://react.dev/blog/2025/10/01/react-19-2, https://react.dev/blog/2024/12/05/react-19
 
-- 19.3 (2026-09-09, latest 19.3.1 on 2026-10-14): `<ViewTransition>` and Fragment refs stable, `browser()`, Trusted Types, Strict Mode Effects during hydration. 19.2.x, 19.1.x, and 19.0.x take security backports.
+- 19.3 (2026-09-09, latest 19.3.1 on 2026-10-14): `<ViewTransition>` and Fragment refs stable, `browser()`, Trusted Types, Strict Mode Effects during hydration. 19.2.x, 19.1.x, and 19.0.x take security backports, the latest for CVE-2026-126187 on 2026-10-14.
 - 19.2 (2025-10-01): `<Activity>`, `useEffectEvent`, `cacheSignal`, partial pre-rendering; eslint-plugin-react-hooks 6 with flat config.
 - 19.0 (2024-12-05): Actions, `use`, `useActionState`, `useFormStatus`, `useOptimistic`; the legacy APIs removed. React Compiler 1.0 followed on 2025-10-07.
 
@@ -31,7 +31,7 @@ Checked: 2026-12-02 against https://react.dev/versions, https://registry.npmjs.o
 
 - 19.3 Strict Mode Effects during hydration: https://react.dev/blog/2026/09/09/react-19-3
 - 19.2 `useEffectEvent` and `<Activity>`: https://react.dev/blog/2025/10/01/react-19-2, https://react.dev/reference/react/useEffectEvent, https://react.dev/reference/react/Activity
-- RSC security fixes: https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components, https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components
+- RSC security fixes: https://github.com/facebook/react/security/advisories/GHSA-xqc2-xf4c-x3h3, https://github.com/facebook/react/security/advisories/GHSA-h3gv-c5rc-p453, https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components, https://react.dev/blog/2025/12/11/denial-of-service-and-source-code-exposure-in-react-server-components
 - 19.0 removals, replacements, `act`, `react-test-renderer`, types: https://react.dev/blog/2024/04/25/react-19-upgrade-guide
 - 19.0 `ref` as a prop, ref cleanup, `<Context>` provider, error reporting, `useActionState`, the 19-only APIs: https://react.dev/blog/2024/12/05/react-19, https://github.com/facebook/react/blob/main/CHANGELOG.md
 - 18.3 warnings: https://github.com/facebook/react/blob/main/CHANGELOG.md

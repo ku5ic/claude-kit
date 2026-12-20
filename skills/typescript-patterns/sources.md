@@ -14,21 +14,22 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://registry.npmjs.org/-/package/typescript/dist-tags and the announcements at https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-5-9/
+Checked: 2026-12-20 against https://registry.npmjs.org/-/package/typescript/dist-tags and the announcements at https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/, https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-5-9/
 
-- 7.0 (2026-07-08, latest 7.0.2; 7.1 in beta since 2026-10-20): the native Go compiler. The options 6.0 deprecated are errors, `stableTypeOrdering` is always on, `rootDir` defaults to `./`, and there's no programmatic API yet. 6.0 was the last JavaScript-based release.
+- 7.1 (7.1.2 on 2026-12-17): the programmatic API, content mappers, stricter distributive conditional types, `es2026`. No deprecation or removal.
+- 7.0 (2026-07-08, last 7.0.2): the native Go compiler. The options 6.0 deprecated are errors, `stableTypeOrdering` is always on, `rootDir` defaults to `./`, and there's no programmatic API yet. 6.0 was the last JavaScript-based release.
 - 6.0 (2026-03-23): `strict`, `module`, `target`, `noUncheckedSideEffectImports`, `libReplacement`, `rootDir`, and `types` defaults changed; `outFile`, `classic`, and the AMD-era `module` values removed.
-- 5.9 (2025-08-01): `module: node20`, minimal `tsc --init`, `ArrayBuffer` no longer a supertype of typed arrays.
 
 ### Claims
 
-- 7.0.2 latest, 7.1.0-beta: https://registry.npmjs.org/-/package/typescript/dist-tags
+- 7.1.2 latest: https://registry.npmjs.org/-/package/typescript/dist-tags
 - Row gating by the installed version: kit choice, 909e23e9
 
 ## reference/upgrades.md
 
 ### Claims
 
+- 7.1 rows: https://devblogs.microsoft.com/typescript/announcing-typescript-7-1/
 - 7.0 rows (native port, rejected options, `stableTypeOrdering`, `rootDir`, no API, `tsc6`, template checking, JSDoc changes, command-line files): https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-7-0-rc/, https://github.com/microsoft/typescript-go/blob/main/CHANGES.md
 - 6.0 rows (defaults, removals, deprecations, `ignoreDeprecations`, interop always on, `module` keyword, `assert`): https://devblogs.microsoft.com/typescript/announcing-typescript-6-0/, https://devblogs.microsoft.com/typescript/announcing-typescript-6-0-rc/. Inherited properties and default imports: https://www.typescriptlang.org/tsconfig#esModuleInterop
 - 5.9 rows: https://devblogs.microsoft.com/typescript/announcing-typescript-5-9/
@@ -111,7 +112,7 @@ Checked: 2026-12-02 against https://registry.npmjs.org/-/package/typescript/dist
 
 ### Claims
 
-- `tsc` 7.0.2 and the `strict` family: https://registry.npmjs.org/typescript/latest, https://www.typescriptlang.org/tsconfig#strict
-- typescript-eslint 8.74.0, its configs and peer range: https://registry.npmjs.org/typescript-eslint/latest, https://typescript-eslint.io/users/configs/, https://typescript-eslint.io/users/dependency-versions/, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.74.0/packages/eslint-plugin/src/configs/flat/strict-type-checked.ts
-- ESLint 10.16.0 and `no-fallthrough`: https://registry.npmjs.org/eslint/latest, https://raw.githubusercontent.com/eslint/eslint/main/packages/js/src/configs/eslint-recommended.js
-- madge 8.0.0, dependency-cruiser 18.9.0: https://registry.npmjs.org/madge/latest, https://registry.npmjs.org/dependency-cruiser/latest
+- `tsc` 7.1.2 and the `strict` family: https://registry.npmjs.org/typescript/latest, https://www.typescriptlang.org/tsconfig#strict
+- typescript-eslint 8.76.0, its configs and peer range: https://registry.npmjs.org/typescript-eslint/latest, https://typescript-eslint.io/users/configs/, https://typescript-eslint.io/users/dependency-versions/, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.74.0/packages/eslint-plugin/src/configs/flat/strict-type-checked.ts
+- ESLint 10.17.0 and `no-fallthrough`: https://registry.npmjs.org/eslint/latest, https://raw.githubusercontent.com/eslint/eslint/main/packages/js/src/configs/eslint-recommended.js
+- madge 8.0.0, dependency-cruiser 18.9.1: https://registry.npmjs.org/madge/latest, https://registry.npmjs.org/dependency-cruiser/latest

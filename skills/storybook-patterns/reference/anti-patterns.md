@@ -26,7 +26,7 @@ Enforced by: `eslint-plugin-storybook` `no-stories-of`, off in `recommended`, on
 
 `failure`. Every `userEvent` call and every `expect` in a `play` function is awaited, so it's logged and debuggable in the Interactions panel.
 
-Enforced by: `eslint-plugin-storybook` `await-interactions`, on in `recommended`; at 10.6.9 it recognizes imports from `@storybook/test`, not `storybook/test`.
+Enforced by: `eslint-plugin-storybook` `await-interactions`, on in `recommended`. Before 11 it recognizes imports from `@storybook/test`, not `storybook/test`.
 
 ## `canvas.getByTestId('submit')` first
 

@@ -3,6 +3,13 @@
 | Since | Change | Do instead |
 | --- | --- | --- |
 | 11.0 | Node 22.12 and TypeScript 5.9 or later; `@storybook/test-runner` is unsupported | Upgrade Node and TypeScript first; `@storybook/addon-vitest` with Vitest 4 |
+| 11.0 | Minimums: Vite 6.3, webpack 5.101, React 18, Next.js 15, Angular 21, SvelteKit 3, and Vitest 4 for the Vitest addon. Yarn PnP and Create React App support is removed | Upgrade the framework and bundler first |
+| 11.0 | `argTypes` is removed from the story context, so reading `context.argTypes` throws | Read `args`, or pass what the decorator needs as a parameter |
+| 11.0 | `parameters.options.storySort` in the preview is no longer read | `storySorts` in `.storybook/main.*` |
+| 11.0 | `parameters.viewport.defaultViewport` is removed | `globals.viewport` on a meta or story, `initialGlobals` in the preview |
+| 11.0 | `storybook/test` is based on Vitest 5, so a mock called with `new` needs a `function` or `class` implementation | `fn(function () { ... })`, never an arrow function |
+| 11.0 | `storybook dev` blocks embedding from any origin but `localhost` and `127.0.0.1`, a LAN address or tunnel included | Embed a built Storybook; don't leave `security.insecureRemoteIframeEmbed` or `security.insecureIframeMessaging` on |
+| 11.0 | `@storybook/nextjs`, the webpack framework, is deprecated and goes in 12 | `@storybook/nextjs-vite` |
 | 11.0 | `ExternalDocs`, `ExternalDocsContainer`, and `parameters.componentSubtitle` are removed | `parameters.docs.subtitle` |
 | 11.0 | The Docs code panel is on by default with `@storybook/addon-docs`, and `storybook dev` no longer opens a browser | `parameters.docs.codePanel: false` to opt out; `--open` |
 | 10.6 | `@storybook/csf-plugin` is removed, and `vue-docgen-api` is deprecated | Drop the plugin; `vue-component-meta` for Vue docgen |
