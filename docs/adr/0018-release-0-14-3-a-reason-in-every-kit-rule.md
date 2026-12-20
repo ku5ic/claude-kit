@@ -1,0 +1,31 @@
+# 18. Release 0.14.3: a reason in every kit rule
+
+Date: 2026-12-20
+
+## Status
+
+Accepted
+
+Amends [9. Release 0.10: the engineer in the loop, the rules as a gated skill, a visible claim checker](0009-release-0-10-the-engineer-in-the-loop-the-rules-as-a-gated-skill-a-visible-claim-checker.md)
+
+## Context
+
+Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, each named where it's used, and the files they change.
+
+- ADR 9 made each rule one line, a condition then an action, and kept its reasoning in `docs/rules.md`, which the model never loads. By a text search on 2026-12-20, 9 of the 207 rules in `skills/kit-rules/reference/` gave a reason.
+- The Claude Code post "Rethinking Claude Code best practices" (claude.dev, 2026-12-16) says to write a kept rule as a normal sentence and to say why, since the reason also tells Claude where the rule doesn't apply. It says so of CLAUDE.md, and the author extended it to the kit's rules.
+- From 2026-12-04 to 12-20, main sessions loaded a code pattern skill and then edited a file it covers 31 times. Before that edit they had opened `anti-patterns.md` 27 times, `practices.md` 17, and `upgrades.md` 15 (`docs/rules.md`, `6a312c1a`).
+
+## Decision
+
+- Every kit rule is a plain sentence that gives its reason in 12 words or fewer, the hard rules in `skills/kit-rules/SKILL.md` included. This reverses that part of ADR 9. `docs/rules.md` keeps the evidence behind a reason: the numbers, dates, and incidents.
+- A reason is found, never invented. Each came from `docs/rules.md`, an ADR, a commit, an older version of the rule, or the author. Twenty-one had no source, and the author approved a reason for each.
+- Every hook that names a skill says that loading it isn't enough, because the rules are in its reference files (`3da90dda`). In a pattern skill, the files every edit needs share the table's first row (`6a312c1a`).
+- `skills-nudge` covers a read only inside the project, and an edit anywhere (`d8f675d2`). This narrows ADR 9, under which any read of a mapped file nudged.
+- A prompt nobody typed, such as a subagent's report, keeps the reply target the last typed prompt set (`8e1fe1c6`).
+
+## Consequences
+
+- The rules take more of every session's and subagent's context.
+- A new rule needs a reason someone can trace or the author gives, or it isn't ready to add.
+- Whether the shared row gets `practices.md` and `upgrades.md` read shows only in later sessions, by running the same count again.

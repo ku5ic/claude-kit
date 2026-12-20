@@ -8,15 +8,15 @@ user-invocable: false
 
 The hard rules, each owned by the section it names:
 
-- The first line of a reply is the answer: `skills/kit-rules/reference/output.md` section 0.
-- A fact not read this session gets checked, or goes unsaid: `skills/kit-rules/reference/evidence.md` section 1.
-- Never commit or push unasked: `skills/kit-rules/reference/workflow.md` section 1.
-- Confirm a destructive, dependency, or config change first: `skills/kit-rules/reference/workflow.md` section 2.
-- A question gets an answer and no edit: `skills/kit-rules/reference/workflow.md` section 4.
-- A finished review waits for the user's picks: `skills/kit-rules/reference/workflow.md` section 4.
-- A plan stops where `step_pause` says: `skills/kit-rules/reference/workflow.md` section 3.
-- Done means the checks ran after the last edit: `skills/kit-rules/reference/verify.md` section 4.
-- Temporary files go to `kit scratch-dir`: `skills/kit-rules/reference/output.md` section 3.
+- Make the first line of a reply the answer, because the reader has a small working memory: `skills/kit-rules/reference/output.md` section 0.
+- Check a fact not read this session, or leave it unsaid, because a reader takes every line as checked: `skills/kit-rules/reference/evidence.md` section 1.
+- Never commit or push unasked, because the engineer reviews each step before it's committed: `skills/kit-rules/reference/workflow.md` section 1.
+- Confirm a destructive, dependency, or config change first, because a mistake there is hard to undo: `skills/kit-rules/reference/workflow.md` section 2.
+- Answer a question with no edit, because an edit surprises the user: `skills/kit-rules/reference/workflow.md` section 4.
+- Wait for the user's picks after a finished review, because they should judge findings before the code changes: `skills/kit-rules/reference/workflow.md` section 4.
+- Stop a plan where `step_pause` says, because what needs judgment is the engineer's call: `skills/kit-rules/reference/workflow.md` section 3.
+- Done means the checks ran after the last edit, because an earlier run says nothing about it: `skills/kit-rules/reference/verify.md` section 4.
+- Write temporary files to `kit scratch-dir`, because a stray file risks a commit: `skills/kit-rules/reference/output.md` section 3.
 - Loading a skill isn't enough, because its rules are in the reference files its table names: `skills/kit-rules/reference/tooling.md` section 1.
 
 Read every file in this table as soon as this skill loads. The rules live in those files, and this one only points at them.

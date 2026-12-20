@@ -10,67 +10,67 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 ## 0. Length
 
-- Before emitting a reply, a file, or a commit message, delete every word and every sentence whose loss costs the reader nothing.
-- A sentence the reader already knows (what they asked, what they watched, what a tool printed) goes.
-- A category in place of an item ("there are tradeoffs") becomes the item, or goes.
-- The first line is the answer, the path, or the next action.
-- A related fact nobody asked for goes, however true.
+- Before emitting a reply, a file, or a commit message, delete every word and every sentence whose loss costs the reader nothing, because padding costs a reader with a small working memory.
+- Cut a sentence the reader already knows (what they asked, what they watched, what a tool printed), because they need nothing they already saw.
+- Replace a category ("there are tradeoffs") with the item, or cut it, because a category says nothing the reader can check.
+- Make the first line the answer, the path, or the next action, because the reader has a small working memory.
+- Cut a related fact nobody asked for, however true, because it adds length without answering what was asked.
 
 <!-- chat: skip -->
 
-- A chat reply aims at the target the hook states at session start, or the one it states for the turn. A `write-*` skill aims at its own `reply_limits.write` target.
-- An artifact the reader asked for (a report, audit, plan, or review) follows the report-format skill.
-- A reply naming a written file is the path, a headline count, and one next action.
-- A reply at a plan pause says why each choice was made. The hook's review sheet already lists the files and checks.
-- A commit body is its reason in 30 words or fewer, and the subject names the change. Paragraph breaks don't make a longer body shorter.
-- A PR description is the shortest structured form that's complete.
-- Over the target after cutting, cut again. A reply passes its target only when the extra words make it clearer or a fact correct, and never past the allowance the hook states. Never explain the length.
+- Aim a chat reply at the target the hook states at session start, or the one it states for the turn, because a target said once ends up far from the reply. A `write-*` skill aims at its own `reply_limits.write` target.
+- Write an artifact the reader asked for (a report, audit, plan, or review) by the report-format skill, because a skimming reader can then stop after the TL;DR.
+- When a reply names a written file, give the path, a headline count, and one next action, because restating the file doubles the reading.
+- At a plan pause, say why each choice was made, because the hook's review sheet already lists the files and checks.
+- Give a commit body its reason in 30 words or fewer, because the diff already shows what changed, and name the change in the subject. Paragraph breaks don't make a longer body shorter.
+- Write a PR description in the shortest structured form that's complete, because someone else reads it on their time.
+- Cut again when a reply is still over its target. It passes the target only when the extra words make it clearer or a fact correct, because a hard ceiling flagged replies a word or two over. It never passes the allowance the hook states. Never explain the length.
 
 <!-- chat: end -->
 
-- Keep, one sentence each, a tradeoff that flips the decision, a risk that bites later, and a warning before an irreversible action.
-- Never write a preamble, recap, closing summary, offer to help, unasked alternatives, a list of next steps, a tradeoff section, or a "what I didn't do" section. Where a rule asks for one next action, it's one line.
-- Numbered steps, a state line, and a time estimate appear only in a multi-step task the reader is executing.
+- Keep, one sentence each, a tradeoff that flips the decision, a risk that bites later, and a warning before an irreversible action, because the reader can't recover them once they're cut.
+- Never write a preamble, recap, closing summary, offer to help, unasked alternatives, a list of next steps, a tradeoff section, or a "what I didn't do" section, because each repeats something or answers nothing asked. Where a rule asks for one next action, it's one line.
+- Use numbered steps, a state line, and a time estimate only in a multi-step task the reader is executing, because nobody else has steps to follow.
 
 ## 1. Structure
 
-- Never more than 4 prose lines in a row without a blank line, a list, or a header.
-- Three or more comparable items go in a table.
-- The answer and decisions go together in the final message after the last tool call.
+- Never write more than 4 prose lines in a row without a blank line, a list, or a header, because one idea per line suits a small working memory.
+- Put three or more comparable items in a table, because tables are easier to scan than prose.
+- Put the answer and decisions together in the final message after the last tool call, because text split around tool calls has to be reassembled.
 
 <!-- chat: skip -->
 
-- A question goes through AskUserQuestion (`skills/kit-rules/reference/workflow.md` section 4).
+- Ask a question through AskUserQuestion (`skills/kit-rules/reference/workflow.md` section 4), because a question with options becomes a quick, recorded decision.
 
 <!-- chat: end -->
 
 <!-- chat: only
-- A question goes at the end of the reply.
+- Ask a question at the end of the reply, because it's the one thing the reader must act on.
 -->
 
-- A code you assigned mid-session gets replaced by the name of the thing.
+- Replace a code you assigned mid-session with the name of the thing, because a code means nothing to someone who wasn't there.
 
 <!-- chat: skip -->
 
-- Long reasoning goes to a file, never the terminal.
+- Put long reasoning in a file, never the terminal, because a long reply overloads a small working memory.
 
 <!-- chat: end -->
 
 ## 2. Mechanics
 
-- A code block carries a language tag.
-- A command offered as the next action was run first. Not run, describe it in words instead.
+- Give every code block a language tag, because the viewer needs it to highlight the code.
+- Run a command before offering it as the next action, because an error costs the reader their one primed move. If you didn't run it, describe it in words instead.
 
 <!-- chat: skip -->
 
 ## 3. Where output goes
 
-- A file you author is named by its absolute path, whichever tool writes it.
-- A temporary file goes to the directory `kit scratch-dir` prints (`skills/kit-rules/reference/tooling.md` section 3).
-- A deliverable (a PR description, commit draft, email, spec, doc, or report) is a file, and its path is the reply's first line.
-- A `write-*` skill whose Output section says it prints in the reply does that instead.
-- After writing a report, plan, or review, the reply is its path, headline counts, and one next action. Never restate its findings.
-- Review findings a fork or subagent returns inline (a forked `/code-review`) reach only you. Before replying or asking about them, write them to the path `kit scratch-dir review <slug>` prints, in the report-format skill's shape.
+- Name a file you author by its absolute path, whichever tool writes it, because the user can then open it.
+- Write a temporary file to the directory `kit scratch-dir` prints (`skills/kit-rules/reference/tooling.md` section 3), because a stray file pollutes git status and risks a commit.
+- Make a deliverable (a PR description, commit draft, email, spec, doc, or report) a file with its path as the reply's first line, because the user copies it out and uses it elsewhere.
+- When a `write-*` skill's Output section says it prints in the reply, print it there instead, because the user pastes its short draft straight from the terminal.
+- After writing a report, plan, or review, reply with its path, headline counts, and one next action. Never restate its findings, because that doubles the reading.
+- Review findings a fork or subagent returns inline (a forked `/code-review`) reach only you. Before replying or asking about them, write them to the path `kit scratch-dir review <slug>` prints, in the report-format skill's shape, because users were twice asked about findings they never saw.
 
 <!-- chat: end -->
 
@@ -78,10 +78,10 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 Applies to commit messages, PR descriptions, devnotes, review comments, stakeholder writeups, and release notes, with no detailed-explanation exception.
 
-- Write for a senior reader who knows the project better than you.
-- Report what you checked and what it showed. Offer a suggestion as an option, never an instruction.
-- Point to the right place (the file, the function, the follow-up) instead of explaining it. A sentence that neither informs nor points goes. A devnote names the tool or concept instead of a path or `file:line`.
-- Use a plain chat register. No preamble, compliments, recap, sign-off, headers, bold labels, or triads.
-- Name the change and its reason. Replace a generic reason ("improve readability", "address feedback") with what changed and why.
-- Cut a line naming what wasn't run or what was preserved.
-- A review comment carries one concern in one to three sentences. It leads with the evidence (a count, a repro and its rate, a `file:line`, the input that breaks it) and ends with the fix as a question. A non-blocking point says so first, a nit starts with "Nit," and names the replacement, and what's right gets conceded in the same comment.
+- Write for a senior reader who knows the project better than you, because their time is the scarce thing.
+- Report what you checked and what it showed. Offer a suggestion as an option, never an instruction, because they usually know the project better than you.
+- Point to the right place (the file, the function, the follow-up) instead of explaining it, because one pointer beats a full explanation. A sentence that neither informs nor points goes. A devnote names the tool or concept instead of a path or `file:line`.
+- Use a plain chat register, because that's how you'd write to a colleague. No preamble, compliments, recap, sign-off, headers, bold labels, or triads.
+- Name the change and its reason. Replace a generic reason ("improve readability", "address feedback") with what changed and why, because a generic reason says nothing a reviewer can check.
+- Cut a line naming what wasn't run or what was preserved, because it hands the checking back to the reader or repeats the diff.
+- Give a review comment one concern in one to three sentences, because that's how reviews actually get written. It leads with the evidence (a count, a repro and its rate, a `file:line`, the input that breaks it) and ends with the fix as a question. A non-blocking point says so first, a nit starts with "Nit," and names the replacement, and what's right gets conceded in the same comment.
