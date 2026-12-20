@@ -2,6 +2,8 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Node 26.15.1 | Every earlier 26.x can have its memory corrupted by `JSON.parse()` on malformed input (CVE-2026-143945, critical), and `try`/`catch` doesn't help. 24 and 22 aren't affected | 26.15.1 or later in the base image, `.nvmrc`, `.tool-versions`, and CI |
+| Node 26.15.0, 24.24.0, 22.24.0 | Security release of 2026-12-09: four high-severity fixes, among them a TLS client that keeps `authorized: true` after switching to an untrusted certificate (CVE-2026-143942) | One of these or later on its line |
 | Node 26 | `--experimental-transform-types` is removed | Write only erasable TypeScript for Node's type stripping, or compile with a build step |
 | Node 26 | `Temporal` is a global, on by default | `Temporal` for new date and time code, in place of parsing strings with `Date` |
 | Node 26 | `ServerResponse.prototype.writeHeader()` and the `node:_stream_*` modules are removed | `writeHead()`, and `node:stream` |

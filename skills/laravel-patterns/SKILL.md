@@ -5,7 +5,7 @@ description: Laravel patterns for mass assignment, raw queries, Blade escaping, 
 
 # Laravel patterns
 
-Default assumption: Laravel 13 on PHP 8.3 to 8.5, per the Laravel release notes. 13 gets bug fixes to Q3 2027 and security fixes to 2028-03-17, 12 security fixes only to 2027-02-24, and 11 and earlier none.
+Default assumption: Laravel 13 on PHP 8.3 to 8.6, per the Laravel release notes. 13 gets bug fixes to Q3 2027 and security fixes to 2028-03-17, 12 security fixes only to 2027-02-24, and 11 and earlier none.
 
 A row applies when `laravel/framework` in `composer.lock` is at least the row's version.
 

@@ -15,15 +15,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://raw.githubusercontent.com/nodejs/Release/main/schedule.json, https://github.com/tc39/ecma262/releases, https://github.com/tc39/proposals/blob/main/finished-proposals.md, and the release announcements at https://nodejs.org/en/blog/release/v26.0.0, https://nodejs.org/en/blog/release/v25.0.0, https://nodejs.org/en/blog/release/v24.0.0
+Checked: 2026-12-20 against https://raw.githubusercontent.com/nodejs/Release/main/schedule.json, https://github.com/tc39/ecma262/releases, https://github.com/tc39/proposals/blob/main/finished-proposals.md, and the release announcements at https://nodejs.org/en/blog/release/v26.0.0, https://nodejs.org/en/blog/release/v25.0.0, https://nodejs.org/en/blog/release/v24.0.0
 
-- Node 26 "Lithium" (2026-05-05; Active LTS since 2026-10-28, latest 26.14.0 on 2026-11-30). Supported: 26 Active LTS, 24 "Krypton" and 22 "Jod" Maintenance LTS; 25 and 23 are EOL, and 27 is in alpha. `Temporal` on, `--experimental-transform-types` removed, `module.register()` deprecated.
-- ES2026 (Ecma approval 2026-06-30): `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Uint8Array` base64 and hex, `Iterator.concat`, `JSON.parse` source text, `Map` upsert. Explicit resource management and Temporal reached Stage 4 in 2026, for ES2027.
+- Node 26 "Lithium" (2026-05-05; Active LTS since 2026-10-28, latest 26.15.1 on 2026-12-17). Supported: 26 Active LTS, 24 "Krypton" and 22 "Jod" Maintenance LTS; 25 and 23 are EOL, and 27 is in alpha. `Temporal` on, `--experimental-transform-types` removed, `module.register()` deprecated.
+- ES2026 (Ecma approval 2026-06-30): `Error.isError`, `Array.fromAsync`, `Math.sumPrecise`, `Uint8Array` base64 and hex, `Iterator.concat`, `JSON.parse` source text, `Map` upsert. Explicit resource management and Temporal are finished proposals, for ES2027.
 - Node 25 (2025-10-15) and 24 (2025-05-06): `require(esm)` stable in 25.4, type stripping stable in 25.2; `SlowBuffer`, `fs.F_OK`, and `rmdir` `recursive` removed; `url.parse()` deprecated; explicit resource management on in 24.
 
 ### Claims
 
-- Node 26 Active LTS, 24 and 22 Maintenance LTS, 27 alpha: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json. 26.14.0: https://nodejs.org/en/blog/release/v26.14.0
+- Node 26 Active LTS, 24 and 22 Maintenance LTS, 27 alpha: https://raw.githubusercontent.com/nodejs/Release/main/schedule.json. 26.15.1: https://nodejs.org/en/blog/release/v26.15.1
 - ES2026 published, ES2027 draft: https://github.com/tc39/ecma262/releases, https://tc39.es/ecma262/
 - Version from `engines`, `.nvmrc`, or `.tool-versions`: kit choice, 909e23e9
 
@@ -31,6 +31,7 @@ Checked: 2026-12-02 against https://raw.githubusercontent.com/nodejs/Release/mai
 
 ### Claims
 
+- CVE-2026-143945: https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability. The 2026-12-09 release: https://nodejs.org/en/blog/vulnerability/december-2026-security-releases
 - Node 26 rows (`--experimental-transform-types`, `Temporal`, `writeHeader`, `_stream_*`, `module.register()`): https://nodejs.org/en/blog/release/v26.0.0, https://nodejs.org/api/deprecations.html
 - ES2026 rows (`Error.isError`, `Array.fromAsync`, upsert): https://github.com/tc39/proposals/blob/main/finished-proposals.md. `instanceof Error` and realms: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error/isError. `Array.from` and async iterables: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/from
 - `require(esm)` history and `ERR_REQUIRE_ASYNC_MODULE`: https://nodejs.org/api/modules.html, https://nodejs.org/en/blog/release/v22.12.0, https://nodejs.org/en/blog/release/v20.19.0
@@ -80,7 +81,7 @@ Checked: 2026-12-02 against https://raw.githubusercontent.com/nodejs/Release/mai
 - `with`: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/with
 - `this` in callbacks: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this. Arrow functions as methods: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Functions/Arrow_functions
 - ASI and legacy octal: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Lexical_grammar
-- `no-with`, `no-octal`, `no-unreachable`, `no-unexpected-multiline` on by default: https://raw.githubusercontent.com/eslint/eslint/v10.16.0/packages/js/src/configs/eslint-recommended.js
+- `no-with`, `no-octal`, `no-unreachable`, `no-unexpected-multiline` on by default: https://raw.githubusercontent.com/eslint/eslint/v10.17.0/packages/js/src/configs/eslint-recommended.js
 - `sort` and `toSorted`: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/sort
 - `parseInt`: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/parseInt
 - `Date` parsing and months: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date, https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date/parse
@@ -134,8 +135,8 @@ Checked: 2026-12-02 against https://raw.githubusercontent.com/nodejs/Release/mai
 
 ### Claims
 
-- ESLint 10.16.0, `@eslint/js` 10.0.1, the 64 recommended rules: https://registry.npmjs.org/eslint/latest, https://registry.npmjs.org/@eslint/js/latest, https://raw.githubusercontent.com/eslint/eslint/v10.16.0/packages/js/src/configs/eslint-recommended.js
+- ESLint 10.17.0, `@eslint/js` 10.0.1, the 64 recommended rules: https://registry.npmjs.org/eslint/latest, https://registry.npmjs.org/@eslint/js/latest, https://raw.githubusercontent.com/eslint/eslint/v10.17.0/packages/js/src/configs/eslint-recommended.js
 - eslint-plugin-promise 7.3.0 and its recommended rules: https://registry.npmjs.org/eslint-plugin-promise/latest, https://raw.githubusercontent.com/eslint-community/eslint-plugin-promise/main/index.js
 - eslint-plugin-n 18.6.0 and its recommended configs: https://registry.npmjs.org/eslint-plugin-n/latest, https://raw.githubusercontent.com/eslint-community/eslint-plugin-n/master/README.md
-- typescript-eslint 8.74.0 `recommended-type-checked`: https://registry.npmjs.org/typescript-eslint/latest, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.74.0/packages/eslint-plugin/src/configs/flat/recommended-type-checked.ts, https://typescript-eslint.io/users/configs/
-- Prettier 3.10.1 formats only: https://registry.npmjs.org/prettier/latest, https://prettier.io/docs/rationale
+- typescript-eslint 8.76.0 `recommended-type-checked`: https://registry.npmjs.org/typescript-eslint/latest, https://raw.githubusercontent.com/typescript-eslint/typescript-eslint/v8.76.0/packages/eslint-plugin/src/configs/flat/recommended-type-checked.ts, https://typescript-eslint.io/users/configs/
+- Prettier 3.10.3 formats only: https://registry.npmjs.org/prettier/latest, https://prettier.io/docs/rationale

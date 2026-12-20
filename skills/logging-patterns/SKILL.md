@@ -5,7 +5,7 @@ description: Logging for any language: what never to log, log injection, structu
 
 # Logging patterns
 
-Default assumption: the stable OpenTelemetry Logs data model and semantic conventions 1.45, per the OpenTelemetry specification, with the OWASP Logging Cheat Sheet for what to log and what never to log.
+Default assumption: the stable OpenTelemetry Logs data model and semantic conventions 1.46, per the OpenTelemetry specification, with the OWASP Logging Cheat Sheet for what to log and what never to log.
 
 A semantic-conventions row applies when the conventions version the project's OpenTelemetry instrumentation emits is at least the row's version, and a specification row when its OpenTelemetry SDK implements that specification version. The Python standard library `logging` and structlog entries are in python-patterns.
 

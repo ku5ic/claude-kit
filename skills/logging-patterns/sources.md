@@ -16,15 +16,15 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://github.com/open-telemetry/semantic-conventions/releases, https://github.com/open-telemetry/opentelemetry-specification/releases and https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+Checked: 2026-12-20 against https://github.com/open-telemetry/semantic-conventions/releases, https://github.com/open-telemetry/opentelemetry-specification/releases and https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 
-- Semantic conventions 1.45.0 (2026-11-02), specification 1.63.0 (2026-11-23). The logs data model is stable.
+- Semantic conventions 1.46.0 (2026-12-14), specification 1.64.0 (2026-12-18); neither changes a log attribute. The logs data model is stable.
 - Rewritten for every language on 2026-12-02; the Python stdlib `logging` and structlog entries moved to python-patterns.
 - OWASP Top 10 2025 files logging under A09:2025, Security Logging and Alerting Failures.
 
 ### Claims
 
-- Default semconv 1.45 and the stable data model: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0, https://opentelemetry.io/docs/specs/otel/logs/data-model/
+- Default semconv 1.46 and the stable data model: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.46.0, https://opentelemetry.io/docs/specs/otel/logs/data-model/
 
 ## reference/upgrades.md
 

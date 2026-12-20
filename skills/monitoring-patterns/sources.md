@@ -15,21 +15,22 @@ The sources and version notes behind this skill, for `/meta-refresh`. Nothing li
 
 ### Version notes
 
-Checked: 2026-12-02 against https://prometheus.io/download/, https://github.com/open-telemetry/semantic-conventions/releases and https://prometheus.io/docs/introduction/release-cycle/
+Checked: 2026-12-20 against https://prometheus.io/download/, https://github.com/open-telemetry/semantic-conventions/releases and https://prometheus.io/docs/introduction/release-cycle/
 
-- Prometheus 3.16.0 (2026-11-04), LTS line 3.13; semantic conventions 1.45.0 (2026-11-02).
+- Prometheus 3.17.0 (2026-12-10), LTS line 3.13 to 2027-07-31; semantic conventions 1.46.0 (2026-12-14).
 - Rewritten for every language on 2026-12-02; the prometheus-client entries moved to python-patterns.
 - semconv 1.39.0 (2026-01-12): RPC durations renamed and moved to seconds.
 
 ### Claims
 
-- Default Prometheus 3.16 and semconv 1.45: https://prometheus.io/download/, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0
+- Default Prometheus 3.17 and semconv 1.46: https://prometheus.io/download/, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.46.0
 
 ## reference/upgrades.md
 
 ### Claims
 
-- semconv rows: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.39.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.27.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.26.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.22.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.21.0
+- Prometheus 3.17 rows: https://github.com/prometheus/prometheus/releases/tag/v3.17.0
+- semconv rows: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.46.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.39.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.27.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.26.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.22.0, https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.21.0
 - Prometheus 3.0 rows: https://prometheus.io/docs/prometheus/latest/migration/
 - semconv 1.45, `messaging.system` is `messaging.system.name`: https://github.com/open-telemetry/semantic-conventions/releases/tag/v1.45.0
 

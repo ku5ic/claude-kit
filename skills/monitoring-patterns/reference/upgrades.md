@@ -2,6 +2,9 @@
 
 | Since | Change | Do instead |
 | --- | --- | --- |
+| Prometheus 3.17 | Rule evaluation strips the reserved `__type__` and `__unit__` labels from `ALERTS`, `ALERTS_FOR_STATE`, and an alert's labels, even when the rule sets them | Put the value in a label of your own |
+| Prometheus 3.17 | `__meta_kubernetes_service_loadbalancer_ip` is deprecated, removed in 4.0, and filled only from `spec.loadBalancerIP` again | Relabel on `__meta_kubernetes_service_loadbalancer_ips` |
+| semconv 1.46 | `k8s.volume.name` and `k8s.volume.type` become `k8s.pod.volume.name` and `k8s.pod.volume.type`, `k8s.hpa.scaletargetref.*` becomes `k8s.hpa.scale_target_ref.*`, `faas.coldstart` becomes `faas.invocation.cold_start`, and `faas.instance` becomes `faas.instance.id` | Query the new attribute names |
 | semconv 1.45 | `messaging.system` is `messaging.system.name`, `rpc.response.status_code` is `rpc.status_code`, `system.device` is `system.device.name`, and `system.memory.state` keeps only `used` and `available` | Use the new names |
 | semconv 1.45 | `db.client.connection.max` is renamed `db.client.connection.limit` | Query the new name |
 | semconv 1.39 | `rpc.client.duration` and `rpc.server.duration` become `rpc.client.call.duration` and `rpc.server.call.duration`, in seconds instead of milliseconds | Query the new names, and rescale thresholds by 1000 |

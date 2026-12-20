@@ -5,7 +5,7 @@ description: Metrics and health checks for any language: instruments, Prometheus
 
 # Monitoring patterns
 
-Default assumption: Prometheus 3.16 and OpenTelemetry semantic conventions 1.45, per the Prometheus download page and the semantic-conventions releases.
+Default assumption: Prometheus 3.17 and OpenTelemetry semantic conventions 1.46, per the Prometheus download page and the semantic-conventions releases.
 
 A Prometheus row applies when the Prometheus that scrapes the service is at least the row's version, and a semantic-conventions row when the conventions version the service's OpenTelemetry instrumentation emits is. The Python metrics client, prometheus-client, is in python-patterns.
 

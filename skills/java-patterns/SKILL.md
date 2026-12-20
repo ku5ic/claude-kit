@@ -5,7 +5,7 @@ description: Java patterns for equality, virtual threads, unsafe input, collecti
 
 # Java patterns
 
-Default assumption: Java 27, per the Java SE 27 migration guide of September 2026.
+Default assumption: Java 27, per the Java SE 27 migration guide of September 2026. 25 is the latest LTS release, per the Adoptium support page.
 
 A row applies when the project's release level, `maven.compiler.release` or the Gradle toolchain's `languageVersion`, is at least the row's version.
 

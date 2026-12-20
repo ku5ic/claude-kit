@@ -4,7 +4,11 @@ Kotlin rows follow the Kotlin Gradle plugin version; `kotlinx.coroutines` rows f
 
 | Since | Change | Do instead |
 | --- | --- | --- |
-| 2.5 | The compiler needs JDK 17 or later to run, `-language-version` 2.0 and 2.1 are gone, and the minimum Android Gradle plugin is 8.8.2 | Run Gradle or `kotlinc` on JDK 17+, and raise `-language-version` |
+| 2.5 | The unused return value checker is on by default in `check` mode, and warns when the result of a marked function, most of the standard library included, is ignored | Use the result, assign it to `_`, or mark your own function `@IgnorableReturnValue` |
+| 2.5 | A nullable operand is no longer smart cast to non-null after `==` or `===` with a type parameter or Java flexible type | An explicit null check |
+| 2.5 | Errors now: conflicting inherited `toString()`, `equals()`, or `hashCode()`, an upper bound violated in `as` and `is`, and changing a Java collection annotated `@Unmodifiable` or `@UnmodifiableView` | Override the function; fix the type; copy the collection |
+| 2.5 | In Kotlin/JS, a failing cast of `null` throws `NullPointerException`, not `ClassCastException` | Update code that catches the old one |
+| 2.5 | The compiler needs JDK 17 or later to run, `-language-version` 2.0 and 2.1 are gone, 2.2 warns, and the minimum Android Gradle plugin is 8.8.2 | Run Gradle or `kotlinc` on JDK 17+, and raise `-language-version` |
 | 2.5 | `1..2 == 1..2 step 1` is now true; iterable ranges compare with progressions by `equals()` and `hashCode()`, where the result used to depend on operand order | Check code that compared ranges with progressions |
 | 2.5 | Calling `StringBuilder.append(obj = ...)` with the named argument is an error | Pass the argument positionally |
 | 2.5 | The Compose compiler feature flags `StrongSkipping` and `IntrinsicRemember` are removed | Delete them from the Compose compiler configuration |
