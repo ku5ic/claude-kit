@@ -92,6 +92,22 @@ func TestReviewChecks(t *testing.T) {
 		other := sources.Entry{Source: "package-scripts", File: "package.json", Name: name, Dir: ".", Body: sources.Body{Text: body}}
 		e.k.classify(e.project, envelope(t, []map[string]any{verdict(lint, map[string]any{"role": "check", "kind": "lint"}), verdict(other, v)}, nil, nil))
 	}
+	t.Run("a review checks the whole tree, not only what changed since the git base", func(t *testing.T) {
+		e := setup(t, `{"skillName":"code-review"}`, "")
+		// Its own entry: gapfill asks only for verdicts its cache lacks, so
+		// setup's lint verdict can't gain a file form.
+		testutil.Write(t, filepath.Join(e.project, "package.json"), `{"scripts":{"style":"eslint ."}}`+"\n")
+		style := sources.Entry{Source: "package-scripts", File: "package.json", Name: "style", Dir: ".", Body: sources.Body{Text: "eslint ."}}
+		e.k.classify(e.project, envelope(t, []map[string]any{verdict(style, map[string]any{"role": "check", "kind": "lint", "file_form": "eslint {files}", "globs": []string{"*.ts"}})}, nil, nil))
+		testutil.Git(t, e.project, "add", "-A")
+		testutil.Git(t, e.project, "commit", "-qm", "init")
+		testutil.Git(t, e.project, "switch", "-qc", "feature")
+		r := stop(e, e.project, "")
+		r.Want(t, 0)
+		if calls := testutil.Calls(t, e.calls); !strings.Contains(strings.Join(calls, "\n"), "run style") || strings.Contains(r.Stdout, "nothing changed since") {
+			t.Errorf("want the style check run whole, though nothing changed since main; npm calls %q:\n%s", calls, r.Stdout)
+		}
+	})
 	kept := func(e reviewEnv) bool {
 		_, err := os.Stat(cache.FullGateTree(e.k.paths.CacheDir(), testutil.Physical(t, e.project)))
 		return err == nil

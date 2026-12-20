@@ -8,6 +8,8 @@ Accepted
 
 Amends [9. Release 0.10: the engineer in the loop, the rules as a gated skill, a visible claim checker](0009-release-0-10-the-engineer-in-the-loop-the-rules-as-a-gated-skill-a-visible-claim-checker.md)
 
+Amends [6. Release 0.5: hooks run the gates](0006-release-0-5-hooks-run-the-gates.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, each named where it's used, and the files they change.
@@ -30,6 +32,7 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - What `find -exec`, `xargs`, or `fd -x` runs is checked too, but it can only block (`87ba6ed`). The author wanted one new prompt, for a credential file `git add -A` would stage (`53ebde6`), and left the other gaps that need a prompt open in `SECURITY.md`.
 - `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_SYSTEM` still pass on a commit. Past sessions set them to `/dev/null` to isolate a test repo, so a block would stop ordinary work.
 - Scratch files are kept 14 days, down from 30, and `scratch_days` in the overlay changes it. A value below 1 counts as unset, because 0 would empty every scratch folder each day.
+- The `/code-review` hook runs the full gate on the whole tree, as `kit run-checks --all` does, at the author's request. This reverses ADR 6's scope for the review gate only. Stop and `kit run-checks` still check what changed since the git base.
 
 ## Consequences
 
@@ -37,4 +40,5 @@ Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, eac
 - `git add -A`, `git add .`, or `git add <folder>` prompts when it would stage an untracked credential file git doesn't ignore. Ignoring the file stops the prompt.
 - The rules take more of every session's and subagent's context. The 16 files of slop-patterns and engineering-fundamentals add 35 KB where both are global.
 - A new rule needs a reason someone can trace or the author gives, or it isn't ready to add.
+- A review runs every gate whole, so a large repo waits longer. In 0.5.0 a whole run took about 8 minutes in a large frontend repo (PR #10). A gate that would start after the review's 1,050-second budget is skipped.
 - Whether the shared row gets `practices.md` and `upgrades.md` read shows only in later sessions, by running the same count again.
