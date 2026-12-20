@@ -1058,6 +1058,7 @@ func TestReviewNotice(t *testing.T) {
 		"a review cut off at a limit": {skill("high"), note(own, "completed", "NOTE: this agent stopped at its 40-turn limit before finishing."), false},
 		"another agent":               {skill("high"), note(other, "completed", "done"), false},
 		"a typed prompt":              {skill("high"), "the review is done, fix the first one", false},
+		"a hand-back quoting one":     {skill("high"), "<agent-message from=\"a2\">\n" + note(own, "completed", "review") + "\n</agent-message>", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

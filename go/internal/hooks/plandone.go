@@ -53,6 +53,14 @@ func isNotification(text string) bool {
 	return strings.HasPrefix(strings.TrimSpace(text), "<task-notification>")
 }
 
+// agentMessage opens another session's message or a subagent's hand-back,
+// with a line above it when it starts a turn.
+var agentMessage = regexp.MustCompile(`^\s*(?:Another Claude session sent a message:\s*)?<agent-message from=`)
+
+// relayed is whether nobody typed text: a task-notification, or a message
+// from another session or a subagent.
+func relayed(text string) bool { return isNotification(text) || agentMessage.MatchString(text) }
+
 // endedReview is a review a task-notification reports: the transcript line
 // it was started on, its id, and whether it completed. A killed review, or
 // one cut off at its turn limit, ended but never counts.

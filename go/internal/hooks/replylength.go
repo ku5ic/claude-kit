@@ -68,7 +68,7 @@ const (
 
 // ReplyLength holds chat replies to the reply_length mode's word targets
 // (skills/kit-rules/reference/output.md section 0), silently: on UserPromptSubmit it
-// picks the turn's target from the prompt and records it. In context the
+// picks the target from a typed prompt and records it. In context the
 // user never sees, it says the turn's target and its allowance, the chat one
 // too, and a correction when the last reply ran past its allowance. It also carries checkClaims, unless claims is in
 // disabled_rules, and checkTells. At Stop it only measures: a Stop runs after the reply is
@@ -93,13 +93,17 @@ func ReplyLength(h *hook.Hook) error {
 	return nil
 }
 
-// replyPrompt records the turn's target from the prompt, then says it, the
-// last reply's overrun, checkClaims, and checkTells, each line its own context so each
-// gets the label. The chat ceiling too, though SessionStart states it:
-// deep in a session that line is far from the reply.
+// replyPrompt records the target a typed prompt sets, which a relayed one
+// keeps, then says it, the last reply's overrun, checkClaims, and
+// checkTells, each line its own context so each gets the label. The chat
+// ceiling too, though SessionStart states it: deep in a session that line is
+// far from the reply.
 func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
-	last := readTurn(marker, turn{})
-	t := turnLimit(l, h.Payload.String(hook.KeyPrompt))
+	prompt, last := h.Payload.String(hook.KeyPrompt), readTurn(marker, turn{Limit: l.Chat})
+	t := turnLimit(l, prompt)
+	if relayed(prompt) {
+		t = turn{Limit: last.Limit, All: last.All, Judged: last.Judged}
+	}
 	writeTurn(marker, t)
 	var lines []string
 	if last.OverWords > 0 {
@@ -126,19 +130,15 @@ func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 	}
 }
 
-// replyStop measures the reply against the turn's target. Every reply was
-// shown, so any one over counts; the next prompt reports and clears it. A
-// continuation before this turn's first Stop belongs to the turn before a
-// queued prompt, which leaves the new turn's marker alone; a turn with no
-// prompt of its own (a task notification) has the chat target.
+// replyStop measures the reply against the last typed prompt's target, the
+// chat one before any. Every reply was shown, so any one over counts; the
+// next prompt reports and clears it. A continuation before this turn's first
+// Stop belongs to the turn before a queued prompt, which leaves the new
+// turn's marker alone.
 func replyStop(h *hook.Hook, l config.ReplyLimits, marker string) {
 	t := readTurn(marker, turn{Limit: l.Chat})
-	active := h.Payload.Bool(hook.KeyStopHookActive)
-	switch {
-	case !t.Judged && active:
+	if !t.Judged && h.Payload.Bool(hook.KeyStopHookActive) {
 		return
-	case t.Judged && !active:
-		t.Limit, t.All = l.Chat, false
 	}
 	t.Judged = true
 	if n, allow := countWords(h.Payload.String(hook.KeyLastAssistantMessage), t.All), l.Allowance(t.Limit); t.Limit > 0 && n > allow {
