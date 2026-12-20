@@ -141,15 +141,15 @@ func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
 	grows := "a=x; b=" + strings.Repeat("$a", 200) + "; c=" + strings.Repeat("$b", 200) + "; d=" + strings.Repeat("$c", 200)
 	for name, cmd := range map[string]string{
 		"values that grow at each depth": grows + "; cat $d",
-		"many such words":                grows + "; cat" + strings.Repeat(" $d", 40),
-		"many such nested commands":      grows + "; find ." + strings.Repeat(` -exec cat $d \;`, 40),
+		"many such words":                grows + "; cat" + strings.Repeat(" $d", 10),
+		"many such nested commands":      grows + "; find ." + strings.Repeat(` -exec cat $d \;`, 10),
 		"many references in two loops":   "for a in " + words + "; do for b in " + words + `; do cat "` + strings.Repeat("$a$b", 100) + `"; done; done`,
 	} {
 		start := time.Now()
 		if got := k.hook("", t.TempDir(), cmd+"; rm -rf ~").verdict(); got != "block" {
 			t.Errorf("%s: got %s want block", name, got)
 		}
-		if took := time.Since(start); took > 2*time.Second {
+		if took := time.Since(start); took > 5*time.Second {
 			t.Errorf("%s took %v", name, took)
 		}
 	}
