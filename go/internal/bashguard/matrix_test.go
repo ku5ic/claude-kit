@@ -721,7 +721,8 @@ func TestGuardBashParsing(t *testing.T) {
 			probe("pass", cmd)
 		}
 		// git rm -f drops uncommitted edits with the files.
-		for _, cmd := range []string{`git rm -rf .`, `git rm -rf -- .`, `git rm -rf '*'`, `git rm -r --force ':/'`, `git -C sub rm -rf .`} {
+		for _, cmd := range []string{`git rm -rf .`, `git rm -rf -- .`, `git rm -rf '*'`, `git rm -r --force ':/'`, `git -C sub rm -rf .`,
+			`git rm -rf -- . -n`, `git rm -rf -- . --cached`} {
 			probe("block", cmd)
 		}
 		for _, cmd := range []string{`git rm -r --cached .`, `git rm -rf --cached .`, `git rm -rfn .`, `git rm -rf --dry-run .`,
@@ -729,14 +730,16 @@ func TestGuardBashParsing(t *testing.T) {
 			probe("pass", cmd)
 		}
 		// mv takes the home directory away as rm does; only its sources move.
-		for _, cmd := range []string{`mv ~ /tmp/x`, `mv "$HOME" /tmp/x`, `mv ~/* /tmp/x`, `mv -t /tmp/x ~`, `sudo mv / /tmp/x`} {
+		for _, cmd := range []string{`mv ~ /tmp/x`, `mv "$HOME" /tmp/x`, `mv ~/* /tmp/x`, `mv -t /tmp/x ~`, `sudo mv / /tmp/x`,
+			`D=~; mv "$D" /tmp/x`, `D=$HOME; mv $D /tmp/x`} {
 			probe("block", cmd)
 		}
 		// A clean cwd: this one holds a link to a key by now.
 		if verdict := k.hook("", t.TempDir(), `mv * ../new/`).verdict(); verdict != "pass" {
 			t.Errorf("got %s want pass: mv * ../new/", verdict)
 		}
-		for _, cmd := range []string{`mv a.txt ~`, `mv a.txt ~/`, `mv ~/a.txt .`, `mv -t ~ a.txt`} {
+		for _, cmd := range []string{`mv a.txt ~`, `mv a.txt ~/`, `mv ~/a.txt .`, `mv -t ~ a.txt`,
+			`D=~; mv a.txt "$D"`, `for d in ~ /tmp; do mv a.txt "$d"; done`} {
 			probe("pass", cmd)
 		}
 		// A flag or target rm gets from a variable counts for the block.

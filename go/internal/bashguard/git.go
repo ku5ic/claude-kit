@@ -206,8 +206,12 @@ func (c *command) gitAdd(args []string, _ string) error {
 // gitRm blocks git rm -f of the whole tree, which takes uncommitted edits
 // with it; --cached keeps the files, and a dry run removes nothing.
 func (c *command) gitRm(args []string, _ string) error {
+	options := args
+	if i := slices.Index(args, "--"); i >= 0 {
+		options = args[:i]
+	}
 	has := func(long, short string) bool {
-		return slices.ContainsFunc(args, func(a string) bool { return abbrevOf(a, long) || short != "" && shortCluster(a, short) })
+		return slices.ContainsFunc(options, func(a string) bool { return abbrevOf(a, long) || short != "" && shortCluster(a, short) })
 	}
 	if has("--force", "f") && !has("--cached", "") && !has("--dry-run", "n") && slices.ContainsFunc(nonOptions(args), treeWide) {
 		return c.block("git rm -f of the whole tree deletes every tracked file, uncommitted edits included\n"+layout.KV("do", "name the files, or pass --cached to keep them on disk"), "git-tree-discard")

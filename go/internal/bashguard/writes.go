@@ -192,10 +192,19 @@ var (
 // mv blocks moving the home directory or the root away; a destination
 // there is fine, and so is moving everything here somewhere else.
 func (c *command) mv() error {
-	if slices.ContainsFunc(sources(c.values()), func(v string) bool { return homeOrRoot[v] }) {
-		return c.block("mv of the home directory or root moves everything in it", "mv-home")
+	moved := sources(c.values())
+	for _, w := range c.args {
+		if slices.Contains(moved, w.Value) && slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] }) {
+			return c.block("mv of the home directory or root moves everything in it", "mv-home")
+		}
 	}
 	return nil
+}
+
+// held is w's value, and each word it holds when it's a variable the
+// command set (plainFields).
+func (c *command) held(w Word) []string {
+	return append(c.st.plainFields(c.st.segs[c.st.at], w), w.Value)
 }
 
 func (c *command) rm() error {
@@ -204,7 +213,7 @@ func (c *command) rm() error {
 		recursive = recursive || rmFlag(w.Value, "rR")
 		// What a variable holds counts for the block only: the ask below
 		// reads the words as written, as allScratch does.
-		for _, v := range append(c.st.plainFields(c.st.segs[c.st.at], w), w.Value) {
+		for _, v := range c.held(w) {
 			force = force || rmFlag(v, "rRfF")
 			broad = broad || homeOrRoot[v] || wholeCwd[v]
 		}
