@@ -94,14 +94,13 @@ func (c *command) looseCredential(args []Word, dir string) string {
 
 // ignoredFirst is the patterns the command's earlier redirects into the
 // .gitignore at top leave in it, which git can't read yet: each line an echo,
-// printf, or heredoc writes, after the undoing of those a > replaces. A write
-// counts only when it surely runs before the git add, or the add runs only
-// once it did.
+// printf, or heredoc writes, after the undoing of those a > replaces. Only a
+// write that surely ran by the git add counts.
 func (st *state) ignoredFirst(top string) []string {
 	ignore := fsx.PhysicalPath(filepath.Join(top, ".gitignore"))
 	var patterns []string
 	for i, seg := range st.segs[:st.at] {
-		if (seg.conditional || seg.loop != 0) && !andChain(st.segs, i, st.at) {
+		if !st.surelyRan(i) {
 			continue
 		}
 		for _, call := range seg.Calls {
@@ -121,6 +120,21 @@ func (st *state) ignoredFirst(top string) []string {
 		}
 	}
 	return patterns
+}
+
+// surelyRan is whether segment i has run by the time the current one runs:
+// it always runs, or every joint from the head of its list through the
+// current segment is &&. a || b && c runs c without b.
+func (st *state) surelyRan(i int) bool {
+	if seg := st.segs[i]; !seg.conditional && seg.loop == 0 {
+		return true
+	}
+	for head := i - 1; head >= 0; head-- {
+		if seg := st.segs[head]; !seg.subshell && !seg.conditional {
+			return andChain(st.segs, head, st.at)
+		}
+	}
+	return false
 }
 
 // undone is, for each pattern in the .gitignore at path, the one that takes

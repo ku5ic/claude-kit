@@ -2,8 +2,11 @@ package bashguard
 
 import (
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 )
@@ -26,17 +29,27 @@ func (c *command) runs() error {
 	return nil
 }
 
-// execSplit is fd's args with an attached --exec=cmd or --exec-batch=cmd
-// split in two, so cmd starts the command fd runs.
+// fdExecAttached is fd's option to run a command with that command in the
+// same word: --exec=cmd, --exec-batch=cmd, -x=cmd, -xcmd, or -Hxcmd.
+var fdExecAttached = regexp.MustCompile(`^(?:(--exec|--exec-batch)=|(-[HIsigaLpFlqu01]*[xX])=?)(.+)$`)
+
+// execSplit is fd's args with each fdExecAttached word split in two, so its
+// command starts the one fd runs. The split reads the word's value, and a
+// literal command is quoted again for the parse that reads it.
 func execSplit(args []Word) []Word {
 	var out []Word
 	for _, w := range args {
-		opt, cmd, ok := strings.Cut(w.Value, "=")
-		if !ok || opt != "--exec" && opt != "--exec-batch" {
+		m := fdExecAttached.FindStringSubmatch(w.Value)
+		if m == nil {
 			out = append(out, w)
 			continue
 		}
-		out = append(out, Word{Value: opt, Raw: opt, literal: true}, Word{Value: cmd, Raw: strings.TrimPrefix(w.Raw, opt+"="), literal: w.literal})
+		opt, cmd := m[1]+m[2], m[3]
+		raw := cmd
+		if quoted, err := syntax.Quote(cmd, syntax.LangBash); err == nil && w.literal {
+			raw = quoted
+		}
+		out = append(out, Word{Value: opt, Raw: opt, literal: true}, Word{Value: cmd, Raw: raw, literal: w.literal})
 	}
 	return out
 }
@@ -58,7 +71,7 @@ func (c *command) appends(options, cmd []string) bool {
 // -I, -J, GNU's -i, and --replace, or a prefix of it.
 func replaces(opt string) bool {
 	if name, _, _ := strings.Cut(opt, "="); strings.HasPrefix(name, "--") {
-		return len(name) > 3 && strings.HasPrefix("--replace", name)
+		return len(name) > 2 && strings.HasPrefix("--replace", name)
 	}
 	i := strings.IndexAny(opt, "i"+classify.XargsValueLetters)
 	return strings.HasPrefix(opt, "-") && i > 0 && strings.ContainsRune("IJi", rune(opt[i]))

@@ -117,6 +117,7 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 		{oneLoose, `false && echo .env >> .gitignore; git add -A`, ".env"},
 		{oneLoose, "for f in; do echo .env >> .gitignore; done; git add -A", ".env"},
 		{oneLoose, `[ -f x ] || echo .env >> .gitignore; git add -A`, ".env"},
+		{oneLoose, `true || echo .env >> .gitignore && git add -A`, ".env"},
 		{oneLoose, `printf '%.0s' .env >> .gitignore; git add -A`, ".env"},
 		{oneLoose, `printf '%s: %s\n' .env x >> .gitignore; git add -A`, ".env"},
 		// A repo the command makes inside another takes none of its rules.
