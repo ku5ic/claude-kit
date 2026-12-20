@@ -35,6 +35,9 @@ type shellVars struct {
 	exported map[string]bool
 	// cmd is the whole command, as the Bash call gives it.
 	cmd string
+	// refBytes is how much text refValues may still write, shared with the
+	// commands this one runs.
+	refBytes *int
 }
 
 // begin readies st to check segs, cmd parsed, one segment at a time.
@@ -43,6 +46,9 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.vars, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
 	st.reached = 0
+	if st.refBytes == nil {
+		st.refBytes = new(maxRefBytes)
+	}
 }
 
 // reach tracks every segment before at that reach hasn't, and makes at the

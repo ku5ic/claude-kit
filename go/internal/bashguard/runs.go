@@ -53,6 +53,7 @@ func (c *command) run(words []Word) error {
 	p := &collector{lang: shellLang(c.st.h.Shell), skipSubst: true}
 	p.parse(cmd, 0)
 	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, shadowed: true, partial: true}
+	child.refBytes = c.st.refBytes
 	child.begin(cmd, p.segs)
 	maps.Copy(child.vars, c.st.vars)
 	maps.Copy(child.exported, c.st.exported)

@@ -49,6 +49,11 @@ func substituted(v string) bool { return strings.Contains(v, "$(") || strings.Co
 // many words each would outrun the hook's timeout, which fails open.
 const maxRefValues = 256
 
+// maxRefBytes caps the text refValues writes for a whole command, since a
+// value built on others grows at each depth: b=$a$a; c=$b$b. Past it, a
+// word is checked only as written.
+const maxRefBytes = 1 << 18
+
 // refDepth is how many variables deep refValues reads: B=$A/x; cat "$B"
 // is two.
 const refDepth = 3
@@ -85,23 +90,29 @@ func (st *shellVars) refValues(seg Segment, w Word) []string {
 }
 
 // readRefs is texts with each variable the command set replaced by every
-// value it has, one text per value, up to maxRefValues.
+// value it has, one text per value, up to maxRefValues. It takes what it
+// writes off refBytes and leaves out a text it can't finish.
 func (st *shellVars) readRefs(seg Segment, texts []string) []string {
 	var out []string
 	for _, text := range texts {
+		if len(out) >= maxRefValues {
+			break
+		}
 		read := []string{text}
 		for _, m := range pinRefs.FindAllStringSubmatch(text, -1) {
+			if *st.refBytes <= 0 {
+				return out
+			}
 			held := slices.DeleteFunc(st.valuesOf(seg, m[1]+m[2]), substituted)
 			if len(held) == 0 {
 				continue
 			}
-			var next []string
-			for _, prefix := range read {
-				for _, v := range held {
-					next = append(next, strings.Replace(prefix, m[0], v, 1))
-				}
+			next := make([]string, min(len(read)*len(held), maxRefValues))
+			for i := range next {
+				next[i] = strings.Replace(read[i/len(held)], m[0], held[i%len(held)], 1)
+				*st.refBytes -= len(next[i])
 			}
-			read = next[:min(len(next), maxRefValues)]
+			read = next
 		}
 		out = append(out, read...)
 	}
