@@ -12,18 +12,62 @@ import (
 // that command typed alone. An ask in it is dropped, so it passes as if
 // unread.
 func (c *command) runs() error {
-	for _, span := range classify.ExecSpans(append([]string{c.name}, c.values()...)) {
+	args := c.args
+	if c.name == "fd" || c.name == "fdfind" {
+		args = execSplit(args)
+	}
+	words := append([]string{c.name}, values(args)...)
+	for _, span := range classify.ExecSpans(words) {
 		// The spans count the name as word 0.
-		if err := c.run(c.args[span.From-1 : span.To-1]); err != nil {
+		if err := c.run(args[span.From-1:span.To-1], c.appends(words[1:span.From], words[span.From:span.To])); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
+// execSplit is fd's args with an attached --exec=cmd or --exec-batch=cmd
+// split in two, so cmd starts the command fd runs.
+func execSplit(args []Word) []Word {
+	var out []Word
+	for _, w := range args {
+		opt, cmd, ok := strings.Cut(w.Value, "=")
+		if !ok || opt != "--exec" && opt != "--exec-batch" {
+			out = append(out, w)
+			continue
+		}
+		out = append(out, Word{Value: opt, Raw: opt, literal: true}, Word{Value: cmd, Raw: strings.TrimPrefix(w.Raw, opt+"="), literal: w.literal})
+	}
+	return out
+}
+
+// appends is whether c, run with options and then cmd, adds a word to cmd
+// when it runs it: fd always, find where cmd has a {}, and xargs unless an
+// option puts the input in place of a marker.
+func (c *command) appends(options, cmd []string) bool {
+	switch c.name {
+	case "find":
+		return slices.Contains(cmd, "{}")
+	case "xargs":
+		return !slices.ContainsFunc(options, replaces)
+	}
+	return true
+}
+
+// replaces is whether xargs option opt puts the input in place of a marker:
+// -I, -J, GNU's -i, and --replace, or a prefix of it.
+func replaces(opt string) bool {
+	if name, _, _ := strings.Cut(opt, "="); strings.HasPrefix(name, "--") {
+		return len(name) > 3 && strings.HasPrefix("--replace", name)
+	}
+	i := strings.IndexAny(opt, "i"+classify.XargsValueLetters)
+	return strings.HasPrefix(opt, "-") && i > 0 && strings.ContainsRune("IJi", rune(opt[i]))
+}
+
 // run checks words, a command c runs, in a state of its own: what it sets
-// or moves stays in a child process.
-func (c *command) run(words []Word) error {
+// or moves stays in a child process. partial is whether c adds words to it
+// when it runs.
+func (c *command) run(words []Word, partial bool) error {
 	i := lead(words)
 	if i >= len(words) {
 		return nil
@@ -52,7 +96,7 @@ func (c *command) run(words []Word) error {
 	// c's own parse already listed what the words substitute.
 	p := &collector{lang: shellLang(c.st.h.Shell), skipSubst: true}
 	p.parse(cmd, 0)
-	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, shadowed: true, partial: true}
+	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, shadowed: true, partial: partial}
 	child.refBytes = c.st.refBytes
 	child.begin(cmd, p.segs)
 	maps.Copy(child.vars, c.st.vars)

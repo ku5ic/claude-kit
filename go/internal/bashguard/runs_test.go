@@ -39,6 +39,8 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			`fd -x rm -rf ~`,
 			`fd -e go . --exec-batch git push --force`,
 			`fd -HX sh -c 'rm -rf ~'`,
+			`fd --exec=rm -rf ~`,
+			`fd -e go . --exec-batch=git push --force`,
 			`export HUSKY=0; ls | xargs git commit -m`,
 			`cd ~/.ssh && ls | xargs cat id_rsa`,
 			`ls | HUSKY=0 xargs -n1 git commit -m`,
@@ -96,7 +98,8 @@ func TestRunCommandsAreChecked(t *testing.T) {
 }
 
 // xargs adds the branch to push or delete only when it runs, so a call
-// with none named isn't a push of the branch checked out.
+// with none named isn't a push of the branch checked out. One that adds no
+// word, xargs -I or find without {}, pushes that branch.
 func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
@@ -104,8 +107,15 @@ func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 	for cmd, want := range map[string]string{
 		`git branch -r --merged | xargs -n1 git push origin --delete`: "pass",
 		`echo feature | xargs git push origin`:                        "pass",
-		`find . -name .git -execdir git push \;`:                      "pass",
+		`echo feature | xargs -I{} git push origin {}`:                "pass",
+		`fd -t d -x git push origin`:                                  "pass",
+		`find . -name '*.md' -exec git push origin {} \;`:             "pass",
 		`echo x | xargs git push origin main`:                         "block",
+		`echo x | xargs -I{} git push`:                                "block",
+		`echo x | xargs --replace git push origin`:                    "block",
+		`echo x | xargs -0J % git push`:                               "block",
+		`find . -maxdepth 0 -exec git push \;`:                        "block",
+		`find . -name .git -execdir git push \;`:                      "block",
 		`git push origin`:                                             "block",
 	} {
 		if got := k.hook("", repo, cmd).verdict(); got != want {

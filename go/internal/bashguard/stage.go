@@ -94,11 +94,16 @@ func (c *command) looseCredential(args []Word, dir string) string {
 
 // ignoredFirst is the patterns the command's earlier redirects into the
 // .gitignore at top leave in it, which git can't read yet: each line an echo,
-// printf, or heredoc writes, after the undoing of those a > replaces.
+// printf, or heredoc writes, after the undoing of those a > replaces. A write
+// counts only when it surely runs before the git add, or the add runs only
+// once it did.
 func (st *state) ignoredFirst(top string) []string {
 	ignore := fsx.PhysicalPath(filepath.Join(top, ".gitignore"))
 	var patterns []string
 	for i, seg := range st.segs[:st.at] {
+		if (seg.conditional || seg.loop != 0) && !andChain(st.segs, i, st.at) {
+			continue
+		}
 		for _, call := range seg.Calls {
 			at := slices.IndexFunc(call.Redirs, func(r Redir) bool { return fsx.PhysicalPath(st.from(i, r.Target.Value)) == ignore })
 			if at < 0 {
@@ -142,9 +147,10 @@ func (st *state) from(i int, p string) string {
 	return ""
 }
 
-// printed is the text call writes: an echo's words on one line, each
-// argument of a printf, whose format can give each a line of its own, and
-// any heredoc. A redirect alone writes none. known is false for any other.
+// printed is the text call writes: an echo's words on one line, a printf's
+// format when it has no conversion, or its arguments one to a line for %s\n,
+// and any heredoc. A redirect alone writes none. known is false for any
+// other.
 func printed(call Call) (text string, known bool) {
 	i := lead(call.Words)
 	if i >= len(call.Words) {
@@ -159,7 +165,16 @@ func printed(call Call) (text string, known bool) {
 		}
 		lines = []string{strings.Join(args, " ")}
 	case "printf":
-		lines = args
+		switch {
+		case len(args) == 0:
+			lines = nil
+		case !strings.Contains(strings.ReplaceAll(args[0], "%%", ""), "%"):
+			lines = args[:1]
+		case args[0] == `%s\n`:
+			lines = args[1:]
+		default:
+			lines = nil
+		}
 	}
 	return strings.Join(lines, "\n"), len(lines) > 0
 }

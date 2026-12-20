@@ -111,7 +111,14 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 		{oneLoose, `cd src && echo .env >> .gitignore && cd .. && git add -A`, ".env"},
 		{oneLoose, `echo .env >> .gitignore && cd src && git add -A`, ""},
 		{oneLoose, `(cd src && echo .env >> ../src/.gitignore); git add -A`, ".env"},
-		{oneLoose, `(cd src && echo .env >> ../.gitignore) && git add -A`, ""},
+		// A write that may not run ignores nothing, and the guard counts any
+		// write in a subshell as one.
+		{oneLoose, `(cd src; echo .env >> ../.gitignore); git add -A`, ".env"},
+		{oneLoose, `false && echo .env >> .gitignore; git add -A`, ".env"},
+		{oneLoose, "for f in; do echo .env >> .gitignore; done; git add -A", ".env"},
+		{oneLoose, `[ -f x ] || echo .env >> .gitignore; git add -A`, ".env"},
+		{oneLoose, `printf '%.0s' .env >> .gitignore; git add -A`, ".env"},
+		{oneLoose, `printf '%s: %s\n' .env x >> .gitignore; git add -A`, ".env"},
 		// A repo the command makes inside another takes none of its rules.
 		{inner, `git init && git add -A`, ".env"},
 		{inner, `git init -q -b main . && git add .`, ".env"},

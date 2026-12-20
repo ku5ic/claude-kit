@@ -264,7 +264,8 @@ func (c *classifier) words(words, env []string) []Command {
 // --max-lines, and --eof take one only after =.
 var xargsValueFlags = []string{"--max-args", "--max-procs", "--max-chars", "--delimiter", "--arg-file", "--process-slot-var"}
 
-const xargsValueLetters = "nPILdsaEJRS"
+// XargsValueLetters are the short xargs options that take a value.
+const XargsValueLetters = "nPILdsaEJRS"
 
 // xargsTakesNext is whether xargs option opt takes the next word: a long
 // one by name or a prefix of it, as GNU reads it, a short cluster whose first value-taking letter ends it.
@@ -272,7 +273,7 @@ func xargsTakesNext(opt string) bool {
 	if strings.HasPrefix(opt, "--") {
 		return len(opt) > 2 && slices.ContainsFunc(xargsValueFlags, func(flag string) bool { return strings.HasPrefix(flag, opt) })
 	}
-	i := strings.IndexAny(opt, xargsValueLetters)
+	i := strings.IndexAny(opt, XargsValueLetters)
 	return i > 0 && i == len(opt)-1
 }
 
