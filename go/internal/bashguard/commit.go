@@ -131,7 +131,7 @@ func checkMessage(h *hook.Hook, d *slop.Detector, t commitText) error {
 	}
 	if t.unread != "" {
 		return h.Block("can't read the commit message: "+t.unread+"\n"+
-			layout.KV("do", "give it in -m, a -m \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"), "unread-text")
+			layout.KV("do", "give it in -m, inline or in "+readableForms), "unread-text")
 	}
 	if failed := commitMsg(h, t.msg, t.repo); failed != "" {
 		return h.Block("the project's commit-msg checks reject this message\n"+failed+"\n"+layout.KV("do", "fix it to their convention"), "commit-msg")

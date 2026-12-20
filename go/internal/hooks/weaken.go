@@ -54,7 +54,7 @@ func GuardWeaken(h *hook.Hook) error {
 		return nil
 	}
 	if r.Lost > 0 {
-		h.Ask(fmt.Sprintf("this edit leaves %s with %d fewer assertion line(s). Confirm only if they're redundant or moved", filepath.Base(path), r.Lost), "lost-assertions")
+		h.Ask(fmt.Sprintf("this edit leaves %s with %d fewer assertion line(s)"+confirmLost, filepath.Base(path), r.Lost), "lost-assertions")
 		return nil
 	}
 	if weaken.IsSnapshot(cfg.WeakenedChecks, path) && before != "" && !codeChangedThisTurn(h, cfg.WeakenedChecks, path) {
@@ -62,6 +62,9 @@ func GuardWeaken(h *hook.Hook) error {
 	}
 	return nil
 }
+
+// confirmLost ends an ask about assertion lines a change drops.
+const confirmLost = ". Confirm only if they're redundant or moved"
 
 // codeChangedThisTurn is true when the turn changed a code file in path's
 // repo. With no record of the turn's start there, the turn's own Edit and

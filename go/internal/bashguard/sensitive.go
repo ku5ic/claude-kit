@@ -20,7 +20,7 @@ import (
 func (c *command) readsSensitive(paths []string) error {
 	for _, p := range paths {
 		if guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, c.st.abs(unquote(p))) {
-			return c.block("reading a sensitive file is not permitted", "sensitive-read")
+			return c.block(guard.ReadBlock, "sensitive-read")
 		}
 	}
 	return nil
@@ -55,7 +55,7 @@ func (c *command) globsSensitive(ops []string) error {
 			continue
 		}
 		if ok || guard.SearchesSensitive(c.st.cfg, c.st.home, "", a.Value, false) {
-			return c.block("reading a sensitive file is not permitted", "sensitive-read")
+			return c.block(guard.ReadBlock, "sensitive-read")
 		}
 	}
 	return nil

@@ -253,7 +253,7 @@ func TestGuardBash(t *testing.T) {
 		{"no decision: a subcommand that only starts with a read-only one", `kit git-base.evil`, 0, nil, true},
 		{"no decision: a kit called by path", `/tmp/kit scratch-dir`, 0, nil, true},
 		// Sensitive reads through shell commands (kit.yml sensitive_paths).
-		{"block: cat ~/.aws/credentials", `cat ~/.aws/credentials`, 2, []string{`reading a sensitive file`}, false},
+		{"block: cat ~/.aws/credentials", `cat ~/.aws/credentials`, 2, []string{`reading a credential or key file`}, false},
 		{"block: a sensitive path after -- still counts", `cat -- ~/.ssh/id_rsa`, 2, nil, false},
 		{"block: grep reading .env as a file", `grep API_KEY .env`, 2, nil, false},
 		{"allow: && or ; inside a quoted message isn't a command separator", `git commit -m "fix a && b; rm -rf ~ is not run"`, 0, nil, false},

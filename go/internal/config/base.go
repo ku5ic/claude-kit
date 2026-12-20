@@ -47,7 +47,7 @@ func readBase(p Paths) (*yaml.Node, []layer, []Warning, error) {
 			continue
 		}
 		for _, item := range mergeNode(base, node) {
-			warnings = append(warnings, Warning{path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)})
+			warnings = append(warnings, removesNothing(path, item))
 		}
 	}
 	return base, parts, warnings, nil

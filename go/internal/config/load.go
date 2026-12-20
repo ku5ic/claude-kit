@@ -123,6 +123,11 @@ type Warning struct {
 
 func (w Warning) String() string { return w.File + ": " + w.Err.Error() }
 
+// removesNothing warns that path's !item is on no earlier list.
+func removesNothing(path, item string) Warning {
+	return Warning{path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)}
+}
+
 // Load reads kit.yml and, when present, the preset the overlay names and
 // then the overlay, each merged over the last: maps
 // merge and sequences append, and a "!x" item removes x (mergeNode names
@@ -167,7 +172,7 @@ func load(p Paths) (*Config, []Warning, error) {
 	}
 	for _, layer := range layers {
 		for _, item := range mergeNode(merged, layer.node) {
-			warnings = append(warnings, Warning{layer.path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)})
+			warnings = append(warnings, removesNothing(layer.path, item))
 		}
 		tag = "merged"
 	}

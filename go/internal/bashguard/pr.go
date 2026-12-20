@@ -2,14 +2,10 @@ package bashguard
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/ku5ic/claude-kit/go/internal/fsx"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
@@ -64,7 +60,7 @@ func CheckPR(h *hook.Hook) error {
 	for _, t := range hostTexts(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell) {
 		if t.unread != "" {
 			return h.Block("can't read the text of "+t.where+": "+t.unread+"\n"+
-				layout.KV("do", "give it inline, in a \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"), "unread-text")
+				layout.KV("do", "give it inline, in "+readableForms), "unread-text")
 		}
 		if det == nil {
 			det = detector(h) // once per command, not per text
@@ -171,24 +167,10 @@ func (s hostCall) read(where, file string) prText {
 	case file == "-" && len(s.call.Inputs) > 0:
 		file = s.call.Inputs[0]
 	case file == "-":
-		t.unread = "stdin isn't in the command"
+		t.unread = unreadStdin
 		return t
 	}
-	file = guard.ExpandHome(s.home, file)
-	switch {
-	case strings.ContainsAny(file, "$`"):
-		t.unread = "an expansion names the file"
-	// Named before the call, the file is likely written there first: what's
-	// on disk now is stale.
-	case strings.Contains(s.before, filepath.Base(file)):
-		t.unread = "the command writes the file first"
-	default:
-		data, err := os.ReadFile(fsx.Abs(s.cwd, file))
-		if err != nil {
-			t.unread = "the file isn't readable"
-		}
-		t.text = string(data)
-	}
+	t.text, t.unread = readNamed(file, s.cwd, s.home, s.before)
 	return t
 }
 

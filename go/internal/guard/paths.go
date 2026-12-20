@@ -17,6 +17,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
 // ExpandHome turns a leading ~, $HOME, or ${HOME} into home.
@@ -324,6 +325,18 @@ func checkout(paths config.Paths) bool {
 	root := fsx.PhysicalPath(paths.Root)
 	dotGit := filepath.Join(root, ".git")
 	return (fsx.IsDir(dotGit) || fsx.IsFile(dotGit)) && (paths.ClaudeDir == "" || !fsx.Within(fsx.PhysicalPath(paths.ClaudeDir), root))
+}
+
+// ReadBlock blocks a read of a credential file, by a tool or a command.
+const ReadBlock = "reading a credential or key file is not permitted"
+
+// RCWriteBlock blocks a write to a shell rc file, by a tool or a command.
+var RCWriteBlock = "direct write to a shell rc file\n" + layout.KV("do", "use the dotfiles repo")
+
+// ExcludedAllow says why search, which kit rewrote to skip credential
+// files, runs with no prompt.
+func ExcludedAllow(search string) string {
+	return "kit excluded credential files from " + search + " inside the project"
 }
 
 // KitSwitchAsk is the prompt for a write to what, as KitSwitch names it.

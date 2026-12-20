@@ -144,5 +144,5 @@ func ReviewChecks(h *hook.Hook) error {
 	}
 	return h.Block("the full gate failed\n"+report.String()+
 		layout.KV("do", "handle each FAIL per skills/kit-rules/reference/verify.md section 1")+"\n"+
-		layout.KV("then", "return your full report again, every finding you already had unchanged and in the same format"), "review-checks")
+		layout.KV("then", fullReport+" and in the same format"), "review-checks")
 }

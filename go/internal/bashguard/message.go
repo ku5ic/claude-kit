@@ -16,6 +16,31 @@ var (
 	nonProseLine = regexp.MustCompile(`^[[:space:]]*([0-9]+[.)]|[-*+][[:space:]]|#{1,6}[[:space:]]|>|\|)`)
 )
 
+// unreadStdin is why text from stdin with no heredoc can't be read.
+const unreadStdin = "stdin isn't in the command"
+
+// readableForms are the ways to give a guard text it can read, past inline.
+const readableForms = "a \"$(cat <<'EOF' ...)\" heredoc, -F - with a heredoc, or a file written in an earlier call"
+
+// readNamed is the text of file, named from dir or under home by a call
+// that follows before in its command; unread says why it can't be told.
+func readNamed(file, dir, home, before string) (text, unread string) {
+	file = guard.ExpandHome(home, file)
+	switch {
+	case expansion.MatchString(file):
+		return "", "an expansion names the file"
+	// Named before the call, the file is likely written there first: what's
+	// on disk now is stale. Named after (an rm) it isn't.
+	case strings.Contains(before, filepath.Base(file)):
+		return "", "the command writes the file first"
+	}
+	data, err := os.ReadFile(fsx.Abs(dir, file))
+	if err != nil {
+		return "", "the file isn't readable"
+	}
+	return string(data), ""
+}
+
 // message is the message cmd's git commit c gives, as the commit-msg hook
 // would read it: its -m messages as paragraphs, a $(cat <<EOF) one read as
 // its body, else the file -F names, from repo or under home, unless the command names it
@@ -40,19 +65,9 @@ func message(cmd string, c commit, repo, home string) (msg, unread string) {
 		if body := heredocBody(cmd); body != "" {
 			return body + "\n", ""
 		}
-		return "", "stdin isn't in the command"
-	// Named before the commit, the file is likely written there first:
-	// what's on disk now is a stale message. Named after (an rm) it isn't.
-	case expansion.MatchString(guard.ExpandHome(home, file)):
-		return "", "an expansion names the file"
-	case file != "" && strings.Contains(cmd[:c.start], filepath.Base(file)):
-		return "", "the command writes the file first"
+		return "", unreadStdin
 	case file != "":
-		data, err := os.ReadFile(fsx.Abs(repo, guard.ExpandHome(home, file)))
-		if err != nil {
-			return "", "the file isn't readable"
-		}
-		return string(data), ""
+		return readNamed(file, repo, home, cmd[:c.start])
 	}
 	return "", ""
 }

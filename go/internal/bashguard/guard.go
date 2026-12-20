@@ -141,7 +141,7 @@ func wholeString(h *hook.Hook, cfg *config.Config, cmd, norm, home string) error
 		}
 	}
 	if re := rcRedirect(cfg, home); re != nil && re.MatchString(normalize(withoutQuotedHeredocs(cmd))) {
-		if err := h.Block(rcWriteReason, "rc-redirect"); err != nil {
+		if err := h.Block(guard.RCWriteBlock, "rc-redirect"); err != nil {
 			return err
 		}
 	}
@@ -243,14 +243,14 @@ func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) err
 		return st.h.Block("piping network content into an interpreter", "pipe-to-shell")
 	}
 	if fed && startsRootShell(call.Words) {
-		return st.h.Block(wrapReason, "interpreter-c-wrap")
+		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	if !runsC(name) || !fed && (name != "fish" || !heredoc) {
 		return nil
 	}
 	shell := command{args: words[1:]}
 	if wrap, script := shellMode(shell.values()); !wrap && !script {
-		return st.h.Block(wrapReason, "interpreter-c-wrap")
+		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	return nil
 }
@@ -277,7 +277,7 @@ func (st *state) segment(seg Segment) error {
 			return err
 		}
 		if runsString(call.Words) {
-			return st.h.Block(wrapReason, "interpreter-c-wrap")
+			return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 		}
 		if err := st.call(seg, ci, call); err != nil {
 			return err
@@ -346,7 +346,7 @@ func (st *state) redirects(call Call) error {
 		// The quote-removed target: the whole-string regex misses >> "$HOME/.zshrc".
 		// '$HOME/.zshrc' is a literal name in cwd, not the rc file.
 		if !strings.HasPrefix(r.Target.Raw, "'") && guard.IsRCFile(st.cfg, st.home, target) {
-			if err := st.h.Block(rcWriteReason, "rc-redirect"); err != nil {
+			if err := st.h.Block(guard.RCWriteBlock, "rc-redirect"); err != nil {
 				return err
 			}
 		}

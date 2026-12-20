@@ -50,7 +50,7 @@ func (c *command) rcWrite() error {
 	}
 	for _, p := range targets {
 		if guard.IsRCFile(c.st.cfg, c.st.home, p) {
-			return c.block(rcWriteReason, "rc-redirect")
+			return c.block(guard.RCWriteBlock, "rc-redirect")
 		}
 	}
 	return nil
@@ -441,7 +441,7 @@ func sedFiles(args []string) []string {
 
 // sedOption reads sed's option a, rest the words after it: whether it
 // gives the script, and how many of rest it takes. BSD's -i takes the
-// suffix as the next word: -i ”, -Ei ”.
+// suffix as the next word: -i ", -Ei ".
 func sedOption(a string, rest []string) (script bool, skip int) {
 	switch {
 	case a == "-e" || a == "--expression" || a == "-f" || a == "--file":

@@ -15,9 +15,12 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/slop"
 )
 
-// sendBack is the then line of a deny or block that returns a report for a
-// rewrite.
-const sendBack = "hand back your full report again, every finding unchanged but for the rewritten sentences"
+// fullReport opens the then line of a deny or block that returns a report;
+// sendBack is that line when it asks for a rewrite.
+const (
+	fullReport = "hand back your full report again, every finding unchanged"
+	sendBack   = fullReport + " but for the rewritten sentences"
+)
 
 // GuardHandback sends a subagent's report back once when it holds AI tells
 // in a slop.block_tiers tier. In auto mode the report is the message of the

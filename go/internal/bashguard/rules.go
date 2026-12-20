@@ -190,12 +190,12 @@ var commandChecks = map[string]func(*command) error{
 	"curl":   (*command).curl,
 	"wget":   (*command).wget,
 	"eval": func(c *command) error {
-		return c.block("eval runs a command string that bypasses the permission allow list\n"+layout.KV("do", "run the command directly as a Bash tool call"), "interpreter-c-wrap")
+		return c.block(wrapReason("eval"), "interpreter-c-wrap")
 	},
 	"su": func(c *command) error {
 		// Anywhere: after the user, and after --, the words go to the shell.
 		if slices.ContainsFunc(c.values(), commandOption) {
-			return c.block(wrapReason, "interpreter-c-wrap")
+			return c.block(wrapReason(commandC), "interpreter-c-wrap")
 		}
 		return nil
 	},
@@ -249,7 +249,7 @@ func (c *command) cd() {
 // the parser read it as commands, so every rule checked it (shellCString).
 func (c *command) interpreterC() error {
 	if wrap, _ := shellMode(c.values()); wrap && !c.shellString {
-		return c.block(wrapReason, "interpreter-c-wrap")
+		return c.block(wrapReason(commandC), "interpreter-c-wrap")
 	}
 	return nil
 }
@@ -291,10 +291,13 @@ func indexIf(ok bool, i int) int {
 	return -1
 }
 
-var wrapReason = "interpreter -c wrapping bypasses the permission allow list\n" + layout.KV("do", "run the command directly as a Bash tool call")
+// commandC names a -c command string in wrapReason.
+const commandC = "interpreter -c wrapping"
 
-// rcWriteReason blocks a write to a shell rc file, by redirect or command.
-var rcWriteReason = "direct write to a shell rc file\n" + layout.KV("do", "use the dotfiles repo")
+// wrapReason blocks what, which runs a command string.
+func wrapReason(what string) string {
+	return what + " bypasses the permission allow list\n" + layout.KV("do", "run the command directly as a Bash tool call")
+}
 
 // shellMode reads a shell's arguments: wrap when a -c runs a string, script
 // when an operand names a script file; neither, it reads stdin.
