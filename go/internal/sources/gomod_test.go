@@ -25,10 +25,16 @@ exclude ex.com/c v1.0.0
 tool (
 	ex.com/d/cmd/d
 )
+use "./a b//c" // quoted
+use (
+	`+"`./d e`"+`
+	./f//comment
+)
 `)
 	want := map[string][]string{
 		"module": {"ex.com/m"}, "go": {"1.27"}, "require": {"ex.com/a", "ex.com/b"},
 		"replace": {"ex.com/b"}, "exclude": {"ex.com/c"}, "tool": {"ex.com/d/cmd/d"},
+		"use": {"./a b//c", "./d e", "./f"},
 	}
 	if got := GoDirectives(mod); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)

@@ -62,14 +62,14 @@ func TestSubprojectsFindProjectFilesByPattern(t *testing.T) {
 func TestSubprojectsGoWorkAndCargoMembers(t *testing.T) {
 	dir := tmp(t)
 	testutil.Git(t, dir, "init", "-q", "-b", "main")
-	for _, d := range []string{"svc", "tools", "crates/x"} {
+	for _, d := range []string{"svc", "tools", "with space", "crates/x"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	testutil.Put(t, dir, "go.work", "go 1.22\n\nuse (\n\t./svc\n)\nuse ./tools\n")
+	testutil.Put(t, dir, "go.work", "go 1.22\n\nuse (\n\t./svc\n\t\"./with space\"\n)\nuse ./tools\n")
 	testutil.Put(t, dir, "Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n")
-	if got := strings.Join(Subprojects(dir), "\n"); got != ".\ncrates/x\nsvc\ntools" {
+	if got := strings.Join(Subprojects(dir), "\n"); got != ".\ncrates/x\nsvc\ntools\nwith space" {
 		t.Errorf("got %q", got)
 	}
 }

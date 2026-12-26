@@ -19,8 +19,7 @@ func GoDirectives(path string) map[string][]string {
 	}
 	block := ""
 	for line := range strings.SplitSeq(string(data), "\n") {
-		line, _, _ = strings.Cut(line, "//")
-		f := strings.Fields(line)
+		f := goWords(line)
 		switch {
 		case len(f) == 0:
 		case f[0] == ")":
@@ -28,19 +27,34 @@ func GoDirectives(path string) map[string][]string {
 		case len(f) == 2 && f[1] == "(":
 			block = f[0]
 		case block != "":
-			out[block] = append(out[block], unquoted(f[0]))
+			out[block] = append(out[block], f[0])
 		case len(f) > 1:
-			out[f[0]] = append(out[f[0]], unquoted(f[1]))
+			out[f[0]] = append(out[f[0]], f[1])
 		}
 	}
 	return out
 }
 
-func unquoted(s string) string {
-	if u, err := strconv.Unquote(s); err == nil {
-		return u
+// goWord is a word of a go.mod line. One in quotes may hold spaces and //.
+var goWord = regexp.MustCompile("\"(?:\\\\.|[^\"\\\\])*\"|`[^`]*`|\\S+")
+
+// goWords is each word of line, unquoted, up to its comment.
+func goWords(line string) []string {
+	var words []string
+	for _, word := range goWord.FindAllString(line, -1) {
+		if text, err := strconv.Unquote(word); err == nil {
+			words = append(words, text)
+			continue
+		}
+		word, _, comment := strings.Cut(word, "//")
+		if word != "" {
+			words = append(words, word)
+		}
+		if comment {
+			break
+		}
 	}
-	return s
+	return words
 }
 
 var majorSuffix = regexp.MustCompile(`^v[0-9]+$`)

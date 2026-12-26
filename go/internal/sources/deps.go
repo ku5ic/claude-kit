@@ -48,8 +48,6 @@ type Members struct {
 	Read     func(file, path string) []string
 }
 
-const goWorkUse = `^[[:space:]]*(use[[:space:]]+)?\(?[[:space:]]*(\.[^[:space:]()]*)`
-
 // Languages are in the order a stack report lists them.
 var Languages = []Language{
 	{
@@ -69,7 +67,7 @@ var Languages = []Language{
 	{
 		Name: "go", Manifests: []string{"go.mod"}, Bins: []string{"go", "gofmt"},
 		Declares:   goDeclares,
-		Workspaces: []Members{{"go.work", goWorkUse, RegexLines}},
+		Workspaces: []Members{{"go.work", "use", func(file, directive string) []string { return GoDirectives(file)[directive] }}},
 	},
 	{
 		Name: "rust", Manifests: []string{"Cargo.toml"}, Bins: []string{"cargo", "rustc", "rustfmt"}, Deps: RustDeps,
