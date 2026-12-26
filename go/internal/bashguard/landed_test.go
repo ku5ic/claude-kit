@@ -236,7 +236,10 @@ func runLanded(t *testing.T, k *sandbox, repo, cmd string) result {
 // each folder a git -C names, so what lands there is scanned.
 func TestMarkLateFindsTheReposACommandNamesFast(t *testing.T) {
 	t.Parallel()
-	const flood = 200 << 10
+	flood := 200 << 10
+	if raced(t) {
+		flood = 4 << 10 // it only has to be long where the time counts
+	}
 	for name, cmd := range map[string]string{
 		"the repo it runs in":            `git add . && git commit -m x`,
 		"a folder":                       `git -C OTHER commit -m x`,
@@ -293,7 +296,11 @@ func TestMarkLateCoversARepoTheCommandMakesFast(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	here, made := gitRepo(t, filepath.Join(k.home, "here"), "main"), filepath.Join(k.home, "made")
-	cmd := "git init " + made + strings.Repeat(" && git -C "+made+" add a", 5000)
+	named := 5000
+	if raced(t) {
+		named = 100 // it only has to be long where the time counts
+	}
+	cmd := "git init " + made + strings.Repeat(" && git -C "+made+" add a", named)
 	start := time.Now()
 	k.run(lateMark, "s1", here, cmd).Want(t, 0)
 	if took := time.Since(start); !raced(t) && took > 5*time.Second {

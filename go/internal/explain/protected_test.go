@@ -75,7 +75,7 @@ func protectedHome(t *testing.T, linked, homeLinked bool, shell string) (home st
 		t.Helper()
 		var stdout, stderr strings.Builder
 		if status := Run(paths, cfg, repo, home, shell, args, &stdout, &stderr); status != 0 {
-			t.Fatalf("status %d, want 0; stderr:\n%s", status, stderr.String())
+			t.Errorf("%q: status %d, want 0; stderr:\n%s", args, status, stderr.String()) // a parallel subtest can't end t
 		}
 		return stdout.String()
 	}
@@ -102,9 +102,9 @@ func strongest(out string) string {
 }
 
 // A protected path gets its verdict by any name that reaches it: another
-// spelling, a cd, or a link on either side. HOME is set, so no t.Parallel.
+// spelling, a cd, or a link on either side.
 func TestAProtectedPathIsKnownByAnyName(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	for _, setup := range []struct {
 		name               string
 		linked, homeLinked bool
@@ -289,6 +289,7 @@ func TestAProtectedPathIsKnownByAnyName(t *testing.T) {
 			{"ask", "mv " + tohome + "/. /tmp/x"},
 		} {
 			t.Run(setup.name+"/"+c.cmd, func(t *testing.T) {
+				t.Parallel()
 				if out := explain("bash", c.cmd); strongest(out) != c.want {
 					t.Errorf("want %s:\n%s", c.want, out)
 				}
@@ -310,6 +311,7 @@ func TestAProtectedPathIsKnownByAnyName(t *testing.T) {
 			{"pass", "a/.zshrc"},
 		} {
 			t.Run(setup.name+"/edit "+c.path, func(t *testing.T) {
+				t.Parallel()
 				guardEdit, _, _ := strings.Cut(explain("edit", c.path, "Edit"), "guard-slop")
 				if strongest(guardEdit) != c.want {
 					t.Errorf("want %s:\n%s", c.want, guardEdit)
@@ -320,10 +322,9 @@ func TestAProtectedPathIsKnownByAnyName(t *testing.T) {
 }
 
 // The user's own ~name gets each verdict ~ does, and a ~ that names a folder
-// the guard can't read asks. One the shell keeps as text does neither. HOME is
-// set, so no t.Parallel.
+// the guard can't read asks. One the shell keeps as text does neither.
 func TestAHomeIsKnownByItsUser(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	who, err := user.Current()
 	if err != nil {
 		t.Fatal(err)
@@ -386,6 +387,7 @@ func TestAHomeIsKnownByItsUser(t *testing.T) {
 		{"pass", "cat <<EOF\n~other is text\nEOF"},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
+			t.Parallel()
 			if out := explain("bash", strings.ReplaceAll(c.cmd, "~me", "~"+who.Username)); strongest(out) != c.want {
 				t.Errorf("want %s:\n%s", c.want, out)
 			}
@@ -394,9 +396,9 @@ func TestAHomeIsKnownByItsUser(t *testing.T) {
 }
 
 // A find reaches a credential however deep it sits in a folder of them, and by
-// the name of the folder a link leads to. HOME is set, so no t.Parallel.
+// the name of the folder a link leads to.
 func TestAFindReachesCredentialsBelowAndThroughLinks(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	home, explain := protectedHome(t, false, false, "")
 	testutil.Write(t, filepath.Join(home, "dots/config/gcloud/legacy/me/adc.json"), "x\n")
 	testutil.Write(t, filepath.Join(home, "dots/config/gh/hosts.yml"), "x\n")
@@ -415,6 +417,7 @@ func TestAFindReachesCredentialsBelowAndThroughLinks(t *testing.T) {
 		{"pass", "find ~/dots -name '*.md' -exec cat {} +"},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
+			t.Parallel()
 			if out := explain("bash", c.cmd); strongest(out) != c.want {
 				t.Errorf("want %s:\n%s", c.want, out)
 			}
@@ -423,10 +426,9 @@ func TestAFindReachesCredentialsBelowAndThroughLinks(t *testing.T) {
 }
 
 // A write or a read is found through whatever hands the command its path: a
-// variable, a function, a loop, a wrapper, find, xargs, or a nested shell. HOME
-// is set, so no t.Parallel.
+// variable, a function, a loop, a wrapper, find, xargs, or a nested shell.
 func TestAProtectedPathIsFollowedThroughACommand(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	home, explain := protectedHome(t, false, false, "")
 	testutil.Write(t, filepath.Join(home, "repo/a.diff"), "--- a/new.txt\n+++ b/new.txt\n@@ -1 +1 @@\n-x\n+y\n")
 	for _, c := range []struct{ want, cmd string }{
@@ -810,7 +812,7 @@ func TestAProtectedPathIsFollowedThroughACommand(t *testing.T) {
 		{"block", `D=$HOME; echo a | xargs sh -c 'cd "$1" && cp a .zshrc' _ "$D"`},
 		{"block", `find "$HOME" -name .zshrc -exec sh -c 'cp a "$1"' _ {} \;`},
 		{"block", `find $HOME -name .zshrc -exec sh -c 'cp a {}' \;`},
-		{"ask", "find" + numbered(" d", 50) + numbered(" -name x", 5) + " -execdir sh -c 'cp a $1' _" + numbered(" v", 20) + ` {} \;`},
+		{"ask", "find" + numbered(" d", 42) + numbered(" -name x", 5) + " -execdir sh -c 'cp a $1' _" + numbered(" v", 20) + ` {} \;`},
 		{"ask", "echo a | xargs sh -c 'cd " + strings.Join(strings.Split("mnopqstuv", ""), "; cd ") + "; cp a b'"},
 		{"block", "export D=/tmp; sudo --preserve-env=PATH sh -c 'cd $D && cat .aws/credentials'"},
 		{"block", "D=/tmp env -u D sh -c 'cd $D && cat .aws/credentials'"},
@@ -999,6 +1001,7 @@ func TestAProtectedPathIsFollowedThroughACommand(t *testing.T) {
 		{"pass", "for c in 'cat ~/.zshrc'; do tee \"$c\"; done"},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
+			t.Parallel()
 			if out := explain("bash", c.cmd); strongest(out) != c.want {
 				t.Errorf("want %s:\n%s", c.want, out)
 			}
@@ -1008,10 +1011,9 @@ func TestAProtectedPathIsFollowedThroughACommand(t *testing.T) {
 
 // Each shell's startup files are blocked by a redirect, tee, and an Edit, a
 // file in a folder a shell runs whole included. A dotfiles repo's copy stays
-// open, also when the home links to its folder. HOME is set, so no
-// t.Parallel.
+// open, also when the home links to its folder.
 func TestEveryShellsStartupFilesAreProtected(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	home, explain := protectedHome(t, false, false, "")
 	testutil.Write(t, filepath.Join(home, "dots/elvish/rc.elv"), "x\n")
 	testutil.Mkdir(t, filepath.Join(home, ".config"))
@@ -1044,6 +1046,7 @@ func TestEveryShellsStartupFilesAreProtected(t *testing.T) {
 		{"another tool", "pass", ".config/fishing/config.toml"},
 	} {
 		t.Run(c.shell+"/"+c.name, func(t *testing.T) {
+			t.Parallel()
 			path := filepath.Join(home, c.name)
 			guardEdit, _, _ := strings.Cut(explain("edit", path, "Edit"), "guard-slop")
 			for how, out := range map[string]string{

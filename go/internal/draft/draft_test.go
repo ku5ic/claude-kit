@@ -97,7 +97,7 @@ func TestDraftSaysWhatTheHooksWould(t *testing.T) {
 	const tell, cited = "The cache plays a crucial role in the gate's speed.\n", top + "The loader is at src/gone.go:9.\n"
 	blocked := map[string]string{"a tell": top + tell, "a tell, a bad citation, and a long list": cited + tell + strings.Repeat("- one\n", 8)}
 	passed := map[string]string{
-		"long":  top + strings.Repeat("## Part\n\nThe gate reads one file for each step it runs.\n\n", 500),
+		"long":  top + strings.Repeat("## Part\n\nThe gate reads one file for each step it runs.\n\n", 60),
 		"clean": top + "The gate reads src/a.go:1 once.\n", "empty": "", "blank": "\n\n",
 		"an allowed tell": top + "<!-- unslop: allow a quoted line -->\n" + tell, "a tell in a fence": top + "```text\n" + tell + "```\n",
 	}

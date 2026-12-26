@@ -213,8 +213,9 @@ func (st *state) protects(path string) bool {
 		guard.IsGuardedLockfile(st.cfg, path) && fsx.IsFile(path) && !st.h.Paths.InScratch(path, true)
 }
 
-// maxReached caps the entries protectedUnder reads in one folder.
-const maxReached = 20_000
+// maxReached caps the entries protectedUnder reads in one folder. The tests
+// lower it.
+var maxReached = 20_000
 
 // skippedFolders are the folders protectedUnder doesn't look for a lockfile in.
 var skippedFolders = nameSet("node_modules", ".venv", "vendor")

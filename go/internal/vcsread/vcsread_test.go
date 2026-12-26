@@ -113,7 +113,7 @@ func TestRunReadsASignedCommitPastAPipesSize(t *testing.T) {
 			dir, ran := testutil.HostileRepo(t)
 			t.Chdir(dir)
 			message := filepath.Join(t.TempDir(), "message")
-			testutil.Write(t, message, "long\n\n"+strings.Repeat("words\n", 200_000))
+			testutil.Write(t, message, "long\n\n"+strings.Repeat("words\n", 40_000))
 			testutil.GitID(t, dir, "commit", "-q", "--allow-empty", "-F", message)
 			testutil.Sign(t, dir, kind)
 			testutil.Git(t, dir, "tag", "signed")

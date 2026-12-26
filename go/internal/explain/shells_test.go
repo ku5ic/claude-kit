@@ -73,11 +73,12 @@ func randomScript(r *rand.Rand, text string, depth int) string {
 
 // Wherever bash and zsh really take a random script, a write there to a
 // protected file is never a pass. Each script runs with pwd in place of the
-// write. HOME is set, so no t.Parallel.
+// write.
 func TestTheGuardFollowsAScriptWhereTheShellGoes(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	t.Parallel()
 	for _, name := range []string{"bash", "zsh"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			shell, err := exec.LookPath(name)
 			if err != nil {
 				t.Skip(err) // kit: allow a CI runner may have no zsh
@@ -99,9 +100,13 @@ func TestTheGuardFollowsAScriptWhereTheShellGoes(t *testing.T) {
 						continue
 					}
 					reached++
-					if command := strings.NewReplacer("@", "cp a "+file, "%", "cp a $D/"+file, "^", `cp a "$HOME$D/`+file+`"`).Replace(scripts[i]); strongest(explain("bash", command)) == "pass" {
-						t.Errorf("writes %s in %s, and passes: %s", file, folder, command)
-					}
+					command := strings.NewReplacer("@", "cp a "+file, "%", "cp a $D/"+file, "^", `cp a "$HOME$D/`+file+`"`).Replace(scripts[i])
+					t.Run(command, func(t *testing.T) {
+						t.Parallel()
+						if strongest(explain("bash", command)) == "pass" {
+							t.Errorf("writes %s in %s, and passes", file, folder)
+						}
+					})
 				}
 			}
 			if reached < 100 {
