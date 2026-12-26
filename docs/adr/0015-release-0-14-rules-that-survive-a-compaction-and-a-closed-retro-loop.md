@@ -14,6 +14,8 @@ Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' ho
 
 Amended by [16. Release 0.14.1: sized fan-out and uncapped findings](0016-release-0-14-1-sized-fan-out-and-uncapped-findings.md)
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-0-rules-survive-compaction-and-retro-loop`, each named where it's used, and the files they change.

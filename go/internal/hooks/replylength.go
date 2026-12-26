@@ -25,17 +25,57 @@ var (
 	command      = regexp.MustCompile(`^\s*/(\S+)`)
 )
 
+// asksBrainstorm is a prompt that asks for a brainstorm in words: the user or
+// "we" wants one, or a sentence opens with the wish. Anything between the two,
+// such as "don't" or "no need", leaves it unmatched.
+var asksBrainstorm = regexp.MustCompile(`(?i)(?:` + strings.Join([]string{
+	`\blet['\x{2019}]?s`, `\bhelp\s+me`, `\b(?:can|could|should|shall)\s+we`, `\bwhy\s+don['\x{2019}]?t\s+we`,
+	`\b(?:i|we|do\s+you)(?:['\x{2019}]d)?(?:\s+(?:would|do|really|just|also|still|now|actually))*\s+(?:(?:want|like|love|need)\s+to|wanna)`,
+	`(?:^|[.,;:!?\n])\s*(?:(?:ok|okay|so|now|yes)\s+)*(?:it['\x{2019}]?s\s+)?(?:(?:time|want|need)\s+to|wanna)`,
+}, "|") + `)\s+brainstorm\b|^\s*brainstorm\s+(?:with|about|how|what|on|some|ideas)\b`)
+
 // turn is what UserPromptSubmit records for the Stops that follow: the
 // target and whether code counts; Stop adds whether it judged the turn and,
 // when the reply ran past its allowance, by how much and against what, for
-// the next prompt to correct.
+// the next prompt to correct. Brainstorm is where the running brainstorm's
+// last typed prompt was, "" with none running.
 type turn struct {
-	Limit     int  `json:"limit"`
-	All       bool `json:"all"`
-	Judged    bool `json:"judged"`
-	OverWords int  `json:"over_words"`
-	OverLimit int  `json:"over_limit"`
-	OverAllow int  `json:"over_allow"`
+	Limit      int             `json:"limit"`
+	All        bool            `json:"all"`
+	Judged     bool            `json:"judged"`
+	OverWords  int             `json:"over_words"`
+	OverLimit  int             `json:"over_limit"`
+	OverAllow  int             `json:"over_allow"`
+	Brainstorm brainstormPlace `json:"brainstorm,omitempty"`
+}
+
+type brainstormPlace string
+
+const (
+	inPlanMode  brainstormPlace = "plan"
+	outsidePlan brainstormPlace = "outside"
+)
+
+// brainstormAfter is where a typed prompt leaves the brainstorm running at
+// last: /brainstorm, or asking for one in words, starts it, and another slash
+// command or entering plan mode ends it.
+func brainstormAfter(last brainstormPlace, prompt, mode string) brainstormPlace {
+	now := outsidePlan
+	if mode == "plan" {
+		now = inPlanMode
+	}
+	name := ""
+	// A prompt may open with a path, which is no command.
+	if m := command.FindStringSubmatch(prompt); m != nil && !strings.Contains(m[1], "/") {
+		name = strings.TrimPrefix(m[1], "kit:")
+	}
+	switch {
+	case name == "brainstorm", name == "" && asksBrainstorm.MatchString(prompt):
+		return now
+	case last == "", name != "", now == inPlanMode && last != inPlanMode:
+		return ""
+	}
+	return now
 }
 
 func readTurn(marker string, fallback turn) turn {
@@ -103,15 +143,20 @@ func ReplyLength(h *hook.Hook) error {
 }
 
 // replyPrompt records the target a typed prompt sets, which a relayed one
-// keeps, then says it, the last reply's overrun, checkClaims,
+// keeps, with a brainstorm's plain turns at the explain one, then says it, the
+// last reply's overrun, checkClaims,
 // clearSentences, attackFirst, and checkTells, each line its own context so each gets the label. The chat
 // ceiling too, though SessionStart states it: deep in a session that line is
 // far from the reply.
 func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 	prompt, last := h.Payload.String(hook.KeyPrompt), readTurn(marker, turn{Limit: l.Chat})
 	t := turnLimit(l, prompt)
+	t.Brainstorm = brainstormAfter(last.Brainstorm, prompt, h.Payload.String(hook.KeyPermissionMode))
+	if t.Brainstorm != "" && t.Limit == l.Chat {
+		t.Limit = l.Explain
+	}
 	if relayed(prompt) {
-		t = turn{Limit: last.Limit, All: last.All, Judged: last.Judged}
+		t = turn{Limit: last.Limit, All: last.All, Judged: last.Judged, Brainstorm: last.Brainstorm}
 	}
 	writeTurn(marker, t)
 	var lines []string

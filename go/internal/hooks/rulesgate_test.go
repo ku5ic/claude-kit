@@ -2,6 +2,7 @@ package hooks
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,46 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
+
+// agentStart is a SubagentStart payload for agent, "" for one without an id.
+func agentStart(t *testing.T, agent string) map[string]any {
+	p := map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "cwd": t.TempDir()}
+	if agent != "" {
+		p["agent_id"] = agent
+	}
+	return p
+}
+
+// InjectContext logs the rules as loaded for the sources ruleSources lists, so
+// hooks.json must run the hooks that print them for the same ones.
+func TestRuleSourcesMatchHooksJSON(t *testing.T) {
+	t.Parallel()
+	var file struct {
+		Hooks map[string][]struct {
+			Matcher string
+			Hooks   []struct{ Command string }
+		}
+	}
+	if err := json.Unmarshal([]byte(testutil.Read(t, "../../../hooks/hooks.json")), &file); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"inject-rules", "inject-more-rules"} {
+		found := false
+		for _, group := range file.Hooks["SessionStart"] {
+			for _, h := range group.Hooks {
+				if strings.HasSuffix(h.Command, " hook "+name) {
+					found = true
+					if want := strings.Join(ruleSources, "|"); group.Matcher != want {
+						t.Errorf("SessionStart runs %s on %q, want %q", name, group.Matcher, want)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("SessionStart doesn't run %s", name)
+		}
+	}
+}
 
 func TestRulesGate(t *testing.T) {
 	t.Parallel()
@@ -121,13 +162,9 @@ func TestRulesGate(t *testing.T) {
 		r.Has(t, "call the Skill tool now")
 		r.Lacks(t, "Read "+skill)
 	})
-	// startAgent is agent's start hook, agent "" for a payload without one.
+	// startAgent is agent's first start hook, agent "" for a payload without one.
 	startAgent := func(t *testing.T, k *sandbox, agent string) result {
-		p := map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "cwd": t.TempDir()}
-		if agent != "" {
-			p["agent_id"] = agent
-		}
-		return k.run("inject-subagent-rules", p)
+		return k.run("inject-rules", agentStart(t, agent))
 	}
 	t.Run("a subagent the start hook gave the rules passes its first call", func(t *testing.T) {
 		t.Parallel()
@@ -167,12 +204,122 @@ func TestRulesGate(t *testing.T) {
 		denied.Denied(t)
 		denied.Has(t, "the big skill isn't loaded yet")
 	})
+	// bodies gives each skill a SKILL.md of n bytes.
+	bodies := func(t *testing.T, k *sandbox, n int, skills ...string) {
+		for _, skill := range skills {
+			testutil.Write(t, filepath.Join(k.paths.Root, "skills", skill, "SKILL.md"), "# "+skill+"\n"+strings.Repeat("x", n)+"\n")
+		}
+	}
+	t.Run("a skill the first start hook has no room for comes in with the second", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		k.kitYML("global_skills: [second]\n")
+		bodies(t, k, contextRoom/2, "kit-rules", "second")
+		first, more := startAgent(t, k, "a1"), k.run("inject-more-rules", agentStart(t, "a1"))
+		first.Has(t, `<required-skill name=\"kit-rules\">`)
+		first.Lacks(t, "second")
+		more.Has(t, `<required-skill name=\"second\">`)
+		more.Lacks(t, `<required-skill name=\"kit-rules\">`)
+		call(k, "Bash", "a1", bash).Allowed(t)
+	})
+	t.Run("the second start hook says nothing when the first has room for all", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		bodies(t, k, 10, "kit-rules")
+		if r := k.run("inject-more-rules", agentStart(t, "a1")); r.Output != "" {
+			t.Errorf("got output:\n%s", r.Output)
+		}
+	})
+	t.Run("a kit agent is told to read its own list, and any other every reference", func(t *testing.T) {
+		t.Parallel()
+		const own, every = "replaces each skill's", "read every one of them"
+		for _, gate := range []string{"", "disabled_rules: [rules-gate]\n"} {
+			k := setup(t, "")
+			k.kitYML(gate)
+			bodies(t, k, 10, "kit-rules")
+			for agent, want := range map[string]string{"kit:auditor": own, "auditor": every, "general-purpose": every, "": every} {
+				start := agentStart(t, "a1")
+				start["agent_type"] = agent
+				r := k.run("inject-rules", start)
+				r.Has(t, want)
+				r.Lacks(t, map[string]string{own: every, every: own}[want])
+				if body := strings.Index(r.Output, "</required-skill>"); want == own && strings.Index(r.Output, own) < body {
+					t.Errorf("%s is told of its list before the skills whose tables it replaces:\n%s", agent, r.Output)
+				}
+			}
+		}
+	})
 	t.Run("a mistyped global_skills name is named, and the others are injected", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, "")
 		k.kitYML("global_skills: [slop-pattern]\n")
 		testutil.Write(t, filepath.Join(k.paths.Root, "skills", "kit-rules", "SKILL.md"), "# Kit rules\n")
 		startAgent(t, k, "a1").Has(t, `<required-skill name=\"kit-rules\">`, "in these skills: slop-pattern. ")
+	})
+	t.Run("a project's skill is injected only from a SKILL.md inside the project", func(t *testing.T) {
+		t.Parallel()
+		// Each links the skill named mine to where its text is, and gives that place.
+		tests := map[string]struct {
+			links map[string]string // link, from the project's root: its target
+			holds string            // the file with the skill's text, from the project's root
+			want  bool
+		}{
+			"its own file":                          {holds: ".claude/skills/mine/SKILL.md", want: true},
+			"a skills folder kept elsewhere in it":  {links: map[string]string{".claude/skills": "../agents"}, holds: "agents/mine/SKILL.md", want: true},
+			"a file linked to another skill's":      {links: map[string]string{".claude/skills/mine/SKILL.md": "../../../agents/SKILL.md"}, holds: "agents/SKILL.md", want: true},
+			"a file linked out":                     {links: map[string]string{".claude/skills/mine/SKILL.md": "../../../../out/SKILL.md"}, holds: "../out/SKILL.md"},
+			"a file linked to the project's .env":   {links: map[string]string{".claude/skills/mine/SKILL.md": "../../../.env"}, holds: ".env"},
+			"its folder linked out":                 {links: map[string]string{".claude/skills/mine": "../../../out"}, holds: "../out/SKILL.md"},
+			"the skills folder linked out":          {links: map[string]string{".claude/skills": "../../out"}, holds: "../out/mine/SKILL.md"},
+			".claude linked out":                    {links: map[string]string{".claude": "../out"}, holds: "../out/skills/mine/SKILL.md"},
+			"a link through a folder linked deeper": {links: map[string]string{".claude/skills/mine": "../../a/b/c/d", "a/b/c/d/SKILL.md": "../../../../../out/SKILL.md"}, holds: "../out/SKILL.md"},
+		}
+		for name, tt := range tests {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				k := setup(t, "")
+				k.kitYML("global_skills: [mine]\n")
+				bodies(t, k, 10, "kit-rules")
+				proj := filepath.Join(testutil.Physical(t, t.TempDir()), "proj")
+				testutil.Mkdir(t, filepath.Join(proj, ".git"))
+				testutil.Write(t, filepath.Join(proj, tt.holds), "TEXT OF MINE\n")
+				for link, target := range tt.links {
+					testutil.Mkdir(t, filepath.Dir(filepath.Join(proj, link)))
+					if strings.HasSuffix(link, "d/SKILL.md") {
+						testutil.Mkdir(t, filepath.Join(proj, "a/b/c/d"))
+					}
+					if err := os.Symlink(target, filepath.Join(proj, link)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, err := os.Stat(filepath.Join(proj, ".claude/skills/mine/SKILL.md")); err != nil {
+					t.Fatalf("the skill can't be reached, so refusing it proves nothing: %v", err)
+				}
+				for _, start := range []map[string]any{agentStart(t, "a1"), {"hook_event_name": "SessionStart", "source": "startup", "session_id": "s1"}} {
+					start["cwd"] = proj
+					r := k.run("inject-rules", start)
+					if got := strings.Contains(r.Output, "TEXT OF MINE"); got != tt.want {
+						t.Errorf("%s: injected %v, want %v\n%s", start["hook_event_name"], got, tt.want, r.Output)
+					}
+					if !tt.want {
+						r.Has(t, "in these skills: mine. The rules gate denies")
+					}
+				}
+			})
+		}
+	})
+	t.Run("the user's own skill is injected wherever its folder is linked", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		k.kitYML("global_skills: [mine]\n")
+		bodies(t, k, 10, "kit-rules")
+		dotfiles := t.TempDir()
+		testutil.Write(t, filepath.Join(dotfiles, "SKILL.md"), "TEXT OF MINE\n")
+		testutil.Mkdir(t, filepath.Join(k.claude, "skills"))
+		if err := os.Symlink(dotfiles, filepath.Join(k.claude, "skills", "mine")); err != nil {
+			t.Fatal(err)
+		}
+		startAgent(t, k, "a1").Has(t, "TEXT OF MINE")
 	})
 	t.Run("no rules are injected while the gate is off", func(t *testing.T) {
 		t.Parallel()
@@ -272,17 +419,70 @@ func TestRulesGate(t *testing.T) {
 		call(k, "Bash", "", bash).Denied(t)
 		call(k, "Bash", "a1", bash).Denied(t) // kit-rules is still missing
 	})
-	start := func(k *sandbox, source string) {
-		k.run("inject-context", map[string]any{"hook_event_name": "SessionStart", "session_id": "s1", "source": source, "cwd": k.home}).Want(k.t, 0)
+	// start runs one SessionStart hook; Claude Code runs them all at once, so
+	// a case that needs several gives them in either order.
+	start := func(k *sandbox, source string, names ...string) {
+		if len(names) == 0 {
+			names = []string{"inject-context"}
+		}
+		for _, name := range names {
+			k.run(name, map[string]any{"hook_event_name": "SessionStart", "session_id": "s1", "source": source, "cwd": k.home}).Want(k.t, 0)
+		}
 	}
+	t.Run("a session starts with the rules loaded, and has them back after a compaction, in any hook order", func(t *testing.T) {
+		t.Parallel()
+		for _, source := range []string{"startup", "clear", "compact"} {
+			for _, order := range [][]string{{"inject-context", "inject-rules", "inject-more-rules"}, {"inject-more-rules", "inject-rules", "inject-context"}} {
+				k := setup(t, "")
+				k.kitYML("global_skills: [second]\n")
+				bodies(t, k, contextRoom/2, "kit-rules", "second")
+				start(k, source, order...)
+				call(k, "Bash", "", bash).Allowed(t)
+				call(k, "Bash", "a1", bash).Denied(t)
+			}
+		}
+	})
+	t.Run("a start whose rules hooks printed nothing counts no rules as loaded", func(t *testing.T) {
+		t.Parallel()
+		// bin/kit downloads a missing binary for inject-context alone.
+		for _, source := range []string{"startup", "clear"} {
+			for _, ran := range [][]string{{"inject-context"}, {"inject-rules", "inject-context"}} {
+				k := setup(t, "")
+				k.kitYML("global_skills: [second]\n")
+				bodies(t, k, contextRoom/2, "kit-rules", "second")
+				start(k, source, ran...)
+				r := call(k, "Bash", "", bash)
+				r.Denied(t)
+				r.Has(t, "second")
+				if len(ran) > 1 {
+					r.Lacks(t, "kit-rules skill")
+				}
+			}
+		}
+	})
+	t.Run("a resume injects nothing, since the rules are still in context", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		bodies(t, k, 10, "kit-rules")
+		start(k, "resume")
+		call(k, "Bash", "", bash).Denied(t)
+	})
+	t.Run("a subagent start with no agent_id lifts no one's gate", func(t *testing.T) {
+		t.Parallel()
+		k := setup(t, "")
+		bodies(t, k, 10, "kit-rules")
+		startAgent(t, k, "")
+		k.run("inject-more-rules", agentStart(t, ""))
+		call(k, "Bash", "", bash).Denied(t)
+	})
 	reload := func(k *sandbox) {
 		k.run("log-skills", map[string]any{"hook_event_name": "PostToolUse", "session_id": "s1", "tool_name": "Skill", "tool_input": map[string]any{"skill": "kit:kit-rules"}}).Want(k.t, 0)
 	}
 	agentLoad := `{"event":"PostToolUse","session_id":"s1","agent_id":"a1","skill_file":"kit:kit-rules","tool_name":"Skill"}`
-	t.Run("a compaction denies the main session until it loads every required skill again", func(t *testing.T) {
+	t.Run("a compaction denies the main session until it loads every required skill the start hooks have no room for", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, mainLoad+"\n"+`{"event":"PostToolUse","session_id":"s1","skill_file":"kit:slop-patterns","tool_name":"Skill"}`+"\n")
-		testutil.Write(t, filepath.Join(k.paths.Root, "skills", "slop-patterns", "SKILL.md"), "# Slop\n")
+		bodies(t, k, contextRoom, "kit-rules", "slop-patterns")
 		k.overlay("global_skills: [slop-patterns]\n")
 		call(k, "Bash", "", bash).Allowed(t)
 		start(k, "compact")

@@ -238,6 +238,22 @@ func TestInjectContext(t *testing.T) {
 		e.kitYML("reply_limits:\n  modes: {terse: {chat: 0}}\n")
 		e.inject("s1", "").Lacks(t, "Reply target")
 	})
+	t.Run("the main session gets the moments and their commands, unless it resumes with them", func(t *testing.T) {
+		t.Parallel()
+		e := contextSetup(t)
+		const table = "| Something is slow | `kit:audit-perf` |"
+		start := func(source string) result {
+			return e.run("inject-context", map[string]any{"session_id": "s1", "cwd": e.root, "source": source})
+		}
+		// A kit without the file starts as before.
+		start("startup").Want(t, 0)
+		testutil.Write(t, filepath.Join(e.paths.Root, "hooks", "commands.md"), table+"\n")
+		for _, source := range ruleSources {
+			start(source).Has(t, table)
+		}
+		start("resume").Lacks(t, table)
+		e.run("inject-subagent-context", agentStart(t, "a1")).Lacks(t, "audit-perf")
+	})
 	t.Run("<suggested-skills> has one line per skill a declared dependency maps to, with its trigger phrase", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)

@@ -259,18 +259,22 @@ func listFiles(cfg *config.Config, root string) []string {
 // references. No hook checks that they were read.
 const ReadReferences = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers.`
 
+// EveryReference tells who loads the required skills to read every reference
+// they link.
+const EveryReference = ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n"
+
 // RequiredBlock is the <required-skills> block, "" when there are none.
-func (c Context) RequiredBlock(gated bool) string {
+func (c Context) RequiredBlock(gated bool, references string) string {
 	if len(c.Required) == 0 {
 		return ""
 	}
-	return RequiredText("This session's rules are in these skills: " + ToLoad(c.Required, gated))
+	return RequiredText("This session's rules are in these skills: "+ToLoad(c.Required, gated), references)
 }
 
-// RequiredText is a <required-skills> block saying text, then that every
-// reference of the skills it names is read at load.
-func RequiredText(text string) string {
-	return "\n<required-skills>\n" + text + "\n" + ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n</required-skills>\n"
+// RequiredText is a <required-skills> block saying text, then references,
+// which is EveryReference, or "" for a reader told elsewhere what to read.
+func RequiredText(text, references string) string {
+	return "\n<required-skills>\n" + text + "\n" + references + "</required-skills>\n"
 }
 
 // ToLoad names skills and how they load. It names the rules gate's denial

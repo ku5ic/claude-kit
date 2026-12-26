@@ -11,7 +11,8 @@ import (
 
 // checkedReports are the scratch report kinds whose claims are checked:
 // every skill's and agent's but unslop's, the user's own draft, prompt's,
-// and skill's, a folder of research reports below the scratch root.
+// brainstorm's, notes of what the user said, and skill's, a folder of research
+// reports below the scratch root.
 var checkedReports = []string{
 	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
 	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",

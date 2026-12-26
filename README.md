@@ -111,15 +111,15 @@ For anything bigger than a one-line fix, the kit holds Claude to five stages. Ea
 
 Type a command to start it, or Claude starts it when your request is what its description says. Each detects your stack, your code host (`gh`, `glab`, or the host's MCP connector), and the tools you've connected, and asks when it can't tell. Every one, with when to use it: [docs/commands.md](docs/commands.md).
 
-| Group  | Count | For                                                                                                               | For example                       |
-| ------ | ----- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Audit  | 16    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes      | `/audit-security`, `/audit-tests` |
-| Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR                  | `/code-impact`, `/code-challenge` |
-| Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                        | `/write-adr`, `/write-runbook`    |
-| PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read                 | `/pr-description`, `/pr-review`   |
-| Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts           | `/meta-retro`, `/kit-stats`       |
-| Others | 2     | Dependency PRs and security alerts, and AI tells in a text                                                        | `/deps`, `/unslop`                |
-| Agents | 7     | One job each, with a boundary: the debugger hands the fix back, the tester never changes code to make a test pass | `kit:plan-critic`, `kit:debugger` |
+| Group  | Count | For                                                                                                          | For example                       |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| Audit  | 16    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes | `/audit-security`, `/audit-tests` |
+| Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR             | `/code-impact`, `/code-challenge` |
+| Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                   | `/write-adr`, `/write-runbook`    |
+| PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read            | `/pr-description`, `/pr-review`   |
+| Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts      | `/meta-retro`, `/kit-stats`       |
+| Others | 3     | Thinking a change over before a plan, dependency PRs and security alerts, and AI tells in a text             | `/brainstorm`, `/deps`, `/unslop` |
+| Agents | 7     | One job each, with a boundary: the auditor never applies a fix, the implementer never commits                | `kit:plan-critic`, `kit:auditor`  |
 
 ## Tune it
 

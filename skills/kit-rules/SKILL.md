@@ -31,3 +31,5 @@ Read every file in this table as soon as this skill loads. The rules live in tho
 | Saying done, fixed, or passes | [reference/verify.md](reference/verify.md) |
 | Spawning an agent | [reference/subagents.md](reference/subagents.md) |
 | A search, a read over several files, or a scratch path | [reference/tooling.md](reference/tooling.md) |
+
+A kit agent reads [reference/agent-defaults.md](reference/agent-defaults.md) and the files its own definition names, in place of this table.

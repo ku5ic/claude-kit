@@ -21,18 +21,23 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Trust boundaries, I/O calls, side effects, and error context in code | `skills/engineering-fundamentals/reference/boundaries.md` |
 | Done and verification | `skills/kit-rules/reference/verify.md` |
 | Git and commit policy, side effects, shell mechanics, plans and the step pause, ask vs proceed, AskUserQuestion, review findings, which skills are procedure skills | `skills/kit-rules/reference/workflow.md` |
-| Subagent use and agent defaults | `skills/kit-rules/reference/subagents.md` |
+| Subagent use, and the model and effort per task | `skills/kit-rules/reference/subagents.md` |
+| What every kit agent assumes at start | `skills/kit-rules/reference/agent-defaults.md`; which rule files it reads, the Startup section of its `agents/*.md` |
 | CLI choice, read budget, calling bin scripts, scratch and plan location, code host and connector detection | `skills/kit-rules/reference/tooling.md` |
 | Artifact naming and path | `kit scratch-dir` |
+| How a brainstorm runs, what its notes hold, and when it ends | `skills/brainstorm/SKILL.md` |
 | Resolving a linked ticket or doc before work starts | `skills/investigate` step 0 |
 | Report shape and severity | `skills/report-format` |
 | How an audit runs, from its target to its reply | `skills/report-format`, Run |
 | An audit's runtime checks: which are offered, the ask, and running them | `skills/report-format`, Runtime checks |
-| How an audit's findings are disproved before its report, what `rejected.md` holds, and when a rejected finding stays out of a later run | `skills/report-format`, Refute and Earlier report |
+| Which of an audit's findings are disproved before its report, what `rejected.md` holds, and when a rejected finding stays out of a later run | `skills/report-format`, Refute and Earlier report |
+| How one finding is disproved, and what each answer means | `agents/refuter.md` |
 | Test design | `skills/test-patterns` |
 | A reference skill's shape: sources in `sources.md`, description and size budget | `go/e2e/kit_repo_test.go`; keeping `sources.md` current is `skills/meta-refresh/SKILL.md` |
 | Red-green-refactor cycle | `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug |
 | Guard lists, skill maps, deny lists and flags, gate env and timeout, `on_edit` formatting, the CLI tools list, the AI-tell lexicon and its tiers | `kit.yml` and its `kit.d/` topic files |
+| What a plan's steps are, and which plan counts as finished | `go/internal/planfile` |
+| When the daily cleanup deletes a scratch file or a finished plan | `go/internal/rotate` |
 | When a plan stops for review | `kit.yml` `step_pause:`, its lines in `go/internal/hooks/plan.go` |
 | Presets: which keys each sets, and where they merge | `presets/*.yml`, merged by `go/internal/config` |
 | Which `kit.yml` keys `/config` sets, their order with the overlay, and each row's description | `.claude-plugin/plugin.json` `userConfig`, layered by `go/internal/config` |
@@ -70,6 +75,9 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
 | The sections of this repo's PR description | `.github/pull_request_template.md` |
 | A skill's `model:`, `effort:`, and `context: fork` pins, a pattern skill's file shape, what its entries hold, and how its stack is researched, and a procedure skill's `reference/` | `skills/meta-skill/SKILL.md`; the file shape and entries, `skills/meta-skill/reference/pattern-skill-content.md`; the research, `skills/meta-skill/reference/pattern-research.md`; the frontmatter checks are `go/e2e/kit_repo_test.go` |
+| Which command Claude starts at which moment, unasked | `hooks/commands.md`, printed at session start by `go/internal/hooks/context.go`; a command that posts, or that only the user starts, stays out |
+| How a rule or a procedure skill is tried before it ships | `skills/meta-improve/reference/proposals.md`, Try it |
+| Which wording fits which failure | `skills/meta-skill/reference/skill-authoring.md` |
 | How a skill, command, or agent is audited as text | `skills/audit-skills/SKILL.md`; its criteria, `skills/meta-skill/reference/skill-authoring.md`, `skills/meta-skill/reference/pattern-skill-content.md`, and `skills/meta-prompt/reference/prompt-practice.md` |
 | The steps to add a language to the kit | `.claude/skills/add-language/SKILL.md`; whether each language `kit code-graph` scans is in the slop guard and the skill map, `go/e2e/kit_repo_test.go`; a framework's, `skills/meta-skill/SKILL.md` |
 | What a compaction keeps | `go/internal/hooks/compactnote.go` |

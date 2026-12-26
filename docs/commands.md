@@ -86,21 +86,22 @@ Nothing is posted until you run `/pr-publish` on a draft you've read.
 
 ## Others
 
-| Command   | What it does                                                                | Use it when                             |
-| --------- | --------------------------------------------------------------------------- | --------------------------------------- |
-| `/deps`   | Merges Dependabot or Renovate PRs and reconciles the host's security alerts | Dependency PRs and alerts have piled up |
-| `/unslop` | Rewrites AI tells and filler in a file, a diff, or pasted text              | A text reads like it was generated      |
+| Command       | What it does                                                                                                                         | Use it when                                    |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
+| `/brainstorm` | Thinks a change over with you, one question at a time, and keeps short notes a plan can start from. Claude never starts it by itself | You know something should change, but not what |
+| `/deps`       | Merges Dependabot or Renovate PRs and reconciles the host's security alerts                                                          | Dependency PRs and alerts have piled up        |
+| `/unslop`     | Rewrites AI tells and filler in a file, a diff, or pasted text                                                                       | A text reads like it was generated             |
 
 ## Agents
 
-Each agent is a subagent with one job, the tools for it, and a boundary it keeps: the debugger hands the fix back instead of applying it, and the tester never changes the code to make a test pass. Claude starts them itself, or you can ask for one by name.
+Each agent is a subagent with one job, the tools for it, and a boundary it keeps: the auditor never applies a fix, and the implementer never commits. Claude starts them itself, or you can ask for one by name.
 
 | When you need                                      | Agent               | What it does                                                                                                                                                 |
 | -------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | A command's work split into parts                  | `kit:auditor`       | Runs one part of a command read-only, or a whole audit; the command writes the report                                                                        |
-| To find where and why something breaks             | `kit:debugger`      | Localizes the fault with at most one probe edit. Hands the fix back                                                                                          |
 | One fact: precedent, tests, or history             | `kit:gatherer`      | Answers with `file:line` only, never opinions                                                                                                                |
 | A plan attacked before you approve it              | `kit:plan-critic`   | Reads the plan against the real repo, sending its fact questions to `kit:gatherer` runs in parallel                                                          |
 | A text's claims checked before anyone relies on it | `kit:claim-checker` | Reports each claim nothing confirms, with the check that would settle it. Run when you ask for a fact-check; the claims hook uses its prompt for its own run |
+| Findings doubted before a report                   | `kit:refuter`       | Tries to show each finding wrong. Answers `stands`, `broken`, or `unsettled`, with the line that decides it                                                  |
+| A settled plan step built                          | `kit:implementer`   | Does one step or a batch of like edits, tests first. Never commits, and stops with a question when the step leaves a choice open                             |
 | Library docs or a web page                         | `kit:researcher`    | Looks them up, keeping network access out of code work                                                                                                       |
-| Tests for recent work                              | `kit:tester`        | Adds or updates them and runs them. Never changes the code to make them pass                                                                                 |

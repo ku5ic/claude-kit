@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -606,15 +607,17 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes", func(t *testing.T) {
+	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes, and each agent its row's", func(t *testing.T) {
 		const rule = "skills/kit-rules/reference/subagents.md"
 		text := Read(t, filepath.Join(kitRoot, rule))
 		tasks := tableColumn(text, "## 4. Fan-out", "Task")
 		models := tableColumn(text, "## 4. Fan-out", "Model")
 		efforts := tableColumn(text, "## 4. Fan-out", "Effort")
-		if !slices.Equal(tasks, []string{"Collect", "Check", "Judge"}) || len(models) != 3 || len(efforts) != 3 {
-			t.Fatalf("%s section 4: tasks %v, models %v, efforts %v", rule, tasks, models, efforts)
+		usual := tableColumn(text, "## 4. Fan-out", "Usual agent")
+		if !slices.Equal(tasks, []string{"Collect", "Research", "Check", "Build", "Judge"}) || len(models) != len(tasks) || len(efforts) != len(tasks) || len(usual) != len(tasks) {
+			t.Fatalf("%s section 4: tasks %v, models %v, efforts %v, usual agents %v", rule, tasks, models, efforts, usual)
 		}
+		rowOf := map[string]int{}
 		for i, task := range tasks {
 			// The aliases the Agent tool's model parameter takes.
 			if !slices.Contains([]string{"haiku", "sonnet", "opus", "fable"}, models[i]) {
@@ -623,6 +626,44 @@ func TestKitRepo(t *testing.T) {
 			unset := efforts[i] == "unset" && models[i] == "haiku"
 			if !unset && !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, efforts[i]) {
 				t.Errorf("%s: effort %q isn't a level, or unset with haiku", task, efforts[i])
+			}
+			for _, name := range regexp.MustCompile(`kit:([a-z-]+)`).FindAllStringSubmatch(usual[i], -1) {
+				rowOf[name[1]] = i
+			}
+		}
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		if len(agents) == 0 {
+			t.Fatal("no agents found")
+		}
+		for _, file := range agents {
+			name := strings.TrimSuffix(filepath.Base(file), ".md")
+			front, _ := frontmatter(Read(t, file))
+			i, ok := rowOf[name]
+			if !ok {
+				t.Errorf("kit:%s is in no row", name)
+				continue
+			}
+			if effort := cmp.Or(front["effort"], "unset"); front["model"] != models[i] || effort != efforts[i] {
+				t.Errorf("kit:%s: model %q and effort %q, but its row, %s, says %q and %q", name, front["model"], effort, tasks[i], models[i], efforts[i])
+			}
+		}
+	})
+
+	t.Run("the session start's table names real commands, none that posts or that only the user starts", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "hooks", "commands.md"))
+		if n := len(regexp.MustCompile(`[A-Za-z]\S*`).FindAllString(text, -1)); n >= 200 {
+			t.Errorf("hooks/commands.md: %d words, want under 200", n)
+		}
+		commands := tableColumn("\n## Table\n"+text, "## Table", "Command")
+		if len(commands) == 0 {
+			t.Fatal("hooks/commands.md has no Command column")
+		}
+		// Each posts, merges, or files something after a yes, or waits for the user.
+		left := []string{"audit-readiness", "brainstorm", "code-challenge", "deps", "pr-publish", "write-retro", "write-tickets"}
+		for _, command := range commands {
+			name, ok := strings.CutPrefix(command, "kit:")
+			if _, err := os.Stat(filepath.Join(kitRoot, "skills", name, "SKILL.md")); !ok || err != nil || !isProcedure(name) || slices.Contains(left, name) {
+				t.Errorf("hooks/commands.md starts %q", command)
 			}
 		}
 	})
@@ -756,7 +797,7 @@ func isProcedure(name string) bool {
 			return true
 		}
 	}
-	return name == "deps" || name == "unslop"
+	return name == "brainstorm" || name == "deps" || name == "unslop"
 }
 
 // tableColumn is the cells under column in the first table of the section

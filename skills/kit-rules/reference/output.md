@@ -40,7 +40,7 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 <!-- chat: skip -->
 
-- Ask a question through AskUserQuestion (`skills/kit-rules/reference/workflow.md` section 4), because a question with options becomes a quick, recorded decision.
+- Ask a question through AskUserQuestion (`skills/kit-rules/reference/workflow.md` section 4), because a question with options becomes a quick, recorded decision. A `/brainstorm` asks in plain text, because a list of answers narrows what the user says.
 
 <!-- chat: end -->
 

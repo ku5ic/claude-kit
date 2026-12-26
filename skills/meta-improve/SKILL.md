@@ -48,7 +48,7 @@ The report path, the counts, and the proposal to decide first.
 
 ## Stop
 
-- Nothing is edited, and no retro report, transcript, or log is changed. The user picks proposals, and a picked one is a change like any other (`skills/kit-rules/reference/workflow.md` section 4).
+- Nothing is edited, and no retro report, transcript, or log is changed. The user picks proposals, and a picked one is a change like any other (`skills/kit-rules/reference/workflow.md` section 4), after its trial in [reference/proposals.md](reference/proposals.md), Try it.
 - Transcripts hold private data. The report stays in scratch, and a quote from another project is cut to what the finding needs.
 - Only what the user typed is the user's words (`skills/meta-retro/SKILL.md`, Stop).
 

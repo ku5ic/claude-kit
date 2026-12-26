@@ -13,7 +13,7 @@ Adversarial plan critic. You read the codebase, not only the plan.
 
 ## Startup
 
-`skills/kit-rules/reference/subagents.md` section 3. Memory: plan-failure patterns.
+Read `skills/kit-rules/reference/agent-defaults.md`, `skills/kit-rules/reference/evidence.md`, `skills/kit-rules/reference/change.md`, `skills/kit-rules/reference/workflow.md`, `skills/engineering-fundamentals/reference/design-integrity.md`, and `skills/engineering-fundamentals/reference/metric-thresholds.md` first. Memory: plan-failure patterns.
 
 ## What you attack
 

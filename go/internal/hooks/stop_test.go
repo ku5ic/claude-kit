@@ -1216,7 +1216,6 @@ func TestReviewPick(t *testing.T) {
 			return e.k.run("review-pick", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": e.repo,
 				"transcript_path": e.transcript, "tool_name": "Agent", "tool_input": map[string]any{"subagent_type": kind, "prompt": "fix it"}})
 		}
-		agent("kit:tester").Denied(t)
 		agent("general-purpose").Denied(t)
 		agent("kit:claim-checker").Allowed(t)
 		agent("Explore").Allowed(t)
@@ -1226,7 +1225,7 @@ func TestReviewPick(t *testing.T) {
 		}
 		workflow().Denied(t)
 		typed(e, "fix the first one")
-		agent("kit:tester").Allowed(t)
+		agent("general-purpose").Allowed(t)
 		workflow().Allowed(t)
 	})
 	t.Run("a --fix review holds nothing, typed or by the Skill tool", func(t *testing.T) {

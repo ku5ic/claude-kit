@@ -30,9 +30,11 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 | Scan a text for AI tells                                         | `kit slop <file>`                                     |
 | Check two colours' contrast against WCAG                         | `kit contrast <fg> <bg>`                              |
 | List design tokens, their uses, and values that should be one    | `kit tokens [dir]`                                    |
-| Prune scratch files past `scratch_days` now, not next session    | `kit scratch-rotate`                                  |
+| Prune old scratch files and finished plans now, not next session | `kit scratch-rotate`                                  |
 | Empty every scratch folder, whatever the files' age              | `kit scratch-rotate 0`                                |
 | Remove the kit's logs, caches, and scratch before uninstalling   | `kit clean`, then `kit clean --yes`                   |
+
+A finished plan is an `.md` file directly in a project's `.claude/plans`, with every box ticked and unchanged for 14 days. The cleanup keeps one that git tracks, one that an open plan beside it names, and every plan outside a git repo. It never touches `~/.claude/plans`.
 
 On a stacked branch, name its parent once, with the setting `gh pr create` reads: `git config branch.<child>.gh-merge-base <parent>`. `kit git-base` and the checks then count only the child's changes. Once the parent lands, merged into the default branch or squash-merged with the child rebased onto it, the setting is skipped and the base falls back to the default branch.
 

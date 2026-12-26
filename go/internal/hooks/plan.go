@@ -17,37 +17,10 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/md"
+	"github.com/ku5ic/claude-kit/go/internal/planfile"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
-
-var (
-	// openStep matches an unticked checklist item, the shape skills/kit-rules/reference/workflow.md
-	// section 3 requires a plan's Steps list to take.
-	openStep = regexp.MustCompile(`(?m)^\s*[-*] \[ \]`)
-	// stepsHeading opens that list; the next heading at its level or above ends it.
-	stepsHeading = regexp.MustCompile(`(?m)^##[ \t]+Steps[ \t]*$`)
-	nextHeading  = regexp.MustCompile(`(?m)^#{1,2}[ \t]`)
-)
-
-// steps is the part of a plan its steps are read from: the "## Steps"
-// section, else the whole plan, minus fenced code, whose checkboxes are
-// examples rather than steps.
-func steps(plan []byte) []byte {
-	if loc := stepsHeading.FindIndex(plan); loc != nil {
-		plan = plan[loc[1]:]
-		if next := nextHeading.FindIndex(plan); next != nil {
-			plan = plan[:next[0]]
-		}
-	}
-	var kept []byte
-	for l := range md.Lines(string(plan)) {
-		if l.Kind == md.Prose || l.Kind == md.Front {
-			kept = append(kept, l.Text...)
-		}
-	}
-	return kept
-}
 
 // PlanModeContext states what step_pause means for the turn, which rule text
 // alone did not hold against an "execute autonomously" output style.
@@ -66,7 +39,7 @@ func PlanModeContext(h *hook.Hook) error {
 		return nil
 	}
 	if p.String(hook.KeyPermissionMode) == "plan" {
-		h.Print("In this project, a plan starts from the investigate skill's findings, and its gatherer questions go to kit:gatherer.\n")
+		h.Print("In this project, a plan starts from the investigate skill's findings, and from a brainstorm's notes when there are any, and its gatherer questions go to kit:gatherer.\n")
 		return nil
 	}
 	marker := planFile(h, cache.PlanActive, p.Cwd())
@@ -301,5 +274,5 @@ func newestOpenPlan(h *hook.Hook) string {
 
 func hasOpenStep(path string) bool {
 	data, err := os.ReadFile(path)
-	return err == nil && openStep.Match(steps(data))
+	return err == nil && planfile.Open().Match(planfile.Steps(data))
 }

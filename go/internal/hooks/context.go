@@ -41,13 +41,19 @@ func projectOf(cwd, home string) (name, root string, ok bool) {
 }
 
 // InjectContext is the SessionStart hook: <repo-context>,
-// <required-skills>, <suggested-skills>, and <tooling>. The rules come from
-// the kit-rules skill, which RulesGate makes Claude load.
+// <suggested-skills>, and <tooling>, and on a resume <required-skills>, which
+// InjectRules gives on any other start.
 // Plain stdout on SessionStart becomes context. Install problems switch it to
 // one JSON object, since a hook's stdout is either JSON or text, never both:
 // systemMessage shows them to the user, additionalContext carries them and
 // the context to Claude. After a compaction it also rearms the rules gate
 // and repeats the compaction note.
+//
+// After a compaction, the rules InjectRules and InjectMoreRules print are
+// logged as loaded here: the three run at once, so a line of theirs could land
+// before the rearm's and be voided by it. On any other start they log their
+// own, since bin/kit downloads a missing binary for this hook alone and they
+// may have printed nothing.
 func InjectContext(h *hook.Hook) error {
 	if missing := prerequisites(h.Paths); missing != "" {
 		h.Notify("claude-kit guards fail open until this is fixed. Missing: " + missing)
@@ -59,19 +65,27 @@ func InjectContext(h *hook.Hook) error {
 		housekeeping(h, cfg, time.Now())
 	}
 	var out strings.Builder
-	compacted := h.Payload.String(hook.KeySource) == "compact"
-	if cfg != nil && compacted {
+	if cfg != nil && compacted(h) {
 		rearmRulesGate(h, cfg)
+		if h.RuleEnforced("rules-gate") {
+			rooms, _ := splitRules(h, requiredSkills(cfg))
+			for _, room := range rooms {
+				logInjected(h, room.skills)
+			}
+		}
 	}
 	if cfg != nil {
 		writeContext(h, cfg, &out)
+		if rulesArrive(h) {
+			out.WriteString(commandMoments(h))
+		}
 		out.WriteString(chatCeiling(cfg.ReplyLimits))
 	}
 	notice, text := installNotice(h), out.String()
 	if notice != "" {
 		text = notice + "\n" + text
 	}
-	if compacted {
+	if compacted(h) {
 		text += compactNote(h, "From before the compaction.", contextRoom-len(text))
 	}
 	if notice == "" {
@@ -81,6 +95,25 @@ func InjectContext(h *hook.Hook) error {
 	h.Notify(notice)
 	h.AddContext("SessionStart", text)
 	return nil
+}
+
+// compacted is whether h runs at the session start after a compaction.
+func compacted(h *hook.Hook) bool { return h.Payload.String(hook.KeySource) == "compact" }
+
+// rulesArrive is whether the rules hooks run on this SessionStart too.
+func rulesArrive(h *hook.Hook) bool {
+	return slices.Contains(ruleSources, h.Payload.String(hook.KeySource))
+}
+
+// commandMoments is hooks/commands.md, which tells the main session which
+// command fits which moment; "" when it can't be read. A subagent isn't
+// given it, since its brief already names its work.
+func commandMoments(h *hook.Hook) string {
+	text, err := os.ReadFile(filepath.Join(h.Paths.Root, "hooks", "commands.md"))
+	if err != nil {
+		return ""
+	}
+	return "\n" + string(text)
 }
 
 // housekeeping prunes the cache, rotates scratch once a day, and drops old
@@ -132,7 +165,9 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 		fmt.Fprintf(out, "\n<repo-context>\n%s%sbranch (at session start): %s\ndirty-files (at session start): %s\nscratch: %s\n</repo-context>\n",
 			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), project.ScratchDir(h.Paths, root))
 	}
-	out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate")))
+	if !rulesArrive(h) {
+		out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate"), stackctx.EveryReference))
+	}
 	for _, skill := range ctx.Required {
 		h.Log(kitlog.Skills, kitlog.EventRequiredSkill, "cwd", h.Payload.String(hook.KeyCwd), "skill_file", skill)
 	}
@@ -148,7 +183,7 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 // agentContext is the subagent counterpart: the resolved scratch path, and what
 // goes there and in the harness's scratchpad, then the same repo context
 // and suggested skills, unlogged. rule is what bashguard lets pass in
-// scratch. InjectSubagentRules gives the required skills.
+// scratch. InjectRules gives the required skills.
 func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 	paths, cwd := h.Paths, h.Payload.Cwd()
 	var b strings.Builder

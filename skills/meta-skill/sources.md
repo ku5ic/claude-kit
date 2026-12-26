@@ -18,6 +18,7 @@ Checked: 2026-12-02 against the Claude Code and platform docs.
 - No `anthropic` or `claude` in a skill's name ("Cannot contain reserved words: `anthropic`, `claude`"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 - A line the model would follow unprompted goes ("Only add context Claude doesn't already have"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 - An example shows a real input and its output ("Examples are concrete, not abstract"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
+- The wording for each failure ("Match the Form to the Failure"): https://github.com/obra/superpowers/blob/main/skills/writing-skills/SKILL.md
 - One default and the case for leaving it ("Provide a default (with escape hatch)"): https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices
 
 ## reference/pattern-skill-content.md

@@ -1,5 +1,5 @@
 // Package rotate is scratch-rotate: it prunes scratch artifacts past a
-// retention window.
+// retention window, and finished plans past their own.
 //
 // The project tier deletes files of any extension at any depth, so every
 // scratch-registry.txt line is validated before anything under it is
@@ -41,7 +41,7 @@ func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.
 }
 
 func newRotator(paths config.Paths, dryRun bool, stdout, stderr io.Writer) *rotator {
-	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", stdout: stdout, stderr: stderr}
+	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", shared: paths.PlansHome(), stdout: stdout, stderr: stderr}
 	if dryRun {
 		r.verb, r.pruned = "would-delete", "would prune"
 	}
@@ -76,8 +76,9 @@ func dailyStamp(paths config.Paths) string {
 }
 
 // Daily prunes the scratch home and every registered project's scratch at
-// most once a day, past days, printing nothing; the rotate log lists what
-// went. The cache dirs are cache.Prune's, run every session.
+// most once a day, past days, and each project's finished plans, printing
+// nothing; the rotate log lists what went. The cache dirs are cache.Prune's,
+// run every session.
 func Daily(paths config.Paths, home string, days int, now time.Time) {
 	stamp := dailyStamp(paths)
 	if !due(stamp, now) {
@@ -103,7 +104,8 @@ func due(stamp string, now time.Time) bool {
 
 // registry prunes every project scratch dir the registry lists by age
 // alone (project scratch holds test artifacts and POC files of any
-// extension), dropping entries whose directory is gone.
+// extension) and the finished plans beside it, dropping entries whose
+// directory is gone.
 func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 	data, err := os.ReadFile(registry)
 	if err != nil {
@@ -123,6 +125,7 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 			keep = append(keep, dir)
 		default:
 			r.pruneScratch(dir, n)
+			r.prunePlans(dir, home)
 			keep = append(keep, dir)
 		}
 	}
@@ -158,6 +161,7 @@ type rotator struct {
 	verb   string // the rotate log's word for a delete
 	pruned string // the output's
 	log    string
+	shared string // the plans folder every project shares
 	stdout io.Writer
 	stderr io.Writer
 }

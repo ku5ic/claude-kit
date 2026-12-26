@@ -5,6 +5,7 @@ package git
 import (
 	"bufio"
 	"bytes"
+	"errors"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -88,6 +89,16 @@ func paths(cmd *proc.Cmd) ([]string, error) {
 // pathspecs (all when none), relative to dir.
 func Files(dir string, pathspecs ...string) ([]string, error) {
 	return Paths(dir, append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)...)
+}
+
+// Untracked is the files under dir its repo doesn't track, ignored ones too,
+// relative to dir. It fails when no repo holds dir, and when the environment,
+// as a git hook's does, names a repo or index that may be another's.
+func Untracked(dir string) ([]string, error) {
+	if envSets(discoveryVars...) || envSets("GIT_INDEX_FILE") {
+		return nil, errors.New("the environment names the repo or index git reads")
+	}
+	return Paths(dir, "ls-files", "-z", "--others")
 }
 
 // Ignored is which of paths (absolute, inside dir's repo) git ignores; a

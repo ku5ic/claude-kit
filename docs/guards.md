@@ -137,6 +137,7 @@ After a Bash command, each file it changed gets the edit checks (slop, weaken, i
 
 - **Git's own changes are left alone.** A file `git pull`, `checkout`, `merge`, and the like bring in, matching HEAD after the command, is also left out of the Stop's checks.
 - **A deleted test file** asks as guard-weaken does for lost assertions, and so does one renamed out of the tests.
+- **A file under a repo's own git filter**, Git LFS's and git-crypt's aside, gets no edit check if it already had uncommitted changes before the command. The kit's snapshot holds only a hash of that file, so nothing shows which lines are new. An Edit of the file is still checked.
 - **A scratch report** a command writes gets check-size and verify-claims, as a Write of it would.
 
 ## guard-weaken
@@ -253,8 +254,10 @@ This `stop-checks` rule blocks the stop when the turn ticked a plan's last step 
 
 It denies every tool call until kit-rules and each `global_skills` skill have loaded, by the Skill tool or a Read of the skill's `SKILL.md` in a skills dir.
 
-- A compaction makes the main session load them again.
-- A subagent gets them at its start, logged as loaded for it.
+- A new session, a `/clear`, and a compaction each bring them into the main session, logged as loaded. A resumed session still has them. On a first start whose binary is still downloading, nothing brings them in, so the gate asks Claude to load them.
+- A subagent gets them at its start, logged as loaded for it alone.
+- A `kit:` agent is told to read the rule files its definition names. Any other subagent is told to read every file the skills link.
+- Two hooks print them, since Claude Code takes 10,000 characters from one. A skill that fits in neither is named, and has to be loaded. So is a project's skill whose `SKILL.md` leads out of the project or to a file of another name.
 - A missing skills log counts as nothing loaded. One that can't be read lets calls through, told to you.
 
 ## skills-nudge

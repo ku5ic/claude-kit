@@ -11,12 +11,11 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/planfile"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
 var (
-	// doneStep matches a ticked checklist item.
-	doneStep = regexp.MustCompile(`(?m)^\s*[-*] \[[xX]\]`)
 	// A typed /code-review forks with this launch record; a Skill call is
 	// known by its tool_use id. Either one's task-notification names it.
 	launchTag = regexp.MustCompile(`<forked-skill-launch>(.*?)</forked-skill-launch>`)
@@ -91,7 +90,7 @@ func endedReviews(text string, started map[string]int) []endedReview {
 func (w *sessionWalk) done() (plan string, reviewed bool) {
 	for _, path := range w.Ticked {
 		if data, err := os.ReadFile(path); err == nil {
-			if s := steps(data); !openStep.Match(s) && doneStep.Match(s) {
+			if s := planfile.Steps(data); !planfile.Open().Match(s) && planfile.Done().Match(s) {
 				plan = path
 			}
 		}

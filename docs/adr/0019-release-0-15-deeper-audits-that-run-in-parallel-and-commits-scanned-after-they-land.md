@@ -16,9 +16,15 @@ Amends [1. Record one architecture decision per release](0001-record-one-archite
 
 Amends [12. Release 0.12.1: mods for what the kit draws](0012-release-0-12-1-mods-for-what-the-kit-draws.md)
 
+Amends [10. Release 0.11: no release eval](0010-release-0-11-no-release-eval.md)
+
+Amends [18. Release 0.14.3: a reason in every kit rule](0018-release-0-14-3-a-reason-in-every-kit-rule.md)
+
+Amends [15. Release 0.14: rules that survive a compaction, and a closed retro loop](0015-release-0-14-rules-that-survive-a-compaction-and-a-closed-retro-loop.md)
+
 ## Context
 
-Sources are the commits on `feat/release-0-15-0-bash-guard-holes-closed-and-parallel-audits`, each named where it's used, and the author's decisions while planning the security audit and the parallel audits.
+Sources are the commits of release 0.15.0, each named where it's used, and the author's decisions while planning it.
 
 - The commit guard scanned for secrets before the command ran, so it had to predict what a commit would hold. `git add && git commit`, `commit -am`, a later `git add`, and a commit made below the repo's top each slipped past it (`c0d51cb4`, `0daee0f0`, `6b156b71`).
 - `SECURITY.md` listed tools that print a stored credential, deletes the code host can't undo, and uninstalling the plugin as open gaps (`8f4b2c76`). Package runners such as `npx` and `uvx` fetched and ran any package unchecked (`99a6ca01`).
@@ -32,6 +38,10 @@ Sources are the commits on `feat/release-0-15-0-bash-guard-holes-closed-and-para
 - The bash guard followed one guess at the folder a command runs in, and one value for each variable (`9dc6916c`, `a8128f90`). Each fix to that opened another hole, and ten reviews in a row brought 38 findings (`3ccfed68`).
 - A hook that outlasts its timeout lets the command through (`c8b7a4b2`).
 - ADR 1 says ADRs are never amended, yet ADRs 12 to 15, 17, and 18 amend earlier ones. ADR 15 was marked superseded though ADR 16 keeps most of it, and `kit adrs` lists only accepted ones (`go/internal/adr/adr.go`), so ADR 15's standing decisions went unseen.
+- The kit had nothing for the time before a user knows what they want (`598a61f6`). Claude had never started 34 of the kit's 50 commands by itself (`6a9b1545`).
+- An agent with no model of its own ran on the session's (`308423a4`). An auditor spent 31% of its tool output on rule files, most of them for work it never does (`33ff5038`). The tester and the debugger each ran once in a month (`f5092c31`).
+- One start hook had no room for all three rule skills, so the rules gate refused most subagents' first call (`eae1decb`).
+- Nothing checked whether a new rule changed what Claude does (`c0ea0591`), and finished plans piled up in `.claude/plans` (`dec4665a`).
 
 ## Decision
 
@@ -58,6 +68,14 @@ Sources are the commits on `feat/release-0-15-0-bash-guard-holes-closed-and-para
 - Throwaway files go to the session's scratchpad, outside the repo, and `.claude/scratch` holds only what a skill or agent writes for the user (`skills/kit-rules/reference/tooling.md`).
 - A `~` that names a folder the guard can't read asks first (`333d0002`), and a snapshot holds only a keyed hash of a file the repo's own filter covers, so `kit gates reset --restore` can't put that file back (`7a05cf84`).
 - The session mod has no `userConfig` switch, because it downloads the binary when an install left none, and hooks fail open without it (`mods/session/index.ts`). This amends ADR 12's switch for each mod.
+- `/brainstorm` thinks a change over with the user before any plan, one question a reply, and keeps a short notes file (`598a61f6`). It starts only when the user asks. Its replies may run to 150 words, until the next slash command or plan mode (`56678ddf`).
+- `kit:refuter` tries to disprove audit findings (`31262d8b`). `kit:implementer` builds a settled plan step and never commits (`2c07cc7f`). The tester and the debugger are gone (`f5092c31`).
+- Each agent's file sets the model for its usual task, and the effort for every model but Haiku. The caller passes both when the task is another kind (`308423a4`).
+- Two hooks load the rule skills at a new session, a `/clear`, a compaction, and a subagent's start (`eae1decb`). This amends ADR 15, under which a compaction denied the next call until the rules loaded again. A pattern skill still has to load again.
+- A `kit:` agent is told to read only the rule files its own definition names (`33ff5038`, `e8ece2b4`). This amends ADR 18, under which every reference file is read. The main session and any other agent still read them all.
+- Session start prints `hooks/commands.md`, a table of moments and the command for each (`6a9b1545`). In a trial, the right command came first in 15 of 15 runs with the table and 10 of 15 without.
+- A change to a rule or a procedure skill that comes out of `/meta-improve` is tried before it ships, five runs with it and five without (`c0ea0591`). A rule the model already follows is dropped. This amends ADR 10's "a rule change isn't measured by a suite" for that one change. No eval suite runs at release, as ADR 10 decided.
+- The daily cleanup deletes a project's finished plan 14 days after its last change (`dec4665a`). It keeps a plan with an open box, one git tracks, one an open plan names, and every plan outside a git repo. It leaves `~/.claude/plans` alone, since every project shares it.
 
 ## Consequences
 
@@ -72,3 +90,6 @@ Sources are the commits on `feat/release-0-15-0-bash-guard-holes-closed-and-para
 - A file edited in another repo than the session's gets no formatting.
 - The guard still reads the command line, not what runs. The forms it misses are in `SECURITY.md`, Known gaps.
 - Listing the accepted ADRs shows a decision a later one changed, so a reader follows its "Amended by" link to learn what holds.
+- A finished plan goes without a prompt, and git can't bring back one it never tracked.
+- A file under a repo's own git filter that already had uncommitted changes gets no edit check after a Bash command (`84937980`). An Edit of the file is still checked.
+- A trial takes ten runs, each capped at $0.50 (`skills/meta-improve/reference/proposals.md`).

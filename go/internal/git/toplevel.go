@@ -22,13 +22,18 @@ var (
 	movesTop = regexp.MustCompile(`(?i)worktree|bare|repositoryformatversion|extensions`)
 )
 
+// envSets is whether the environment sets any of names, empty included.
+func envSets(names ...string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { _, set := os.LookupEnv(name); return set })
+}
+
 // walkTop is the root of the work tree holding dir, "" outside one, found as
 // git finds it but with no process started. sure is false for anything but
 // a plain .git folder of the user's own, where git has to answer: a linked
 // worktree, a submodule, a bare repo, a setting that moves the work tree,
 // an owner git distrusts, or another filesystem.
 func walkTop(dir string) (top string, sure bool) {
-	if slices.ContainsFunc(discoveryVars, func(name string) bool { _, set := os.LookupEnv(name); return set }) {
+	if envSets(discoveryVars...) {
 		return "", false
 	}
 	abs, err := filepath.Abs(dir)

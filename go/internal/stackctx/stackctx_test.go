@@ -27,14 +27,14 @@ func TestRequiredBlockStatesTheRulesAndTheGate(t *testing.T) {
 	const references = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers. For each skill named here, read every one of them as soon as the skill loads, whatever the task.`
 	ctx := Context{Required: []string{"kit-rules", "slop-patterns"}}
 	gated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md.\n" + references + "\n</required-skills>\n"
-	if got := ctx.RequiredBlock(true); got != gated {
+	if got := ctx.RequiredBlock(true, EveryReference); got != gated {
 		t.Errorf("gated:\n%s\nwant\n%s", got, gated)
 	}
 	ungated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. Each loads through the Skill tool.\n" + references + "\n</required-skills>\n"
-	if got := ctx.RequiredBlock(false); got != ungated {
+	if got := ctx.RequiredBlock(false, EveryReference); got != ungated {
 		t.Errorf("ungated:\n%s\nwant\n%s", got, ungated)
 	}
-	if got := (Context{}).RequiredBlock(true); got != "" {
+	if got := (Context{}).RequiredBlock(true, EveryReference); got != "" {
 		t.Errorf("no required skills: %q", got)
 	}
 }

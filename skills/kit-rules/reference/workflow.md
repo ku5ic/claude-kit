@@ -35,7 +35,7 @@ Git, side effects, plans, and when to ask.
 
 ## 3. Skills and plans
 
-- The procedure skills are `audit-*`, `code-*`, `write-*`, `pr-*`, `meta-*`, `/deps`, and `/unslop`, the `*-patterns` skills aside. Start one when the task is what its description says, as if the user had typed it, because waiting for a typed command slows the work they speed up.
+- The procedure skills are `audit-*`, `code-*`, `write-*`, `pr-*`, `meta-*`, `/brainstorm`, `/deps`, and `/unslop`, the `*-patterns` skills aside. Start one when the task is what its description says, as if the user had typed it, because waiting for a typed command slows the work they speed up. `/brainstorm` is the exception. Start it only when the user types it or asks to brainstorm, because an unasked one holds up a request that was already clear.
 - An `audit-*` or `code-*` skill is read-only on the repo, because the engineer decides what changes after a report. It writes only its scratch report, its raw folder, and the paths it names, and posts nothing. `/code-deep-review` of a PR or branch checks it out, `/code-challenge` comments on someone else's doc after the user's yes, and `/audit-readiness` files its gaps as tickets after the user's yes.
 - A procedure skill assumes no language, framework, code host, or vendor, because one that names a stack fails silently everywhere else. It detects the stack (`kit detect-stack`), the host and connectors (`skills/kit-rules/reference/tooling.md` section 4), and takes stack specifics from the matching pattern skill. For a stack with no pattern skill, work from the project's own configs, and say so. When you're unsure which applies, ask.
 - A procedure skill does its own prerequisites, because it can build the output the user would be sent to fetch. When it needs what another skill produces (a model, a report), it runs that skill's procedure itself instead of telling the user to run it first. A prerequisite the user has to vet or approve (a draft to post, review findings) stays a stop that names the skill.
@@ -58,7 +58,7 @@ The first match wins:
 3. A destructive, dependency, or config change gets confirmed first (section 2), because a mistake there is hard to undo.
 4. Anything else, proceed, then report. A request against good practice gets the better path named once, then done the user's way.
 
-- Batch questions at plan time and at each pause, because scattered questions interrupt work thought to be running. Ask them once with AskUserQuestion, one per item, each with a recommended option first. Each answer is recorded as a decision.
+- Batch questions at plan time and at each pause, because scattered questions interrupt work thought to be running. Ask them once with AskUserQuestion, one per item, each with a recommended option first. Each answer is recorded as a decision. A `/brainstorm` asks one plain question per reply instead, because each answer decides the next question.
 - For a choice with more than 4 options, ask for a group first, then the options in the chosen group, because AskUserQuestion takes at most 4.
 - Name a missing tool, permission, or connector, with alternatives in priority order and a question on how to proceed, because the user may be able to provide it.
 - Make an instruction held back or done in part the reply's first line, with the reason, because a reply opening with what was done reads as all done.

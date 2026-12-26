@@ -13,6 +13,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/planfile"
 	"github.com/ku5ic/claude-kit/go/internal/run"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
@@ -68,8 +69,8 @@ func planLines(h *hook.Hook, cwd string) string {
 	if plan == nil {
 		return ""
 	}
-	list := steps(plan)
-	open := openStep.FindIndex(list)
+	list := planfile.Steps(plan)
+	open := planfile.Open().FindIndex(list)
 	if open == nil {
 		return ""
 	}

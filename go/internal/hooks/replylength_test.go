@@ -153,6 +153,61 @@ func TestReplyLength(t *testing.T) {
 			})
 		}
 	})
+	t.Run("a brainstorm keeps the explain target until another command or plan mode", func(t *testing.T) {
+		t.Parallel()
+		const brainstorm, plain, none = "Reply target this turn: 150 words", "Reply target this turn: 40 words (terse)", "No reply target this turn"
+		type typed struct{ text, mode string }
+		start := typed{text: "/brainstorm the export format"}
+		for name, c := range map[string]struct {
+			prompts []typed
+			want    string
+		}{
+			"the command":                       {[]typed{start}, brainstorm},
+			"the command with its prefix":       {[]typed{{text: "/kit:brainstorm the export format"}}, brainstorm},
+			"let's brainstorm":                  {[]typed{{text: "Let's brainstorm the export format."}}, brainstorm},
+			"let's, with a curly quote":         {[]typed{{text: "Okay. Let\u2019s brainstorm it"}}, brainstorm},
+			"I want to brainstorm":              {[]typed{{text: "Another test. I want to brainstorm about names."}}, brainstorm},
+			"I would like to brainstorm":        {[]typed{{text: "I would like to brainstorm about the settings"}}, brainstorm},
+			"brainstorm with me":                {[]typed{{text: "brainstorm with me about names"}}, brainstorm},
+			"an answer":                         {[]typed{start, {text: "The second one."}}, brainstorm},
+			"an answer that opens with a path":  {[]typed{start, {text: "/Users/me/notes.md has it"}}, brainstorm},
+			"a relayed prompt":                  {[]typed{start, {text: handBack("Done.")}}, brainstorm},
+			"an answer after a relayed prompt":  {[]typed{start, {text: handBack("Done.")}, {text: "The second one."}}, brainstorm},
+			"in detail":                         {[]typed{start, {text: "Tell me in detail."}}, none},
+			"the answer after in detail":        {[]typed{start, {text: "Tell me in detail."}, {text: "Good."}}, brainstorm},
+			"another command":                   {[]typed{start, {text: "/rd"}}, plain},
+			"the prompt after another command":  {[]typed{start, {text: "/rd"}, {text: "Commit it."}}, plain},
+			"entering plan mode":                {[]typed{start, {text: "Plan it.", mode: "plan"}}, plain},
+			"back out of plan mode":             {[]typed{start, {text: "Plan it.", mode: "plan"}, {text: "Go."}}, plain},
+			"started in plan mode":              {[]typed{{text: start.text, mode: "plan"}, {text: "The second one.", mode: "plan"}}, brainstorm},
+			"started in plan mode, then out":    {[]typed{{text: start.text, mode: "plan"}, {text: "The second one."}}, brainstorm},
+			"a relayed prompt before plan mode": {[]typed{start, {text: handBack("Done."), mode: "plan"}, {text: "Plan it.", mode: "plan"}}, plain},
+			"work on the skill":                 {[]typed{{text: "fix the brainstorm skill"}}, plain},
+			"a rule about it":                   {[]typed{{text: "add a rule to brainstorm"}}, plain},
+			"a file named for it":               {[]typed{{text: "brainstorm.md needs a heading"}}, plain},
+			"no need to":                        {[]typed{{text: "No need to brainstorm, just fix it"}}, plain},
+			"don't really want to":              {[]typed{{text: "I don't really want to brainstorm"}}, plain},
+			"no time to":                        {[]typed{{text: "There's no time to brainstorm"}}, plain},
+			"never need to":                     {[]typed{{text: "We never need to brainstorm this"}}, plain},
+			"what other people like":            {[]typed{{text: "add a rule that says users like to brainstorm"}}, plain},
+			"a no, then a yes":                  {[]typed{{text: "I don't want a plan yet, let's brainstorm"}}, brainstorm},
+			"I'd really like to":                {[]typed{{text: "I'd really like to brainstorm the names"}}, brainstorm},
+			"time to, on its own":               {[]typed{{text: "Okay, time to brainstorm the names"}}, brainstorm},
+			"why don't we":                      {[]typed{{text: "why don't we brainstorm the names"}}, brainstorm},
+			"do you want to":                    {[]typed{{text: "Do you want to brainstorm this with me?"}}, brainstorm},
+			"a turned down one":                 {[]typed{{text: "I don't want to brainstorm, go on."}}, plain},
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				k := capped(t)
+				var r result
+				for _, p := range c.prompts {
+					r = k.run("reply-length", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": p.text, "permission_mode": p.mode})
+				}
+				r.Has(t, c.want)
+			})
+		}
+	})
 	t.Run("a reply after a hand-back is measured against the typed target", func(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
