@@ -70,6 +70,9 @@ type Entry struct {
 		Type   string          `json:"type"`
 		Model  string          `json:"model"`
 		Prompt json.RawMessage `json:"prompt"`
+		Origin struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
 	} `json:"attachment"`
 	// Text is the content when it's a plain string; Blocks when it's an array.
 	Text   string  `json:"-"`
@@ -181,6 +184,18 @@ func (e Entry) FromUser() bool {
 // UserTurn is true for a prompt the user wrote: a turn start that no task
 // notification, other session, or compaction summary sent.
 func (e Entry) UserTurn() bool { return e.StartsTurn() && e.FromUser() && !e.CompactSummary }
+
+// Typed is the text the user typed in e, a prompt or a message sent while
+// Claude worked, and whether e is either.
+func (e Entry) Typed() (string, bool) {
+	if e.UserTurn() {
+		return e.PromptText(), true
+	}
+	if a := e.Attachment; a.Type != "queued_command" || a.Origin.Kind != "human" {
+		return "", false
+	}
+	return Block{Content: e.Attachment.Prompt}.ResultText(), true
+}
 
 // PromptText is the entry's text: its string content, or its text blocks joined.
 func (e Entry) PromptText() string {

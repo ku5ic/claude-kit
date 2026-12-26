@@ -66,7 +66,7 @@ It also blocks a package manager other than the lockfile's, and adding or runnin
 
 | What                                                                                                                                                                       | Such as                                                                                                                                                                                       |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A push                                                                                                                                                                     | `git push`                                                                                                                                                                                    |
+| A push, unless you approved it ([What runs with no prompt](#what-runs-with-no-prompt))                                                                                     | `git push`                                                                                                                                                                                    |
 | Staging a credential file, named or swept in by `-A`, `.`, a folder, a wildcard, or a list                                                                                 | `git add .env`                                                                                                                                                                                |
 | History or files git can't bring back                                                                                                                                      | `git stash clear`, `git filter-branch`, `git reflog expire --expire=now --all`, `git gc --prune=now`, `git checkout -f`, `git update-ref -d refs/heads/x`, `git clean -fd`, `git branch -D x` |
 | A delete the code host can't undo, or an admin merge                                                                                                                       | `gh repo delete o/r`, `glab project delete o/r`, `gh api -X DELETE repos/o/r`, `gh pr merge --admin`                                                                                          |
@@ -115,6 +115,15 @@ An `rm -r` isn't asked about when each path is one of these, and no builtin besi
 
 - a quoted path in scratch, in a scratch folder that doesn't link elsewhere
 - a quoted variable the command set once, to scratch or to `$(mktemp -d)`
+
+A push you approved isn't asked about. One yes covers one push, and a failed push doesn't use it up. All of these must hold:
+
+- the last thing you said asks for the push: "push it", a yes to a reply whose last line asks to push, or a picked option such as "Push them"
+- nothing in it puts the push off or turns it down, as "push it once CI is green" does
+- the whole command is `git push [-u] [-q] <remote> <branch>`, with an optional `git -C <dir>`
+- the branch is the session repo's current one, and the remote is the one it tracks, or `origin` when it tracks none
+
+A push by a subagent always asks.
 
 ### Traps and background jobs
 

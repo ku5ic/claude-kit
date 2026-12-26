@@ -357,7 +357,9 @@ func (c *command) gitPush(args []string, dir string) error {
 			}
 		}
 	}
-	c.st.ask("git push publishes commits to a remote; confirm the destination", "git-push")
+	if !c.st.approvedPush(dir) {
+		c.st.ask("git push publishes commits to a remote; confirm the destination", "git-push")
+	}
 	return nil
 }
 

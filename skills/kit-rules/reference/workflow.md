@@ -11,6 +11,8 @@ Git, side effects, plans, and when to ask.
 - Commit with `git commit -q -m "<subject>" -m "<body>"` every time, because a new form each time is harder to review.
 - Write a test repo's files by full path. Commit there with `git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`, `init` only the first time, and nothing else in the call, because the guard sends any other form back.
 - Take a commit request as the go, because asking again costs a second approval. Commit, then show the message and the staged diff summary.
+- Push with `git push origin <branch>` and nothing else in the call, because the guard prompts for any other form.
+- Name the push in the question that asks for it, such as "Commit this and push it?", because a yes covers only what was asked.
 - Leave an unrelated or incidental change unstaged and propose a separate commit, because mixed changes hide each other in the diff.
 
 ### Checking out a PR or another branch

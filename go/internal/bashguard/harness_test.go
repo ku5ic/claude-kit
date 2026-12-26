@@ -86,6 +86,7 @@ type sandbox struct {
 	shell      string            // $SHELL of each run; bash when ""
 	root       string            // the plugin root of each run; the checkout when ""
 	event      string            // hook_event_name of each run; none when ""
+	agent      string            // agent_id of each run; the main session's when ""
 	startup    map[string]string // config.StartupVars of each run; none when nil
 }
 
@@ -167,6 +168,9 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 	payload := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "cwd": cwd}
 	if k.event != "" {
 		payload["hook_event_name"] = k.event
+	}
+	if k.agent != "" {
+		payload["agent_id"] = k.agent
 	}
 	if session != "" {
 		payload["session_id"] = session

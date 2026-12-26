@@ -148,37 +148,41 @@ func lastQuestion(line string) string {
 var recommended = regexp.MustCompile(`\s*\(Recommended\)\s*$`)
 
 // pickedCommit is whether the user, in entries, the turn so far, answered
-// an AskUserQuestion with a commit, and no commit has run since: one
-// answer approves one commit. A question the user rejected withdraws it,
-// and a commit that failed doesn't spend it. The current call's tool_use is
-// in the transcript when its hook runs, so a second commit with no result
-// yet is a sibling sent beside it, and the pick covers neither.
+// an AskUserQuestion with a commit that hasn't run yet.
 func pickedCommit(entries []transcript.Entry, shell string) bool {
-	asks, pending := map[string]map[string]question{}, map[string]bool{}
-	picked := false
+	return stands(entries, false, asksForCommit, func(cmd string) bool { return isCommit(cmd, shell) })
+}
+
+// stands is whether the user's word for an action, given before entries
+// when asked, or in an AskUserQuestion answer that asks for it, still
+// covers one: no command that runs it has run since. A later answer or a
+// question the user rejected replaces that word, and a command that failed
+// doesn't spend it. The current call's tool_use is in the transcript when
+// its hook runs, so a second one with no result yet is a sibling sent
+// beside it, and the word covers neither.
+func stands(entries []transcript.Entry, asked bool, asks, runs func(string) bool) bool {
+	questioned, pending := questions{}, map[string]bool{}
 	for _, e := range entries {
+		questioned.add(e)
 		for _, b := range e.ToolUses() {
-			switch {
-			case b.Name == "AskUserQuestion":
-				asks[b.ID] = offered(b.RawInput)
-			case b.Name == "Bash" && isCommit(b.Input.Command, shell):
+			if b.Name == "Bash" && runs(b.Input.Command) {
 				pending[b.ID] = true
 			}
 		}
 		for _, b := range e.Blocks {
 			switch {
 			case b.Type != "tool_result":
-			case asks[b.ToolUseID] != nil:
-				picked = !b.IsError && commitAnswer(asks[b.ToolUseID], e.ToolUseResult.Answers)
+			case questioned[b.ToolUseID] != nil:
+				asked = !b.IsError && answerAsks(questioned[b.ToolUseID], e.ToolUseResult.Answers, asks)
 			case pending[b.ToolUseID]:
 				delete(pending, b.ToolUseID)
 				if !b.IsError {
-					picked = false
+					asked = false
 				}
 			}
 		}
 	}
-	return picked && len(pending) <= 1
+	return asked && len(pending) <= 1
 }
 
 // isCommit is whether cmd runs git commit, as CheckCommit reads it.
@@ -217,18 +221,18 @@ func offered(input json.RawMessage) map[string]question {
 	return out
 }
 
-// commitAnswer is whether answers, the structured record the harness keeps,
-// answer one of the questions asked with a commit: a picked label or typed
-// text that asks for one now, as a prompt would. The question text, which
-// Claude wrote, is never matched.
-func commitAnswer(asked map[string]question, answers map[string]string) bool {
+// answerAsks is whether answers, the structured record the harness keeps,
+// answer one of the questions asked with the action asks reads: a picked
+// label or typed text that asks for it now, as a prompt would. The question
+// text, which Claude wrote, is never matched.
+func answerAsks(asked map[string]question, answers map[string]string, asks func(string) bool) bool {
 	for text, answer := range answers {
 		q, ok := asked[text]
 		if !ok {
 			continue
 		}
 		for _, pick := range picks(q, answer) {
-			if asksForCommit(recommended.ReplaceAllString(pick, "")) {
+			if asks(recommended.ReplaceAllString(pick, "")) {
 				return true
 			}
 		}
