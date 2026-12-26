@@ -60,12 +60,12 @@ jobs:
           sudo apt-get install -y ripgrep
 
       - name: test
-        run: go test -race ./...
+        run: go test -race -count=1 ./...
 
       # The race detector slows the guard 7 to 33 times, so the tests that
       # bound its time, whose names end in Fast, check that only here.
       - name: test timing
-        run: go test -run 'Fast$' ./internal/bashguard
+        run: go test -count=1 -run 'Fast$' ./internal/bashguard
 
       # Not a Go test: go test caches past edits outside the module, and
       # skills/ is outside it.
