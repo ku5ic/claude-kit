@@ -1,6 +1,6 @@
 ---
 name: vue-patterns
-description: Vue 3 patterns for the Composition API, reactivity, and single-file components. Load before any edit to a .vue file or composable, however small, and for Vue questions.
+description: Vue patterns. Load before any edit to a .vue file or composable, or for Vue questions.
 ---
 
 # Vue patterns

@@ -17,7 +17,8 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
 | Minimal change, precedent, blast radius, dead code, comments, which tool changes text, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |
-| Size, nesting, branch, coupling, import cycle, and layering thresholds | `skills/engineering-fundamentals/reference/metric-thresholds.md` |
+| Function size, nesting, branch, and file size thresholds | `skills/engineering-fundamentals/reference/metric-thresholds.md` |
+| Coupling, import cycle, layering, cohesion, step size, and co-change thresholds | `skills/engineering-fundamentals/reference/design-integrity.md` |
 | Trust boundaries, I/O calls, side effects, and error context in code | `skills/engineering-fundamentals/reference/boundaries.md` |
 | Done and verification | `skills/kit-rules/reference/verify.md` |
 | Git and commit policy, side effects, shell mechanics, plans and the step pause, ask vs proceed, AskUserQuestion, review findings, which skills are procedure skills | `skills/kit-rules/reference/workflow.md` |
@@ -34,7 +35,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | How one finding is disproved, and what each answer means | `agents/refuter.md` |
 | Test design | `skills/test-patterns` |
 | A reference skill's shape: sources in `sources.md`, description and size budget | `go/e2e/kit_repo_test.go`; keeping `sources.md` current is `skills/meta-refresh/SKILL.md` |
-| Red-green-refactor cycle | `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug |
+| Red-green-refactor cycle | `skills/engineering-fundamentals/reference/writing-code.md`, Adding behavior or fixing a bug |
 | Guard lists, skill maps, deny lists and flags, gate env and timeout, `on_edit` formatting, the CLI tools list, the AI-tell lexicon and its tiers | `kit.yml` and its `kit.d/` topic files |
 | Which sessions are a project's, and searching what they said and ran | `go/internal/sessions` |
 | What a plan's steps are, which is next, and which plan counts as finished | `go/internal/planfile`; `kit plan` only prints it |
@@ -63,6 +64,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Telling an MCP tool that writes from one that only reads | `go/internal/connector`, its verbs in `kit.d/guards.yml` `connectors:` |
 | Checking a plan's, subagent report's, or post's claims against the session's evidence and tools before they're presented, and the note a main-session scratch report gets instead | When: `go/internal/hooks/claims.go`. How: `agents/claim-checker.md`. The hook's own run, and its no-model reference pass: `go/internal/claims` |
 | Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for a required or suggested skill, also `ReadReferences` in `go/internal/stackctx` |
+| Which rule files arrive as a note, and at which moment | `kit.d/skills.yml` `rule_notes:`. The moments: `go/internal/config/rulenotes.go`. When one starts, and sending its note: `go/internal/hooks/rulenotes.go`, with `go/internal/bashguard/moments.go` for a shell command |
 | Whether a plan's or a gatherer report's `file:line` citations exist | When: `go/internal/hooks/citations.go`. How: `go/internal/cite` |
 | Measuring the kit: rule fires, shadow blocks, and each claim-checker flag kept or dropped, in `claims.jsonl` | Logging: `go/internal/hooks/claimsledger.go`. Scoring and the report: `go/internal/stats` |
 | What the hooks would say of a draft before it's sent | The hooks; `go/internal/draft` runs them dry |

@@ -1,6 +1,6 @@
 ---
 name: svelte-patterns
-description: Svelte 5 patterns for runes, props, snippets, effects, attachments, and Svelte 4 migration. Load before any edit to a .svelte file or rune module, however small, and for Svelte questions.
+description: Svelte patterns. Load before any edit to a .svelte file or rune module, or for Svelte questions.
 ---
 
 # Svelte patterns

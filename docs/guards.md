@@ -29,7 +29,7 @@
 | **guard-bash** rule `download-to-repo`                                                        | `curl` and `wget` may write only into the session's scratchpad or `.claude/scratch/`, and not through a scratch folder that links out of the repo                                                                                                                                                                                                               |
 | **sanitize-output**                                                                           | Strips invisible bidi characters (Trojan Source) from every written file except those `sanitize_skip` names: translations, templates, snapshots, fixtures                                                                                                                                                                                                       |
 | **guard-skills**                                                                              | Off by default; see `guard_skills` in [configuration](configuration.md#your-overlay). With it on, the first edit of a mapped file type is blocked until its patterns skill loads                                                                                                                                                                                |
-| [**skills-nudge**](#skills-nudge)                                                             | Names the pattern skill for a file type the first time Claude reads or edits one                                                                                                                                                                                                                                                                                |
+| [**skills-nudge**](#skills-nudge)                                                             | Names the pattern skill for a file type the first time Claude reads or edits one, and sends the rules for a kind of work when it begins                                                                                                                                                                                                                         |
 | **adr-nudge**                                                                                 | The first Read or edit of a file an accepted ADR cites, by its path or a folder holding it in backticks, names the ADR's title and Decision, once per ADR per session, without blocking, and never for a scratch file. The ADR folder is the one `.adr-dir` names, else `doc/adr`, `docs/adr`, or `docs/decisions`. Turn off with `disabled_rules: [adr-nudge]` |
 
 ## guard-bash
@@ -303,7 +303,7 @@ It denies every tool call until kit-rules and each `global_skills` skill have lo
 
 - A new session, a `/clear`, and a compaction each bring them into the main session, logged as loaded. A resumed session still has them. On a first start whose binary is still downloading, nothing brings them in, so the gate asks Claude to load them.
 - A subagent gets them at its start, logged as loaded for it alone.
-- A `kit:` agent is told to read the rule files its definition names. Any other subagent is told to read every file the skills link.
+- A `kit:` agent is told to read the rule files its definition names. Any other subagent, and the main session, is told to read each file a skill links before the work it covers.
 - Two hooks print them, since Claude Code takes 10,000 characters from one. A skill that fits in neither is named, and has to be loaded. So is a project's skill whose `SKILL.md` leads out of the project or to a file of another name.
 - A missing skills log counts as nothing loaded. One that can't be read lets calls through, told to you.
 
@@ -314,7 +314,23 @@ It names a file type's pattern skill and the skill's table rows, once per skill 
 - the first Read, Grep, or Bash command that reads the type in the project: an operand, a `<` redirect, or a grep or rg `-g` glob. A negated glob such as `!*.sh` names no type
 - with `guard_skills` off, the first edit of the type anywhere
 
-Turn it off with `disabled_rules: [skills-nudge]`.
+It also sends rule notes. A note is the text of a rule file, sent when the work it covers begins:
+
+| Moment                                               | The note holds                                 |
+| ---------------------------------------------------- | ---------------------------------------------- |
+| Claude enters plan mode, or you send a message in it | Is the request clear, does the design hold     |
+| The first source file is opened                      | Test first, names, size, outside input, errors |
+| The first Markdown file is opened                    | READMEs and docs                               |
+| The first component, page, or stylesheet is opened   | UI copy and design                             |
+| A command stages files or reads a diff               | Commit messages and PR text                    |
+| A command asks `kit scratch-dir` for a path          | Rewriting prose                                |
+
+- Each note comes once per session and once per subagent. After a compaction or a resume, the main session gets it again. A session that ended in the middle of a call never got that call's note.
+- A plan or a scratch file starts none of them, and neither does a read outside the project.
+- A note that doesn't fit in what Claude Code takes from one hook waits for the next call that starts its moment.
+- A skill the notes cover is left out of the hints to load a skill. With `guard_skills` on, the hints name it, because the gate asks for it before an edit.
+
+Turn off both the hints and the notes with `disabled_rules: [skills-nudge]`. The hints at session start then name every skill again.
 
 ## When a guard gets in your way
 

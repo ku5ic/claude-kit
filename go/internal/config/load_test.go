@@ -275,6 +275,19 @@ func TestUnknownClaimKindWarns(t *testing.T) {
 	}
 }
 
+func TestUnknownRuleNoteMomentWarns(t *testing.T) {
+	dir := t.TempDir()
+	base := write(t, dir, "kit.yml", "rule_notes:\n  source: [a.md]\n  sources: [b.md]\n")
+	_, warnings, err := Load(Paths{Base: base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `rule_notes: "sources" is no moment, so its files are never sent; a moment is one of planning, source, markdown, ui, commit, report`
+	if len(warnings) != 1 || warnings[0].Err.Error() != want {
+		t.Errorf("warnings = %v, want %q", warnings, want)
+	}
+}
+
 func TestBrokenSlopRulesWarn(t *testing.T) {
 	dir := t.TempDir()
 	base := write(t, dir, "kit.yml", `slop:
@@ -586,5 +599,20 @@ func TestIsScratch(t *testing.T) {
 		if got := (Paths{ClaudeDir: "/home/u/.config/claude"}).IsScratch(path); got != want {
 			t.Errorf("IsScratch(%q) = %v, want %v", path, got, want)
 		}
+	}
+}
+
+func TestAMissingRuleNoteFileWarns(t *testing.T) {
+	dir := t.TempDir()
+	base := write(t, dir, "kit.yml", "rule_notes:\n  source: [there.md]\n")
+	write(t, dir, "there.md", "x")
+	overlay := write(t, dir, "over.yml", "rule_notes:\n  source: [typo.md]\n")
+	_, warnings, err := Load(Paths{Root: dir, Base: base, Overlay: overlay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `rule_notes: source names "typo.md", which isn't a file under the kit's root, so it's left out`
+	if len(warnings) != 1 || warnings[0].File != overlay || warnings[0].Err.Error() != want {
+		t.Errorf("warnings = %v, want %q for the overlay", warnings, want)
 	}
 }

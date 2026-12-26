@@ -1,6 +1,6 @@
 ---
 name: flask-patterns
-description: Flask patterns for app factories, blueprints, the debugger, secret keys, escaping, sessions, file serving, and 3.1 changes. Load before any edit in a Flask app, however small, and for Flask questions.
+description: Flask views, blueprints, and templates. Load before any edit or answer about a Flask app, however small, with python-patterns.
 ---
 
 # Flask patterns

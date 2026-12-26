@@ -1,6 +1,6 @@
 ---
 name: nestjs-patterns
-description: NestJS patterns for DI scopes, validation pipes, the request lifecycle, serialization, CORS and CSRF, and 12 upgrades. Load before any edit in a NestJS app, however small, and for NestJS questions.
+description: NestJS modules, controllers, and providers. Load before any edit or answer about a NestJS app, however small, with typescript-patterns.
 ---
 
 # NestJS patterns

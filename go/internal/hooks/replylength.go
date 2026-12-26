@@ -107,13 +107,9 @@ const clearSentences = "Put one idea in each sentence, use one word for one thin
 const attackFirst = "Before you call a change to a guard, a parser, auth, secrets, or outside input done, list every other form that reaches the same result and run them as one table. What the code can't tell must ask or block, never pass (skills/kit-rules/reference/verify.md)."
 
 // checkTells is checkClaims for AI tells: ChatSlop reads a reply only once
-// it's on screen, and no rule sees every tell. Said while slopSkill is
-// required, so it names a skill the session has loaded, unless chat-slop is
-// in disabled_rules.
-const (
-	slopSkill  = "slop-patterns"
-	checkTells = "Before you send a reply, check every sentence of it against the " + slopSkill + " skill, its What blocks table and the tells no rule sees, and rewrite each one it catches."
-)
+// it's on screen. It names the habits behind most hits in the guard's log, so
+// it needs no skill loaded. Left out with chat-slop in disabled_rules.
+const checkTells = "Before you send a reply, look for the habits behind most AI tells: a colon joining two clauses, AI vocabulary such as robust, crucial, or leverage, and bold inside a sentence. Rewrite the sentence around its fact, since a synonym keeps the tell."
 
 // ReplyLength holds chat replies to the reply_length mode's word targets
 // (skills/kit-rules/reference/output.md section 0), silently: on UserPromptSubmit it
@@ -177,7 +173,7 @@ func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 		lines = append(lines, checkClaims)
 	}
 	lines = append(lines, clearSentences, attackFirst)
-	if !h.RuleDisabled(chatSlop) && slices.Contains(requiredSkills(h.Config()), slopSkill) {
+	if !h.RuleDisabled(chatSlop) {
 		lines = append(lines, checkTells)
 	}
 	for _, line := range lines {

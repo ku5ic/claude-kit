@@ -51,13 +51,13 @@ func TestGuardWeaken(t *testing.T) {
 			t.Parallel()
 			k, path := setup(t)
 			k.overlay("disabled_rules: [weaken]\n")
-			k.run("guard-dispatch", edit(path, change[0], change[1])).Empty(t)
+			k.run("guard-weaken", edit(path, change[0], change[1])).Empty(t)
 		})
 	}
 	t.Run("an added skip with kit: allow goes through and is logged", func(t *testing.T) {
 		t.Parallel()
 		k, path := setup(t)
-		k.run("guard-dispatch", edit(path, "\tif got", "\t// kit: allow needs docker\n\tt.Skip(\"no docker\")\n\tif got")).Empty(t)
+		k.run("guard-weaken", edit(path, "\tif got", "\t// kit: allow needs docker\n\tt.Skip(\"no docker\")\n\tif got")).Empty(t)
 		if log := read(t, k.paths.LogFile(kitlog.Guards)); !strings.Contains(log, "weaken-allow") || !strings.Contains(log, "needs docker") {
 			t.Errorf("guards log lacks the allow:\n%s", log)
 		}
@@ -275,14 +275,14 @@ func TestGuardWeaken(t *testing.T) {
 		k := newSandbox(t)
 		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/test/kotlin/FooTest.kt")
 		testutil.Write(t, path, "class FooTest {\n  @Test\n  fun t() {\n  }\n}\n")
-		k.run("guard-dispatch", edit(path, "  fun t() {\n", "  fun t() {\n    assertEquals(\"!\", bang())\n")).Empty(t)
+		k.run("guard-weaken", edit(path, "  fun t() {\n", "  fun t() {\n    assertEquals(\"!\", bang())\n")).Empty(t)
 	})
 	t.Run("Kotest withData folds its assertions", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
 		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/test/kotlin/FooTest.kt")
 		testutil.Write(t, path, "class FooTest : FunSpec({\n  test(\"1\") { add(1) shouldBe 2 }\n  test(\"2\") { add(2) shouldBe 3 }\n})\n")
-		k.run("guard-dispatch", edit(path,
+		k.run("guard-weaken", edit(path,
 			"  test(\"1\") { add(1) shouldBe 2 }\n  test(\"2\") { add(2) shouldBe 3 }\n",
 			"  withData(1 to 2, 2 to 3) { (n, want) ->\n    add(n) shouldBe want\n  }\n")).Empty(t)
 	})
@@ -291,7 +291,7 @@ func TestGuardWeaken(t *testing.T) {
 		k := newSandbox(t)
 		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "Api.Tests/AddShould.cs")
 		testutil.Write(t, path, "public class AddShould {\n  [Fact] public void One() { Assert.Equal(2, Add(1)); }\n  [Fact] public void Two() { Assert.Equal(3, Add(2)); }\n}\n")
-		k.run("guard-dispatch", edit(path,
+		k.run("guard-weaken", edit(path,
 			"  [Fact] public void One() { Assert.Equal(2, Add(1)); }\n  [Fact] public void Two() { Assert.Equal(3, Add(2)); }\n",
 			"  [Theory]\n  [InlineData(1, 2)]\n  [InlineData(2, 3)]\n  public void Adds(int n, int want) { Assert.Equal(want, Add(n)); }\n")).Empty(t)
 	})
@@ -300,7 +300,7 @@ func TestGuardWeaken(t *testing.T) {
 		k := newSandbox(t)
 		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "src/add_test.cc")
 		testutil.Write(t, path, "TEST(Add, One) { EXPECT_EQ(Add(1), 2); }\nTEST(Add, Two) { EXPECT_EQ(Add(2), 3); }\n")
-		k.run("guard-dispatch", edit(path,
+		k.run("guard-weaken", edit(path,
 			"TEST(Add, One) { EXPECT_EQ(Add(1), 2); }\nTEST(Add, Two) { EXPECT_EQ(Add(2), 3); }\n",
 			"TEST_P(AddTest, Adds) { EXPECT_EQ(Add(GetParam().n), GetParam().want); }\nINSTANTIATE_TEST_SUITE_P(Rows, AddTest, testing::Values(Row{1, 2}, Row{2, 3}));\n")).Empty(t)
 	})
@@ -309,14 +309,14 @@ func TestGuardWeaken(t *testing.T) {
 		k := newSandbox(t)
 		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "tests/add.rs")
 		testutil.Write(t, path, "#[test]\nfn one() { assert_eq!(add(1), 2); }\n#[test]\nfn two() { assert_eq!(add(2), 3); }\n")
-		k.run("guard-dispatch", edit(path,
+		k.run("guard-weaken", edit(path,
 			"#[test]\nfn one() { assert_eq!(add(1), 2); }\n#[test]\nfn two() { assert_eq!(add(2), 3); }\n",
 			"#[rstest]\n#[case(1, 2)]\n#[case(2, 3)]\nfn adds(#[case] n: i32, #[case] want: i32) { assert_eq!(add(n), want); }\n")).Empty(t)
 	})
 	t.Run("an ordinary edit goes through quietly", func(t *testing.T) {
 		t.Parallel()
 		k, path := setup(t)
-		k.run("guard-dispatch", edit(path, "got != 1", "got != 2")).Empty(t)
+		k.run("guard-weaken", edit(path, "got != 1", "got != 2")).Empty(t)
 	})
 	// snapshot sets up a repo holding a snapshot, starts a turn as a prompt
 	// would, and runs code, which may change files mid-turn, before the edit.

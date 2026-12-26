@@ -1,6 +1,6 @@
 ---
 name: docker-patterns
-description: Docker patterns for Dockerfiles, multi-stage builds, Compose, networking, and volumes. Load before any edit to a Dockerfile, Compose file, or .dockerignore, however small, and for container questions.
+description: Docker patterns. Load before any edit to a Dockerfile, Compose file, or .dockerignore.
 ---
 
 # Docker patterns

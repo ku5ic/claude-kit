@@ -1,6 +1,6 @@
 ---
 name: kotlin-patterns
-description: Kotlin patterns for coroutines, cancellation, flows, null safety, Java interop, and 2.0 to 2.5 changes. Load before any edit to a .kt or .kts file, however small, and for Kotlin questions.
+description: Kotlin patterns. Load before any edit to a .kt or .kts file, or for Kotlin questions.
 ---
 
 # Kotlin patterns

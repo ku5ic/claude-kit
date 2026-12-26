@@ -44,7 +44,7 @@
         "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/kit\" hook log-skills", "timeout": 5 }]
       },
       {
-        "matcher": "ExitPlanMode",
+        "matcher": "EnterPlanMode|ExitPlanMode",
         "hooks": [{ "type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/bin/kit\" hook plan-mode-context", "timeout": 5 }]
       }
     ],

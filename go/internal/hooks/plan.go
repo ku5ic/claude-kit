@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
@@ -25,7 +26,9 @@ import (
 // PlanModeContext states what step_pause means for the turn, which rule text
 // alone did not hold against an "execute autonomously" output style.
 //
-//   - UserPromptSubmit in plan mode: point Claude at investigate.
+//   - PostToolUse on EnterPlanMode: send the planning note.
+//   - UserPromptSubmit in plan mode: point Claude at investigate, and send
+//     the planning note when the user turned plan mode on.
 //   - PostToolUse on ExitPlanMode: remember the session's plan, and say
 //     whether this turn covers its first step or all of them (approvedPause).
 //     PostToolUse takes context as JSON, not plain stdout.
@@ -38,9 +41,12 @@ func PlanModeContext(h *hook.Hook) error {
 	if p.Err != nil {
 		return nil
 	}
+	if p.String(hook.KeyToolName) == "EnterPlanMode" {
+		return sendNote(h, "PostToolUse", config.MomentPlanning)
+	}
 	if p.String(hook.KeyPermissionMode) == "plan" {
 		h.Print("In this project, a plan starts from the investigate skill's findings, and from a brainstorm's notes when there are any, and its gatherer questions go to kit:gatherer.\n")
-		return nil
+		return sendNote(h, "UserPromptSubmit", config.MomentPlanning)
 	}
 	marker := planFile(h, cache.PlanActive, p.Cwd())
 	if marker == "" {

@@ -15,22 +15,35 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
-// SkillsNudge is nudgeFiles for an edit's file_path, and NudgeReads for a
-// Read's, or a Grep's path and its glob joined to it. guard-dispatch runs it
-// on an edit only with guard-skills off. A Read is nudged too, so the skill
-// can load before the first edit of the file it covers.
-func SkillsNudge(h *hook.Hook) error {
-	p := h.Payload
-	if p.Err != nil {
-		return p.Err
+// SkillsNudge is nudgeFiles for the files a call opens, bashReads for a Bash
+// command. guard-dispatch runs it on an edit only with guard-skills off. A
+// read is nudged too, so the skill can load before the first edit of the file
+// it covers.
+func SkillsNudge(h *hook.Hook, bashReads []string) error {
+	if h.Payload.Err != nil {
+		return h.Payload.Err
 	}
+	paths, reads := touchedPaths(h, bashReads)
+	if reads {
+		cfg, inProject := h.Config(), projectTest(h)
+		paths = slices.DeleteFunc(paths, func(path string) bool {
+			return cfg == nil || len(stackctx.FileMapSkills(cfg.SkillFileMap, path)) == 0 || !inProject(path)
+		})
+	}
+	return nudgeFiles(h, paths)
+}
+
+// touchedPaths is the files a call opens, and whether it only reads them: an
+// edit's or a Read's file_path, a Grep's path and its glob joined to it, or
+// bashReads for any other tool.
+func touchedPaths(h *hook.Hook, bashReads []string) (paths []string, reads bool) {
+	p := h.Payload
 	switch tool := p.String(hook.KeyToolName); {
 	case slices.Contains(filePathTools, tool):
-		return nudgeFiles(h, []string{p.FilePath()})
+		return []string{p.FilePath()}, false
 	case tool == "Read":
-		return NudgeReads(h, []string{p.FilePath()})
+		return []string{p.FilePath()}, true
 	case tool == "Grep":
-		var paths []string
 		root := searchRoot(h)
 		if p.String(hook.KeyInputPath) != "" {
 			paths = append(paths, root)
@@ -38,46 +51,43 @@ func SkillsNudge(h *hook.Hook) error {
 		if glob := p.String(hook.KeyInputGlob); glob != "" {
 			paths = append(paths, filepath.Join(root, glob))
 		}
-		return NudgeReads(h, paths)
+		return paths, true
 	}
-	return nil
+	return bashReads, true
 }
 
-// NudgeReads is nudgeFiles for the paths in the project. A file read
-// elsewhere is rarely about to be edited, and an edit there still nudges.
-func NudgeReads(h *hook.Hook, paths []string) error {
-	cfg, cwd := h.Config(), h.Payload.Cwd()
-	// Found once a path maps to a skill: outside a repo, Root runs git.
+// projectTest is whether a path is in the project. A file read elsewhere is
+// rarely about to be edited, so a read there starts nothing. The project's
+// root is found on the first call: outside a repo, Root runs git.
+func projectTest(h *hook.Hook) func(path string) bool {
+	cwd := h.Payload.Cwd()
 	root := sync.OnceValue(func() string {
 		root, _ := project.Root(cwd)
 		return fsx.PhysicalPath(root)
 	})
-	return nudgeFiles(h, slices.DeleteFunc(paths, func(path string) bool {
-		if cfg == nil || len(stackctx.FileMapSkills(cfg.SkillFileMap, path)) == 0 {
-			return true
-		}
+	return func(path string) bool {
 		// ResolvedParent too, for a glob, whose parent may not exist.
-		return !fsx.Within(root(), fsx.ResolvedParent(fsx.PhysicalPath(fsx.Abs(cwd, path))))
-	}))
+		return fsx.Within(root(), fsx.ResolvedParent(fsx.PhysicalPath(fsx.Abs(cwd, path))))
+	}
 }
 
 // nudgeFiles names each patterns skill paths map to that the session hasn't
-// loaded, with its "Before | Read" rows, once per skill per session, and
-// lets the call through.
+// loaded and no rule note covers, with its "Before | Read" rows, once per
+// skill per session, and lets the call through.
 func nudgeFiles(h *hook.Hook, paths []string) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
-	}
-	if h.RuleDisabled("skills-nudge") {
+	cfg := h.Config()
+	if cfg == nil || h.RuleDisabled("skills-nudge") {
 		return nil
 	}
 	session := h.Payload.SessionID()
 	marker := func(skill string) string { return h.Paths.SessionFile(cache.SkillsNudged, session, skill) }
 	// Skipping a nudged skill before the skills log is read keeps every
 	// later read of its file type from streaming the log again.
-	nudged := func(skill string) bool { return marker(skill) == "" || fsx.IsFile(marker(skill)) }
+	skip := func(skill string) bool {
+		return stackctx.Unhinted(cfg, skill) || marker(skill) == "" || fsx.IsFile(marker(skill))
+	}
 	var b strings.Builder
-	for _, skill := range unloadedSkills(h, paths, nudged) {
+	for _, skill := range unloadedSkills(h, paths, skip) {
 		if !h.DryRun {
 			_ = fsx.WriteAtomic(marker(skill), nil, 0o600)
 		}

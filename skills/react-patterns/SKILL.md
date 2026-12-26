@@ -1,6 +1,6 @@
 ---
 name: react-patterns
-description: React patterns for hooks rules, component design, and rendering performance. Load before any edit to a .jsx or .tsx file, however small, and for React questions.
+description: React patterns. Load before any edit to a .jsx or .tsx file, or for React questions.
 ---
 
 # React patterns

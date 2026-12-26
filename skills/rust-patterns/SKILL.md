@@ -1,6 +1,6 @@
 ---
 name: rust-patterns
-description: Rust patterns for the 2024 edition, unsafe code, async locks, casts, Cargo features, and 1.75 to 1.100 changes. Load before any edit to a .rs file or Cargo.toml, however small, and for Rust questions.
+description: Rust patterns. Load before any edit to a .rs file or Cargo.toml, or for Rust questions.
 ---
 
 # Rust patterns

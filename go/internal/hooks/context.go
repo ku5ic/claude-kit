@@ -47,7 +47,8 @@ func projectOf(cwd, home string) (name, root string, ok bool) {
 // one JSON object, since a hook's stdout is either JSON or text, never both:
 // systemMessage shows them to the user, additionalContext carries them and
 // the context to Claude. After a compaction it also rearms the rules gate
-// and repeats the compaction note.
+// and repeats the compaction note. After a compaction or a resume, each rule
+// note is due again.
 //
 // After a compaction, the rules InjectRules and InjectMoreRules print are
 // logged as loaded here: the three run at once, so a line of theirs could land
@@ -75,6 +76,9 @@ func InjectContext(h *hook.Hook) error {
 		}
 	}
 	if cfg != nil {
+		if compacted(h) || resumed(h) {
+			forgetNotes(h, cfg)
+		}
 		writeContext(h, cfg, &out)
 		if rulesArrive(h) {
 			out.WriteString(commandMoments(h))
@@ -99,6 +103,9 @@ func InjectContext(h *hook.Hook) error {
 
 // compacted is whether h runs at the session start after a compaction.
 func compacted(h *hook.Hook) bool { return h.Payload.String(hook.KeySource) == "compact" }
+
+// resumed is whether h runs at the start of a resumed session.
+func resumed(h *hook.Hook) bool { return h.Payload.String(hook.KeySource) == "resume" }
 
 // rulesArrive is whether the rules hooks run on this SessionStart too.
 func rulesArrive(h *hook.Hook) bool {
@@ -166,7 +173,7 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), project.ScratchDir(h.Paths, root))
 	}
 	if !rulesArrive(h) {
-		out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate"), stackctx.EveryReference))
+		out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate"), stackctx.ReadReferences))
 	}
 	for _, skill := range ctx.Required {
 		h.Log(kitlog.Skills, kitlog.EventRequiredSkill, "cwd", h.Payload.String(hook.KeyCwd), "skill_file", skill)

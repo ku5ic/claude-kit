@@ -15,6 +15,7 @@ type Config struct {
 	SkillFileMap      []SkillFileRule   `yaml:"skill_file_map"`
 	DependencySkills  []DependencyRule  `yaml:"dependency_skills"`
 	SkillTriggers     map[string]string `yaml:"skill_triggers"`
+	RuleNotes         RuleNotes         `yaml:"rule_notes"`
 	ProtectedBranches []string          `yaml:"protected_branches"`
 	GlobalInstalls    []string          `yaml:"global_installs"`
 	RootArtifactExts  []string          `yaml:"root_artifact_exts"`
@@ -73,6 +74,10 @@ type Config struct {
 	// kit.yml, the overlay, or settings.json. Exported so the on-disk cache
 	// keeps it.
 	From string `yaml:"-"`
+
+	// KitNotes is the files the kit's own rule_notes name, before any
+	// overlay. Exported so the on-disk cache keeps it.
+	KitNotes []string `yaml:"-"`
 
 	// OverlayInstalls counts the GlobalInstalls entries, at its end, that
 	// the overlay added. Exported so the on-disk cache keeps it.

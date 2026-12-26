@@ -24,7 +24,7 @@ The hard rules, each owned by the section it names:
 - Write temporary files to the scratchpad, never the project tree, because a stray file risks a commit: `skills/kit-rules/reference/tooling.md` section 3.
 - Loading a skill isn't enough, because its rules are in the reference files its table names: `skills/kit-rules/reference/tooling.md` section 1.
 
-Read every file in this table as soon as this skill loads. The rules live in those files, and this one only points at them.
+Before the work a row names, read its file, once a session. The rules live in those files, and this one only points at them.
 
 | Before | Read |
 | --- | --- |

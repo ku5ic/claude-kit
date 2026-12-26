@@ -51,6 +51,7 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - None of the seven plans in this repo opened with what to decide (`cb6e6d7a`). Each report template had its own top, so a missing decision or risk didn't show (`1d683e64`).
 - A word target cut a long chat reply that's all facts and passed a short packed one (`de00c016`).
 - A `/config` row could set only a top-level key of `kit.yml` (`1251667b`). Turning off one habit, such as the plan critic, took an overlay edit or a whole preset (`806e786a`).
+- Sessions loaded a rule skill and then opened none of its rule files, 398 times of 403 for engineering-fundamentals (`a656a7c2`). Three habits made up 93% of slop hits, and 28 of the 40 rules on slop-patterns' page never came up (`dbf64228`).
 
 ## Decision
 
@@ -81,7 +82,11 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - `kit:refuter` tries to disprove audit findings (`31262d8b`). `kit:implementer` builds a settled plan step and never commits (`2c07cc7f`). The tester and the debugger are gone (`f5092c31`).
 - Each agent's file sets the model for its usual task, and the effort for every model but Haiku. The caller passes both when the task is another kind (`308423a4`).
 - Two hooks load the rule skills at a new session, a `/clear`, a compaction, and a subagent's start (`eae1decb`). This amends ADR 15, under which a compaction denied the next call until the rules loaded again. A pattern skill still has to load again.
-- A `kit:` agent is told to read only the rule files its own definition names (`33ff5038`, `e8ece2b4`). This amends ADR 18, under which every reference file is read. The main session and any other agent still read them all.
+- A `kit:` agent is told to read only the rule files its own definition names (`33ff5038`, `e8ece2b4`). This amends ADR 18, under which every reference file is read when its skill loads. The main session and any other agent now read each file before the work its row names (`8919e022`).
+- The slop and engineering rules arrive as notes, each the text of a rule file, sent when the work it covers begins (`a656a7c2`). There are six moments: planning, the first source, Markdown, or UI file, a staged change or a diff, and a report's path (`015de0ed`, `fcb0e983`). A note comes once per session and per agent, and again after a compaction or a resume. The author approved `rule_notes` in `kit.d/skills.yml` as a new key.
+- A note holds 3,000 characters at most, held by a test (`a656a7c2`). The engineering limits split to fit. Those on a function or a file go with the source note, and those on structure go with the planning one (`015de0ed`).
+- No hint names a skill the notes cover, and `disabled_rules: [skills-nudge]` turns off hints and notes together (`8919e022`). A trial decided it, with the numbers in `docs/rules.md`. The engineering notes did as well as loading the skill at the start. The slop notes showed no effect, and the author kept them until real sessions are measured.
+- A pattern skill's description has no topics, and all of them share a budget of 5,000 characters (`b8213955`). A framework has no file type of its own, so its description names its files and its language skill.
 - Session start prints `hooks/commands.md`, a table of moments and the command for each (`6a9b1545`). In a trial, the right command came first in 15 of 15 runs with the table and 10 of 15 without.
 - Four commands give Claude one short answer each. `kit about` sums up a file (`2679bafa`), `kit plan` prints a plan's next open step (`703c3e6f`), `kit sessions` searches past sessions (`1e613586`), and `kit draft` checks a text before a hook does (`d87b350d`). None is made for one language or framework. An import now finds its file by the names a project's files and configs declare (`02d8c61d`, `b5cbe83c`, `2866e8c7`).
 - Trials decided how Claude learns of the commands and two rules, with the numbers in `docs/rules.md`. A second table at session start names a command for each question (`d4892d56`), and the right one came first in 15 of 15 runs with it and 0 of 15 without. Claude changes text with Edit, never a script (`a2ee0e0a`), which 10 of 10 runs did with the rule and 5 of 10 without. Every commit takes one form (`97bd64c0`). Both rules also have a line in kit-rules' SKILL.md, because some trial runs never opened the files that own them.
@@ -126,3 +131,7 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - A `reply_slack` or `kit_stats` choice saved in `/config` stops applying, with no warning, because the kit reads only the options `plugin.json` declares (`go/internal/config/options.go`).
 - An overlay whose `claims.only` leaves out `chat` no longer has chat references checked (`1d3cc51f`).
 - `/config` opens only in the terminal ([settings](https://code.claude.com/docs/en/settings.md)), so the VS Code chat panel and the desktop app still need the overlay.
+- A session and an agent each start about 2,600 tokens smaller than with both skills loaded (`8919e022`).
+- A source file that a shell command writes, with none opened before it, gets no note, because the hook looks only at what a command reads (`go/cmd/kit/hook.go`).
+- With `guard_skills` on, the skills gate still asks for engineering-fundamentals before an edit, so the hints name it beside its note (`docs/guards.md`).
+- The descriptions' budget is nearly spent, so a new pattern skill needs a higher cap or shorter neighbors (`go/e2e/kit_repo_test.go`).

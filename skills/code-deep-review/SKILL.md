@@ -38,7 +38,7 @@ Run each pass, fanning out per `skills/kit-rules/reference/subagents.md` section
 
 | Pass | Check against |
 | --- | --- |
-| Design | `engineering-fundamentals`: `design-integrity.md`, and `metric-thresholds.md` for size, nesting, and coupling. its [reference/checklist.md](reference/checklist.md) Design bullet |
+| Design | `engineering-fundamentals`: `design-integrity.md`, coupling included, and `metric-thresholds.md` for size and nesting. Its [reference/checklist.md](reference/checklist.md) Design bullet |
 | Stack | each pattern skill's `reference/anti-patterns.md`, else its Anti-patterns section, for the skills Inputs step 3 names |
 | Tests | `test-patterns`. For each changed behavior, name the assertion that fails without it. None found is a finding |
 | Precedent | how the repo already solves the same thing, per `skills/kit-rules/reference/change.md` section 2. A second way of doing a solved thing is a finding |

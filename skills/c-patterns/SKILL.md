@@ -1,6 +1,6 @@
 ---
 name: c-patterns
-description: C patterns for C23 changes, compiler defaults, string and memory safety, integer overflow, signals, and CERT C rules. Load before any edit to a .c or .h file, however small, and for C questions.
+description: C patterns. Load before any edit to a .c or .h file, or for C questions.
 ---
 
 # C patterns

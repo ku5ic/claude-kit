@@ -1,6 +1,6 @@
 ---
 name: mermaid-patterns
-description: Mermaid patterns for flowchart, sequence, state, class, ER, and chart syntax, config, themes, multi-chart files. Load before any edit to a .mmd file or a mermaid fence, however small, or for Mermaid.
+description: Mermaid diagram patterns. Load before any edit to a .mmd file or a mermaid fence, however small.
 ---
 
 # Mermaid patterns

@@ -396,6 +396,20 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	// Every session and agent pays for all of them, whatever its stack.
+	t.Run("the pattern skills' descriptions fit one budget together", func(t *testing.T) {
+		const maxTogether = 5000
+		together := 0
+		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		for _, skill := range dirs {
+			front, _ := frontmatter(Read(t, skill))
+			together += len(front["description"])
+		}
+		if together == 0 || together > maxTogether {
+			t.Errorf("%d descriptions hold %d characters, want 1 to %d: say what the skill is and when to load it, and no topics", len(dirs), together, maxTogether)
+		}
+	})
+
 	t.Run("a reference file over 100 lines opens with a Contents line", func(t *testing.T) {
 		const maxLines, head = 100, 10
 		refs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "reference", "*.md"))
@@ -459,17 +473,29 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	// The guard blocks these, so the text every session loads lists them;
-	// the lexicon stays their owner.
-	t.Run("slop-patterns' SKILL.md lists every rule a block tier holds", func(t *testing.T) {
+	// SKILL.md names only the rules Claude breaks most, so a block's message is
+	// the only place the others say what to write instead.
+	t.Run("a blocking slop rule carries its fix, and SKILL.md names no rule that's gone", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		skill := Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md"))
+		ids := []string{"vocabulary"} // the word list's, which no rule entry holds
 		for _, rule := range cfg.Slop.Rules {
-			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && !strings.Contains(skill, "| `"+rule.ID+"`") {
-				t.Errorf("skills/slop-patterns/SKILL.md has no row for blocking rule %s (kit.d/slop.yml)", rule.ID)
+			ids = append(ids, rule.ID)
+			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && rule.Fix == "" {
+				t.Errorf("kit.d/slop.yml: blocking rule %s has no fix", rule.ID)
+			}
+		}
+		_, table, _ := strings.Cut(Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md")), "| Habit |")
+		table, _, _ = strings.Cut(table, "\n\n")
+		rows := regexp.MustCompile("`([a-z-]+)`").FindAllStringSubmatch(table, -1)
+		if len(rows) == 0 {
+			t.Error("skills/slop-patterns/SKILL.md: no rule in its table")
+		}
+		for _, row := range rows {
+			if !slices.Contains(ids, row[1]) {
+				t.Errorf("skills/slop-patterns/SKILL.md names %s, no rule in kit.d/slop.yml", row[1])
 			}
 		}
 	})

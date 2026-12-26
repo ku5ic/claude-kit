@@ -22,6 +22,7 @@ const (
 	SkillsLoaded = "skills-loaded"
 	RulesLoaded  = "rules-loaded"
 	SkillsNudged = "skills-nudged"
+	RulesNoted   = "rules-noted"
 	ADRNudged    = "adr-nudged"
 	FileSkills   = "file-skills"
 	PlanActive   = "plan-active"
@@ -69,6 +70,7 @@ var Dirs = []Dir{
 	{SkillsLoaded, "skill-loaded marker(s)", 1},
 	{RulesLoaded, "rules-gate marker(s)", 1},
 	{SkillsNudged, "skill-nudged marker(s)", 1},
+	{RulesNoted, "rule note marker(s)", 1},
 	{ADRNudged, "ADR-nudged marker(s)", 1},
 	{FileSkills, "file-skills cache(s)", 1},
 	{PlanActive, "plan-active marker(s)", 1},

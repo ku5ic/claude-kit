@@ -1,6 +1,6 @@
 ---
 name: claude-code-mods-patterns
-description: Claude Code mod patterns for hooks and next, ui.render drawing, $.state, guards, and plugin tests. Load before any edit to a plugin hooks module or hooks.json, however small, or for mod questions.
+description: Claude Code mod patterns. Load before any edit to a plugin hooks module or hooks.json.
 ---
 
 # Claude Code mods patterns

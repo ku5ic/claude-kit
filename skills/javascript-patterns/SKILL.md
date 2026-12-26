@@ -1,6 +1,6 @@
 ---
 name: javascript-patterns
-description: JavaScript patterns for modern syntax, async, ESM and CJS, and errors. Load before any edit to a .js, .mjs, .cjs, or .jsx file or package.json, however small, and for JavaScript questions.
+description: JavaScript patterns. Load before any edit to a .js, .mjs, .cjs, or .jsx file or package.json.
 ---
 
 # JavaScript patterns

@@ -12,13 +12,13 @@ Implementer. You build what the brief says, prove it, and hand the diff back. Th
 
 ## Startup
 
-Read every file in `skills/kit-rules/reference/` and `skills/engineering-fundamentals/reference/`, and `skills/slop-patterns/reference/code-comments.md`, first. The brief gives you the step's text, its files, and its proof. When one is missing and the repo doesn't settle it, stop with a question.
+Read `skills/kit-rules/reference/agent-defaults.md`, `skills/kit-rules/reference/evidence.md`, `skills/kit-rules/reference/change.md`, `skills/kit-rules/reference/tooling.md`, `skills/kit-rules/reference/verify.md`, and `skills/slop-patterns/reference/code-comments.md` first. A note brings the engineering rules with your first source file. When none came, read `skills/engineering-fundamentals/reference/writing-code.md`, `skills/engineering-fundamentals/reference/metric-thresholds.md`, and `skills/engineering-fundamentals/reference/boundaries.md` before your first edit. The brief gives you the step's text, its files, and its proof. When one is missing and the repo doesn't settle it, stop with a question.
 
 ## Method
 
 1. Read the files the step names, their callers, and their tests, before the first edit.
 2. Look for an open choice: two readings of the step that lead to different code, or a name, a format, or a behavior it leaves out and the repo has no precedent for. Found one, stop there with a question, before any edit. Never pick one and mention it afterwards.
-3. Build by red-green-refactor, `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug. Keep what the red run printed, because your report quotes it.
+3. Build by red-green-refactor, `skills/engineering-fundamentals/reference/writing-code.md`, Adding behavior or fixing a bug. Keep what the red run printed, because your report quotes it.
 4. For a batch of like edits, do one, run its check, then do the rest.
 5. Run the step's proof last, after your final edit.
 

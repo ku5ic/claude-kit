@@ -97,7 +97,14 @@ func Build(paths config.Paths, cfg *config.Config, name, root, session string) C
 	report, _ := os.ReadFile(file)
 	c := Context{Report: string(report), Required: suggested(nil, cfg.GlobalSkills)}
 	c.Suggested = suggested(c.Required, FileSkills(paths, cfg, root, session), cachedDependencySkills(cfg, root, file, fresh))
+	c.Suggested = slices.DeleteFunc(c.Suggested, func(skill string) bool { return Unhinted(cfg, skill) })
 	return c
+}
+
+// Unhinted is whether no hint names skill, because rule notes bring its rules.
+// With guard-skills on, the gate asks for the skill anyway, so hints name it.
+func Unhinted(cfg *config.Config, skill string) bool {
+	return cfg.Noted(skill) && !SkillsEnforced(cfg)
 }
 
 // cachedDependencySkills is dependencySkills, cached beside the stack
@@ -258,10 +265,6 @@ func listFiles(cfg *config.Config, root string) []string {
 // references. No hook checks that they were read.
 const ReadReferences = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers.`
 
-// EveryReference tells who loads the required skills to read every reference
-// they link.
-const EveryReference = ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n"
-
 // RequiredBlock is the <required-skills> block, "" when there are none.
 func (c Context) RequiredBlock(gated bool, references string) string {
 	if len(c.Required) == 0 {
@@ -271,8 +274,11 @@ func (c Context) RequiredBlock(gated bool, references string) string {
 }
 
 // RequiredText is a <required-skills> block saying text, then references,
-// which is EveryReference, or "" for a reader told elsewhere what to read.
+// which is ReadReferences, or "" for a reader told elsewhere what to read.
 func RequiredText(text, references string) string {
+	if references != "" {
+		references += "\n"
+	}
 	return "\n<required-skills>\n" + text + "\n" + references + "</required-skills>\n"
 }
 

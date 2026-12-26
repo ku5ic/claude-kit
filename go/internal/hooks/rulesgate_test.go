@@ -230,19 +230,19 @@ func TestRulesGate(t *testing.T) {
 			t.Errorf("got output:\n%s", r.Output)
 		}
 	})
-	t.Run("a kit agent is told to read its own list, and any other every reference", func(t *testing.T) {
+	t.Run("a kit agent is told to read its own list, and any other each file before its work", func(t *testing.T) {
 		t.Parallel()
-		const own, every = "replaces each skill's", "read every one of them"
+		const own, each = "replaces each skill's", "table names before the work it covers"
 		for _, gate := range []string{"", "disabled_rules: [rules-gate]\n"} {
 			k := setup(t, "")
 			k.kitYML(gate)
 			bodies(t, k, 10, "kit-rules")
-			for agent, want := range map[string]string{"kit:auditor": own, "auditor": every, "general-purpose": every, "": every} {
+			for agent, want := range map[string]string{"kit:auditor": own, "auditor": each, "general-purpose": each, "": each} {
 				start := agentStart(t, "a1")
 				start["agent_type"] = agent
 				r := k.run("inject-rules", start)
 				r.Has(t, want)
-				r.Lacks(t, map[string]string{own: every, every: own}[want])
+				r.Lacks(t, map[string]string{own: each, each: own}[want], "as soon as the skill loads")
 				if body := strings.Index(r.Output, "</required-skill>"); want == own && strings.Index(r.Output, own) < body {
 					t.Errorf("%s is told of its list before the skills whose tables it replaces:\n%s", agent, r.Output)
 				}

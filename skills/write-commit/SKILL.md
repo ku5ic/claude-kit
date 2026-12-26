@@ -50,12 +50,6 @@ The branch name for a ticket prefix comes from `git branch --show-current`.
 - Subject and body: [reference/message-practice.md](reference/message-practice.md), unless the project's history shows another shape.
 - Body explains why, not what. The diff shows what.
 
-<!-- chat: skip -->
-
-- Signatures, footers, and co-author tags: `skills/kit-rules/reference/workflow.md` section 1.
-
-<!-- chat: end -->
-
 - If arguments are provided, use them as the intent hint and shape the subject around them.
 - With no staged diff and none pasted, say so and stop. A pasted diff stands in for the staged one.
 - If the staged diff mixes unrelated changes: say so, list the clusters, and propose splitting into separate commits.

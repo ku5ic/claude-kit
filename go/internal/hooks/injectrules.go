@@ -20,7 +20,7 @@ var ruleSources = []string{"startup", "clear", "compact"}
 
 // kitAgent is who a kit:<name> subagent is to ruleRoom.text. Its definition
 // names the references its job needs, so it's told ownReferences in place of
-// stackctx.EveryReference, after the skills whose tables that replaces.
+// stackctx.ReadReferences, after the skills whose tables that replaces.
 const (
 	kitAgent      = "kit agent"
 	ownReferences = `Read only the rule files your own definition names, if it names any. That list replaces each skill's "Before | Read" table.` + "\n"
@@ -109,7 +109,7 @@ func (r ruleRoom) text(who string, rest []string, gated bool) string {
 	if len(r.skills) == 0 && len(rest) == 0 {
 		return ""
 	}
-	references, after := stackctx.EveryReference, ""
+	references, after := stackctx.ReadReferences, ""
 	if who == kitAgent {
 		references, after = "", ownReferences
 	}

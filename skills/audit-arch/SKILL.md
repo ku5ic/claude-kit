@@ -40,7 +40,7 @@ Skip a category with no findings. Each names what proves a finding.
 
 - **Dependency direction and layering.** Proof: a row in `upward.tsv` with production imports, or an import a layering test or ADR forbids. Or a cycle in `cycles.tsv`, of any length, one finding per cycle number, naming the edge that's cheapest to cut.
 - **Module boundaries and cohesion.** Proof: a module whose fan-out reaches most others, or whose files share no imports with each other; a module reaching into another's internals (an import past its public entry).
-- **Change coupling.** Proof: a `no-import` pair in `coupling.tsv` breaching the co-change threshold in `skills/engineering-fundamentals/reference/metric-thresholds.md`, and the shared commits that show why.
+- **Change coupling.** Proof: a `no-import` pair in `coupling.tsv` breaching the co-change threshold in `skills/engineering-fundamentals/reference/design-integrity.md`, and the shared commits that show why.
 - **ADR drift.** Proof: an accepted ADR's decision quoted next to code that does otherwise. A superseded ADR is history, not drift.
 - **Data and state ownership.** Proof: two modules writing the same table, store, or file, quoted at both write sites.
 - **Integration seams.** Proof: one external service called from more than one module with no shared client, found with `rg` for its SDK import or base URL.

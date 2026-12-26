@@ -1,6 +1,6 @@
 ---
 name: cpp-patterns
-description: C++ patterns for smart pointers, lifetimes, locks, C++20 to 26 changes, compiler defaults, and hardening. Load before any edit to a C++ file or header, however small, and for C++ questions.
+description: C++ patterns. Load before any edit to a C++ file or header, or for C++ questions.
 ---
 
 # C++ patterns

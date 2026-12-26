@@ -52,6 +52,19 @@ func Append(path string, data []byte) error {
 	return errors.Join(err, f.Close())
 }
 
+// CreateNew creates an empty file at path and its directory. When path is
+// already there, the error is fs.ErrExist, so one of several callers wins.
+func CreateNew(path string, perm os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, perm)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 // isPattern is whether FilesIn reads name as a pattern.
 func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
 

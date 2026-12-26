@@ -1,6 +1,6 @@
 ---
 name: backup-patterns
-description: Backups with any tool, for 3-2-1, live-data copies, keys, retention, alerts, restore tests, restic, rsync. Load before any edit to a backup script or job, however small, and for backup questions.
+description: Backup and restore patterns. Load before any edit to a backup script or job, however small.
 ---
 
 # Backup patterns

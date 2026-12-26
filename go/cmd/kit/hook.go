@@ -40,6 +40,7 @@ var hookChecks = map[string]hook.Check{
 	"guard-edit":              hooks.GuardEdit,
 	"guard-skills":            hooks.GuardSkills,
 	"skills-nudge":            skillsNudge,
+	"rule-notes":              ruleNotes,
 	"guard-bash-writes":       onBashWrites(hooks.GuardWrites),
 	"bash-baseline":           hooks.BashBaseline,
 	"bash-post":               bashPost,
@@ -141,6 +142,7 @@ var registry = map[string]hookDef{
 	"guard-pr":           {},
 	"guard-skills":       {},
 	"skills-nudge":       {},
+	"rule-notes":         {},
 	"adr-nudge":          {},
 	"guard-slop":         {},
 	"guard-weaken":       {},
@@ -232,15 +234,15 @@ func init() {
 }
 
 // bashSteps are bash-dispatch's steps: bashguard.Steps, the write paths,
-// the baseline bash-edits diffs from, the commit marks, the nudge, then the
-// post checks,
+// the baseline bash-edits diffs from, the commit marks, the nudge and rule
+// notes, then the post checks,
 // last so a cheap guard's block saves their model run.
 func bashSteps() []string {
-	names := make([]string, 0, len(bashguard.Steps)+5)
+	names := make([]string, 0, len(bashguard.Steps)+6)
 	for _, s := range bashguard.Steps {
 		names = append(names, s.Name)
 	}
-	return append(names, "guard-bash-writes", "bash-baseline", "mark-commits", "skills-nudge", "bash-post")
+	return append(names, "guard-bash-writes", "bash-baseline", "mark-commits", "skills-nudge", "rule-notes", "bash-post")
 }
 
 // bashPost is hooks.CheckPost on what a Bash command posts through gh or glab. hooks and bashguard share a layer, so the two meet here.
@@ -272,13 +274,21 @@ func injectSubagentContext(h *hook.Hook) error {
 	return hooks.InjectSubagentContext(h, bashguard.ScratchRule())
 }
 
-// skillsNudge is skills-nudge, a Bash command's reads included. hooks and
-// bashguard share a layer, so the two meet here.
-func skillsNudge(h *hook.Hook) error {
+// inBash is what find reads in a Bash command, none for another tool. hooks
+// and bashguard share a layer, so the two meet here.
+func inBash(h *hook.Hook, find func(cmd, home, cwd, shell string) []string) []string {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
-		return hooks.SkillsNudge(h)
+		return nil
 	}
-	return hooks.NudgeReads(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
+	return find(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell)
+}
+
+func skillsNudge(h *hook.Hook) error {
+	return hooks.SkillsNudge(h, inBash(h, bashguard.ReadTargets))
+}
+
+func ruleNotes(h *hook.Hook) error {
+	return hooks.RuleNotes(h, inBash(h, bashguard.ReadTargets), inBash(h, bashguard.Moments))
 }
 
 // hookMargin is the time a hook keeps past its last git call to answer.

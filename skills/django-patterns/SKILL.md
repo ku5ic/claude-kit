@@ -1,6 +1,6 @@
 ---
 name: django-patterns
-description: Django patterns for the ORM, models, views, forms, templates, settings, migrations, admin, and tests. Load before any edit in a Django app, however small, and for Django questions.
+description: Django models, views, forms, templates, and settings. Load before any edit or answer about a Django app, however small, with python-patterns.
 ---
 
 # Django patterns

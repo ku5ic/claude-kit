@@ -86,6 +86,8 @@ func TestHookTimeoutComesFromHooksJSON(t *testing.T) {
 		{"guard-dispatch", "PreToolUse", "Write", 300 * time.Second},
 		{"prompt-dispatch", "UserPromptSubmit", "", 15 * time.Second},
 		{"log-skills", "UserPromptExpansion", "", 5 * time.Second},
+		{"plan-mode-context", "PostToolUse", "EnterPlanMode", 5 * time.Second},
+		{"plan-mode-context", "PostToolUse", "ExitPlanMode", 5 * time.Second},
 		{"no-such-hook", "PreToolUse", "Bash", 0},
 	} {
 		if got := hookTimeout("../../..", tc.name, tc.event, tc.tool); got != tc.want {
@@ -142,10 +144,12 @@ func TestStopDispatchRunsTheGateBesideACommitScanBlock(t *testing.T) {
 // posts may take longer.
 func TestBashDispatchAsksWhenItsGuardsRunLate(t *testing.T) {
 	saved := guardLimit
-	guardLimit = 300 * time.Millisecond
+	const limit = 300 * time.Millisecond
+	guardLimit = limit
 	t.Cleanup(func() { guardLimit = saved })
 	const payload = `{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Bash","tool_input":{"command":"ls"}}`
-	slow := func(*hook.Hook) error { time.Sleep(2 * guardLimit); return nil }
+	// Not guardLimit: a run given up on may still read it during cleanup.
+	slow := func(*hook.Hook) error { time.Sleep(2 * limit); return nil }
 	swapChecks(t, map[string]hook.Check{"bash-post": slow})
 	if status, out := runHook(t, "bash-dispatch", payload); status != 0 || strings.Contains(out, "permissionDecision") {
 		t.Errorf("a slow claim check: status %d, output:\n%s", status, out)
@@ -153,6 +157,45 @@ func TestBashDispatchAsksWhenItsGuardsRunLate(t *testing.T) {
 	swapChecks(t, map[string]hook.Check{"guard-commit": func(*hook.Hook) error { select {} }})
 	if status, out := runHook(t, "bash-dispatch", payload); status != 0 || !strings.Contains(out, `"permissionDecision":"ask"`) {
 		t.Errorf("a guard that never ends: status %d, output:\n%s", status, out)
+	}
+}
+
+// A shell command gets the note of each moment it starts, and no other. Not
+// parallel: a hook's run sets the git deadline every test shares.
+func TestBashDispatchSendsEachMomentsNote(t *testing.T) {
+	repo := tmp(t)
+	testutil.Git(t, repo, "init", "-q")
+	for _, name := range []string{"a.go", "README.md", "app.css", "data.json"} {
+		testutil.Put(t, repo, name, "x\n")
+	}
+	const slop = "skills/slop-patterns/reference/"
+	for _, tc := range []struct {
+		command string
+		files   []string // the rule files the note opens with, in order
+	}{
+		{"cat a.go", []string{"skills/engineering-fundamentals/reference/writing-code.md"}},
+		{"cat README.md", []string{slop + "docs-and-readme.md"}},
+		{"cat app.css", []string{slop + "design.md"}},
+		{"git add a.go", []string{slop + "commits-and-prs.md"}},
+		{"git diff", []string{slop + "commits-and-prs.md"}},
+		{"kit scratch-dir review x", []string{slop + "rewrite.md"}},
+		{"git diff && cat README.md", []string{slop + "commits-and-prs.md", slop + "docs-and-readme.md"}},
+		{"git status --short && cat data.json", nil},
+	} {
+		payload, err := json.Marshal(map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": repo, "tool_name": "Bash", "tool_input": map[string]any{"command": tc.command}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		status, out := runHook(t, "bash-dispatch", string(payload))
+		var got []string
+		for _, note := range strings.Split(out, "The rules for this work.")[1:] {
+			_, note, _ = strings.Cut(note, `\n\n`)
+			file, _, _ := strings.Cut(note, ":")
+			got = append(got, file)
+		}
+		if status != 0 || !slices.Equal(got, tc.files) {
+			t.Errorf("%s: notes open with %q, want %q; status %d, output:\n%s", tc.command, got, tc.files, status, out)
+		}
 	}
 }
 

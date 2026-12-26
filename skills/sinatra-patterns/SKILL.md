@@ -1,6 +1,6 @@
 ---
 name: sinatra-patterns
-description: Sinatra patterns for modular apps, routes, filters, settings, sessions, Rack::Protection, and host authorization. Load before any edit in a Sinatra app, however small, and for Sinatra questions.
+description: Sinatra routes, filters, and helpers. Load before any edit or answer about a Sinatra app, however small, with ruby-patterns.
 ---
 
 # Sinatra patterns

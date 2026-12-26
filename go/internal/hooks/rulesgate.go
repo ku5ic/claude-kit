@@ -164,8 +164,8 @@ func rulesMarker(h *hook.Hook, agent, skill string) string {
 
 // rearmRulesGate makes the gate ask the main session for every required
 // skill again after a compaction, and each pattern skill's gate and nudge
-// apply again. The log line goes first: a marker removed before it could
-// be written again from the loads it voids.
+// apply again. The log line goes first: a marker removed before it could be
+// written again from the loads it voids.
 func rearmRulesGate(h *hook.Hook, cfg *config.Config) {
 	h.Log(kitlog.Skills, kitlog.EventCompacted, "cwd", h.Payload.String(hook.KeyCwd))
 	if h.DryRun {

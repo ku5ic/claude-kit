@@ -1,6 +1,6 @@
 ---
 name: csharp-patterns
-description: C# patterns for nullable types, records, async and HttpClient, locks, unsafe input, and .NET 9 to 11 changes. Load before any edit to a .cs or .csproj file, however small, and for C# questions.
+description: C# patterns. Load before any edit to a .cs or .csproj file, or for C# questions.
 ---
 
 # C# patterns

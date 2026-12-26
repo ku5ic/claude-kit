@@ -112,6 +112,26 @@ skill_file_map:
     globs: ["*/hooks/hooks.json", "*/hooks/register.ts", "*/hooks/register.tsx", "*/mods/*.ts", "*/mods/*.tsx"]
     skills: [claude-code-mods-patterns]
 
+# Rule files whose whole text Claude gets at a moment, once per session and
+# per agent, and again after a compaction. A moment's files hold at most 3,000
+# characters together. Paths start at the kit's root.
+#
+# planning  Claude enters plan mode, or the first message in plan mode
+# source    the first file skill_file_map gives engineering-fundamentals
+# markdown  the first Markdown file
+# ui        the first component, page, or stylesheet
+# commit    a command that stages files or reads a diff
+# report    a command that asks kit scratch-dir for a path
+#
+# A plan or a scratch file starts none of the file moments.
+rule_notes:
+  planning: [skills/engineering-fundamentals/reference/requirements-clarity.md, skills/engineering-fundamentals/reference/design-integrity.md]
+  source: [skills/engineering-fundamentals/reference/writing-code.md, skills/engineering-fundamentals/reference/metric-thresholds.md, skills/engineering-fundamentals/reference/boundaries.md]
+  markdown: [skills/slop-patterns/reference/docs-and-readme.md]
+  ui: [skills/slop-patterns/reference/design.md]
+  commit: [skills/slop-patterns/reference/commits-and-prs.md]
+  report: [skills/slop-patterns/reference/rewrite.md, skills/slop-patterns/reference/content-and-grammar.md]
+
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
 # whose deps a subproject's package.json, Python manifests, Gemfile.lock,
 # pom.xml, Gradle build files and version catalog, .csproj files,

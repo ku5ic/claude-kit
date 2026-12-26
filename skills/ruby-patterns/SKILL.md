@@ -1,6 +1,6 @@
 ---
 name: ruby-patterns
-description: Ruby patterns for keyword arguments, pattern matching, Data, frozen strings, 4.0 changes, unsafe input. Load before any edit to a .rb file, Gemfile, or gemspec, however small, and for Ruby questions.
+description: Ruby patterns. Load before any edit to a .rb file, Gemfile, or gemspec, or for Ruby questions.
 ---
 
 # Ruby patterns

@@ -3,7 +3,7 @@
 What must happen before a change is called done. This file is the one definition of "done" and "verify".
 
 - After an edit, run nothing, because a second run only repeats what the hook shows. The Stop hook checks the edited files and shows its receipt.
-- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug), because first green is never done. Then name in one line what it changed.
+- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/reference/writing-code.md`, Adding behavior or fixing a bug), because first green is never done. Then name in one line what it changed.
 - Before calling a change done that guards something, parses a command, or handles auth, secrets, or outside input, attack it yourself, because a fix for one reported form leaves the other forms open. A fix for a review finding counts too. List every other form that reaches the same result and every ordinary use the change could break, run them as one table, then fix the cause they share in one pass. A form the code can't tell apart asks or blocks, because a silent pass leaves the next form open.
 - At the end of a plan, or when the user asks, run `/code-review --max-findings all` (section 1), because its hook runs the full gate.
 - At the end of a plan, also run `/audit-security branch`, because the security checklist and scanners run only in that audit.

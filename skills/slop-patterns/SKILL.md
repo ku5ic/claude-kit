@@ -1,6 +1,6 @@
 ---
 name: slop-patterns
-description: How to rewrite text a slop guard flagged, and how to keep AI tells and empty filler out of prose, commit messages, PR text, code comments, docs, chat replies, and UI. Load when a guard flags AI tells, or before drafting a commit message, PR text, a README, docs, or a landing page.
+description: How to keep AI tells and filler out of prose and UI. Load when a guard flags AI tells, or before drafting either when no rule note came.
 user-invocable: false
 ---
 
@@ -19,87 +19,43 @@ Fixing the first without the second makes the text harder to spot and no better 
 - Raw model output passed on unedited, such as an agent's report or a draft posted as is, says whose it is. A commit message isn't relayed output and carries no label.
 - Every sentence carries a fact: a number, a file, a behavior, a person, or a reason.
 
-## Rewriting a sentence
+## What Claude breaks most
 
-1. Read the whole sentence, not the matched words.
-2. Find the fact it points at.
-3. Found one: write the sentence around that fact.
-4. Found none: the sentence was filler. Cut it.
-5. Never swap the flagged word for a synonym, which keeps the tell and only dodges the regexp.
+These five make up nearly every hit in the guard's log, the first three most of all.
 
-Then reread the paragraph. Cutting one sentence often shows the one beside it was propping it up. Worked examples: [reference/rewrite.md](reference/rewrite.md).
+| Habit | Rule | Write instead |
+| --- | --- | --- |
+| A colon joining two clauses: "the gate is strict: nothing lands" | `joining-colon` | Two sentences, or a comma |
+| AI vocabulary: robust, comprehensive, crucial, leverage, enhance | `vocabulary` | The plain word, or the fact behind it |
+| Bold inside a sentence | `bold-in-prose` | No bold, or a line of its own |
+| An empty "-ing" ending: ", ensuring ...", ", highlighting ..." | `ing-tail` | The consequence as its own sentence, or nothing |
+| "Serves as", "stands as", "boasts" | `copula`, `boasts` | "Is", "has" |
 
-## What blocks
+The joining colon is fine in code, paths, key-value pairs, times, ratios, and a list's introduction.
 
 <!-- chat: skip -->
 
-These are the tier 1 and 2 rules in `kit.d/slop.yml` `slop:`, which block a write, a commit, and a subagent report. The lexicon owns each match and wins where this table differs.
+`kit.d/slop.yml` `slop:` holds every rule, with its fix. The guards block tiers 1 and 2 in a write, a commit, and a subagent report, and the message carries the fix.
 
 <!-- chat: end -->
 
 <!-- chat: only
-In claude.ai chat, no guard runs. The word lists and tiers are in `reference/lexicon.md` in the unslop skill.
+In claude.ai chat, no guard runs. Every rule, its tier, and the word lists are in `reference/lexicon.md` in the unslop skill.
 -->
-
-| Rule | Blocks | Write instead |
-| --- | --- | --- |
-| `stock-opener` | `Certainly!`, `Great question` | The answer as the first line |
-| `offer-more` | `Let me know if you`, `Happy to help`, `Would you like me to`, `Is there anything else` | End at the last sentence that informs |
-| `finds-you-well` | `I hope this email finds you well` | Why you're writing |
-| `hope-helps` | `I hope this helps` | Cut it |
-| `absolutely-right` | `You're absolutely right` | What changes because they're right |
-| `in-conclusion` | A line opening `In conclusion`, `In summary`, `Overall,` | Cut the recap |
-| `as-an-ai` | `As an AI model`, `my last knowledge update` | Cut it |
-| `commit-opener` | A commit line opening `This commit`, `Here is`, `Let me` | What changed |
-| `citation-leak` | `oaicite`, `turn0search0` markup | Remove it |
-| `ai-utm` | `utm_source=chatgpt.com` in a link | Strip the parameter |
-| `placeholder` | `[Your Name]`, `2026-XX-XX`, `INSERT_VALUE` | The real value, or cut |
-| `copula` | `serves as a`, `stands as the`, `functions as an` | `is` |
-| `boasts` | `boasts` | `has` |
-| `not-only` | `not only ... but also`, `not just ... but also` | Both facts plainly, or the one that matters |
-| `less-more` | A sentence opening `Less friction, more shipping` | What changed, and by how much |
-| `staged-reveal` | `Here's the thing`, `Here's what you need to know`, `Let that sink in`, `That's the real win`, `Honestly?` | The point, with no build-up |
-| `dive-in` | `Let's dive in`, `Now that we've covered` | The content |
-| `core-claim` | `at its core`, `what really matters`, `the deeper issue`, a sentence opening `This matters because` | The point, or the reason itself |
-| `pre-rebuttal` | `Don't get me wrong`, `Some might say` | An answer only to a view someone holds |
-| `double-hedge` | `could potentially`, `might arguably` | One hedge, or none |
-| `thrilled` | `thrilled to announce` | What shipped |
-| `stock-frame` | `In today's fast-paced world`, `continues to evolve` | The change that matters here |
-| `stock-praise` | `valuable insights`, `resonates with`, `diverse array`, `blurs the line between`, `become a focal point` | What it is or does |
-| `not-x-but-y` | `it's not X, it's Y` | What it is |
-| `ing-tail` | `, ensuring ...`, `, highlighting ...`, `, reflecting ...` | The consequence as its own sentence, or nothing |
-| `significance` | `plays a key role`, `a testament to`, `evolving landscape`, `key turning point`, `stark reminder` | The concrete effect, or cut |
-| `navigating` | `navigating the complexities` | The actual problem and what handles it |
-| `vague-connection` | `was associated with` | The relation: wrote, owns, calls, broke |
-| `despite-challenges` | `despite its ... challenges` | The specific problem |
-| `worth-noting` | `it's worth noting`, `it's important to note` | The point |
-| `corrective-framing` | `should not be confused with`, `does not by itself establish` | The claim, stated directly |
-| `joining-colon` | Three lowercase words, a colon, then a clause that ends the sentence | Two sentences, or a comma |
-| `generic-reason` | `improve readability`, `for maintainability` | What changed and why it matters |
-| `addressed-feedback` | `addressed review feedback` | What the feedback changed |
-| `streamlined` | `streamlined` | What was removed or merged |
-| `ui-placeholder` | `lorem ipsum`, `Feature one` | The real content |
-| `ui-emoji-label` | An emoji inside a heading, button, link, or list item | The words alone |
-| `ui-default-gradient` | `from-purple-500 ... to-blue-500` | The project's token colors, or no gradient |
-| `ui-gradient-text` | `bg-clip-text` with `text-transparent` | Solid text in a token color |
-| `ui-marketing` | `supercharge`, `world-class`, `the future of`, `Oops!` | What it does, or what went wrong and the fix |
-
-The joining colon is fine in code, paths, key-value pairs, times, ratios, and a list's introduction.
 
 ## More
 
-Loading this skill isn't enough. Read every file in this table as soon as this skill loads, because the rest of its rules live in those files. A row names the step its file covers.
+Loading this skill isn't enough. Before the step a row names, read its file, unless a rule note already brought its text.
 
 | Before | Read |
 | --- | --- |
-| Rewriting prose a scan or guard flagged | [reference/content-and-grammar.md](reference/content-and-grammar.md) |
+| Rewriting prose a scan or guard flagged | [reference/rewrite.md](reference/rewrite.md), [reference/content-and-grammar.md](reference/content-and-grammar.md) |
 | Writing a commit message, PR text, or a review reply | [reference/commits-and-prs.md](reference/commits-and-prs.md) |
 | Writing a code comment or docstring | [reference/code-comments.md](reference/code-comments.md) |
 | Writing a README or docs page | [reference/docs-and-readme.md](reference/docs-and-readme.md) |
 | Writing a chat reply or a subagent report | [reference/chat.md](reference/chat.md) |
 | Writing UI, its CSS, or copy in it | [reference/design.md](reference/design.md) |
+| Reviewing how a UI looks, or calling a UI change done | [reference/design-review.md](reference/design-review.md), [reference/design-tells.md](reference/design-tells.md) |
 | Acting on a hit that looks wrong | [reference/false-positives.md](reference/false-positives.md) |
-| Undoing a rewrite because it reads stiff | [reference/human-signals.md](reference/human-signals.md) |
-| Judging slop no rule catches, or a tier | [reference/principles.md](reference/principles.md) |
 
 Length and shape belong to `skills/kit-rules/reference/output.md`; comment rules to `skills/kit-rules/reference/change.md` section 5.

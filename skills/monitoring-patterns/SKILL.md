@@ -1,6 +1,6 @@
 ---
 name: monitoring-patterns
-description: Metrics and health checks for any language: instruments, Prometheus and OpenTelemetry naming, cardinality, histograms, probes. Load before any edit to metrics or probe code, however small.
+description: Metrics and health checks in any language. Load before any edit to metrics or probe code, however small.
 ---
 
 # Monitoring patterns

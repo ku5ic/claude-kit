@@ -21,10 +21,9 @@
 # Skills loaded for every project regardless of detected stack. Only
 # kit-rules: the rules-gate hook denies tool calls until it's loaded, and
 # any other always-blocking skill is paid for before the task is known.
-# engineering-fundamentals loads through its own model-invocable
-# description, and skill_file_map requires it on source edits when
-# guard_skills is on, and names it on a source read, and on an edit when
-# it's off.
+# engineering-fundamentals' and slop-patterns' rules arrive as rule_notes
+# (kit.d/skills.yml). With guard_skills on, skill_file_map still requires
+# engineering-fundamentals on source edits.
 global_skills: [kit-rules]
 
 # Guard lists. An overlay can append to any of them.

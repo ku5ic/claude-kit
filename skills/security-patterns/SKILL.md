@@ -1,6 +1,6 @@
 ---
 name: security-patterns
-description: Security checks for injection, XSS, auth, sessions, CSRF, CSP, secrets, CVEs, and LLM agents. Load before writing or reviewing code that handles auth, secrets, input, or a model, however small.
+description: Security checks. Load before writing or reviewing code that handles auth, secrets, outside input, or an LLM, however small.
 ---
 
 # Security patterns

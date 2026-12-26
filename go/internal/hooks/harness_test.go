@@ -50,10 +50,12 @@ func TestMain(m *testing.M) {
 // entries are this package's hooks by `kit hook` name, run as cmd/kit's
 // cmdHook runs them.
 var entries = map[string]func(*hook.Hook) int{
-	"guard-dispatch":    GuardDispatch,
-	"guard-edit":        single("guard-edit", GuardEdit),
-	"guard-skills":      single("guard-skills", GuardSkills),
-	"skills-nudge":      single("skills-nudge", SkillsNudge),
+	"guard-dispatch": GuardDispatch,
+	"guard-edit":     single("guard-edit", GuardEdit),
+	"guard-skills":   single("guard-skills", GuardSkills),
+	"skills-nudge":   single("skills-nudge", func(h *hook.Hook) error { return SkillsNudge(h, h.Args) }),
+	// cmd/kit passes the files a Bash command reads; args name them.
+	"rule-notes":        single("rule-notes", func(h *hook.Hook) error { return RuleNotes(h, h.Args, nil) }),
 	"adr-nudge":         single("adr-nudge", ADRNudge),
 	"guard-slop":        single("guard-slop", GuardSlop),
 	"guard-weaken":      single("guard-weaken", GuardWeaken),

@@ -297,17 +297,18 @@ func TestReplyLength(t *testing.T) {
 		r.Has(t, "Reply target this turn: 40 words")
 		r.Lacks(t, "Before you show")
 	})
-	t.Run("every prompt asks for a slop check while slop-patterns is required", func(t *testing.T) {
+	t.Run("every prompt names the three habits, whatever skills are required", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
-		prompt(k, "go").Lacks(t, "slop-patterns")
-		k.overlay("global_skills: [slop-patterns]\n")
-		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
-			prompt(k, p).Has(t, "Before you send a reply, check every sentence of it against the slop-patterns skill")
+		for _, skills := range []string{"", "global_skills: []\n", "global_skills: [slop-patterns]\n"} {
+			k.overlay(skills)
+			for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
+				prompt(k, p).Has(t, "Before you send a reply", "a colon joining two clauses", "AI vocabulary", "bold inside a sentence")
+			}
 		}
-		k.overlay("global_skills: [slop-patterns]\ndisabled_rules: [slop]\n")
+		k.overlay("disabled_rules: [slop]\n")
 		prompt(k, "go").Has(t, "Before you send a reply")
-		k.overlay("global_skills: [slop-patterns]\ndisabled_rules: [chat-slop]\n")
+		k.overlay("disabled_rules: [chat-slop]\n")
 		r := prompt(k, "go")
 		r.Lacks(t, "Before you send a reply")
 		r.Has(t, "Before you show the user a fact")

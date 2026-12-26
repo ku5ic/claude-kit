@@ -1,6 +1,6 @@
 ---
 name: typescript-patterns
-description: TypeScript patterns for strictness, any vs unknown, satisfies, unions, generics, and module boundaries. Load before any edit to a .ts, .tsx, or tsconfig file, however small, or for TS questions.
+description: TypeScript patterns. Load before any edit to a .ts, .tsx, or tsconfig file, or for TypeScript questions.
 ---
 
 # TypeScript patterns

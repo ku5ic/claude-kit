@@ -27,7 +27,6 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 | CSV/TSV | `qsv` | ad-hoc awk |
 | Who imports a file | `kit blast-radius <file> [symbol]` | `rg`, without `ast-grep` or for a language it can't scan |
 | Fixup commits from staged hunks | `git absorb` | rebase -i + fixup |
-| Git outside cwd | `git -C <dir>` | cd <dir> && git |
 | Validate a GitHub Actions workflow | `actionlint` | reading YAML by eye |
 | Check a Mermaid diagram renders | `mmdc` | reading the fence by eye |
 | A PR, issue, or API call | the host's CLI (section 4) | fetching the host's pages |

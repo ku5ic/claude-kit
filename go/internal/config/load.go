@@ -146,7 +146,8 @@ func load(p Paths) (*Config, []Warning, error) {
 	}
 	patterns, bad := cfg.compileInstalls(p)
 	cfg.installs = &installPatterns{patterns, bad}
-	for _, err := range cfg.keyProblems() {
+	cfg.KitNotes = m.kitNotes
+	for _, err := range append(cfg.keyProblems(), cfg.missingNotes(p.Root)...) {
 		file := cfg.From
 		if file == p.Base {
 			file = baseOwner(m.parts, err)
@@ -166,6 +167,7 @@ type merged struct {
 	warnings       []Warning
 	decodeErr      error
 	optionsIgnored bool
+	kitNotes       []string
 }
 
 // mergeLayers reads kit.yml and merges overlays over it. When the result doesn't
@@ -178,7 +180,7 @@ func mergeLayers(p Paths) (merged, error) {
 	}
 	options, optionWarnings := pluginOptions(p)
 	layers, layerWarnings := overlays(p, options)
-	m := merged{node: base, parts: parts, warnings: slices.Concat(warnings, optionWarnings, layerWarnings)}
+	m := merged{node: base, parts: parts, warnings: slices.Concat(warnings, optionWarnings, layerWarnings), kitNotes: kitNotes(parts)}
 	for _, l := range layers {
 		for _, item := range mergeNode(base, l.node) {
 			m.warnings = append(m.warnings, removesNothing(l.path, item))
@@ -245,7 +247,7 @@ func overlayInstalls(p Paths, layers []layer) int {
 
 // keyProblems is every key's own validation problem.
 func (c *Config) keyProblems() []error {
-	return slices.Concat(c.unknownDisables(), c.ReplyLimits.negatives(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
+	return slices.Concat(c.unknownDisables(), c.RuleNotes.problems(), c.ReplyLimits.negatives(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
 		c.SizeBudgets.problems(), c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
 }
 

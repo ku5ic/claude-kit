@@ -1,6 +1,6 @@
 ---
 name: next-app-router-patterns
-description: Next.js App Router patterns for the server/client boundary, caching, server actions, streaming, and runtimes. Load before any edit in app/ or next.config.*, however small, or for Next.js questions.
+description: Next.js App Router pages, layouts, and actions. Load before any edit or answer about a Next.js app, however small, with react-patterns.
 ---
 
 # Next.js App Router patterns

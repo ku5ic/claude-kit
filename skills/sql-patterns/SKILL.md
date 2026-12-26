@@ -1,6 +1,6 @@
 ---
 name: sql-patterns
-description: SQL on PostgreSQL, MySQL, and SQLite, with NULLs, injection, upserts, migration locks, and dumps. Load before any edit to a .sql file or a dump job, however small, and for SQL questions.
+description: SQL patterns. Load before any edit to a .sql file or a dump job, however small, or for SQL questions.
 ---
 
 # SQL patterns

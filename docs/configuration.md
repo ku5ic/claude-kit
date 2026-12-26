@@ -163,6 +163,7 @@ Defaults live in `kit.yml` and its topic files in `kit.d/`. Your overrides go in
 | `chat_bundle`             | The skills and rules the claude.ai chat zip carries                                                                                                                                                                                                                                                                                     |
 | `log_max_lines`           | Line cap for the kit's JSONL logs                                                                                                                                                                                                                                                                                                       |
 | Skill maps                | `skill_file_map`, `dependency_skills`, `skill_triggers`, `global_skills`: which pattern skills a file or dependency calls for                                                                                                                                                                                                           |
+| `rule_notes`              | The rule files whose text Claude gets at each moment: `planning`, `source`, `markdown`, `ui`, `commit`, `report`. Paths start at the kit's root. An overlay adds a file to a moment, and `"!<path>"` removes one. `kit config --check` names a path that isn't there                                                                    |
 
 ## Presets
 
