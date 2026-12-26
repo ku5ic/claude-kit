@@ -393,7 +393,7 @@ func TestDefaultsAndMissingOverlay(t *testing.T) {
 	if err != nil || len(warnings) > 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
 	}
-	if cfg.LogMaxLines != 10000 || cfg.GateTimeout != 90 {
+	if cfg.LogMaxLines != 10000 || cfg.GateTimeout != 180 {
 		t.Errorf("defaults: log_max_lines=%d gate_timeout=%d", cfg.LogMaxLines, cfg.GateTimeout)
 	}
 }

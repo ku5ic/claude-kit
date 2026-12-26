@@ -131,7 +131,7 @@ architecture_dir: ~/Architecture
 
 # Seconds the Stop hook's checks run, in parallel, each killed after this
 # and reported as a SKIP, never a block. The Stop hook itself allows 300.
-gate_timeout: 90
+gate_timeout: 180
 
 # Days a scratch file is kept. The first session of a day prunes older ones,
 # as kit scratch-rotate does when given no days. Below 1 counts as unset, so

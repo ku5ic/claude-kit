@@ -424,7 +424,7 @@ func applyDefaults(cfg *Config) {
 		cfg.LogMaxLines = 10000
 	}
 	if cfg.GateTimeout == 0 {
-		cfg.GateTimeout = 90
+		cfg.GateTimeout = 180
 	}
 	// 0 would empty every scratch folder each day.
 	if cfg.ScratchDays < 1 {
