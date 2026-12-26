@@ -3,7 +3,10 @@ package codegraph
 import (
 	"fmt"
 	"io"
+	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -25,15 +28,20 @@ const (
 var couplingNoise = lazyre.New(`\.snap$|\.lock$|-lock\.|go\.(sum|mod)$|generated|\.(md|svg|css|scss|txt)$|(^|/)\.github/` +
 	`|(^|/)(package|composer|tsconfig[^/]*)\.json$|(^|/)(Cargo|pyproject)\.toml$|(^|/)pubspec\.yaml$`)
 
-// Coupling reads gitLog, from git log --format='--%H' --name-only, and
+// Coupling reads logFile, from git log --format='--%H' --name-only, and
 // resolved, the imports-resolved.tsv Deps writes, and writes to out each
 // pair of files in different directories that changed together at least
 // minShared times, under a header row: shared commits, coupling degree
 // (shared over the less-changed file's commits), whether either imports
 // the other, and both paths. A file root no longer tracks, or one under
 // skipDirs or testdata, as imports and deps skip it, is in no pair.
-func Coupling(gitLog, resolved, root string, skipDirs []string, out io.Writer) error {
-	commits, err := readCommits(gitLog)
+func Coupling(logFile, resolved, root string, skipDirs []string, out io.Writer) error {
+	history, err := os.Open(filepath.Clean(logFile))
+	if err != nil {
+		return err
+	}
+	defer history.Close()
+	commits, err := readCommits(history)
 	if err != nil {
 		return err
 	}
@@ -60,10 +68,50 @@ func Coupling(gitLog, resolved, root string, skipDirs []string, out io.Writer) e
 		if imports[pair{moduleStem(p.a), importTarget(p.b)}] || imports[pair{moduleStem(p.b), importTarget(p.a)}] {
 			link = "imports"
 		}
-		degree := float64(shared) / float64(min(changes[p.a], changes[p.b]))
-		fmt.Fprintf(out, "%d\t%.2f\t%s\t%s\t%s\n", shared, degree, link, p.a, p.b)
+		fmt.Fprintf(out, "%d\t%.2f\t%s\t%s\t%s\n", shared, degree(shared, changes, p), link, p.a, p.b)
 	}
 	return nil
+}
+
+// Partner is a file that changes together with another: the commits they
+// share, and their coupling degree, as Coupling counts both.
+type Partner struct {
+	File   string
+	Shared int
+	Degree float64
+}
+
+// Partners is each file Coupling would pair with file over the last
+// defaultSince, most shared commits first.
+func Partners(root, file string, skipDirs []string) ([]Partner, error) {
+	history, err := gitLog(root, defaultSince, "--%H")
+	if err != nil {
+		return nil, err
+	}
+	commits, err := readCommits(strings.NewReader(history))
+	if err != nil {
+		return nil, err
+	}
+	tracked, err := trackedFiles(root, skipDirs)
+	if err != nil {
+		return nil, err
+	}
+	changes, pairs := cochanges(commits, tracked)
+	maps.DeleteFunc(pairs, func(p pair, shared int) bool { return shared < minShared || p.a != file && p.b != file })
+	var partners []Partner
+	for _, p := range byCount(pairs, pair.compare) {
+		other := p.a
+		if other == file {
+			other = p.b
+		}
+		partners = append(partners, Partner{other, pairs[p], degree(pairs[p], changes, p)})
+	}
+	return partners, nil
+}
+
+// degree is a pair's shared commits over its less-changed file's.
+func degree(shared int, changes map[string]int, p pair) float64 {
+	return float64(shared) / float64(min(changes[p.a], changes[p.b]))
 }
 
 // trackedFiles is each file root tracks, less those under skipDirs.
@@ -123,9 +171,9 @@ type commit struct {
 	size  int
 }
 
-// readCommits is each commit in gitLog.
-func readCommits(gitLog string) ([]commit, error) {
-	rows, err := readLines(gitLog)
+// readCommits is each commit in history, a git log as Coupling reads it.
+func readCommits(history io.Reader) ([]commit, error) {
+	rows, err := linesOf(history)
 	var commits []commit
 	for _, line := range rows {
 		line = strings.TrimSpace(line)

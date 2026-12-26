@@ -15,6 +15,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
@@ -664,6 +665,26 @@ func TestKitRepo(t *testing.T) {
 			name, ok := strings.CutPrefix(command, "kit:")
 			if _, err := os.Stat(filepath.Join(kitRoot, "skills", name, "SKILL.md")); !ok || err != nil || !isProcedure(name) || slices.Contains(left, name) {
 				t.Errorf("hooks/commands.md starts %q", command)
+			}
+		}
+	})
+
+	t.Run("the session start's questions name a kit subcommand or a tool kit.yml lists", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "hooks", "commands.md"))
+		_, questions, _ := strings.Cut(text, "\n| Question")
+		runs := tableColumn("\n## Table\n| Question"+questions, "## Table", "Run")
+		if len(runs) == 0 {
+			t.Fatal("hooks/commands.md has no Run column")
+		}
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, run := range runs {
+			words := strings.Fields(run)
+			isSubcommand := len(words) > 1 && words[0] == "kit" && slices.ContainsFunc(kitcmd.Commands, func(c kitcmd.Command) bool { return c.Name == words[1] })
+			if !isSubcommand && !slices.Contains(cfg.Tools, words[0]) {
+				t.Errorf("hooks/commands.md runs %q", run)
 			}
 		}
 	})

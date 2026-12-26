@@ -23,7 +23,7 @@ func (r *rotator) prunePlans(scratch, home string) {
 	claude := filepath.Dir(scratch)
 	dir := filepath.Join(claude, "plans")
 	if filepath.Base(claude) != ".claude" || !fsx.IsDir(dir) || fsx.IsLink(dir) ||
-		sameDir(dir, r.shared) || sameDir(dir, filepath.Join(home, ".claude", "plans")) {
+		fsx.SameDir(dir, r.shared) || fsx.SameDir(dir, filepath.Join(home, ".claude", "plans")) {
 		return
 	}
 	gone := slices.DeleteFunc(r.finishedPlans(dir), func(path string) bool { return !r.dryRun && os.Remove(path) != nil })
@@ -75,11 +75,4 @@ func (r *rotator) finishedPlans(dir string) []string {
 		}
 	}
 	return paths
-}
-
-// sameDir is whether a and b are one folder on disk, however each is spelled.
-func sameDir(a, b string) bool {
-	infoA, errA := os.Stat(a)
-	infoB, errB := os.Stat(b)
-	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }

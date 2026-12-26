@@ -42,6 +42,7 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - An agent with no model of its own ran on the session's (`308423a4`). An auditor spent 31% of its tool output on rule files, most of them for work it never does (`33ff5038`). The tester and the debugger each ran once in a month (`f5092c31`).
 - One start hook had no room for all three rule skills, so the rules gate refused most subagents' first call (`eae1decb`).
 - Nothing checked whether a new rule changed what Claude does (`c0ea0591`), and finished plans piled up in `.claude/plans` (`dec4665a`).
+- Claude looked up by hand what one command can answer. It ran several searches to learn who uses a file (`2679bafa`), read a whole plan to find one step (`703c3e6f`), and grepped transcripts for an earlier decision (`1e613586`).
 
 ## Decision
 
@@ -74,7 +75,10 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - Two hooks load the rule skills at a new session, a `/clear`, a compaction, and a subagent's start (`eae1decb`). This amends ADR 15, under which a compaction denied the next call until the rules loaded again. A pattern skill still has to load again.
 - A `kit:` agent is told to read only the rule files its own definition names (`33ff5038`, `e8ece2b4`). This amends ADR 18, under which every reference file is read. The main session and any other agent still read them all.
 - Session start prints `hooks/commands.md`, a table of moments and the command for each (`6a9b1545`). In a trial, the right command came first in 15 of 15 runs with the table and 10 of 15 without.
+- Four commands give Claude one short answer each. `kit about` sums up a file (`2679bafa`), `kit plan` prints a plan's next open step (`703c3e6f`), `kit sessions` searches past sessions (`1e613586`), and `kit draft` checks a text before a hook does (`d87b350d`). None is made for one language or framework. An import now finds its file by the names a project's files and configs declare (`02d8c61d`, `b5cbe83c`, `2866e8c7`).
+- Trials decided how Claude learns of the commands and two rules, with the numbers in `docs/rules.md`. A second table at session start names a command for each question (`d4892d56`), and the right one came first in 15 of 15 runs with it and 0 of 15 without. Claude changes text with Edit, never a script (`a2ee0e0a`), which 10 of 10 runs did with the rule and 5 of 10 without. Every commit takes one form (`97bd64c0`). Both rules also have a line in kit-rules' SKILL.md, because some trial runs never opened the files that own them.
 - A change to a rule or a procedure skill that comes out of `/meta-improve` is tried before it ships, five runs with it and five without (`c0ea0591`). A rule the model already follows is dropped. This amends ADR 10's "a rule change isn't measured by a suite" for that one change. No eval suite runs at release, as ADR 10 decided.
+- No word budget ships for a plan, a report, or a post (`kit.yml` `size_budgets`), because agents sent most reports again unchanged and the ones they cut lost facts (`docs/rules.md`). An overlay can still set one.
 - The daily cleanup deletes a project's finished plan 14 days after its last change (`dec4665a`). It keeps a plan with an open box, one git tracks, one an open plan names, and every plan outside a git repo. It leaves `~/.claude/plans` alone, since every project shares it.
 
 ## Consequences

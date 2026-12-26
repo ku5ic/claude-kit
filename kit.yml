@@ -85,12 +85,13 @@ claims:
 # check-size (go/internal/hooks/size.go) sends it back, once per text, past
 # the budget plus reply_slack: plan at ExitPlanMode, report a subagent's
 # handback or closing message, scratch an explore or debug report, post a
-# connector write. 0 turns a budget off.
+# connector write. 0 is no budget: agents sent most reports again unchanged,
+# and the ones they cut lost facts (docs/rules.md, Deliverable budgets).
 size_budgets:
-  plan: 3000
-  report: 1200
-  scratch: 2000
-  post: 300
+  plan: 0
+  report: 0
+  scratch: 0
+  post: 0
 
 # What kit bundle chat ships to claude.ai chat, where no hook, repo, or kit
 # on PATH exists. A skill stays out unless skills names it. description is

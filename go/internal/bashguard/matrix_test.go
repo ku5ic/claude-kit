@@ -100,6 +100,63 @@ func TestGuardBashParsing(t *testing.T) {
 			}
 		}
 	})
+	t.Run("a read-only kit call that may name a credential file isn't allowed by the hook", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		cwd := t.TempDir()
+		testutil.Put(t, cwd, ".env", "A=1\n")
+		testutil.Put(t, cwd, "plan.md", "- [ ] one\n")
+		if err := os.Symlink(".env", filepath.Join(cwd, "notes.md")); err != nil {
+			t.Fatal(err)
+		}
+		for cmd, want := range map[string]string{
+			`kit plan .env`:               "block",
+			`kit plan .e*`:                "block",
+			`kit draft post .en?`:         "block",
+			`kit draft post .{e,x}nv`:     "block",
+			`kit plan notes.md`:           "block",
+			`kit draft post ./notes.md`:   "block",
+			`kit slop notes.md`:           "block",
+			`kit about notes.md`:          "block",
+			`kit plan $X`:                 "pass",
+			`kit draft post "$X"`:         "pass",
+			`kit draft post docs/${X}`:    "pass",
+			`kit slop $X`:                 "pass",
+			`kit plan $X/`:                "pass",
+			`kit plan $X/.`:               "pass",
+			`kit plan $X/a/..`:            "pass",
+			`kit plan $D/config`:          "pass", // D may be ~/.aws
+			`kit plan "$D/a.md"`:          "pass",
+			`kit plan a$X.md`:             "pass",
+			`kit plan $HOME/$X`:           "pass",
+			`kit plan $HOME$X/a.md`:       "pass",
+			`kit plan $HOMES/a.md`:        "pass",
+			`kit plan $PWD/.env`:          "block",
+			`kit plan ${PWD}/notes.md`:    "pass",
+			`kit plan $PWD/*.md`:          "pass", // it matches notes.md
+			`kit plan $PWD/n?tes.md`:      "pass",
+			`kit plan $PWD/[n]otes.md`:    "pass",
+			`kit plan $PWD/{a,notes}.md`:  "pass",
+			`kit plan $PWD/a/../notes.md`: "pass",
+			`kit plan $PWD/.en?`:          "block",
+			`kit plan $HOME/.ssh/id_x`:    "block",
+			`kit plan $PWD/plan.md`:       "allow",
+			`kit plan "${HOME}/a.md"`:     "allow",
+			`kit plan '$X.md'`:            "allow", // a file of that name
+			`kit plan`:                    "allow",
+			`kit plan plan.md`:            "allow",
+			`kit plan *.md`:               "block", // it matches notes.md
+			`kit draft post -`:            "allow",
+			`kit draft plan $HOME/a.md`:   "allow",
+			`kit slop $HOME/a.md`:         "allow",
+			`kit read git show "$SHA"`:    "allow",
+			`kit scratch-dir plan "$X"`:   "allow",
+		} {
+			if verdict := k.hook("", cwd, cmd).verdict(); verdict != want {
+				t.Errorf("got %s want %s: %s", verdict, want, cmd)
+			}
+		}
+	})
 	t.Run("parsing matrix: hidden commands are checked, data isn't", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)

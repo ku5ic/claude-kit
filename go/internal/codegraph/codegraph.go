@@ -105,8 +105,13 @@ func readLines(file string) ([]string, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return linesOf(f)
+}
+
+// linesOf is r's lines.
+func linesOf(r io.Reader) ([]string, error) {
 	var lines []string
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())

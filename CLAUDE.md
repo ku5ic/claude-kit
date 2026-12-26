@@ -15,7 +15,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | --- | --- |
 | Reply length, shape, clear sentences, where output goes, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
-| Minimal change, precedent, blast radius, dead code, comments, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
+| Minimal change, precedent, blast radius, dead code, comments, which tool changes text, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |
 | Size, nesting, branch, coupling, import cycle, and layering thresholds | `skills/engineering-fundamentals/reference/metric-thresholds.md` |
 | Trust boundaries, I/O calls, side effects, and error context in code | `skills/engineering-fundamentals/reference/boundaries.md` |
@@ -36,7 +36,8 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A reference skill's shape: sources in `sources.md`, description and size budget | `go/e2e/kit_repo_test.go`; keeping `sources.md` current is `skills/meta-refresh/SKILL.md` |
 | Red-green-refactor cycle | `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug |
 | Guard lists, skill maps, deny lists and flags, gate env and timeout, `on_edit` formatting, the CLI tools list, the AI-tell lexicon and its tiers | `kit.yml` and its `kit.d/` topic files |
-| What a plan's steps are, and which plan counts as finished | `go/internal/planfile` |
+| Which sessions are a project's, and searching what they said and ran | `go/internal/sessions` |
+| What a plan's steps are, which is next, and which plan counts as finished | `go/internal/planfile`; `kit plan` only prints it |
 | When the daily cleanup deletes a scratch file or a finished plan | `go/internal/rotate` |
 | When a plan stops for review | `kit.yml` `step_pause:`, its lines in `go/internal/hooks/plan.go` |
 | Presets: which keys each sets, and where they merge | `presets/*.yml`, merged by `go/internal/config` |
@@ -60,6 +61,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for a required or suggested skill, also `ReadReferences` in `go/internal/stackctx` |
 | Whether a plan's or a gatherer report's `file:line` citations exist | When: `go/internal/hooks/citations.go`. How: `go/internal/cite` |
 | Measuring the kit: rule fires, shadow blocks, and each claim-checker flag kept or dropped, in `claims.jsonl` | Logging: `go/internal/hooks/claimsledger.go`. Scoring and the report: `go/internal/stats` |
+| What the hooks would say of a draft before it's sent | The hooks; `go/internal/draft` runs them dry |
 | A deliverable over its word budget for its kind | Budgets: `kit.yml` `size_budgets:`. The check: `go/internal/hooks/size.go` |
 | What a gatherer is asked, and when a plan step asks it | `skills/investigate`, "Gatherer questions" |
 | Which skills and rules the claude.ai chat bundle carries | `kit.yml` `chat_bundle:` |
@@ -75,7 +77,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
 | The sections of this repo's PR description | `.github/pull_request_template.md` |
 | A skill's `model:`, `effort:`, and `context: fork` pins, a pattern skill's file shape, what its entries hold, and how its stack is researched, and a procedure skill's `reference/` | `skills/meta-skill/SKILL.md`; the file shape and entries, `skills/meta-skill/reference/pattern-skill-content.md`; the research, `skills/meta-skill/reference/pattern-research.md`; the frontmatter checks are `go/e2e/kit_repo_test.go` |
-| Which command Claude starts at which moment, unasked | `hooks/commands.md`, printed at session start by `go/internal/hooks/context.go`; a command that posts, or that only the user starts, stays out |
+| Which command Claude starts at which moment, unasked, and which one answers a question about a file, a past session, or a plan | `hooks/commands.md`, printed at session start by `go/internal/hooks/context.go`; a command that posts, or that only the user starts, stays out |
 | How a rule or a procedure skill is tried before it ships | `skills/meta-improve/reference/proposals.md`, Try it |
 | Which wording fits which failure | `skills/meta-skill/reference/skill-authoring.md` |
 | How a skill, command, or agent is audited as text | `skills/audit-skills/SKILL.md`; its criteria, `skills/meta-skill/reference/skill-authoring.md`, `skills/meta-skill/reference/pattern-skill-content.md`, and `skills/meta-prompt/reference/prompt-practice.md` |
@@ -87,7 +89,8 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |
 | Where the architecture model lives, and its fingerprint | `go/internal/codegraph`, `kit.yml` `architecture_dir:`; its layout, `skills/code-visual/SKILL.md` |
 | What kind a file is, and its lines, complexity, commits, and fix commits | `go/internal/codegraph/files.go`; the ranking's limits, `skills/code-visual/reference/hotspots.md` |
-| Which files import or use a given file, in every language | `go/internal/codegraph` `Importers`; `kit blast-radius` only prints it |
+| Which files import or use a given file, in every language, and which tests reach it | `go/internal/codegraph` `Importers` and `Reach`; `kit blast-radius` and `kit about` only print them |
+| What `kit about` says of one file, and how many rows of each list | `go/internal/about` |
 | Personal register and typography | the user's own `~/.claude/CLAUDE.md`, never the kit |
 
 Skills and agents carry procedure and stack knowledge only. When one needs a rule above, it cites `skills/kit-rules/reference/<file>.md` instead of restating it.

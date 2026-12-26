@@ -211,3 +211,11 @@ func (c *Config) compileInstalls(p Paths) (patterns []*regexp.Regexp, bad []Warn
 	}
 	return patterns, bad
 }
+
+// IsTest is whether file, by its path from the repo root, is a test: one
+// skill_file_map gives test-patterns.
+func (c *Config) IsTest(file string) bool {
+	return slices.ContainsFunc(c.SkillFileMap, func(rule SkillFileRule) bool {
+		return slices.Contains(rule.Skills, "test-patterns") && rule.Matches(file)
+	})
+}

@@ -51,6 +51,16 @@ func TestPlanStepPause(t *testing.T) {
 		// line names no one file.
 		r.Has(t, "(step_pause; kit config names the file that set it;")
 	})
+	t.Run("a finished plan newer than an open one isn't named", func(t *testing.T) {
+		t.Parallel()
+		k, proj := setup(t)
+		plans := filepath.Join(proj, ".claude", "plans")
+		open := filepath.Join(plans, "plan-open.md")
+		testutil.Write(t, open, "## Steps\n\n- [ ] one\n")
+		testutil.Age(t, time.Hour, open)
+		testutil.Write(t, filepath.Join(plans, "plan-finished.md"), "## Steps\n\n- [x] one\n")
+		approve(k, proj, "s1").Has(t, "plan-open.md is approved")
+	})
 	t.Run("with plansDirectory unset and no project plans dir, the plan in ~/.claude/plans is named", func(t *testing.T) {
 		t.Parallel()
 		k, proj := setup(t)

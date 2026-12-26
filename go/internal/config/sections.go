@@ -3,15 +3,37 @@ package config
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 )
 
 type SkillFileRule struct {
 	On     string   `yaml:"on"`
 	Globs  []string `yaml:"globs"`
 	Skills []string `yaml:"skills"`
+}
+
+// Matches is whether r covers path: an "on: basename" rule tests the base
+// name, "on: path" the full path.
+func (r SkillFileRule) Matches(path string) bool {
+	switch r.On {
+	case "basename":
+		path = filepath.Base(path)
+	case "path":
+	default:
+		return false
+	}
+	if bashglob.MatchAny(r.Globs, path) {
+		return true
+	}
+	// An extension's case varies (Main.GO on a case-insensitive disk); a name's doesn't.
+	ext := filepath.Ext(path)
+	lower := strings.ToLower(ext)
+	return lower != ext && bashglob.MatchAny(r.Globs, strings.TrimSuffix(path, ext)+lower)
 }
 
 // DependencyRule gives skills to a project declaring any of Deps.
@@ -155,6 +177,9 @@ const (
 	KindPost    = "post"
 )
 
+// Kinds are those kinds.
+var Kinds = []string{KindPlan, KindReport, KindScratch, KindPost}
+
 // Checks is whether a text of kind gets checked.
 func (c Claims) Checks(kind string) bool {
 	return len(c.Only) == 0 || slices.Contains(c.Only, kind)
@@ -172,7 +197,7 @@ func (c Claims) problems() []error {
 		errs = append(errs, fmt.Errorf("claims: budget_usd is %g; 0 turns the verifier off", c.BudgetUSD))
 	}
 	for _, kind := range c.Only {
-		if !slices.Contains([]string{KindPlan, KindReport, KindScratch, KindPost}, kind) {
+		if !slices.Contains(Kinds, kind) {
 			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is plan, report, scratch, or post", kind))
 		}
 	}
@@ -191,15 +216,17 @@ type SizeBudgets struct {
 	Post    int `yaml:"post"`
 }
 
+// Of is kind's budget, 0 for a kind that has none.
+func (s SizeBudgets) Of(kind string) int {
+	return map[string]int{KindPlan: s.Plan, KindReport: s.Report, KindScratch: s.Scratch, KindPost: s.Post}[kind]
+}
+
 // problems names a budget below 0, which would silently mean "off".
 func (s SizeBudgets) problems() []error {
 	var errs []error
-	for _, b := range []struct {
-		name string
-		n    int
-	}{{KindPlan, s.Plan}, {KindReport, s.Report}, {KindScratch, s.Scratch}, {KindPost, s.Post}} {
-		if b.n < 0 {
-			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", b.name, b.n))
+	for _, kind := range Kinds {
+		if n := s.Of(kind); n < 0 {
+			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", kind, n))
 		}
 	}
 	return errs

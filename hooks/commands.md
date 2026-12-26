@@ -20,4 +20,14 @@ When a request matches a moment below, start its command with the Skill tool as 
 | A release is being cut                                                   | `kit:write-release-notes` |
 | Your PR got review comments                                              | `kit:pr-reply`            |
 
+For these, run the command first, in Bash.
+
+| Question                             | Run                       |
+| ------------------------------------ | ------------------------- |
+| One file's size, users, tests, fixes | `kit about <file>`        |
+| What a past session said             | `kit sessions <pattern>`  |
+| What a file declares                 | `ast-grep outline <file>` |
+| A plan's next step                   | `kit plan`                |
+| Would hooks refuse a text            | `kit draft <kind> <file>` |
+
 </commands>

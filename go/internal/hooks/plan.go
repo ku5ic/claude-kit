@@ -66,7 +66,7 @@ func PlanModeContext(h *hook.Hook) error {
 	if err != nil {
 		return nil
 	}
-	if !hasOpenStep(string(plan)) {
+	if !planfile.HasOpenStep(string(plan)) {
 		os.Remove(marker)
 		return nil
 	}
@@ -139,7 +139,7 @@ func activePlan(h *hook.Hook, dir string) (path string, plan []byte) {
 func pickedUp(h *hook.Hook, path string) bool {
 	p := h.Payload
 	return p.String(hook.KeyAgentID) == "" && p.String(hook.KeyPermissionMode) != "plan" &&
-		filepath.Ext(path) == ".md" && fsx.Within(project.PlanDir(h.Paths, p.Cwd()), path) && hasOpenStep(path) &&
+		filepath.Ext(path) == ".md" && fsx.Within(project.PlanDir(h.Paths, p.Cwd()), path) && planfile.HasOpenStep(path) &&
 		!wroteNew(p.String(hook.KeyTranscriptPath), path)
 }
 
@@ -242,37 +242,15 @@ func critiqued(entries []transcript.Entry, plan string) bool {
 	return false
 }
 
-// newestOpenPlan is the most recently modified plan file in the project's
-// plans dir that still has an open step. In the default dir, shared by
-// every project, that is the one ExitPlanMode just wrote.
+// newestOpenPlan is the newest open plan in the project's plans dir. In the
+// default dir, shared by every project, that is the one ExitPlanMode just
+// wrote.
 func newestOpenPlan(h *hook.Hook) string {
 	if h.Config() == nil {
 		return ""
 	}
-	dir := project.PlanDir(h.Paths, h.Payload.Cwd())
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
+	if plans := planfile.OpenPlans(project.PlanDir(h.Paths, h.Payload.Cwd())); len(plans) > 0 {
+		return plans[0]
 	}
-	var best string
-	var bestMod int64
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".md" {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || info.ModTime().UnixNano() <= bestMod {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		if hasOpenStep(path) {
-			best, bestMod = path, info.ModTime().UnixNano()
-		}
-	}
-	return best
-}
-
-func hasOpenStep(path string) bool {
-	data, err := os.ReadFile(path)
-	return err == nil && planfile.Open().Match(planfile.Steps(data))
+	return ""
 }

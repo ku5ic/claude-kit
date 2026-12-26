@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"path/filepath"
 	"strconv"
@@ -210,6 +211,26 @@ func Toplevel(dir string) string {
 	}
 	toplevels.Store(dir, top)
 	return top
+}
+
+// Locate is the repo root holding file, a path from the current folder, and
+// file's path from that root. A link in its folder is followed, one at file
+// isn't.
+func Locate(file string) (root, rel string, err error) {
+	if !fsx.IsFile(file) {
+		return "", "", fmt.Errorf("no such file: %s", file)
+	}
+	// Absolute before physical: a relative dir stays relative to cwd, not
+	// the repo root the rel path below is cut from.
+	dir, err := filepath.Abs(filepath.Dir(file))
+	if err != nil {
+		return "", "", err
+	}
+	dir = fsx.PhysicalPath(dir)
+	if root = Toplevel(dir); root == "" {
+		return "", "", errors.New("not inside a git repository")
+	}
+	return root, fsx.Rel(root, filepath.Join(dir, filepath.Base(file))), nil
 }
 
 // Worktrees is the physical path of each work tree of dir's repo, as the repo

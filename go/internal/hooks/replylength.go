@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -196,7 +195,7 @@ func replyStop(h *hook.Hook, l config.ReplyLimits, marker string) {
 		return
 	}
 	t.Judged = true
-	if n, allow := countWords(h.Payload.String(hook.KeyLastAssistantMessage), t.All), l.Allowance(t.Limit); t.Limit > 0 && n > allow {
+	if n, allow := md.Words(h.Payload.String(hook.KeyLastAssistantMessage), t.All), l.Allowance(t.Limit); t.Limit > 0 && n > allow {
 		t.OverWords, t.OverLimit, t.OverAllow = n, t.Limit, allow
 	}
 	writeTurn(marker, t)
@@ -255,32 +254,4 @@ func hasTrigger(text string, triggers []string) bool {
 	}
 	// A hyphen joins a compound ("why-not"), so it bounds a trigger like a letter.
 	return regexp.MustCompile(`(?i)(?:^|[^\w-])(?:` + strings.Join(quoted, "|") + `)(?:$|[^\w-])`).MatchString(text)
-}
-
-// countWords counts the words in text, fenced code only when all. A token
-// with no letter or digit (a table's pipes, a bullet, a rule) isn't a word.
-// A fence closes only on its own marker; one never closed was prose.
-func countWords(text string, all bool) int {
-	n, inFence := 0, 0
-	for l := range md.Lines(text) {
-		switch l.Kind {
-		case md.FenceOpen:
-			continue
-		case md.FenceClose:
-			inFence = 0
-			continue
-		}
-		words := 0
-		for f := range strings.FieldsSeq(l.Text) {
-			if strings.IndexFunc(f, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) >= 0 {
-				words++
-			}
-		}
-		if l.Kind == md.Code && !all {
-			inFence += words
-			continue
-		}
-		n += words
-	}
-	return n + inFence
 }

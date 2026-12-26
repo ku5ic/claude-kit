@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/detect"
@@ -316,27 +315,12 @@ func SkillsEnforced(cfg *config.Config) bool {
 }
 
 // FileMapSkills is every skill a skill_file_map rule matching path gives,
-// deduped: an "on: basename" rule tests the base name, "on: path" the full
-// path.
+// deduped.
 func FileMapSkills(rules []config.SkillFileRule, path string) []string {
 	var out []string
 	for _, rule := range rules {
-		var target string
-		switch rule.On {
-		case "basename":
-			target = filepath.Base(path)
-		case "path":
-			target = path
-		default:
+		if !rule.Matches(path) {
 			continue
-		}
-		if !bashglob.MatchAny(rule.Globs, target) {
-			// An extension's case varies (Main.GO on a case-insensitive disk); a name's doesn't.
-			ext := filepath.Ext(target)
-			lower := strings.ToLower(ext)
-			if lower == ext || !bashglob.MatchAny(rule.Globs, strings.TrimSuffix(target, ext)+lower) {
-				continue
-			}
 		}
 		for _, skill := range rule.Skills {
 			if skill != "" && !slices.Contains(out, skill) {

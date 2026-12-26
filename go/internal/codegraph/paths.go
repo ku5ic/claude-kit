@@ -51,6 +51,14 @@ func dirOf(p string) string {
 	return ""
 }
 
+// folderAt is the folder to names from dir, "" at the repo root.
+func folderAt(dir, to string) string {
+	if joined := path.Join(dir, to); joined != "." {
+		return joined
+	}
+	return ""
+}
+
 // byCount is m's keys, highest count first, ties by order.
 func byCount[K comparable](m map[K]int, order func(a, b K) int) []K {
 	return slices.SortedFunc(maps.Keys(m), func(a, b K) int {

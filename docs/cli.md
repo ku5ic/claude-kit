@@ -20,6 +20,9 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 | See which rules haven't fired                                    | `kit stats --unused [--since days]`                   |
 | See what my project's configs say to run, and when               | `kit enforce --list`                                  |
 | Let a gate that changed files run again                          | `kit gates reset`                                     |
+| Know a file before I change it: its history, users, and tests    | `kit about <file>`                                    |
+| Find what a past session of this project said or ran             | `kit sessions <regexp> [--since days] [--tool name]`  |
+| See a plan's next open step, and how many are left               | `kit plan [file]`                                     |
 | Find the files that import a file before I change it             | `kit blast-radius <file>`                             |
 | Rank a repo's files by complexity and how often they change      | `kit code-graph files <dir> [since]`                  |
 | See which base branch a diff or the full gate is scoped to       | `kit git-base`                                        |
@@ -27,6 +30,7 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 | See which accepted ADRs a file falls under                       | `kit adrs [path]`                                     |
 | Check my overlay for unknown keys and wrong types                | `kit config --check`                                  |
 | Check what's wrong with the kit's setup on this machine          | `kit doctor`                                          |
+| Check a plan, a report, or a post before a hook sends it back    | `kit draft plan <file>`                               |
 | Scan a text for AI tells                                         | `kit slop <file>`                                     |
 | Check two colours' contrast against WCAG                         | `kit contrast <fg> <bg>`                              |
 | List design tokens, their uses, and values that should be one    | `kit tokens [dir]`                                    |
@@ -35,6 +39,8 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 | Remove the kit's logs, caches, and scratch before uninstalling   | `kit clean`, then `kit clean --yes`                   |
 
 A finished plan is an `.md` file directly in a project's `.claude/plans`, with every box ticked and unchanged for 14 days. The cleanup keeps one that git tracks, one that an open plan beside it names, and every plan outside a git repo. It never touches `~/.claude/plans`.
+
+`kit about`, `kit blast-radius`, and `kit code-graph` find a file by each name its project gives it: a `package` or `namespace` line, or a mapping in a config such as `tsconfig.json`, `Cargo.toml`, `go.mod`, or `Package.swift`. A name set only in code, such as a bundler's config or `setup.py`, isn't read. If no npm package could have that name (`@/`, `$lib/`), the file is matched by the rest of the path and labeled `alias-match`.
 
 On a stacked branch, name its parent once, with the setting `gh pr create` reads: `git config branch.<child>.gh-merge-base <parent>`. `kit git-base` and the checks then count only the child's changes. Once the parent lands, merged into the default branch or squash-merged with the child rebased onto it, the setting is skipped and the base falls back to the default branch.
 

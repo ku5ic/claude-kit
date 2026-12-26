@@ -19,6 +19,7 @@ import (
 	"github.com/pelletier/go-toml/v2/unstable"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
@@ -71,7 +72,7 @@ func Decode[T any](file string, unmarshal func([]byte, any) error) T {
 // DecodeErr is Decode with the error that made it the zero T.
 func DecodeErr[T any](file string, unmarshal func([]byte, any) error) (T, error) {
 	var value T
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err == nil {
 		err = unmarshal(data, &value)
 	}
@@ -127,7 +128,7 @@ func ReadTOML(file string) (map[string]any, error) {
 
 // JSONKeys lists the keys of the object at path, in file order.
 func JSONKeys(file, path string) []string {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return nil
 	}
@@ -181,7 +182,7 @@ func JSONValue(file, path string) string {
 // TOMLKeys lists the keys of the table at path, in file order: task names
 // keep the order the project wrote them in.
 func TOMLKeys(file, path string) []string {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return nil
 	}
@@ -326,7 +327,7 @@ func matchLines(file string, re *regexp.Regexp, name func(string) string) []stri
 // EachLine calls fn for each line of file, or never when the file can't be
 // read, so a caller never acts on half a file.
 func EachLine(file string, fn func(string)) {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return
 	}

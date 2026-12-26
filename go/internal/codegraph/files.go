@@ -18,6 +18,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
@@ -120,12 +121,45 @@ func RunFiles(args, skipDirs, lockfiles []string, stdout, stderr io.Writer) int 
 	w := bufio.NewWriter(stdout)
 	fmt.Fprintln(w, "kind\tlines\tcomplexity\tcommits\tfixes\tscore\tpath")
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", r.kind, r.lines, column(r.complexity), column(r.commits), column(r.fixes), column(r.score()), r.path)
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", r.kind, r.lines, column(r.complexity), column(r.commits), column(r.fixes), column(r.score()), layout.Path(r.path))
 	}
 	if err := w.Flush(); err != nil {
 		return 1
 	}
 	return 0
+}
+
+// Standing is a file's row in kit code-graph files, and its rank by score
+// among the Ranked files that have one. Complexity is -1 when scc gave none,
+// Commits and Fixes when git gave none, and Rank 0 without a score.
+type Standing struct {
+	Kind                              string
+	Lines, Complexity, Commits, Fixes int
+	Rank, Ranked                      int
+}
+
+// StandingOf is file's standing under root over the last defaultSince, false
+// when the files listing leaves it out.
+func StandingOf(root, file string, skipDirs, lockfiles []string, stderr io.Writer) (Standing, bool, error) {
+	rows, err := fileRows(root, defaultSince, skipDirs, lockfiles, stderr)
+	if err != nil {
+		return Standing{}, false, err
+	}
+	at := slices.IndexFunc(rows, func(r fileRow) bool { return r.path == file })
+	if at < 0 {
+		return Standing{}, false, nil
+	}
+	r := rows[at]
+	s := Standing{Kind: r.kind, Lines: r.lines, Complexity: r.complexity, Commits: r.commits, Fixes: r.fixes}
+	for _, other := range rows {
+		if other.score() >= 0 {
+			s.Ranked++
+		}
+	}
+	if r.score() >= 0 {
+		s.Rank = at + 1
+	}
+	return s, true, nil
 }
 
 // column is n, or an empty column for a value scc or git didn't give.
@@ -283,24 +317,12 @@ func head(data []byte) []byte {
 // commit, and a repo with no commit has none.
 func churn(root, since string) (commits, fixes map[string]int, err error) {
 	commits, fixes = map[string]int{}, map[string]int{}
-	if !git.Verify(root, "HEAD") {
-		return commits, fixes, nil
-	}
-	// --no-renames: finding them reads blobs a partial clone may lack.
-	args := []string{"-c", "core.quotePath=false", "log", "--relative", "--name-only", "--no-renames", "--format=%x00%s"}
-	if since != "all" {
-		args = append(args, "--since="+since)
-	}
-	cmd, err := git.ReadOnlyFor(scanTimeout, root, append(args, "--", ".")...)
+	log, err := gitLog(root, since, "%x00%s")
 	if err != nil {
 		return nil, nil, err
 	}
-	out, err := cmd.Output()
-	if err != nil {
-		return nil, nil, scanError("git log", cmd, err)
-	}
 	fix := false
-	for line := range strings.SplitSeq(string(out), "\n") {
+	for line := range strings.SplitSeq(log, "\n") {
 		if subject, ok := strings.CutPrefix(line, "\x00"); ok {
 			fix = fixSubject().MatchString(subject)
 			continue
@@ -311,6 +333,29 @@ func churn(root, since string) (commits, fixes map[string]int, err error) {
 		}
 	}
 	return commits, fixes, nil
+}
+
+// gitLog is git log of the commits under root since since, "all" for every
+// one: each commit's line in format, then the files it changed. A repo with
+// no commit has none.
+func gitLog(root, since, format string) (string, error) {
+	if !git.Verify(root, "HEAD") {
+		return "", nil
+	}
+	// --no-renames: finding them reads blobs a partial clone may lack.
+	args := []string{"-c", "core.quotePath=false", "log", "--relative", "--name-only", "--no-renames", "--format=" + format}
+	if since != "all" {
+		args = append(args, "--since="+since)
+	}
+	cmd, err := git.ReadOnlyFor(scanTimeout, root, append(args, "--", ".")...)
+	if err != nil {
+		return "", err
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", scanError("git log", cmd, err)
+	}
+	return string(out), nil
 }
 
 // complexities is scc's complexity of each of paths it can count, by path.

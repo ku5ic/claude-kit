@@ -100,7 +100,7 @@ func TestBashDispatchChecksWhatACommandPosts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			k := New(t)
-			k.Overlay("claims:\n  timeout: 240\n")
+			k.Overlay("claims:\n  timeout: 240\nsize_budgets: {post: 300}\n")
 			r := k.Hook("bash-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": t.TempDir(),
 				"tool_name": "Bash", "tool_input": map[string]any{"command": tc.cmd}})
 			r.Want(t, 0)

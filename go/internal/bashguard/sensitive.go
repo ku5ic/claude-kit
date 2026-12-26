@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
+	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
 )
 
 // readsSensitive blocks when any of paths, in any directory the shell may be
@@ -30,6 +32,28 @@ func (c *command) readsSensitive(paths []string) error {
 // credential is whether path is a credential file outside scratch.
 func (st *state) credential(path string) bool {
 	return guard.SensitiveOutsideScratch(st.cfg, st.h.Paths, st.home, path)
+}
+
+// knownFolder opens a path in one of the two folders the guard knows by a
+// variable.
+var knownFolder = regexp.MustCompile(`^\$(?:\{(?:HOME|PWD)\}|(?:HOME|PWD)\b)(/|$)`)
+
+// opensUnknownFile is whether a lone kit call opens a file the guard can't
+// name, which could be a credential file: any variable but $HOME and $PWD may
+// hold a folder like ~/.aws, or the whole path. The checks before this one
+// expand $HOME, not $PWD, so only a plain path is read after that.
+func (st *state) opensUnknownFile(call Call) bool {
+	return kitcmd.ReadsFile(call.Words[1].Value) && slices.ContainsFunc(call.Words[2:], func(w Word) bool {
+		if w.literal {
+			return false
+		}
+		folder := knownFolder.FindString(w.Value)
+		rest := w.Value[len(folder):]
+		if strings.Contains(folder, "PWD") {
+			return !programRef.MatchString(w.Value) || st.credential(st.cwd+"/"+rest)
+		}
+		return strings.Contains(rest, "$")
+	})
 }
 
 // zshOperator is true when a word holds a zsh extendedglob operator, which a .zshrc can turn on and bash parses as text: # or ^

@@ -2,7 +2,7 @@
 
 ## Where they are
 
-- A session's transcript is `projects/<project>/<session>.jsonl` under the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). `<project>` is the working directory with each `/` turned into `-`.
+- A session's transcript is `projects/<project>/<session>.jsonl` under the Claude config dir (`$CLAUDE_CONFIG_DIR`, else `~/.claude`). `<project>` is the working directory with each character but a letter or a digit turned into `-`.
 - Its subagents' transcripts sit in `projects/<project>/<session>/subagents/`, in the same format.
 - Transcripts and subagent transcripts are removed after `cleanupPeriodDays`, 30 days by default. Older sessions may be gone, and the report says so.
 - The kit's own logs are in `logs/` under the same config dir. `guards.jsonl` has a line per rule fire with its `rule`, `hook`, `event`, `session_id`, and `ts`. `skills.jsonl` has a line per skill activation with its `skill_file` and `session_id`. `claims.jsonl`, when present, records each flagged claim kept or dropped. Filter each by `session_id`.
@@ -18,7 +18,7 @@
 ## Similar
 
 - A signature is what a confirmed finding has that another session could show the same way: a guard rule's name, a tool error's text with ids and paths stripped, a command that failed, or a hook line.
-- Find candidates by counting matches per file (`grep -c` or `rg -c`), never by printing them, then take the files with hits, newest first.
+- Find candidates with `kit sessions '<regexp>'`, with `--all` for every project. It prints the newest 20 matches, each cut to 160 characters, and the count of all. Past 20, count matches per file (`rg -c`), never printing them, and take the files with hits, newest first.
 - A candidate is a match only after an analyst reads the matching lines and confirms the same failure, not just the same words.
 
 ## Record meanings

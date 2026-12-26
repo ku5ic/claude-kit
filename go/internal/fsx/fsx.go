@@ -79,10 +79,21 @@ func IsFile(path string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
+// SameDir is whether a and b are one folder on disk, however each is spelled.
+func SameDir(a, b string) bool {
+	infoA, errA := os.Stat(a)
+	infoB, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
+}
+
 // ReadRegular is os.ReadFile for a regular file, or a link to one. A repo
 // can hold a link to a pipe or a device, whose read never ends.
 func ReadRegular(path string) ([]byte, error) {
-	if !IsFile(path) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
 		return nil, &os.PathError{Op: "read", Path: path, Err: errors.New("not a regular file")}
 	}
 	return os.ReadFile(path)

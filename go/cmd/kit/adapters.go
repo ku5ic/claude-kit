@@ -23,6 +23,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
@@ -251,7 +252,7 @@ func cmdADRs(e *env, args []string) int {
 	}
 	for _, a := range adr.Accepted(dir) {
 		if rel == "" || a.Cites(rel) {
-			fmt.Fprintf(e.stdout, "%s\t%s\n", fsx.Rel(root, a.Path), a.Title)
+			fmt.Fprintf(e.stdout, "%s\t%s\n", layout.Path(fsx.Rel(root, a.Path)), layout.PrintableLine(a.Title))
 		}
 	}
 	return 0

@@ -84,8 +84,17 @@ func isGatherer(p *hook.Payload) bool {
 	return strings.TrimPrefix(p.String(hook.KeyAgentType), "kit:") == gatherer
 }
 
+// BadCitations is what's said of each citation in text, named where, that
+// doesn't resolve under root, "" when all do.
+func BadCitations(root, text, where string) string {
+	if bad := cite.Broken(root, text); len(bad) > 0 {
+		return citesMessage(where, bad, "")
+	}
+	return ""
+}
+
 // citesMessage names each citation that doesn't resolve and why, at most
-// eight, then what to do.
+// eight, then what to do, and then, when non-empty, what comes after.
 func citesMessage(where string, bad []cite.Problem, then string) string {
 	lines := []string{fmt.Sprintf("%d citation(s) in %s that don't resolve", len(bad), where)}
 	for i, b := range bad {
@@ -95,6 +104,9 @@ func citesMessage(where string, bad []cite.Problem, then string) string {
 		}
 		lines = append(lines, layout.KV(b.Cite, b.Reason))
 	}
-	lines = append(lines, layout.KV("do", "point each at a file:line that exists, or drop it"), layout.KV("then", then))
+	lines = append(lines, layout.KV("do", "point each at a file:line that exists, or drop it"))
+	if then != "" {
+		lines = append(lines, layout.KV("then", then))
+	}
 	return strings.Join(lines, "\n")
 }

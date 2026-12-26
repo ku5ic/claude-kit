@@ -33,8 +33,18 @@ func atScratchRoot(paths config.Paths, path string) bool {
 // scratchReport is true for a report of one of kinds in scratch, the files
 // `kit scratch-dir <kind> <slug>` names, in any case.
 func scratchReport(h *hook.Hook, path string, kinds ...string) bool {
-	base := filepath.Base(path)
+	return path != "" && h.Paths.IsScratch(path) && reportName(filepath.Base(path), kinds)
+}
+
+// reportName is whether base is a report's file name of one of kinds.
+func reportName(base string, kinds []string) bool {
 	name := strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
-	return path != "" && h.Paths.IsScratch(path) && strings.EqualFold(filepath.Ext(base), ".md") &&
+	return strings.EqualFold(filepath.Ext(base), ".md") &&
 		slices.ContainsFunc(kinds, func(kind string) bool { return name == kind || strings.HasPrefix(name, kind+"-") })
 }
+
+// measuredReports are the scratch report kinds CheckSize measures.
+var measuredReports = []string{"explore", "debug"}
+
+// MeasuredReport is whether CheckSize measures a scratch report named base.
+func MeasuredReport(base string) bool { return reportName(base, measuredReports) }

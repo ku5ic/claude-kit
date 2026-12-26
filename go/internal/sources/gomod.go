@@ -1,17 +1,18 @@
 package sources
 
 import (
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 )
 
 // GoDirectives is the first word of each directive in a go.mod or go.work,
 // by directive, block form included; none when the file can't be read.
 func GoDirectives(path string) map[string][]string {
-	data, err := os.ReadFile(path)
+	data, err := fsx.ReadRegular(path)
 	out := map[string][]string{}
 	if err != nil {
 		return out

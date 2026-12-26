@@ -6,14 +6,19 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 )
 
 // graph resolves import specs against a repo's tracked files.
 type graph struct {
+	tracked map[string]bool
 	known   map[string]string          // lowercased path, stem, or directory -> the real one
 	parents map[string]map[string]bool // lowercased name -> its lowercased parent directories
 	manifests
-	rootRank map[string]int // source roots, best first
+	packages *packages
+	rustMods map[string]map[string]bool // a Rust root file's modules, read on first need
+	rootRank map[string]int             // source roots, best first
 	roots    []string
 	bare     map[bareKey]string
 	// rootGo is the first non-test .go file at the repo root, where an import
@@ -28,7 +33,7 @@ type bareKey struct {
 }
 
 func newGraph(root string, files []string) *graph {
-	g := &graph{known: map[string]string{}, parents: map[string]map[string]bool{}, bare: map[bareKey]string{}}
+	g := &graph{tracked: map[string]bool{}, known: map[string]string{}, parents: map[string]map[string]bool{}, bare: map[bareKey]string{}, rustMods: map[string]map[string]bool{}}
 	addParent := func(name, parent string) {
 		if g.parents[name] == nil {
 			g.parents[name] = map[string]bool{}
@@ -36,6 +41,7 @@ func newGraph(root string, files []string) *graph {
 		g.parents[name][parent] = true
 	}
 	for _, file := range files {
+		g.tracked[file] = true
 		if g.rootGo == "" && !strings.Contains(file, "/") && strings.HasSuffix(file, ".go") && !strings.HasSuffix(file, "_test.go") {
 			g.rootGo = file
 		}
@@ -54,6 +60,7 @@ func newGraph(root string, files []string) *graph {
 		addParent(strings.ToLower(path.Base(stem)), strings.ToLower(dirOf(stem)))
 	}
 	g.manifests = readManifests(root, files)
+	g.packages = readPackages(root, files)
 	return g
 }
 
@@ -74,16 +81,6 @@ func (g *graph) longestExisting(base, rel string) string {
 	return ""
 }
 
-// crateSrc is the src directory of the nearest Cargo crate above file.
-func (g *graph) crateSrc(file string) string {
-	for dir := dirOf(file); dir != ""; dir = dirOf(dir) {
-		if _, ok := g.known[strings.ToLower(path.Join(dir, "Cargo.toml"))]; ok {
-			return path.Join(dir, "src")
-		}
-	}
-	return "src"
-}
-
 // normalize is s, from file, as a path, and how to resolve it.
 func (g *graph) normalize(file, s string) spec {
 	s, _, _ = strings.Cut(s, "?")
@@ -92,6 +89,9 @@ func (g *graph) normalize(file, s string) spec {
 		return sp
 	}
 	if sp, ok := g.namedSpec(lang, s); ok {
+		return sp
+	}
+	if sp, ok := g.mappedSpec(file, s); ok {
 		return sp
 	}
 	if lang == ".ex" || lang == ".exs" {
@@ -104,7 +104,7 @@ func (g *graph) normalize(file, s string) spec {
 	}
 	switch head {
 	case "crate":
-		return spec{path.Join(g.crateSrc(file), tail), rooted}
+		return g.inCrate(g.ownCrate(file), tail)
 	case "self", "super":
 		return g.rustRelative(file, head, tail)
 	}
@@ -114,6 +114,36 @@ func (g *graph) normalize(file, s string) spec {
 		return spec{strings.ReplaceAll(s, ".", "/"), dotted}
 	}
 	return spec{s, plain}
+}
+
+// mappedSpec is s as what a config or a file's own declaration maps it to.
+func (g *graph) mappedSpec(file, s string) (spec, bool) {
+	if sp, ok := g.aliasSpec(file, s); ok {
+		return sp, true
+	}
+	if sp, ok := g.crateSpec(file, s); ok {
+		return sp, true
+	}
+	if sp, ok := g.pythonSpec(file, s); ok {
+		return sp, true
+	}
+	return g.packages.spec(file, s)
+}
+
+// pythonSpec is the Python import s under a package whose folder a config
+// names.
+func (g *graph) pythonSpec(file, s string) (spec, bool) {
+	if ecosystems[path.Ext(file)] != "python" {
+		return spec{}, false
+	}
+	s = strings.ReplaceAll(s, ".", "/")
+	for _, pkg := range g.pyDirs {
+		if fsx.Within(pkg.a, s) {
+			// The repo root's own module is its __init__.py.
+			return spec{cmp.Or(path.Join(pkg.b, s[len(pkg.a):]), "__init__"), rooted}, true
+		}
+	}
+	return spec{}, false
 }
 
 // pyRelativeSpec is a Python relative import (from ..pkg import x) as a
@@ -180,10 +210,14 @@ func (g *graph) rankRoots(specs []fileSpec) {
 	votes, segments := map[string]int{}, map[string]map[string]bool{}
 	for _, fs := range specs {
 		// A Go spec never resolves through a root, so fmt mustn't vote for docs/fmt.md.
-		if fs.kind != dotted && fs.kind != plain || ecosystems[path.Ext(fs.file)] == "go" {
+		if fs.kind != dotted && fs.kind != plain && fs.kind != declared || ecosystems[path.Ext(fs.file)] == "go" {
 			continue
 		}
 		head, _, _ := strings.Cut(fs.path, "/")
+		// java.util.List mustn't vote for src/main, whose java folder is no package.
+		if fs.kind == dotted && platformRoots[head] {
+			continue
+		}
 		head = strings.ToLower(head)
 		for parent := range g.parents[head] {
 			votes[parent]++
@@ -202,13 +236,25 @@ func (g *graph) rankRoots(specs []fileSpec) {
 	}
 }
 
+// targets is what an import points at, as resolve has it. An import by a
+// declared name can reach several files.
+func (g *graph) targets(file string, s spec) ([]string, bool) {
+	if s.kind == declared {
+		return g.packages.reached(file, s.path), true
+	}
+	target, ok := g.resolve(file, s)
+	return []string{target}, ok
+}
+
 // resolve is the repo path an import points at; "" for an external
-// package. ok is false for a relative import nothing tracked matches: a
-// generated file, or a path out of the repo.
+// package. ok is false for a relative import, or an alias a config declares,
+// that nothing tracked matches: a generated file, or a path out of the repo.
 func (g *graph) resolve(file string, s spec) (target string, ok bool) {
 	dir := dirOf(file)
 	switch {
-	case strings.HasPrefix(s.path, "."):
+	case s.kind == aliased:
+		return s.path, s.path != ""
+	case s.kind != rooted && strings.HasPrefix(s.path, "."): // a rooted .tools/x is a hidden folder
 		return g.resolveRelative(file, path.Join(dir, s.path))
 	case s.kind == rooted && ecosystems[path.Ext(file)] == "go":
 		// A Go import names its package's directory, never an item below it.
@@ -318,8 +364,13 @@ func (g *graph) specs(rows [][]string) []fileSpec {
 // specsOf is specs for scanned imports, each spec keeping its import's line.
 func (g *graph) specsOf(imports []found) []fileSpec {
 	var specs []fileSpec
+	taken := map[string]int{} // how many specs a file has
 	for _, imp := range imports {
-		for _, raw := range rawSpecs(imp.text) {
+		if taken[imp.file] >= maxSpecs {
+			continue
+		}
+		for _, raw := range rawSpecs(path.Ext(imp.file), imp.text) {
+			taken[imp.file]++
 			s := g.normalize(imp.file, raw.path)
 			if raw.kind == relative && !strings.HasPrefix(s.path, ".") {
 				s.path = "./" + s.path

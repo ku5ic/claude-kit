@@ -8,22 +8,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 
-	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
 type scan struct {
+	cfg               *config.Config
 	root, rel, symbol string
-	testGlobs         []string
 	seen              map[string]bool
 	results           []string
 	tests             int
@@ -39,21 +38,12 @@ func Run(cfg *config.Config, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 2 {
 		symbol = args[1]
 	}
-	if !fsx.IsFile(target) {
-		fmt.Fprintf(stderr, "blast-radius: no such file: %s\n", target)
+	root, rel, err := git.Locate(target)
+	if err != nil {
+		fmt.Fprintf(stderr, "blast-radius: %v\n", err)
 		return 2
 	}
-	// Absolute before physical: a relative dir stays relative to cwd, not
-	// the repo root the rel path below is cut from.
-	dir, _ := filepath.Abs(filepath.Dir(target))
-	dir, _ = filepath.EvalSymlinks(dir)
-	abs := filepath.Join(dir, filepath.Base(target))
-	root := git.Toplevel(dir)
-	if root == "" {
-		fmt.Fprintln(stderr, "blast-radius: not inside a git repository")
-		return 2
-	}
-	s := &scan{root: root, rel: fsx.Rel(root, abs), symbol: symbol, seen: map[string]bool{}}
+	s := &scan{cfg: cfg, root: root, rel: rel, symbol: symbol, seen: map[string]bool{}}
 	if !codegraph.Scans(s.rel) {
 		fmt.Fprintf(stderr, "blast-radius: no import scanner for %s\n", filepath.Base(s.rel))
 		return 2
@@ -67,11 +57,6 @@ func Run(cfg *config.Config, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "blast-radius: %v\n", err)
 		return 2
 	}
-	for _, rule := range cfg.SkillFileMap {
-		if slices.Contains(rule.Skills, "test-patterns") {
-			s.testGlobs = append(s.testGlobs, rule.Globs...)
-		}
-	}
 	for _, imp := range uses.Importers {
 		s.add(imp.File, imp.Line, imp.Label)
 	}
@@ -81,7 +66,7 @@ func Run(cfg *config.Config, args []string, stdout, stderr io.Writer) int {
 
 // print writes the consumer list, the first 50 sorted.
 func (s *scan) print(unresolvable bool, stdout io.Writer) {
-	header := "blast-radius: " + s.rel
+	header := "blast-radius: " + layout.Path(s.rel)
 	if s.symbol != "" {
 		header += " (symbol " + s.symbol + ")"
 	}
@@ -110,11 +95,11 @@ func (s *scan) add(file string, line int, label string) {
 		return
 	}
 	kind := "source"
-	if bashglob.MatchAny(s.testGlobs, filepath.Base(file)) {
+	if s.cfg.IsTest(file) {
 		kind = "test"
 		s.tests++
 	}
-	result := fmt.Sprintf("%s:%d %s", file, line, kind)
+	result := fmt.Sprintf("%s:%d %s", layout.Path(file), line, kind)
 	if label != "" {
 		result += " " + label
 	}
@@ -124,7 +109,7 @@ func (s *scan) add(file string, line int, label string) {
 // containsWord is grep -qw: word as a whole word, word characters being
 // letters, digits, and underscore.
 func containsWord(file, word string) bool {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return false
 	}

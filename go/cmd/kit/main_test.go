@@ -1,11 +1,15 @@
 package main
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
@@ -158,6 +162,51 @@ func TestProjectRootUnanchoredPrintsTheLogicalPWD(t *testing.T) {
 	}
 }
 
+// A folder that is no project holds other projects, and their sessions print
+// only with --all. A repo inside a project is a project of its own, and a
+// linked worktree isn't.
+func TestSessionsKeepsToTheProjectItRunsIn(t *testing.T) {
+	_, configDir := sandbox(t)
+	parent := tmp(t)
+	app, other := gitInit(t, filepath.Join(parent, "app")), gitInit(t, filepath.Join(parent, "other"))
+	inner := gitInit(t, filepath.Join(app, "vendor/inner"))
+	testutil.Put(t, app, "tree/.git", "gitdir: ../.git/worktrees/tree\n")
+	all := map[string]string{"app": app, "other": other, "parent": parent, "inner": inner, "tree": filepath.Join(app, "tree"), "gone": filepath.Join(app, "deleted/dir")}
+	for name, cwd := range all {
+		folder := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(cwd, "-")
+		testutil.Put(t, configDir, "projects/"+folder+"/s.jsonl",
+			`{"type":"user","timestamp":"2026-12-24T10:00:00Z","cwd":"`+cwd+`","message":{"role":"user","content":"needle `+name+`"}}`+"\n")
+	}
+	link := filepath.Join(tmp(t), "link")
+	if err := os.Symlink(parent, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		name, cwd string
+		args      []string
+		code      int
+		want      []string // the sessions that print
+		stderr    string
+	}{
+		{"no project", parent, nil, 1, nil, "no project here; --all searches every project's sessions"},
+		{"a link to no project", link, nil, 1, nil, "no project here"},
+		{"no project, with --all", parent, []string{"--all"}, 0, []string{"app", "gone", "inner", "other", "parent", "tree"}, ""},
+		{"a project", app, nil, 0, []string{"app", "gone", "tree"}, ""},
+		{"a repo inside a project", inner, nil, 0, []string{"inner"}, ""},
+	} {
+		code, stdout, stderr := runFrom(t, tt.cwd, append([]string{"sessions", "needle"}, tt.args...)...)
+		var got []string
+		for _, name := range slices.Sorted(maps.Keys(all)) {
+			if strings.Contains(stdout, "needle "+name) {
+				got = append(got, name)
+			}
+		}
+		if code != tt.code || !slices.Equal(got, tt.want) || !strings.Contains(stderr, tt.stderr) {
+			t.Errorf("%s: exit %d, printed %q, want %d and %q; stderr %q", tt.name, code, got, tt.code, tt.want, stderr)
+		}
+	}
+}
+
 // Help, version, and completion need no paths, so they answer where none
 // resolve.
 func TestHelpAndVersionNeedNoHome(t *testing.T) {
@@ -245,5 +294,76 @@ func TestADRsListsTheAcceptedOnesThatCiteAPath(t *testing.T) {
 	}
 	if code, _, stderr := call(t, cmdADRs, mkdir(t, filepath.Join(tmp(t), "x")), "f"); code != 1 || !strings.Contains(stderr, "no ADR folder") {
 		t.Errorf("no ADR folder: exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestPlanPrintsTheNextOpenStep(t *testing.T) {
+	t.Parallel()
+	root := gitInit(t, filepath.Join(tmp(t), "repo"))
+	dir := filepath.Join(root, ".claude", "plans")
+	if code, _, stderr := call(t, cmdPlan, root); code != 1 || !strings.Contains(stderr, "no plans folder of its own in "+root) {
+		t.Errorf("no plans folder: exit %d, stderr %q", code, stderr)
+	}
+
+	put := func(name, text string, age time.Duration) string {
+		t.Helper()
+		testutil.Put(t, dir, name, text)
+		file := filepath.Join(dir, name)
+		if err := os.Chtimes(file, time.Time{}, time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	done := put("plan-done.md", "## Steps\n- [x] 1. One\n- [x] 2. Two\n", 0)
+	if code, stdout, _ := call(t, cmdPlan, root); code != 0 || stdout != "no plan in "+dir+" has an open step\n" {
+		t.Errorf("only a finished plan: exit %d, %q", code, stdout)
+	}
+	older := put("plan-older.md", "## Steps\n- [ ] 1. Old\n", 2*time.Hour)
+	newer := put("plan-newer.md", "## Steps\n\n### Ship\n- [x] 1. One\n- [ ] 2. Two\n  and more\n- [ ] 3. Three\n", time.Hour)
+	notes := put("notes.md", "# Notes\n", 0)
+	escapes := put("odd\x1b.md", "## Steps\n- [ ] 1. One\x1b]0;title\x07\n  \x1b[2Jtwo\n", 3*time.Hour)
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{nil, newer + "\nstep 2 of 3, at line 5, under \"Ship\"; 2 left\n\n- [ ] 2. Two\n  and more\n\nalso open:\n  " + older + "\n  " + strconv.Quote(escapes) + "\n"},
+		{[]string{escapes}, strconv.Quote(escapes) + "\nstep 1 of 1, at line 2; 1 left\n\n- [ ] 1. One]0;title\n  [2Jtwo\n"},
+		{[]string{".claude/plans/plan-older.md"}, older + "\nstep 1 of 1, at line 2; 1 left\n\n- [ ] 1. Old\n"},
+		{[]string{done}, done + "\nno step is open; all 2 are ticked\n"},
+		{[]string{notes}, notes + "\nno step is open; the plan has no checklist\n"},
+	} {
+		if code, stdout, stderr := call(t, cmdPlan, root, tt.args...); code != 0 || stdout != tt.want {
+			t.Errorf("%v: exit %d, stdout\n%s\nwant\n%s\nstderr %q", tt.args, code, stdout, tt.want, stderr)
+		}
+	}
+	for _, args := range [][]string{{"-x"}, {"a", "b"}} {
+		if code, _, stderr := call(t, cmdPlan, root, args...); code != 2 || !strings.Contains(stderr, "plan [file]") {
+			t.Errorf("%v: exit %d, stderr %q", args, code, stderr)
+		}
+	}
+	if code, stdout, stderr := call(t, cmdPlan, root, "gone.md"); code != 1 || stdout != "" || !strings.Contains(stderr, "gone.md") {
+		t.Errorf("a missing file: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+}
+
+// Every project's plans land in the shared folder, so its newest one may be
+// another project's. A project's own folder can be a link to it.
+func TestPlanNeverReadsTheSharedFolder(t *testing.T) {
+	t.Parallel()
+	root := gitInit(t, filepath.Join(tmp(t), "repo"))
+	claude := filepath.Join(tmp(t), ".claude")
+	testutil.Put(t, claude, "plans/plan-other.md", "## Steps\n- [ ] 1. Theirs\n")
+	for _, linked := range []bool{false, true} {
+		if linked {
+			mkdir(t, filepath.Join(root, ".claude"))
+			if err := os.Symlink(filepath.Join(claude, "plans"), filepath.Join(root, ".claude", "plans")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var stdout, stderr strings.Builder
+		code := cmdPlan(&env{paths: config.Paths{ClaudeDir: claude}, stdout: &stdout, stderr: &stderr, cwd: root}, nil)
+		if code != 1 || stdout.Len() > 0 || !strings.Contains(stderr.String(), "no plans folder") {
+			t.Errorf("linked %v: exit %d, stdout %q, stderr %q", linked, code, stdout.String(), stderr.String())
+		}
 	}
 }

@@ -45,8 +45,8 @@ type Hook struct {
 	Now     func() time.Time
 	Home    string // $HOME, read once by the caller so checks never read it
 	Shell   string // the shell the Bash tool runs in, found once by the caller
-	// DryRun skips every log write: kit explain evaluates without leaving
-	// a trace in guards.jsonl.
+	// DryRun skips every log write: kit explain and kit draft evaluate
+	// without leaving a trace in guards.jsonl.
 	DryRun bool
 
 	cfg      *config.Config
@@ -62,6 +62,15 @@ type Hook struct {
 	contexts []string
 	notices  []string
 	plain    strings.Builder
+}
+
+// Dry is an invocation of the hook name on payload that logs nothing and
+// prints nothing.
+func Dry(paths config.Paths, cfg *config.Config, home, name string, payload map[string]any) *Hook {
+	raw, _ := json.Marshal(payload)
+	h := &Hook{Name: name, Payload: ParsePayload(raw), Paths: paths, Stdout: io.Discard, Stderr: io.Discard, Home: home, DryRun: true}
+	h.SetConfig(cfg)
+	return h
 }
 
 // Config loads kit.yml on first use; hooks that never need it never pay.
@@ -271,6 +280,15 @@ func (h *Hook) Decision() (decision, reason string) {
 func (h *Hook) AddContext(event, text string) {
 	h.event = event
 	h.contexts = append(h.contexts, labelled(text))
+}
+
+// Contexts is each text AddContext added, without its label.
+func (h *Hook) Contexts() []string {
+	out := make([]string, len(h.contexts))
+	for i, c := range h.contexts {
+		out[i] = strings.TrimPrefix(c, contextLabel)
+	}
+	return out
 }
 
 // Notify adds a message for the user.

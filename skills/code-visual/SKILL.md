@@ -50,7 +50,7 @@ kit code-graph deps <root> <raw>/imports.tsv <raw> [split dir]
 ```
 
 - When `<arch>/split.txt` names a folder that still exists (`d=$(cat <arch>/split.txt); [ -n "$d" ] && [ -d "<root>/$d" ]`), pass it as the split dir, so a rerun fingerprints the same modules. A missing, empty, or stale file passes nothing, and `deps` finds the split itself.
-- Before `deps`, rewrite path aliases with a prefix (`@/x`, `~/x`) to the directory form in `imports.tsv`.
+- `deps` follows the names a config or a file's own `package` line maps. Before `deps`, rewrite an alias set only in code, such as a bundler's config, to the directory form in `imports.tsv`.
 - For a language `imports` doesn't cover, append rows with `rg -n --no-heading` on that language's import keyword, as file and statement text.
 - Without ast-grep, `imports` fails naming it. Build every row of `imports.tsv` that way instead, and say in the report's header line that imports come from text matches.
 - `deps` prints the split dir and the main source root. Check both before drawing.

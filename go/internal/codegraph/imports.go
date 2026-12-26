@@ -135,7 +135,7 @@ var (
 func RustSpecs(src string) []string {
 	var out []string
 	for _, m := range rustUse().FindAllStringSubmatch(rustNoise().ReplaceAllString(src, " "), -1) {
-		for _, s := range rawSpecs(m[1]) {
+		for _, s := range rawSpecs(".rs", m[1]) {
 			out = append(out, strings.TrimPrefix(s.path, "::"))
 		}
 	}

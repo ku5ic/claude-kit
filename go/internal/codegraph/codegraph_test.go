@@ -529,7 +529,7 @@ func TestRawSpecs(t *testing.T) {
 		`imports.foo`:                       {{"imports.foo", plain}},
 		`using System.Collections.Generic;`: {{"System.Collections.Generic", plain}},
 	} {
-		if got := rawSpecs(text); !slices.Equal(got, want) {
+		if got := rawSpecs(".java", text); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", text, got, want)
 		}
 	}

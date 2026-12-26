@@ -11,6 +11,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/md"
 )
 
 // CheckSize sends back a deliverable whose prose runs over its kind's
@@ -55,7 +56,7 @@ func CheckSize(h *hook.Hook) error {
 func reportSize(h *hook.Hook, text, then string, budget int) error {
 	once := func(marker, _ string) bool { return !wasSentBack(marker) }
 	return returnReport(h, handbackMarker(h, cache.Size), text, "size", once, func() string {
-		if n, limit := countWords(text, false), allowance(h, budget); budget > 0 && n > limit {
+		if n, limit := md.Words(text, false), allowance(h, budget); budget > 0 && n > limit {
 			return sizeMessage("your report", n, limit, then)
 		}
 		return ""
@@ -96,7 +97,7 @@ func sizeTargetOf(h *hook.Hook, cfg *config.Config) (sizeTarget, bool) {
 func scratchSizeTarget(h *hook.Hook, budget int) (sizeTarget, bool) {
 	p := h.Payload
 	path := p.FilePath()
-	if !scratchReport(h, path, "explore", "debug") {
+	if !scratchReport(h, path, measuredReports...) {
 		return sizeTarget{}, false
 	}
 	_, after, ok := written(p, path)
@@ -120,7 +121,7 @@ func allowance(h *hook.Hook, budget int) int {
 // text to marker, its rewrite, goes through whatever its length, and the
 // one after is measured again.
 func sizeOnce(h *hook.Hook, text, where, then string, budget int, marker string) {
-	n := countWords(text, false)
+	n := md.Words(text, false)
 	if budget <= 0 || marker == "" {
 		return
 	}

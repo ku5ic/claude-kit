@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
 // Deps reads imports (path<TAB>import text, as Imports writes) under root
@@ -48,8 +49,8 @@ func Deps(root, imports, outDir, split string, skipDirs []string, w io.Writer) e
 	if len(g.roots) > 0 {
 		mainRoot = cmp.Or(g.roots[0], "(repo root)")
 	}
-	for _, skipped := range g.skipped {
-		fmt.Fprintln(w, "skipped manifest:", skipped)
+	for _, skipped := range g.allSkipped() {
+		fmt.Fprintln(w, "skipped manifest:", layout.PrintableLine(skipped))
 	}
 	for _, dir := range dropped {
 		fmt.Fprintf(w, "skipped dir: %s (skip_dirs)\n", dir)
@@ -122,16 +123,16 @@ type depsResult struct {
 
 // build resolves each spec and counts it: an edge between the modules of
 // its two ends, or an external. A spec resolving under skipDirs counts as
-// neither.
+// neither, and one that reaches several files counts once per module.
 func build(specs []fileSpec, g *graph, mods modules, skipDirs []string) depsResult {
 	r := depsResult{edges: map[pair]int{}, prodFiles: map[pair]map[string]int{}, externals: map[string]int{}, declared: map[string]bool{}, modules: map[string]bool{}}
 	for _, fs := range specs {
 		r.addModule(mods.of(fs.file))
-		target, ok := g.resolve(fs.file, fs.spec)
+		targets, ok := g.targets(fs.file, fs.spec)
 		if !ok {
 			continue
 		}
-		if target == "" {
+		if targets[0] == "" {
 			name := externalName(fs.path, fs.kind == dotted)
 			r.externals[name]++
 			if g.isDeclared(fs.path, fs.kind == dotted, ecosystems[path.Ext(fs.file)]) {
@@ -139,25 +140,37 @@ func build(specs []fileSpec, g *graph, mods modules, skipDirs []string) depsResu
 			}
 			continue
 		}
-		if skipped(target, skipDirs) {
-			continue
-		}
-		r.resolved = append(r.resolved, pair{fs.file, target})
-		source, dest := mods.of(fs.file), mods.of(target)
-		r.addModule(dest)
-		if source == "" || dest == "" || source == dest {
-			continue
-		}
-		e := pair{source, dest}
-		r.edges[e]++
-		if !testOrStory().MatchString(fs.file) {
-			if r.prodFiles[e] == nil {
-				r.prodFiles[e] = map[string]int{}
+		var dests []string
+		for _, target := range targets {
+			if skipped(target, skipDirs) || target == fs.file {
+				continue
 			}
-			r.prodFiles[e][fs.file]++
+			r.resolved = append(r.resolved, pair{fs.file, target})
+			if dest := mods.of(target); !slices.Contains(dests, dest) {
+				dests = append(dests, dest)
+			}
+		}
+		for _, dest := range dests {
+			r.addEdge(fs.file, mods.of(fs.file), dest)
 		}
 	}
 	return r
+}
+
+// addEdge counts one import by file, of the module source, from dest.
+func (r depsResult) addEdge(file, source, dest string) {
+	r.addModule(dest)
+	if source == "" || dest == "" || source == dest {
+		return
+	}
+	e := pair{source, dest}
+	r.edges[e]++
+	if !testOrStory().MatchString(file) {
+		if r.prodFiles[e] == nil {
+			r.prodFiles[e] = map[string]int{}
+		}
+		r.prodFiles[e][file]++
+	}
 }
 
 // addModule records m, unless it's "", the split itself.

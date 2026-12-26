@@ -154,7 +154,7 @@ func (st *state) decide(p parsed, cmd string) {
 	switch {
 	case st.pending != "":
 		h.Ask(st.pending, st.pendingRule)
-	case readonlyCall(p.segs, cmd):
+	case readonlyCall(p.segs, cmd) && !st.opensUnknownFile(p.segs[0].Calls[0]):
 		h.Allow("side-effect-free claude-kit script")
 	default:
 		if rewritten := st.excludeSensitive(p.segs, cmd); rewritten != "" {

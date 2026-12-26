@@ -4,7 +4,6 @@
 package adr
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -25,15 +24,19 @@ var codeSpan = regexp.MustCompile("`([^`\n]+)`")
 const maxDecision = 800
 
 // Dir is root's ADR folder: the one .adr-dir names, else the first of
-// dirs that exists; "" for none.
+// dirs that exists; "" for none. One outside root, by its path or a link,
+// isn't root's.
 func Dir(root string) string {
-	if data, err := os.ReadFile(filepath.Join(root, ".adr-dir")); err == nil {
-		if dir := strings.TrimSpace(string(data)); dir != "" {
-			return filepath.Join(root, dir)
+	inside := func(dir string) bool { return fsx.Within(fsx.Final(root), fsx.Final(dir)) }
+	if data, err := fsx.ReadRegular(filepath.Join(root, ".adr-dir")); err == nil {
+		if name := strings.TrimSpace(string(data)); name != "" {
+			if dir := filepath.Join(root, name); inside(dir) {
+				return dir
+			}
 		}
 	}
 	for _, dir := range dirs {
-		if path := filepath.Join(root, dir); fsx.IsDir(path) {
+		if path := filepath.Join(root, dir); fsx.IsDir(path) && inside(path) {
 			return path
 		}
 	}
@@ -79,7 +82,7 @@ func Accepted(dir string) []ADR {
 
 // Read is the ADR in file, false unless it's an accepted one.
 func Read(file string) (ADR, bool) {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return ADR{}, false
 	}

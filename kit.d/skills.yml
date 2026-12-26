@@ -23,7 +23,9 @@ skill_file_map:
       "*_test.cc", "*_unittest.cc", "*.tests.cpp", "test_*.c"]
     skills: [test-patterns]
   - on: path
-    globs: ["*.Tests/*.cs", "tests/*.rs", "*/tests/*.rs"]
+    globs: ["*Tests/*.cs", "*.Test/*.cs", "*Tests/*.swift", "tests/*.rs", "*/tests/*.rs", "tests/*.php", "*/tests/*.php", "test/*.exs", "*/test/*.exs",
+      "src/test/*.java", "*/src/test/*.java", "src/test/*.kt", "*/src/test/*.kt", "src/androidTest/*.kt", "*/src/androidTest/*.kt", "src/test/*.scala", "*/src/test/*.scala",
+      "__tests__/*.[jt]s", "*/__tests__/*.[jt]s", "__tests__/*.[jt]sx", "*/__tests__/*.[jt]sx", "__tests__/*.[cm][jt]s", "*/__tests__/*.[cm][jt]s"]
     skills: [test-patterns]
   - on: basename
     globs: ["*.tsx"]

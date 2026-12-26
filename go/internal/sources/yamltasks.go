@@ -2,7 +2,6 @@ package sources
 
 import (
 	"cmp"
-	"os"
 	"regexp"
 	"strings"
 
@@ -13,7 +12,7 @@ import (
 
 // yamlRoot is file's top-level mapping node, nil when unreadable.
 func yamlRoot(file string) *yaml.Node {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return nil
 	}
