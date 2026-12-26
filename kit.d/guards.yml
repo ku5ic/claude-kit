@@ -168,7 +168,8 @@ package_lookups:
         .npmrc: '^\s*(@{scope}:)?registry\s*='
         .yarnrc.yml: '^npmRegistryServer\s*:|^\s+["'']?@?{scope}["'']?\s*:'
         bunfig.toml: '^\s*registry\s*=|^\s*["'']?@?{scope}["'']?\s*='
-      value_flags: [--prefix, -C, --dir, --cwd, -w, --workspace, -F, --filter, --tag, --registry, --save-prefix, --omit, --include, --userconfig, --cache]
+      value_flags: [--prefix, -C, --dir, --cwd, -w, --workspace, -F, --filter, --tag, --registry, --save-prefix, --omit, --include, --userconfig, --cache,
+        --scope, --init-author-name, --init-author-url, --init-license, --init-module, --init-type, --init-version]
       registry_flags: [--registry]
     go:
       managers: [go]

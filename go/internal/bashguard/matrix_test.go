@@ -643,6 +643,7 @@ func TestGuardBashParsing(t *testing.T) {
 		// Deletes git and the code host keep nothing to bring back, and the
 		// kit switched off.
 		for _, cmd := range []string{`git update-ref -d refs/heads/x`, `git update-ref --delete refs/heads/x`, `gh repo delete o/r --yes`, `glab repo delete o/r`,
+			`glab project delete o/r`, `glab project delete -y`, `glab project -R o/r delete`, `glab -R o/r project delete`, `sudo glab project delete o/r`,
 			`gh api -X DELETE repos/o/r/git/refs/heads/x`, `gh api --method DELETE repos/o/r`, `gh api -XDELETE repos/o/r`, `gh api --method=DELETE repos/o/r`, `gh pr merge 1 --admin`,
 			`claude plugin uninstall kit`, `claude plugin uninstall kit@ku5ic`, `claude plugin disable kit`, `claude plugin marketplace remove ku5ic`,
 			`claude plugin disable kit --scope user`, `claude plugin uninstall kit -s project`, `claude plugin remove --keep-data kit`, `claude plugin disable --all`, `claude plugin disable -a`,
@@ -655,7 +656,7 @@ func TestGuardBashParsing(t *testing.T) {
 			`git update-ref refs/heads/x 0000000000000000000000000000000000000000`, `git update-ref -m d refs/heads/x 0000000000000000000000000000000000000000`} {
 			probe("ask", cmd)
 		}
-		for _, cmd := range []string{`git update-ref refs/heads/x HEAD`, `gh api repos/o/r`, `gh api -X GET repos/o/r`, `gh pr merge 1 --squash`,
+		for _, cmd := range []string{`glab project list`, `glab project view o/delete`, `glab project clone o/r`, `git update-ref refs/heads/x HEAD`, `gh api repos/o/r`, `gh api -X GET repos/o/r`, `gh pr merge 1 --squash`,
 			`claude plugin list`, `claude plugin uninstall other`, `claude plugin marketplace remove other`,
 			`gh api -iX GET repos/o/r`, `gh pr merge 1 --admin=false`, `claude plugins list`, `gh api -H X-Method:DELETE repos/o/r`, `git update-ref -m d refs/heads/x HEAD`,
 			`git update-ref refs/heads/x HEAD 0000000000000000000000000000000000000000`, `gh api -i -XGET repos/o/r`, `claude --model plugin plugin list`} {

@@ -19,6 +19,9 @@ func (c *command) hostIrreversible() error {
 	// Cobra reads flags before and between subcommands (gh -R o/r pr
 	// merge), so the subcommands match in order with any words between.
 	_, repoDelete := inOrder(words, "repo", "delete")
+	if c.name == "glab" && !repoDelete { // project is its other name for repo
+		_, repoDelete = inOrder(words, "project", "delete")
+	}
 	_, prMerge := inOrder(words, "pr", "merge")
 	switch {
 	case repoDelete:

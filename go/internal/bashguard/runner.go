@@ -12,31 +12,72 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/pkgcheck"
 )
 
-// runner is a command that fetches a package and runs it: its name, the
-// verb words after it ("" for none), the manager whose registry has the
-// package, whether it runs a local install first, the flags that name the
-// package apart from the command, and the flags that add a package beside
-// the command's own.
+// runner is a command that fetches a package and runs it.
 type runner struct {
-	name, verb, manager string
-	local               bool
-	packageFlags        []string
-	withFlags           []string
-	runsLocal           bool // its operand is the project's own command, not a package
+	name, verb   string              // verb is the words after name, "" for none
+	manager      string              // whose registry has the package
+	local        bool                // it runs a local install first
+	packageFlags []string            // flags that name the package apart from the command
+	withFlags    []string            // flags that add a package beside the command's own
+	runsLocal    bool                // its operand is the project's own command, not a package
+	starter      func(string) string // the package its operand stands for, nil for the operand itself
 }
 
+var npmPackageFlags = []string{"-p", "--package"}
+
 var runners = []runner{
-	{"npx", "", "npm", true, []string{"-p", "--package"}, nil, false},
-	{"npm", "exec", "npm", true, []string{"-p", "--package"}, nil, false},
-	{"npm", "x", "npm", true, []string{"-p", "--package"}, nil, false},
-	{"bunx", "", "bun", true, []string{"-p", "--package"}, nil, false},
-	{"bun", "x", "bun", true, []string{"-p", "--package"}, nil, false},
-	{"pnpm", "dlx", "pnpm", false, []string{"--package"}, nil, false},
-	{"yarn", "dlx", "yarn", false, []string{"-p", "--package"}, nil, false},
-	{"uvx", "", "uv", false, []string{"--from"}, []string{"-w", "--with"}, false},
-	{"uv", "tool run", "uv", false, []string{"--from"}, []string{"-w", "--with"}, false},
-	{"uv", "run", "uv", false, nil, []string{"-w", "--with"}, true},
-	{"pipx", "run", "pip", false, []string{"--spec"}, nil, false},
+	{name: "npx", manager: "npm", local: true, packageFlags: npmPackageFlags},
+	{name: "npm", verb: "exec", manager: "npm", local: true, packageFlags: npmPackageFlags},
+	{name: "npm", verb: "x", manager: "npm", local: true, packageFlags: npmPackageFlags},
+	{name: "npm", verb: "init", manager: "npm", local: true, starter: prefixed},
+	{name: "npm", verb: "create", manager: "npm", local: true, starter: prefixed},
+	{name: "npm", verb: "innit", manager: "npm", local: true, starter: prefixed},
+	{name: "bunx", manager: "bun", local: true, packageFlags: npmPackageFlags},
+	{name: "bun", verb: "x", manager: "bun", local: true, packageFlags: npmPackageFlags},
+	{name: "bun", verb: "create", manager: "bun", local: true, starter: prefixed},
+	{name: "bun", verb: "c", manager: "bun", local: true, starter: prefixed},
+	{name: "pnpx", manager: "pnpm", packageFlags: []string{"--package"}},
+	{name: "pnx", manager: "pnpm", packageFlags: []string{"--package"}},
+	{name: "pnpm", verb: "dlx", manager: "pnpm", packageFlags: []string{"--package"}},
+	{name: "pn", verb: "dlx", manager: "pnpm", packageFlags: []string{"--package"}},
+	{name: "pnpm", verb: "create", manager: "pnpm", starter: prefixedOnce},
+	{name: "pn", verb: "create", manager: "pnpm", starter: prefixedOnce},
+	{name: "yarn", verb: "dlx", manager: "yarn", packageFlags: npmPackageFlags},
+	{name: "yarn", verb: "create", manager: "yarn", packageFlags: npmPackageFlags, starter: prefixedOnce},
+	{name: "uvx", manager: "uv", packageFlags: []string{"--from"}, withFlags: []string{"-w", "--with"}},
+	{name: "uv", verb: "tool run", manager: "uv", packageFlags: []string{"--from"}, withFlags: []string{"-w", "--with"}},
+	{name: "uv", verb: "run", manager: "uv", withFlags: []string{"-w", "--with"}, runsLocal: true},
+	{name: "pipx", verb: "run", manager: "pip", packageFlags: []string{"--spec"}},
+}
+
+var (
+	// scopeAlone is a scope with no package, and its version.
+	scopeAlone = regexp.MustCompile(`^(@[^/@]+)(@.*)?$`)
+	// starterStem is what goes before a package's own name, and hasCreate a
+	// name that starts with create.
+	starterStem = regexp.MustCompile(`^(@[^/]+/)?`)
+	hasCreate   = regexp.MustCompile(`^(@[^/]+/)?create(-|@|$)`)
+)
+
+// prefixed is the package npm init name runs: create-<name>, or
+// @scope/create for a scope alone. A path, a URL, or a repository stays as
+// it's written.
+func prefixed(name string) string {
+	switch {
+	case strings.Contains(name, ":") || strings.Contains(name, "/") && !strings.HasPrefix(name, "@"):
+		return name
+	case scopeAlone.MatchString(name):
+		return scopeAlone.ReplaceAllString(name, "$1/create$2")
+	}
+	return starterStem.ReplaceAllString(name, "${1}create-")
+}
+
+// prefixedOnce is prefixed for pnpm and yarn, which add no second create-.
+func prefixedOnce(name string) string {
+	if hasCreate.MatchString(name) {
+		return name
+	}
+	return prefixed(name)
 }
 
 // fetchesPackage asks before a runner fetches a package the project doesn't
@@ -144,6 +185,9 @@ func (r runner) pkgs(rest, valueFlags []string) []string {
 			continue
 		}
 		if len(got.named) == 0 && !r.runsLocal {
+			if r.starter != nil {
+				w = r.starter(w)
+			}
 			got.named = append(got.named, w)
 		}
 		break

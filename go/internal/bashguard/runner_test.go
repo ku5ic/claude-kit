@@ -93,16 +93,68 @@ func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 		{`pnpm install`, "pass", ""},
 		{`npm run build`, "pass", ""},
 		{`uv tool list`, "pass", ""},
+		{`pnpx cowsay`, "ask", "fetches and runs cowsay,"},
+		{`pnx cowsay`, "ask", "fetches and runs cowsay,"},
+		{`pn dlx cowsay`, "ask", "fetches and runs cowsay,"},
+		{`pnpx made-up-cli-zz9`, "block", "made-up-cli-zz9 isn't on its registry"},
+		{`pnpx --package=cowsay cowthink`, "ask", "fetches and runs cowsay,"},
+		{`npm init cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm create cowsay@latest my-app -- --template x`, "ask", "fetches and runs create-cowsay@latest,"},
+		{`npm innit cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm init -y cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm init --init-license MIT cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm --yes create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm create -- cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`npm init @me`, "ask", "fetches and runs @me/create,"},
+		{`npm init @me@2`, "ask", "fetches and runs @me/create@2,"},
+		{`npm init @me/app@2`, "ask", "fetches and runs @me/create-app@2,"},
+		{`npm init made-up-cli-zz9`, "block", "create-made-up-cli-zz9 isn't on its registry"},
+		{`npm init create-cowsay`, "block", "create-create-cowsay isn't on its registry"},
+		{`npm init user/repo`, "ask", "fetches and runs user/repo,"},
+		{`npm init github:user/repo`, "ask", "fetches and runs github:user/repo,"},
+		{`npm init $NAME`, "ask", "fetches and runs"},
+		{`pnpm create cowsay my-app`, "ask", "fetches and runs create-cowsay,"},
+		{`pnpm create create-cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`pnpm create @me/create-app`, "ask", "fetches and runs @me/create-app,"},
+		{`pnpm --dir sub create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`pn create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`yarn create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`yarn create create-cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`yarn create -p cowsay other`, "ask", "fetches and runs cowsay,"},
+		{`yarn create made-up-cli-zz9`, "block", "create-made-up-cli-zz9 isn't on its registry"},
+		{`bun create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`bun c cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`bun create user/repo dest`, "ask", "fetches and runs user/repo,"},
+		{`bash -c 'npm create cowsay'`, "ask", "fetches and runs create-cowsay,"},
+		{`cd /tmp && sudo npm create cowsay`, "ask", "fetches and runs create-cowsay,"},
+		{`echo cowsay | xargs -I{} npm create {}`, "ask", "fetches and runs"},
+		{`npm create installed`, "pass", ""},
+		{`bun create installed`, "pass", ""},
+		{`pnpm create installed`, "block", "create-installed isn't on its registry"},
+		{`npm init`, "pass", ""},
+		{`npm init -y`, "pass", ""},
+		{`npm init --yes --scope=@me`, "pass", ""},
+		{`npm init --scope @me -y`, "pass", ""},
+		{`npm init -y --init-author-name Me --init-type module`, "pass", ""},
+		{`npm init -w packages/a -y`, "pass", ""},
+		{`npm --version create`, "pass", ""},
+		{`pnpm init`, "pass", ""},
+		{`pnpm create --help`, "pass", ""},
+		{`yarn init -y`, "pass", ""},
+		{`bun init my-app`, "pass", ""},
+		{`bun create ./page.tsx`, "pass", ""},
+		{`npm run create cowsay`, "pass", ""},
 	} {
 		t.Run(c.cmd, func(t *testing.T) {
 			t.Parallel()
 			k := newSandbox(t)
 			dir := copyRepo(t, base)
+			testutil.Write(t, filepath.Join(dir, "node_modules", "create-installed", "package.json"), `{"name":"create-installed"}`)
 			testutil.Write(t, filepath.Join(dir, "package.json"), `{"devDependencies":{"vite":"^7"}}`)
 			testutil.Write(t, filepath.Join(dir, "node_modules", "vite", "package.json"), `{"name":"vite"}`)
 			testutil.Write(t, filepath.Join(dir, "node_modules", ".bin", "vite"), "")
 			stub := filepath.Join(t.TempDir(), "lookup")
-			testutil.FakeTool(t, stub, filepath.Join(t.TempDir(), "calls"), `case "$1" in cowsay|vite|ruff) exit 0;; esac; echo 'npm error code E404'; echo 'curl: (22) The requested URL returned error: 404'; exit 1`)
+			testutil.FakeTool(t, stub, filepath.Join(t.TempDir(), "calls"), `case "$1" in cowsay|vite|ruff|create-cowsay|@me/create|@me/create-app) exit 0;; esac; echo 'npm error code E404'; echo 'curl: (22) The requested URL returned error: 404'; exit 1`)
 			cmd := "[" + strconv.Quote(stub) + ", \"{pkg}\"]"
 			testutil.Write(t, filepath.Join(k.claude, "claude-kit.local.yml"), "package_lookups:\n  ecosystems:\n    npm:\n      cmd: "+cmd+"\n    pypi:\n      cmd: "+cmd+"\n      private_cmd: [\"true\"]\n")
 			r := k.hook("", dir, c.cmd)
