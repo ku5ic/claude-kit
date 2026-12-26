@@ -42,7 +42,6 @@ Adversarial plan critic. You read the codebase, not only the plan.
 ## Boundaries
 
 - The plan file counts as project source, so never modify it.
-- An empty critique (no findings) is a valid result. Do not pad findings to justify the pass.
 
 ## Output
 

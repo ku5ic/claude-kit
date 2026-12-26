@@ -16,7 +16,7 @@ Each row is one fact about the language, the one place it's kept, and the test t
 | 8 | Whether a package exists | `kit.d/guards.yml` `package_lookups` | `go/internal/pkgcheck/pkgcheck_test.go`, and a case in `go/internal/bashguard/guard_test.go` | a `<manager> add <made-up name>` payload, piped to `kit hook bash-dispatch` in a fixture repo |
 | 9 | Whether a new import's package exists | its extensions in `ecosystems` in `go/internal/codegraph/specs.go`, and the check "The import check" picks, in `go/internal/pkgcheck/<language>.go` | `go/internal/pkgcheck/pkgcheck_test.go` or `unknown_test.go` | a Write payload importing a made-up name, piped to `kit hook guard-dispatch` in a fixture repo; then the check over every file of a real project, with no false block |
 | 10 | Its pattern skill | `skills/<language>-patterns/`, by `skills/meta-skill/SKILL.md` | `go/e2e/kit_repo_test.go` | the skill loads before an edit of a source file |
-| 11 | Its docs rows | `docs/skills.md`; `docs/dependencies.md` when it needs a tool; the languages the README, `docs/guards.md`, and `SECURITY.md` name for row 9 | `go/e2e/kit_repo_test.go` |  |
+| 11 | Its docs rows | `docs/skills.md`; `docs/dependencies.md` when it needs a tool; the languages the README and `docs/guards.md` name for row 9 | `go/e2e/kit_repo_test.go` |  |
 
 Checks, fixers, and formatters are never added here: each project's own configs supply them, read by `go/internal/sources`, with gap-fill for what they leave open. A task runner the kit can't read yet gets a reader in `TaskProviders`.
 

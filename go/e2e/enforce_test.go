@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/enforce"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/gapfill"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
@@ -55,6 +57,19 @@ func TestGates(t *testing.T) {
 		r := k.Run("", "gates", "reset", "--restore")
 		r.Want(t, 0)
 		r.Has(t, "no gate was seen changing files")
+	})
+	t.Run("a mark that outlived its restore point resets, and says what stays changed", func(t *testing.T) {
+		t.Parallel()
+		k := New(t)
+		k.Dir = k.Repo(filepath.Join(t.TempDir(), "repo"))
+		mark := enforce.Mark{Label: "lint", Paths: []string{"a.ts"}, Ref: "refs/kit/gates/1"}
+		cacheDir := filepath.Join(k.Claude, "cache")
+		if err := enforce.AddMark(cacheDir, fsx.PhysicalPath(k.Dir), enforce.Gate{Dir: k.Dir, Body: "lint"}, mark); err != nil {
+			t.Fatal(err)
+		}
+		r := k.Run("", "gates", "reset", "--restore")
+		r.Want(t, 0)
+		r.Has(t, "lint: its restore point is gone, so what it changed stays: a.ts", "1 gate(s) will run again")
 	})
 }
 

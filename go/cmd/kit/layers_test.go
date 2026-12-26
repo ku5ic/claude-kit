@@ -17,6 +17,7 @@ var layers = map[string]int{
 	"internal/proc":            0,
 	"internal/md":              0,
 	"internal/layout":          0,
+	"internal/lazyre":          0,
 	"internal/cache":           0,
 	"internal/adr":             1,
 	"internal/config":          1,

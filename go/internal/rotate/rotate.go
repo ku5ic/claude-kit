@@ -32,9 +32,8 @@ func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.
 	r := newRotator(paths, dryRun, stdout, stderr)
 	r.pruneScratch(paths.ScratchHome(), n)
 	for _, d := range cache.Dirs {
-		if dir := filepath.Join(paths.CacheDir(), d.Name); fsx.IsDir(dir) {
-			files, _, _ := r.prune(dir, d.Days)
-			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, len(files), d.What, d.Days, dir)
+		if dir := filepath.Join(paths.CacheDir(), d.Name); d.Days != cache.Forever && fsx.IsDir(dir) {
+			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, r.pruneState(dir, d.Days), d.What, d.Days, dir)
 		}
 	}
 	r.registry(context.Background(), paths.ScratchRegistry(), home, n)
@@ -49,6 +48,14 @@ func newRotator(paths config.Paths, dryRun bool, stdout, stderr io.Writer) *rota
 	return r
 }
 
+// pruneState deletes what's expired in dir, a state dir, records it in the
+// rotate log, and returns how much went.
+func (r *rotator) pruneState(dir string, days int) int {
+	expired := slices.DeleteFunc(cache.Expired(dir, days, r.now), func(path string) bool { return !r.dryRun && os.RemoveAll(path) != nil })
+	r.record(expired)
+	return len(expired)
+}
+
 // pruneScratch prunes the files in scratch, the scratch home or a project
 // scratch dir, older than n days, and the folders that leaves empty.
 func (r *rotator) pruneScratch(scratch string, n int) {
@@ -58,6 +65,9 @@ func (r *rotator) pruneScratch(scratch string, n int) {
 		fmt.Fprintf(r.stdout, "scratch-rotate: %s %d artifact(s) older than %dd from %s\n", r.pruned, len(files), n, scratch)
 	}
 }
+
+// logLines caps the rotate log. It's no JSONL log, which log_max_lines caps.
+const logLines = 10_000
 
 func rotateLog(paths config.Paths) string { return filepath.Join(paths.LogDir(), "scratch-rotate.log") }
 
@@ -309,7 +319,7 @@ func (r *rotator) record(paths []string) {
 	for _, p := range paths {
 		lines.WriteString(prefix + p + "\n")
 	}
-	_ = fsx.Append(r.log, []byte(lines.String()))
+	_ = kitlog.Append(r.log, []byte(lines.String()), logLines)
 }
 
 // isCheckout reports whether dir is a git checkout: a repo or a worktree.

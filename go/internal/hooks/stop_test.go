@@ -605,11 +605,21 @@ func TestStopReadsTheTranscriptOnce(t *testing.T) {
 
 func TestStopChecks(t *testing.T) {
 	t.Parallel()
-	t.Run("missing transcript runs nothing", func(t *testing.T) {
+	t.Run("a missing transcript runs nothing, and leaves the change for the next stop", func(t *testing.T) {
 		t.Parallel()
 		e := stopSetup(t)
-		e.stop(false).Want(t, 0)
+		e.start()
+		testutil.Write(t, e.path("a.ts"), "changed\n")
+		r := e.stop(false)
+		r.Want(t, 0)
+		r.Empty(t)
 		e.noCalls()
+		e.turn("Edit")
+		e.bash("toolu_b", e.repo, nil)
+		e.stop(false).Want(t, 0)
+		if got, want := e.checked(), e.repo+"|--check a.ts"; got != want {
+			t.Errorf("checked %q, want %q", got, want)
+		}
 	})
 	t.Run("stop_hook_active lets the stop through even when checks would fail", func(t *testing.T) {
 		t.Parallel()
@@ -895,8 +905,11 @@ func TestStopChecks(t *testing.T) {
 		e := stopSetup(t)
 		e.repo = filepath.Join(e.tmp, "plain")
 		testutil.Write(t, e.path("a.ts"), "x\n")
-		e.turn("Edit", e.path("a.ts"))
-		e.stop(false).Want(t, 0)
+		// A done plan with no review holds a stop inside a worktree.
+		e.turn("Edit", e.path("a.ts"), e.plan("## Steps\n\n- [x] 1. a\n"))
+		r := e.stop(false)
+		r.Want(t, 0)
+		r.Empty(t)
 		e.noCalls()
 	})
 }
@@ -976,6 +989,30 @@ func TestReviewReport(t *testing.T) {
 		e.turn("Write", report(e))
 		stop(e, false).Want(t, 0)
 		ask(e, "AskUserQuestion").Allowed(t)
+	})
+	// The walk can't see a report Bash wrote, so the file's own time counts.
+	dated := func(t *testing.T) *stopEnv {
+		e := stopSetup(t)
+		e.review()
+		e.line(map[string]any{"type": "attachment", "timestamp": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), "attachment": map[string]any{"type": "queued_command",
+			"prompt": "<task-notification>\n<tool-use-id>toolu_r1</tool-use-id>\n<status>completed</status>\n</task-notification>"}})
+		return e
+	}
+	t.Run("a report Bash wrote after the review lets both through", func(t *testing.T) {
+		t.Parallel()
+		e := dated(t)
+		testutil.Write(t, report(e), "# Review\n")
+		ask(e, "AskUserQuestion").Allowed(t)
+		stop(e, false).Want(t, 0)
+	})
+	t.Run("an older review report, another kind, or a report's raw file doesn't count", func(t *testing.T) {
+		t.Parallel()
+		e := dated(t)
+		testutil.Write(t, report(e), "# Review\n")
+		testutil.Age(t, time.Hour, report(e))
+		testutil.Write(t, e.path(".claude/scratch/debt-branch.md"), "# Debt\n")
+		testutil.Write(t, e.path(".claude/scratch/review-branch/review-raw.md"), "raw\n")
+		stop(e, false).Want(t, 2)
 	})
 	t.Run("a report Write sent beside the AskUserQuestion, its result not in yet, lets it through", func(t *testing.T) {
 		t.Parallel()

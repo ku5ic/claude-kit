@@ -206,17 +206,46 @@ func TestSearchFindsSensitiveReadsWhatTheGlobPicks(t *testing.T) {
 }
 
 // A ~/ entry folds case only where the home filesystem does, as on macOS.
-// Not parallel: it sets foldHome, which the parallel tests read.
+// Not parallel: it sets foldsCase, which the parallel tests read.
 func TestIsSensitiveFoldsHomeOnlyWhereTheFilesystemDoes(t *testing.T) {
 	cfg := &config.Config{SensitivePaths: []string{"~/.ssh/", "~/.netrc"}}
-	saved := foldHome
-	t.Cleanup(func() { foldHome = saved })
+	saved := foldsCase
+	t.Cleanup(func() { foldsCase = saved })
 	for _, fold := range []bool{true, false} {
-		foldHome = fold
+		foldsCase = fold
 		for _, path := range []string{"/h/.SSH/config", "~/.NETRC", "/H/.ssh/id_rsa"} {
 			if got := IsSensitive(cfg, "/h", path); got != fold {
-				t.Errorf("foldHome %v: IsSensitive(%q) = %v", fold, path, got)
+				t.Errorf("foldsCase %v: IsSensitive(%q) = %v", fold, path, got)
 			}
+		}
+	}
+}
+
+// So do the paths a write is checked against. A scratch settings.json stays a
+// fixture whatever the case of the folders above it.
+func TestProtectedPathsFoldCaseOnlyWhereTheFilesystemDoes(t *testing.T) {
+	cfg := &config.Config{RCFiles: []string{"~/.zshrc"}, LockfileGlobs: []string{"Gemfile.lock", "packages*.lock.json"}}
+	paths := config.Paths{ClaudeDir: "/H/.claude", Overlay: "/H/.claude/claude-kit.local.yml", Root: "/H/.claude/plugins/kit"}
+	saved := foldsCase
+	t.Cleanup(func() { foldsCase = saved })
+	for _, fold := range []bool{true, false} {
+		foldsCase = fold
+		for name, got := range map[string]bool{
+			"~/.ZSHRC":                       IsRCFile(cfg, "/H", "~/.ZSHRC"),
+			"/h/.zshrc":                      IsRCFile(cfg, "/H", "/h/.zshrc"),
+			"GEMFILE.LOCK":                   IsGuardedLockfile(cfg, "/p/GEMFILE.LOCK"),
+			"Packages.Api.Lock.json":         IsGuardedLockfile(cfg, "/p/Packages.Api.Lock.json"),
+			"~/.claude/Settings.json":        KitSwitch(paths, "/p", "/H/.claude/Settings.json") != "",
+			"a project's .Claude/settings":   KitSwitch(paths, "/p", "/p/.Claude/settings.local.json") != "",
+			"~/.claude/CLAUDE-KIT.local.yml": KitSwitch(paths, "/p", "/H/.claude/CLAUDE-KIT.local.yml") != "",
+			"~/.claude/plugins/KIT/kit.yml":  KitSwitch(paths, "/p", "/H/.claude/plugins/KIT/kit.yml") != "",
+		} {
+			if got != fold {
+				t.Errorf("foldsCase %v: %s is protected: %v", fold, name, got)
+			}
+		}
+		if what := KitSwitch(paths, "/P", "/P/.claude/scratch/x/.claude/settings.json"); what != "" {
+			t.Errorf("foldsCase %v: a scratch settings.json is %s", fold, what)
 		}
 	}
 }

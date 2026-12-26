@@ -13,7 +13,7 @@ Find the tests that cost code and catch nothing: ones that can't fail, ones boun
 
 ## Run
 
-Resolve the target, then work this file's procedure on the resolved target per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section.
 
 The target, first match wins:
 
@@ -56,9 +56,8 @@ The target, first match wins:
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir tests <target-slug>` prints.
+Write to the path `kit scratch-dir tests <target-slug>` prints.
 
 ## Rules
 
-- Change no test. The report is the only output.
 - A test that passes on the base's code is confirmed as catching nothing only after its runtime check ran.

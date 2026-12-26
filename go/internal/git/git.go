@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"io"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,8 +16,8 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
-// Timeout bounds every git call: a lock or a hung remote must not hang a
-// hook. A hook's own deadline, SetDeadline, cuts it shorter.
+// Timeout bounds every git call but ReadOnlyFor's: a lock or a hung remote
+// must not hang a hook. A hook's own deadline, SetDeadline, cuts it shorter.
 const Timeout = 30 * time.Second
 
 // Command is git with args, run in dir ("" is the working directory).
@@ -26,12 +27,15 @@ const Timeout = 30 * time.Second
 // off: a repo's own config can set it to a program, which git would run. It
 // also names the program that fetches what a partial clone lacks, so a
 // missing object fails the call.
-func Command(dir string, args ...string) *proc.Cmd {
+func Command(dir string, args ...string) *proc.Cmd { return command(Timeout, dir, args) }
+
+// command is Command, killed after limit.
+func command(limit time.Duration, dir string, args []string) *proc.Cmd {
 	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	if dir != "" {
 		args = append([]string{"-C", dir}, args...)
 	}
-	cmd := proc.Command(budget(), "git", args...)
+	cmd := proc.Command(budget(limit), "git", args...)
 	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", NoLazyFetch)
 	return cmd
 }
@@ -66,15 +70,18 @@ func lines(out string) []string {
 }
 
 // Paths is git's NUL-separated stdout (a -z listing), empty ones dropped.
-func Paths(dir string, args ...string) ([]string, error) {
-	out, err := Output(dir, args...)
-	var paths []string
-	for path := range strings.SplitSeq(out, "\x00") {
+func Paths(dir string, args ...string) ([]string, error) { return paths(Command(dir, args...)) }
+
+// paths is cmd's NUL-separated stdout, empty ones dropped.
+func paths(cmd *proc.Cmd) ([]string, error) {
+	out, err := cmd.Output()
+	var split []string
+	for path := range strings.SplitSeq(string(out), "\x00") {
 		if path != "" {
-			paths = append(paths, path)
+			split = append(split, path)
 		}
 	}
-	return paths, err
+	return split, err
 }
 
 // Files is dir's tracked and untracked-but-not-ignored files matching
@@ -176,15 +183,19 @@ func readBatched(r *bufio.Reader, spec string, blobs map[string]string) bool {
 var toplevels sync.Map // dir -> its work tree's root, "" outside one
 
 // Toplevel is the root of the git work tree holding dir, "" outside one;
-// git resolves symlinks, so it's the physical path. Asked once per dir per
-// process: a hook asks it from several places.
+// git resolves symlinks, so it's the physical path. git itself is asked only
+// where walkTop isn't sure. Found once per dir per process: a hook asks it
+// from several places.
 func Toplevel(dir string) string {
 	if top, ok := toplevels.Load(dir); ok {
 		return top.(string)
 	}
-	top, err := Line(dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		top = ""
+	top, sure := walkTop(dir)
+	if !sure {
+		var err error
+		if top, err = Line(dir, "rev-parse", "--show-toplevel"); err != nil {
+			top = ""
+		}
 	}
 	toplevels.Store(dir, top)
 	return top
@@ -246,7 +257,11 @@ func Status(dir string, allUntracked bool) ([]Change, error) {
 }
 
 // GitDir is the absolute git dir of the repo holding dir, as git finds it.
+// Like Toplevel, it asks git only where walkTop isn't sure.
 func GitDir(dir string) (string, error) {
+	if top, sure := walkTop(dir); sure && top != "" {
+		return filepath.Join(top, ".git"), nil
+	}
 	return Line(dir, "rev-parse", "--absolute-git-dir")
 }
 
@@ -373,17 +388,17 @@ func ForkPoint(dir string) (string, bool) {
 // process runs one hook, which sets it once, before any git call.
 var deadline time.Time
 
-// SetDeadline makes every later git call end by t, sooner than Timeout when
+// SetDeadline makes every later git call end by t, sooner than its limit when
 // t comes first: Claude Code kills a hook at its timeout without a word.
 func SetDeadline(t time.Time) { deadline = t }
 
 // Deadline is the time SetDeadline set; zero is none.
 func Deadline() time.Time { return deadline }
 
-// budget is how long the next git call may take.
-func budget() time.Duration {
+// budget is limit, cut to what's left before the deadline.
+func budget(limit time.Duration) time.Duration {
 	if deadline.IsZero() {
-		return Timeout
+		return limit
 	}
-	return min(Timeout, time.Until(deadline))
+	return min(limit, time.Until(deadline))
 }

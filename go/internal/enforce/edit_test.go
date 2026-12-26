@@ -14,7 +14,8 @@ import (
 func (e *env) edit(file string) Plan {
 	e.t.Helper()
 	e.plan()
-	return Edit(e.cfg, Options{Root: e.root, CacheDir: e.cache}, filepath.Join(e.root, file))
+	path := filepath.Join(e.root, file)
+	return NewFixers(e.cfg, Options{Root: e.root, CacheDir: e.cache}, path).Plan(path)
 }
 
 var fixerProposal = testutil.FixerProposal

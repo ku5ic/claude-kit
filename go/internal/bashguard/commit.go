@@ -30,10 +30,12 @@ var (
 	commitLine = regexp.MustCompile(`\bgit(?:[ \t]|\\\n)+(?:[^[:space:];&|]+(?:[ \t]|\\\n)+)*commit(?:[^-[:alnum:]_.]|$)`)
 )
 
-// CheckCommit is guard-commit: it inspects git commit commands for a staged
-// secret (gitleaks), an unchunked wall of text in the body (skills/kit-rules/reference/output.md
-// section 1), and AI tells in the message (kit.d/slop.yml slop). AI attribution is
-// guard-attribution's.
+// CheckCommit is guard-commit. It blocks a git commit with a staged secret
+// (gitleaks), an unchunked wall of text in the body
+// (skills/kit-rules/reference/output.md section 1), or a message that holds
+// AI tells (kit.d/slop.yml slop), can't be read, or fails the project's
+// commit-msg checks. Then it asks when no prompt asked for the commit. AI
+// attribution is guard-attribution's.
 func CheckCommit(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err

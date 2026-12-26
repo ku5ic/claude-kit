@@ -1,6 +1,7 @@
 package run
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -47,12 +48,19 @@ func PruneRestorePoints(root string, now time.Time) {
 	}
 }
 
+// ErrNoRestorePoint is Restore's error for a mark whose restore point is
+// gone: a mark lives until it's reset, and a restore point keepDays.
+var ErrNoRestorePoint = errors.New("its restore point is gone")
+
 // Restore puts m's paths back in root's work tree as its restore point
 // holds them, the index untouched; a path it doesn't hold (a file the gate
 // created) is left. It returns the paths it restored. Git LFS may download one
 // here with a program the repo names, since a restore point exists only once
 // a check of the repo's own ran.
 func Restore(root string, m enforce.Mark) ([]string, error) {
+	if m.Ref == "" || !git.Verify(root, m.Ref) {
+		return nil, ErrNoRestorePoint
+	}
 	held, err := git.Paths(root, append([]string{"--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", m.Ref, "--"}, m.Paths...)...)
 	if err != nil || len(held) == 0 {
 		return nil, err

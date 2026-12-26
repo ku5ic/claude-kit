@@ -146,6 +146,6 @@ func render(items []evidenceItem, text string) string {
 			b.WriteString(it.text + "\n\n")
 		}
 	}
-	b.WriteString("## Text to verify\n\n" + clip(text, textCap) + "\n")
+	b.WriteString("## Text to verify\n\n" + text + "\n")
 	return b.String()
 }

@@ -6,7 +6,7 @@ user-invocable: false
 
 # Markdown report format
 
-Consistent format for findings reports: audits, reviews, dependency runs, and any other structured list of problems found. A skill that defines its own report template (`investigate`, the `code-*` skills) owns its sections; Readability and the file-naming, path-printing, and ASCII rules below apply to those too.
+Consistent format for findings reports: audits, reviews, dependency runs, and any other structured list of problems found. A skill that defines its own report template (`investigate`, the `code-*` skills) owns its sections, and Readability below applies to those too.
 
 ## Required sections
 
@@ -74,14 +74,31 @@ The reader skims and may stop after the TL;DR. This section holds for every repo
 - Where a report goes: `skills/kit-rules/reference/output.md` section 3.
 - Does not govern `write-*` or `pr-*` output (commit messages, release notes, stakeholder summaries, PR descriptions, review comments); those have their own formats per `skills/kit-rules/reference/output.md`.
 
+## Run
+
+An `audit-*` skill whose own Run section points here runs in this order, in the main session. An agent given one part skips this section, and `/audit-all` has its own order.
+
+1. Resolve the target: the arguments, or what the skill's Run section names. When the skill requires a target and has none, ask for one, because an auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes.
+2. Work the skill's procedure on the target per `skills/kit-rules/reference/subagents.md` section 4.
+3. Write the report in this format, to the path the skill names.
+4. Follow Runtime checks below, then reply per `skills/kit-rules/reference/output.md` section 3.
+
+## Earlier report
+
+Before an `audit-*` run reads its target, split or not, it reads the newest earlier report of the same kind and target in `kit scratch-dir`, and the `rejected.md` in that report's raw folder. A finding rejected there already has its answer. `/audit-verify` skips this section.
+
+1. A rejected finding stays out only while git tracks every file its entry names and none of them changed: `git ls-files --error-unmatch -- <files> && git diff --quiet <commit> -- <files>` exits 0. Any other exit means the finding is judged again, because the line that disproved it may be gone.
+2. Each agent gets the findings that stay out, as ones not to raise. An unsplit run leaves them out itself.
+3. Copy each entry that stays out into this run's `rejected.md`, its commit unchanged, because the next run reads only the newest report.
+
 ## Refute
 
 Before it writes the report, a split `audit-*` run sends its failures and warnings to be disproved, because the agent that raised a finding is the last to doubt it. An info finding, an unsplit run, and `/audit-verify` skip this. A run under `/audit-all` counts as split. `/audit-skills` has its own version.
 
-1. Split the merged findings into as few groups as hold 8 at most, those on the same files together, one read-only agent per group (`kit:auditor`, model `sonnet`, effort `medium`). Each gets its findings with their evidence, the target, and the audit's Not a finding section. It gets nothing about how sure anyone was.
-2. Tell it to try to show each finding wrong: read the cited code, its callers, and what would make the case impossible. It answers `stands`, with a lower severity when the finding is true but rated too high, `broken` with the quoted `file:line` that disproves the finding, or `unsettled` with what it couldn't check.
-3. Read the quoted line of each `broken` one yourself. If the line disproves the finding, the finding goes to `rejected.md`. Otherwise it stands, and so does an `unsettled` one. Lower a severity only when the lines it quotes show the harm can't happen today. A finding your own trace disproves later goes there too.
-4. `rejected.md`, in the raw folder, has one entry per finding: its problem, its `file:line`, what disproved it or the user's reason, and the commit it was checked at. The Scope line gives how many were rejected, and links the file. With none rejected, there's no file.
+1. Split the merged findings into as few groups as hold 8 at most, those on the same files together, one read-only agent per group (`kit:auditor`, model `sonnet`, effort `medium`). Each gets its findings with their evidence, the target, and what the audit says not to report: its Not a finding section, `/audit-doc-drift`'s Scope rules, or `/audit-slop`'s step 6. It gets nothing about how sure anyone was.
+2. Tell it to try to show each finding wrong: read the cited code, its callers, and what would make the case impossible. It checks what a kit guard lets through with `kit explain` only, never by running the command, because one such run changed a user's real git email. It answers `stands`, with a lower severity when the finding is true but rated too high, `broken` with the quoted `file:line` that disproves the finding, or `unsettled` with what it couldn't check.
+3. Read the quoted line of each `broken` one yourself. If the line disproves the finding, the finding goes to `rejected.md`. Otherwise it stands, and so does an `unsettled` one. Lower a severity only when the lines it quotes show the harm can't happen today.
+4. `rejected.md`, in the raw folder, also takes a finding your own trace disproves, and one the user turns down. An entry has the finding's problem, its `file:line`, the `file:line` that disproved it or the user's reason, and the commit it was checked at. When a file it names had uncommitted changes, it says `uncommitted` in place of the commit, so the next run judges the finding again. The Scope line gives how many this run rejected and how many it carried over, and links the file. With neither, there's no file.
 
 ## Runtime checks
 
@@ -112,11 +129,3 @@ The TL;DR's first bullet opens with one of:
 - `moderate` (warnings, no failures)
 - `serious` (failures present)
 - `broken` (multiple critical failures, work should pause)
-
-## Anti-patterns
-
-- `failure`: a report body in the reply instead of its file (`skills/kit-rules/reference/output.md` section 3).
-- `failure`: omitting the `## TL;DR` section, or the `## Findings` section when findings exist, in a report this format governs.
-- `warning`: inventing severity levels outside `failure`, `warning`, `info`, e.g. `critical`, `high`, `medium`, `low`, `error`. The rubric has three levels; anything else breaks downstream tooling that parses reports.
-- `warning`: leaving placeholder text in empty sections (e.g. `<none>`, `N/A`) rather than omitting the section.
-- `info`: not sorting findings by severity (failures first, then warnings, then info).

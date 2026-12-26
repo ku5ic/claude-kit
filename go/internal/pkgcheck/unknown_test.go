@@ -286,7 +286,48 @@ esac`)
 	if !NewLookups(c, root, root).Missing("pip", "made-up-pkg") {
 		t.Error("a Pipfile with PyPI alone turned the lookup off")
 	}
-	if !strings.Contains(strings.Join(shipped.PackageLookups.Ecosystems["pypi"].PrivateCmd, " "), "PIP") {
-		t.Error("the pypi lookup never checks the user's own index")
+}
+
+// The shipped private_cmd, run with only the environment and home a case
+// gives it.
+func TestShippedPyPILookupLeavesTheUsersOwnIndexAlone(t *testing.T) {
+	t.Parallel()
+	shipped := testutil.KitConfig(t).PackageLookups.Ecosystems["pypi"].PrivateCmd
+	if len(shipped) == 0 {
+		t.Fatal("kit.yml's pypi lookup has no private_cmd")
+	}
+	for _, tc := range []struct {
+		name, env, file, body string
+		missing               bool
+	}{
+		{name: "no settings", missing: true},
+		{name: "a pip setting that names no index", env: "PIP_NO_CACHE_DIR=1", missing: true},
+		{name: "a pip index in the environment", env: "PIP_EXTRA_INDEX_URL=https://pypi.acme.dev/simple"},
+		{name: "a uv index in the environment", env: "UV_INDEX=https://pypi.acme.dev/simple"},
+		{name: "pip.conf", file: ".config/pip/pip.conf", body: "[global]\nindex-url = https://pypi.acme.dev/simple\n"},
+		{name: "a pip.conf with no index", file: ".config/pip/pip.conf", body: "[global]\ntimeout = 60\n", missing: true},
+		{name: "uv.toml", file: ".config/uv/uv.toml", body: "[[index]]\nurl = \"https://pypi.acme.dev/simple\"\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			if tc.file != "" {
+				testutil.Put(t, home, tc.file, tc.body)
+			}
+			cmd := []string{"env", "-i", "PATH=/usr/bin:/bin", "HOME=" + home}
+			if tc.env != "" {
+				cmd = append(cmd, tc.env)
+			}
+			for _, word := range shipped {
+				// This machine's own /etc settings stay out of it.
+				cmd = append(cmd, strings.ReplaceAll(word, " /etc/", ` "$HOME"/etc/`))
+			}
+			c := config.PackageLookups{Timeout: 5, Ecosystems: map[string]config.PackageLookup{"pypi": {
+				Managers: []string{"pip"}, Name: `^[a-z-]+$`, Cmd: []string{"sh", "-c", "echo 404; exit 1"}, Missing: "404", PrivateCmd: cmd,
+			}}}
+			if got := NewLookups(c, t.TempDir(), t.TempDir()).Missing("pip", "made-up-pkg"); got != tc.missing {
+				t.Errorf("Missing = %v, want %v", got, tc.missing)
+			}
+		})
 	}
 }

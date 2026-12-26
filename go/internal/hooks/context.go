@@ -156,7 +156,7 @@ func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 		fmt.Fprintf(&b, "<scratch>\npath: %s\n", scratch)
 		b.WriteString("Write every file you produce here - reports, previews, logs, downloads, test artifacts, POC scripts.\n" +
 			`This overrides the "Scratchpad directory" line in your system prompt: use this path, never the /private/tmp session scratchpad.` + "\n" +
-			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path with a real timestamp.\n")
+			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path, numbered when one is taken.\n")
 		if cfg != nil && cfg.SizeBudgets.Report > 0 {
 			budget := cfg.SizeBudgets.Report
 			if limit := cfg.ReplyLimits.Allowance(budget); limit > budget {

@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -70,6 +71,33 @@ func TestGuardEdit(t *testing.T) {
 				path = filepath.Join(k.home, rest)
 			}
 			k.run("guard-edit", editPayload("Edit", path, "", "")).Want(t, tc.status)
+		})
+	}
+
+	// macOS opens .GIT as .git; elsewhere it's another folder.
+	for path, macOS := range map[string]string{"/tmp/repo/.GIT/hooks/pre-commit": "deny", "~/.ZSHRC": "deny", "/tmp/p/PNPM-lock.yaml": "deny",
+		"/tmp/p/.GitHub/workflows/x.yml": "ask", "/tmp/p/.github/workflows/X.YML": "ask", "/tmp/p/src/Git/a.go": ""} {
+		t.Run("another letter case: "+path, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			if rest, ok := strings.CutPrefix(path, "~/"); ok {
+				path = filepath.Join(k.home, rest)
+			}
+			want := macOS
+			if runtime.GOOS != "darwin" {
+				want = ""
+			}
+			r := k.run("guard-edit", editPayload("Edit", path, "", ""))
+			got := ""
+			switch {
+			case r.Status == 2:
+				got = "deny"
+			case strings.Contains(r.Output, `"permissionDecision":"ask"`):
+				got = "ask"
+			}
+			if got != want {
+				t.Errorf("got %q want %q:\n%s", got, want, r.Output)
+			}
 		})
 	}
 
@@ -549,11 +577,6 @@ func TestGuardSkills(t *testing.T) {
 		k.t.Helper()
 		return k.run("guard-skills", editPayload("Edit", path, session, ""))
 	}
-	chmod := func(t *testing.T, path string, mode os.FileMode) {
-		if err := os.Chmod(path, mode); err != nil {
-			t.Fatal(err)
-		}
-	}
 
 	t.Run("every skill_file_map entry in the real kit.yml denies until its skill is loaded", func(t *testing.T) {
 		t.Parallel()
@@ -725,15 +748,13 @@ func TestGuardSkills(t *testing.T) {
 			t.Errorf("no marker file at %s: %v", marker, err)
 		}
 	})
-	t.Run("a cached marker allows a second call even when the skills log becomes unreadable", func(t *testing.T) {
+	t.Run("a cached marker allows a second call once the skills log no longer shows the load", func(t *testing.T) {
 		t.Parallel()
 		k := skillsSandbox(t, bashSkillMap, bashSkillLoaded+"\n")
 		guard(k, "/tmp/project/foo.sh", "s1").Allowed(t)
-		log := k.paths.LogFile(kitlog.Skills)
-		chmod(t, log, 0)
-		r := guard(k, "/tmp/project/bar.sh", "s1")
-		chmod(t, log, 0o644)
-		r.Allowed(t)
+		// An unreadable log would allow on its own; an empty one denies.
+		testutil.Write(t, k.paths.LogFile(kitlog.Skills), "")
+		guard(k, "/tmp/project/bar.sh", "s1").Allowed(t)
 	})
 	t.Run("a marker for one session does not satisfy a different session's check", func(t *testing.T) {
 		t.Parallel()

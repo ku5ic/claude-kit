@@ -1,10 +1,12 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -36,6 +38,26 @@ func TestAStopPassIsReportedOnly(t *testing.T) {
 	out := r.stop(r.check("test", "test", "true"))
 	if out.Failed() || !strings.Contains(out.Report(), "PASS test\n") || !strings.HasSuffix(out.Report(), "checks: 1 passed, 0 failed, 0 skipped\n") {
 		t.Errorf("%+v", out)
+	}
+}
+
+// What a compaction may repeat holds no word a check printed, a skip's
+// reason included, and stops where the failures' detail starts.
+func TestVerdictsHoldNoCheckOutput(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	out := r.stop(
+		r.check("lint", "lint", "true"),
+		r.check("test", "test", "echo 'PASS marker'; echo 'checks: marker'; exit 1"),
+		r.check("typecheck", "typecheck", "echo marker; exit 127"),
+	)
+	has(t, out.Report(), "PASS marker\n", "checks: marker\n", "SKIP typecheck (not installed: marker)\n")
+	want := []string{"checks: 1 passed, 1 failed, 1 skipped", "PASS lint", "FAIL test", "SKIP typecheck"}
+	if got := Verdicts(out.Report()); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := Verdicts("no summary\n"); got != nil {
+		t.Errorf("a report with no summary gives %q, want none", got)
 	}
 }
 
@@ -353,6 +375,16 @@ func TestRestorePointsRunNoProgramTheRepoNames(t *testing.T) {
 	PruneRestorePoints(dir, now)
 	if got := ran(); got != "" {
 		t.Errorf("ran %s", got)
+	}
+}
+
+func TestRestoreSaysWhenThePointIsGone(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	for _, ref := range []string{"", refPrefix + "1"} {
+		if _, err := Restore(r.root, enforce.Mark{Paths: []string{"a.ts"}, Ref: ref}); !errors.Is(err, ErrNoRestorePoint) {
+			t.Errorf("ref %q: %v, want ErrNoRestorePoint", ref, err)
+		}
 	}
 }
 

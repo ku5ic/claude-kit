@@ -14,7 +14,7 @@ Review of the infrastructure files a target holds against the kit's own checklis
 
 ## Run
 
-Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section. With no target, take the repo.
 
 ## Prerequisites
 
@@ -62,6 +62,6 @@ A loaded reference's rating for the rule a file breaks wins. Where it rates none
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir infra <target-slug>` prints.
+Write to the path `kit scratch-dir infra <target-slug>` prints.
 
 Arguments: `$ARGUMENTS`

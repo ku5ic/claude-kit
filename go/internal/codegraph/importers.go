@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -77,6 +76,12 @@ type Uses struct {
 // jsDynamic is an import() or require() whose argument isn't a string literal.
 var jsDynamic = regexp.MustCompilePOSIX(`(^|[^A-Za-z0-9_$.])(import|require)[[:space:]]*\([[:space:]]*[^"'[:space:])]`)
 
+// importsByValue is whether line matches jsDynamic, which is slow, so only a
+// line with one of its words is tried.
+func importsByValue(line []byte) bool {
+	return (bytes.Contains(line, []byte("import")) || bytes.Contains(line, []byte("require"))) && jsDynamic.Match(line)
+}
+
 // Importers is who uses file (relative to root), by the resolution Deps
 // uses: each import that names a Go file's package or any other file's
 // module. Also matched, as Deps can't:
@@ -90,13 +95,13 @@ var jsDynamic = regexp.MustCompilePOSIX(`(^|[^A-Za-z0-9_$.])(import|require)[[:s
 // Untracked files that git doesn't ignore count, as they would in a blast
 // radius.
 func Importers(root, file string, skipDirs []string, stderr io.Writer) (Uses, error) {
-	imports, err := scanImports(root, skipDirs, stderr)
-	if err != nil {
-		return Uses{}, err
-	}
 	files, err := git.Files(root)
 	if err != nil {
 		return Uses{}, fmt.Errorf("git ls-files: %w", err)
+	}
+	imports, err := scanImports(root, files, skipDirs, stderr)
+	if err != nil {
+		return Uses{}, err
 	}
 	files = slices.DeleteFunc(files, func(f string) bool { return skipped(f, skipDirs) })
 	tracked := map[string]bool{}
@@ -125,7 +130,9 @@ func Importers(root, file string, skipDirs []string, stderr io.Writer) (Uses, er
 		uses.Importers = append(uses.Importers, samePackage(root, file, files)...)
 	}
 	if ecosystems[path.Ext(file)] == "npm" {
-		uses.Unresolvable = anyLine(root, files, jsDynamic, func(f string) bool { return ecosystems[path.Ext(f)] == "npm" })
+		uses.Unresolvable = slices.ContainsFunc(files, func(f string) bool {
+			return ecosystems[path.Ext(f)] == "npm" && firstLine(filepath.Join(root, f), importsByValue) > 0
+		})
 	}
 	return uses, nil
 }
@@ -226,30 +233,24 @@ func samePackage(root, file string, files []string) []Importer {
 		if f == file || path.Ext(f) != ".go" || dirOf(f) != dirOf(file) {
 			continue
 		}
-		if n := firstLine(filepath.Join(root, f), goPackageClause); n > 0 {
+		if n := firstLine(filepath.Join(root, f), goPackageClause.Match); n > 0 {
 			out = append(out, Importer{f, n, "same-package"})
 		}
 	}
 	return out
 }
 
-// anyLine reports whether a line of any of files that keep holds re.
-func anyLine(root string, files []string, re *regexp.Regexp, keep func(string) bool) bool {
-	return slices.ContainsFunc(files, func(f string) bool {
-		return keep(f) && firstLine(filepath.Join(root, f), re) > 0
-	})
-}
-
-// firstLine is the 1-based number of file's first line matching re, 0 for none.
-func firstLine(file string, re *regexp.Regexp) int {
-	data, err := os.ReadFile(file)
+// firstLine is the 1-based number of file's first line that matches, 0 for
+// none.
+func firstLine(file string, matches func(line []byte) bool) int {
+	data, err := fsx.ReadRegular(file)
 	if err != nil || git.IsBinary(data) {
 		return 0
 	}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for n := 1; sc.Scan(); n++ {
-		if re.MatchString(sc.Text()) {
+		if matches(sc.Bytes()) {
 			return n
 		}
 	}

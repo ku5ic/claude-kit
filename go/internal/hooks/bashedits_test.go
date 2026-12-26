@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -219,6 +220,31 @@ func TestBashEdits(t *testing.T) {
 		testutil.Write(t, filepath.Join(dir, "notes.md"), "Notes.\n"+tell)
 		ran(k, dir, "echo").Want(t, 0)
 	})
+}
+
+// Not parallel: it sets PATH and GIT_TRACE.
+func TestACommandThatChangesManyFilesIsPlannedOnce(t *testing.T) {
+	e := formatSetup(t)
+	testutil.Write(t, filepath.Join(e.repo, "package.json"), `{"lint-staged":{"*.ts":"prettier --write"}}`)
+	testutil.Write(t, filepath.Join(e.repo, ".prettierrc"), "{}\n")
+	entry := sources.Entry{Source: "lint-staged", File: "package.json", Name: "*.ts", Dir: ".", Body: sources.Body{Text: "prettier --write"}, Files: []string{"*.ts"}, PassFiles: true, Stage: "pre-commit"}
+	e.k.classify(e.repo, envelope(t, []map[string]any{verdict(entry, map[string]any{"role": "fixer", "mutates": true})}, nil,
+		[]map[string]any{fixerProposal("prettier --check --write", ".prettierrc", "*.css")}))
+	testutil.Git(t, e.repo, "add", "-A")
+	testutil.GitID(t, e.repo, "commit", "-q", "-m", "init")
+	e.k.run("turn-tree", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "cwd": e.repo}).Want(t, 0)
+	for _, name := range []string{"a.ts", "b.css", "c.ts", "sub/d.ts", "e.go"} {
+		testutil.Write(t, filepath.Join(e.repo, name), "x\n")
+	}
+	trace := filepath.Join(e.tmp, "trace")
+	t.Setenv("GIT_TRACE", trace)
+	e.k.run("bash-edits", map[string]any{"hook_event_name": "PostToolUse", "session_id": "s1", "cwd": e.repo,
+		"tool_name": "Bash", "tool_input": map[string]any{"command": "generate"}}).Want(t, 0)
+	// Each file still gets the fixer that claims it, and no other.
+	e.callsWant("project-prettier --write a.ts\nproject-prettier --check --write --ignore-unknown b.css\nproject-prettier --write c.ts\nproject-prettier --write sub/d.ts")
+	if n := strings.Count(read(t, trace), "built-in: git check-ignore"); n != 1 {
+		t.Errorf("started git check-ignore %d times, want 1", n)
+	}
 }
 
 // Only a write that lands in the repo stops a git move counting as alone: a

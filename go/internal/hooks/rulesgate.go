@@ -16,6 +16,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/project"
+	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
@@ -135,7 +136,7 @@ func denyUnloaded(h *hook.Hook, missing []string, start transcript.AgentStart) {
 	case withoutTools(start, "Read"):
 		do = "call the Skill tool now"
 	}
-	h.Deny("the "+strings.Join(missing, " and ")+" "+noun+" loaded yet\n"+layout.KV("do", do)+"\n"+
+	h.Deny("the "+strings.Join(missing, " and ")+" "+noun+" loaded yet\n"+layout.KV("do", do+". "+stackctx.ReadReferences)+"\n"+
 		layout.KV("then", "retry this call; every tool call stays blocked until you do, so don't stop to ask"), "rules-gate")
 }
 

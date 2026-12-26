@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
@@ -350,6 +351,32 @@ func TestScanCommitsNamesAnUnreadCommitAtStop(t *testing.T) {
 	}
 }
 
+// A read-only command makes no commit, so its scan would only cost a git
+// call. What a background command commits meanwhile waits for the next
+// command that can write, or for Stop.
+func TestScanCommitsSkipsAReadOnlyCommand(t *testing.T) {
+	t.Parallel()
+	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
+	for name, next := range map[string]struct{ event, cmd string }{
+		"then a command that can write": {"PostToolUse", "true"}, "then Stop": {"Stop", ""},
+		// The payload of a Stop holds no command, so nothing marks it.
+		"then Stop, with the command's text": {"Stop", "ls"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			repo, k := landedRepo(t), newSandbox(t)
+			k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+			testutil.Git(t, repo, "add", "config.js")
+			testutil.GitID(t, repo, "commit", "-qm", "leak")
+			testutil.Write(t, cache.ReadOnlyBash(k.paths().CacheDir(), "s1", "ls"), "")
+			k.event = "PostToolUse"
+			k.run(scan, "s1", repo, "ls").Want(t, 0)
+			k.event = next.event
+			k.run(scan, "s1", repo, next.cmd).Want(t, 2)
+		})
+	}
+}
+
 // Without gitleaks there's nothing to scan with, and without a mark there's
 // nothing to say which commits are new.
 func TestScanCommitsStaysSilent(t *testing.T) {
@@ -365,7 +392,11 @@ func TestScanCommitsStaysSilent(t *testing.T) {
 	})
 	t.Run("no session", func(t *testing.T) {
 		t.Parallel()
-		newSandbox(t).run(scan, "", repo, "true").Want(t, 0)
+		repo, k := landedRepo(t), newSandbox(t)
+		k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "", repo, "true").Want(t, 0)
+		testutil.Git(t, repo, "add", "config.js")
+		testutil.GitID(t, repo, "commit", "-qm", "leak")
+		k.run(scan, "", repo, "true").Want(t, 0)
 	})
 	t.Run("outside a repo", func(t *testing.T) {
 		t.Parallel()

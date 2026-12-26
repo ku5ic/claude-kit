@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
@@ -74,6 +75,12 @@ func CheckReadFlag(arg string) error {
 // missing object. A flag in args can still ask for one, so the caller runs
 // each it was given through CheckReadFlag.
 func ReadOnly(dir string, args ...string) (*proc.Cmd, error) {
+	return ReadOnlyFor(Timeout, dir, args...)
+}
+
+// ReadOnlyFor is ReadOnly, killed after limit in place of Timeout, for a
+// command a person waits on that reads a long history.
+func ReadOnlyFor(limit time.Duration, dir string, args ...string) (*proc.Cmd, error) {
 	at := 0 // the subcommand, past each -c and its value
 	for args[at] == "-c" {
 		at += 2
@@ -81,7 +88,7 @@ func ReadOnly(dir string, args ...string) (*proc.Cmd, error) {
 	if flags := noProgramFlags[args[at]]; flags != nil {
 		args = slices.Insert(slices.Clone(args), at+1, flags...)
 	}
-	cmd, err := Safe(dir, append([]string{"--no-pager"}, args...)...)
+	cmd, err := safe(limit, dir, append([]string{"--no-pager"}, args...))
 	if err != nil {
 		return nil, err
 	}
@@ -89,13 +96,17 @@ func ReadOnly(dir string, args ...string) (*proc.Cmd, error) {
 	return cmd, nil
 }
 
-// Safe is Command under NoPrograms, for a git call that writes. ReadOnly adds what a diff or a log needs.
-func Safe(dir string, args ...string) (*proc.Cmd, error) {
+// Safe is Command under NoPrograms, for a git call that writes. ReadOnly
+// adds what a diff or a log needs.
+func Safe(dir string, args ...string) (*proc.Cmd, error) { return safe(Timeout, dir, args) }
+
+// safe is Safe, killed after limit.
+func safe(limit time.Duration, dir string, args []string) (*proc.Cmd, error) {
 	env, err := NoPrograms(dir)
 	if err != nil {
 		return nil, err
 	}
-	cmd := Command(dir, args...)
+	cmd := command(limit, dir, args)
 	cmd.Env = append(cmd.Env, env...)
 	return cmd, nil
 }

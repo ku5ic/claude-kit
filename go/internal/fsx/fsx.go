@@ -51,7 +51,7 @@ func Append(path string, data []byte) error {
 	return errors.Join(err, f.Close())
 }
 
-// IsFile is true for an existing regular file.
+// isPattern is whether FilesIn reads name as a pattern.
 func isPattern(name string) bool { return strings.ContainsAny(name, "*?[") }
 
 // FilesIn is each regular file in dir that name names, sorted. A name
@@ -73,9 +73,19 @@ func FilesIn(dir, name string) []string {
 	return out
 }
 
+// IsFile is true for an existing regular file, or a link to one.
 func IsFile(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular()
+}
+
+// ReadRegular is os.ReadFile for a regular file, or a link to one. A repo
+// can hold a link to a pipe or a device, whose read never ends.
+func ReadRegular(path string) ([]byte, error) {
+	if !IsFile(path) {
+		return nil, &os.PathError{Op: "read", Path: path, Err: errors.New("not a regular file")}
+	}
+	return os.ReadFile(path)
 }
 
 // IsExecutable is true for an existing non-directory with an execute bit.

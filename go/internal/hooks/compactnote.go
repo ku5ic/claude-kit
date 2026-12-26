@@ -13,6 +13,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/run"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
@@ -34,10 +35,10 @@ func CompactNote(h *hook.Hook) error {
 }
 
 // compactNote is what a compaction must not lose, opened by intro and cut
-// to room bytes: the active plan and its first open step, the repo's last
-// Stop report, and the files the session edited. The files are cut first,
-// then the report, and the plan only when it alone doesn't fit. "" when
-// no line fits or there's nothing to say.
+// to room bytes: the active plan and its first open step, the checks of the
+// repo's last Stop report, and the files the session edited. The files are
+// cut first, then the checks, and the plan only when it alone doesn't fit.
+// "" when no line fits or there's nothing to say.
 func compactNote(h *hook.Hook, intro string, room int) string {
 	const end = "</compaction-note>\n"
 	cwd := h.Payload.Cwd()
@@ -76,8 +77,10 @@ func planLines(h *hook.Hook, cwd string) string {
 	return fmt.Sprintf("plan: %s\nnext step: %s\n", path, layout.Clip(strings.TrimSpace(step)))
 }
 
-// stopReport is the lines of root's last Stop report and the title they go
-// under; none when it was written before the session began, or when the
+// stopReport is the counts and check names of root's last Stop report, and
+// the title they go under, which names the report's file. What a check
+// printed stays out, because the summary would keep it word for word. None
+// when the report was written before the session began, or when the
 // transcript gives no start to compare it with.
 func stopReport(h *hook.Hook, started time.Time, root string) (title string, lines []string) {
 	path := cache.StopReport(h.Paths.CacheDir(), root)
@@ -86,10 +89,10 @@ func stopReport(h *hook.Hook, started time.Time, root string) (title string, lin
 		return "", nil
 	}
 	data, err := os.ReadFile(path)
-	if text := strings.TrimSpace(string(data)); err == nil && text != "" {
-		lines = strings.Split(text, "\n")
+	if err != nil {
+		return "", nil
 	}
-	return "last Stop checks, at " + info.ModTime().Format("2006-01-02 15:04") + ":", lines
+	return fmt.Sprintf("last Stop checks, at %s, full report in %s:", info.ModTime().Format("2006-01-02 15:04"), path), run.Verdicts(string(data))
 }
 
 // sessionEdits is the file each write tool call of the transcript at path

@@ -28,7 +28,21 @@ import (
 // runs, its output on stderr. It never installs anything and prints
 // nothing else: what ran is kept for kit explain stop. A file outside the
 // session's repo is left alone, as formatting it runs that repo's own code.
-func FormatDispatch(h *hook.Hook) error {
+func FormatDispatch(h *hook.Hook) error { return newFormatter(h.Payload.FilePath()).format(h) }
+
+// formatter formats files that one tool call changed, reading each root's
+// fixers once for all of them.
+type formatter struct {
+	paths  []string
+	fixers map[string]*enforce.Fixers // by root
+}
+
+func newFormatter(paths ...string) formatter {
+	return formatter{paths, map[string]*enforce.Fixers{}}
+}
+
+// format is FormatDispatch for the payload's file, one of f's.
+func (f formatter) format(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
 	}
@@ -46,7 +60,10 @@ func FormatDispatch(h *hook.Hook) error {
 	}
 	path = filepath.Join(dir, filepath.Base(path))
 	root := cmp.Or(git.Toplevel(dir), dir)
-	p := enforce.Edit(cfg, enforce.Options{Root: root, CacheDir: h.Paths.CacheDir(), Home: h.Home}, path)
+	if f.fixers[root] == nil {
+		f.fixers[root] = enforce.NewFixers(cfg, enforce.Options{Root: root, CacheDir: h.Paths.CacheDir(), Home: h.Home}, f.paths...)
+	}
+	p := f.fixers[root].Plan(path)
 	deadline := time.Now().Add(formatBudget)
 	report := run.Fix(p, deadline)
 	chain, notes := enforce.OnEdit(cfg, root, path)

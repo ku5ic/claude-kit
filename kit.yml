@@ -11,8 +11,9 @@
 # The overlay at ~/.claude/claude-kit.local.yml merges over it (maps merge,
 # lists append, but slop.block_tiers and the argv lists cmd, private_cmd,
 # and command are replaced, and a slop rule replaces the one with its id),
-# after the presets/<name>.yml its `preset:` names;
-# `bin/kit config` prints the result.
+# after the presets/<name>.yml that /config picks or its `preset:` names.
+# The other /config rows merge last, so they win. `bin/kit config` prints
+# the result and the file that set each key.
 #
 # security-patterns and wcag-audit are never mapped: they load by their own
 # descriptions or when another skill names them.

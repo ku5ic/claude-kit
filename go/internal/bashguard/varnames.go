@@ -1,0 +1,175 @@
+package bashguard
+
+import (
+	"iter"
+	"strings"
+)
+
+// nameIndex is every name a command spells, read once: each variable it uses
+// would otherwise scan the whole command again.
+type nameIndex struct {
+	// uses are the names outside the words and values the command passes as
+	// written, and spelled how often each is NAME= anywhere in it.
+	uses    map[string]nameUse
+	spelled map[string]int
+	// from holds "NAME INNER" for each NAME=$INNER, bare or in double
+	// quotes: '$S' and \$S set the text $S.
+	from map[string]bool
+	// looped are the names a for or select sets, and splits is true when the
+	// command names IFS.
+	looped map[string]bool
+	splits bool
+	// values are what the command's bare assignments give each name.
+	values map[string][]string
+	// unseen is true when the command may set a name it doesn't spell.
+	unseen bool
+}
+
+// nameUse is how often a name appears, and of those how often as NAME= and
+// as $NAME, ${NAME}, or ${NAME:?}.
+type nameUse struct{ all, sets, refs int }
+
+// names is st's nameIndex, made on first use.
+func (st *shellVars) names() *nameIndex {
+	if st.index == nil {
+		st.index = indexNames(st.cmd, st.segs)
+	}
+	return st.index
+}
+
+// indexNames is the nameIndex of cmd, parsed as segs.
+func indexNames(cmd string, segs []Segment) *nameIndex {
+	x := &nameIndex{uses: map[string]nameUse{}, spelled: map[string]int{}, from: map[string]bool{}, looped: map[string]bool{}, values: map[string][]string{}}
+	x.spell(cmd)
+	x.count(blankWritten(cmd, segs))
+	for _, seg := range segs {
+		for name, value := range assigned(seg) {
+			x.values[name] = append(x.values[name], value)
+		}
+	}
+	x.unseen = arithAssigns(cmd) || x.setsUnseen(segs)
+	return x
+}
+
+// spell records what cmd's text alone shows: each NAME= and what it's set
+// from, each for or select name, and IFS.
+func (x *nameIndex) spell(cmd string) {
+	loop := -1 // where a for or select ends, when it's the last run
+	for from, to := range nameRuns(cmd) {
+		name := cmd[from:to]
+		if loop >= 0 && strings.TrimSpace(cmd[loop:from]) == "" {
+			x.looped[name] = true
+		}
+		loop = -1
+		if name == "for" || name == "select" {
+			loop = to
+		}
+		x.splits = x.splits || name == "IFS"
+		if value, ok := strings.CutPrefix(cmd[to:], "="); ok {
+			x.spelled[name]++
+			if inner := leadingRef(value); inner != "" {
+				x.from[name+" "+inner] = true
+			}
+		}
+	}
+}
+
+// count records each name's nameUse in written, a command with what it
+// passes as written blanked.
+func (x *nameIndex) count(written string) {
+	for from, to := range nameRuns(written) {
+		name, before, after := written[from:to], written[:from], written[to:]
+		use := x.uses[name]
+		use.all++
+		use.sets += boolInt(strings.HasPrefix(after, "="))
+		braced := strings.HasSuffix(before, "${") && (strings.HasPrefix(after, "}") || strings.HasPrefix(after, ":?}"))
+		use.refs += boolInt(braced || strings.HasSuffix(before, "$"))
+		x.uses[name] = use
+	}
+}
+
+// leadingRef is the name value opens with as $NAME, ${NAME, or either after
+// a double quote, "" for none.
+func leadingRef(value string) string {
+	ref, ok := strings.CutPrefix(strings.TrimPrefix(value, `"`), "$")
+	if !ok {
+		return ""
+	}
+	ref = strings.TrimPrefix(ref, "{")
+	end := 0
+	for end < len(ref) && nameByte(ref[end]) {
+		end++
+	}
+	return ref[:end]
+}
+
+// setsUnseen is whether a call in segs could set a name it doesn't spell: a
+// builtin outside inertBuiltins but printf without -v, a declaration that
+// sets a name it doesn't spell, or a command word it computes.
+func (x *nameIndex) setsUnseen(segs []Segment) bool {
+	for _, seg := range segs {
+		for _, call := range seg.Calls {
+			if call.declOpaque {
+				return true
+			}
+			i := lead(call.Words)
+			if i >= len(call.Words) {
+				continue
+			}
+			// A bare [ is the test builtin, though its name reads as a glob.
+			if !call.Words[i].literal && call.Words[i].Raw != "[" {
+				if !x.fixedProgram(call.Words[i]) {
+					return true
+				}
+				continue
+			}
+			name := commandName(call.Words[i].Value)
+			// A trap's action is checked as commands of its own (trapAction).
+			if name != "trap" && bashBuiltins[name] && !inertBuiltins[name] && !plainPrintf(name, call.Words[i+1:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// fixedProgram is true for a command word that is one variable the command
+// sets once, to a plainWord naming no builtin ($KIT run-checks), or a path
+// under a variable ("$V/x", or $V/x with V set so). It runs as a child
+// process, which can't set the shell's variables.
+func (x *nameIndex) fixedProgram(w Word) bool {
+	// A path one word long runs a file, never a builtin.
+	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && m[4] != "" {
+		return true
+	}
+	m := programRef.FindStringSubmatch(w.Value)
+	if m == nil {
+		return false
+	}
+	name, path := m[1]+m[2], m[3] != ""
+	values := x.values[name]
+	return len(values) == 1 && x.spelled[name] == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[commandName(values[0])])
+}
+
+// nameByte is whether b can be part of a variable's name.
+func nameByte(b byte) bool {
+	return b == '_' || b >= '0' && b <= '9' || b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z'
+}
+
+// nameRuns yields the bounds of each run of name characters in s.
+func nameRuns(s string) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		for i := 0; i < len(s); i++ {
+			if !nameByte(s[i]) {
+				continue
+			}
+			from := i
+			for i < len(s) && nameByte(s[i]) {
+				i++
+			}
+			if !yield(from, i) {
+				return
+			}
+		}
+	}
+}

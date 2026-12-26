@@ -2,6 +2,7 @@ package pkgcheck
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -352,12 +353,17 @@ func TestLookupsMissing(t *testing.T) {
 			root := t.TempDir()
 			dir := filepath.Join(root, "apps", "web")
 			testutil.Mkdir(t, dir)
-			for i, at := range []string{root, dir} {
-				testutil.Write(t, filepath.Join(at, tc.file), tc.body)
+			for _, at := range []string{root, dir} {
+				file := filepath.Join(at, tc.file)
+				testutil.Write(t, file, tc.body)
 				for operand, want := range tc.missing {
 					if got := NewLookups(c, dir, root).Missing("pnpm", operand); got != want {
-						t.Errorf("file in %d: Missing(%s) = %v, want %v", i, operand, got, want)
+						t.Errorf("%s: Missing(%s) = %v, want %v", file, operand, got, want)
 					}
+				}
+				// Left in place, the root's file would answer for the next one.
+				if err := os.Remove(file); err != nil {
+					t.Fatal(err)
 				}
 			}
 		})

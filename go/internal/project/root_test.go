@@ -12,21 +12,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
-// Callers drop their own symlink resolving on the strength of this; outside
-// git, Root keeps the path as given (kit project-root prints $PWD).
-func TestToplevelIsPhysicalThroughASymlink(t *testing.T) {
-	tmp := testutil.Physical(t, t.TempDir())
-	resolved, link := filepath.Join(tmp, "real"), filepath.Join(tmp, "link")
-	testutil.Put(t, resolved, "sub/x.go", "package x\n")
-	testutil.Git(t, resolved, "init", "-q")
-	if err := os.Symlink(resolved, link); err != nil {
-		t.Fatal(err)
-	}
-	if top := git.Toplevel(filepath.Join(link, "sub")); top != resolved {
-		t.Errorf("Toplevel = %q, want %q", top, resolved)
-	}
-}
-
 func TestName(t *testing.T) {
 	cases := map[string]string{
 		"/Users/someone":           "home",
@@ -196,7 +181,8 @@ func TestRoot(t *testing.T) {
 			anchored: true,
 		},
 		{
-			// git answers with symlinks resolved, and so must the .git walk.
+			// git answers with symlinks resolved, and so must the .git walk:
+			// callers drop their own resolving on the strength of this.
 			name: "a repo reached through a symlink, as git names it",
 			setup: func(t *testing.T, dir string) (string, string) {
 				target := filepath.Join(dir, "real")

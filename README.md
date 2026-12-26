@@ -32,11 +32,11 @@ Each row is a correction round you no longer spend. The mechanism, and every exc
 | The say in which review findings get fixed                      | After a `/code-review`, code edits wait until you answer                                                                                                                                                                                                                                  |
 | "Done" that means your checks pass                              | Your git hooks' checks run on the files Claude edited. A failure that also shows on the git base doesn't block, and Claude runs the full gate when you ask                                                                                                                                |
 | No old warnings blocking a small edit                           | Linters block only on lines Claude changed                                                                                                                                                                                                                                                |
-| No green bought by skipping a test or silencing a linter        | Blocked unless the line says why (`kit: allow <reason>`). An edit that changes a task your checks run asks first                                                                                                                                                                          |
+| No green bought by skipping a test or silencing a linter        | Asks first unless the line says why (`kit: allow <reason>`), and blocks with the `strict` preset. An edit that changes a task your checks run asks first                                                                                                                                  |
 | No imports of packages that may not exist                       | An import in JavaScript, TypeScript, Go, Rust, or Dart is blocked until your manifest declares the package. In Python and Ruby, one is blocked when nothing installed provides it and its registry has no package by that name. Adding a package its registry doesn't have is blocked too |
 | Your project's tools, at your project's versions                | Binaries resolve from `node_modules`, `.venv`, `go tool`, and version pins first, and never through `npx` or `pnpm dlx`                                                                                                                                                                   |
 | Files formatted by your own fixers and config                   | Each edit runs the fixers your git hooks would run on it                                                                                                                                                                                                                                  |
-| No `rm -rf` on the wrong path, no force push to main            | Every command is parsed with a bash parser, through pipelines, `$(...)`, and `sudo` or `env` wrappers. History git can't bring back asks first                                                                                                                                            |
+| No `rm -rf` on the wrong path, no force push to main            | Every command is parsed as the shell it runs in, bash or zsh, through pipelines, `$(...)`, and `sudo` or `env` wrappers. History git can't bring back asks first                                                                                                                          |
 | `.env`, SSH keys, and cloud and cluster credentials off limits  | Blocked through the file tools, a local file server's MCP tools, and every parsed command. [SECURITY.md](SECURITY.md#known-gaps) lists what parsing can't see                                                                                                                             |
 | Commits without AI signatures or secrets, and only when you ask | Blocked at commit time, with `gitleaks` when installed; your commit-msg hooks check the message                                                                                                                                                                                           |
 | Files, commits, PRs, and posts without AI filler                | Sent back with each line and its fix                                                                                                                                                                                                                                                      |
@@ -73,7 +73,7 @@ Nothing to learn up front. After install:
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                                        |
 | Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                     |
-| Claude edits a file   | Keeps credential files off limits to every file tool, wants a reason for a skipped test, runs your formatter             |
+| Claude edits a file   | Keeps credential files off limits to every file tool, asks about a skipped test, runs your formatter                     |
 | Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                        |
 | A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                         |
 | A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                                       |
@@ -109,7 +109,7 @@ For anything bigger than a one-line fix, the kit holds Claude to five stages. Ea
 
 ## Commands
 
-Only you start a command, by typing it. Each detects your stack, your code host (`gh`, `glab`, or the host's MCP connector), and the tools you've connected, and asks when it can't tell. Every one, with when to use it: [docs/commands.md](docs/commands.md).
+Type a command to start it, or Claude starts it when your request is what its description says. Each detects your stack, your code host (`gh`, `glab`, or the host's MCP connector), and the tools you've connected, and asks when it can't tell. Every one, with when to use it: [docs/commands.md](docs/commands.md).
 
 | Group  | Count | For                                                                                                               | For example                       |
 | ------ | ----- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- |
@@ -140,7 +140,7 @@ Eight dials are rows in Claude Code's `/config`, each titled `Kit:`:
 
 ## What it costs
 
-More per turn. The bash hook takes about 25 ms. With the `strict` preset, the claim checker is a Haiku run capped at $1 and 240 seconds (`kit.yml` `claims:`, `presets/strict.yml`); each statement is checked once per session, and a confirmed one that cites a file keeps its verdict in later sessions while HEAD and the file are unchanged. Every block is a turn you wait through.
+More per turn. On this repo, the bash hook takes about 11 ms before a command. After one that can write, checking what it changed takes about 70 ms. With the `strict` preset, the claim checker is a Haiku run capped at $1 and 240 seconds (`kit.yml` `claims:`, `presets/strict.yml`); each statement is checked once per session, and a confirmed one that cites a file keeps its verdict in later sessions while HEAD and the file are unchanged. Every block is a turn you wait through.
 
 ## Requirements
 

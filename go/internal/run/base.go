@@ -2,7 +2,6 @@ package run
 
 import (
 	"archive/tar"
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -20,6 +19,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/enforce"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
 // Base is a gate's failure checked again on the git base: SHA's tree,
@@ -63,23 +63,26 @@ func failureLines(out, root string) map[string]bool {
 }
 
 // dir is where SHA's tree is unpacked, under the cache.
-func (b *Base) dir() string { return filepath.Join(b.CacheDir, "base", b.SHA) }
+func (b *Base) dir() string { return cache.BaseTree(b.CacheDir, b.SHA) }
 
 // output is g's output run in the base's tree, cached per SHA and command;
-// false when the tree can't be unpacked or the run timed out.
+// false when the tree can't be unpacked or the run doesn't end by timeout.
 func (b *Base) output(g enforce.Gate, timeout time.Duration) (string, bool) {
+	deadline := time.Now().Add(timeout)
+	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
 	body := strings.ReplaceAll(g.Command(), b.Root, b.dir())
 	sum := sha256.Sum256([]byte(g.Dir + "\x00" + body))
 	cached := b.dir() + "-" + hex.EncodeToString(sum[:8]) + ".out"
 	if data, err := os.ReadFile(cached); err == nil {
 		return string(data), true
 	}
-	if err := b.unpack(); err != nil {
+	if err := b.unpack(ctx); err != nil {
 		return "", false
 	}
 	at := g
 	at.Dir = strings.Replace(g.Dir, b.Root, b.dir(), 1)
-	o := execute(command(at, body, timeout))
+	o := execute(command(at, body, time.Until(deadline)))
 	if o.timedOut {
 		return "", false
 	}
@@ -89,21 +92,21 @@ func (b *Base) output(g enforce.Gate, timeout time.Duration) (string, bool) {
 
 // unpack writes SHA's tree to dir once, through git archive, so the repo
 // gets no worktree of the kit's. The lock keeps a second run (a subagent's
-// Stop beside the main session's) from deleting a tree mid-extract.
-func (b *Base) unpack() error {
-	done := b.dir() + ".done"
-	if fsx.IsFile(done) {
+// Stop beside the main session's) from deleting a tree mid-extract; ctx
+// ends the wait for it.
+func (b *Base) unpack(ctx context.Context) error {
+	if b.unpacked() {
 		return nil
 	}
-	unlock, err := cache.Lock(context.Background(), b.dir()+".lock")
+	unlock, err := cache.Lock(ctx, b.dir()+".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if fsx.IsFile(done) {
+	if b.unpacked() {
 		return nil
 	}
-	if err := os.RemoveAll(b.dir()); err != nil {
+	if err := errors.Join(os.RemoveAll(b.done()), os.RemoveAll(b.dir())); err != nil {
 		return err
 	}
 	env, err := git.NoPrograms(b.Root)
@@ -114,14 +117,34 @@ func (b *Base) unpack() error {
 	// repo's own checks run on them next.
 	cmd := git.Command(b.Root, "archive", "--format=tar", b.SHA)
 	cmd.Env = append(append(cmd.Env, env...), git.LazyFetch)
-	archive, err := cmd.Output()
-	if err != nil {
+	if err := extract(cmd, b.dir()); err != nil {
 		return err
 	}
-	if err := untar(tar.NewReader(bytes.NewReader(archive)), b.dir()); err != nil {
-		return err
-	}
-	return fsx.WriteAtomic(done, nil, 0o600)
+	return fsx.WriteAtomic(b.done(), nil, 0o600)
+}
+
+// done is the file that says dir holds the whole tree.
+func (b *Base) done() string { return b.dir() + ".done" }
+
+// unpacked is whether dir holds the whole tree. Asking is use, and
+// cache.Prune drops only a tree no run has used, so it dates both paths now,
+// which fails for one that's gone.
+func (b *Base) unpacked() bool {
+	now := time.Now()
+	return errors.Join(os.Chtimes(b.done(), now, now), os.Chtimes(b.dir(), now, now)) == nil
+}
+
+// extract writes the tar cmd prints under dir as cmd prints it. A cmd that
+// fails before the tar ends fails the read with its own error.
+func extract(cmd *proc.Cmd, dir string) error {
+	r, w := io.Pipe()
+	cmd.Stdout = w
+	go func() {
+		defer proc.Recover(func(any) { _ = w.CloseWithError(errors.New("run: git archive crashed")) })
+		_ = w.CloseWithError(cmd.Run())
+	}()
+	defer func() { _ = r.Close() }()
+	return untar(tar.NewReader(r), dir)
 }
 
 // throughLink is whether target, path's link, climbs with .. after a step

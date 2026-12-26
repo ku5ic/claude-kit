@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -20,6 +21,23 @@ type fileToken struct {
 // (https://www.designtokens.org/tr/2025.10/format/).
 func isTokensFile(path string) bool {
 	return strings.HasSuffix(path, ".tokens.json") || strings.HasSuffix(path, ".tokens")
+}
+
+// jsonString is a JSON string, with its colon in the group when it's a key.
+var jsonString = regexp.MustCompile(`"(?:\\.|[^"\\])*"(\s*:)?`)
+
+// referring is a design tokens file's text without what names a token and
+// uses none: its keys and its descriptions.
+func referring(text string) string {
+	var spans [][]int
+	described := false
+	for _, m := range jsonString.FindAllStringSubmatchIndex(text, -1) {
+		if key := m[2] >= 0; key || described {
+			spans = append(spans, m[:2])
+			described = key && text[m[0]:m[2]] == `"$description"`
+		}
+	}
+	return blank(text, spans)
 }
 
 // tokensFile is each token data holds.

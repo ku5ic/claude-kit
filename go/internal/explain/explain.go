@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/bashguard"
@@ -25,7 +26,8 @@ import (
 
 const usage = `usage: kit explain <what> ...
 
-  bash '<command>'          how guard-bash parses the command, and its decision
+  bash '<command>'          how guard-bash parses the command, and each guard's
+                            decision on it and on the files it writes
   edit <path> [tool [glob]] guard-edit's (and the skills gate's) decision on a
                             Read/Grep/Edit/Write of path; tool defaults to
                             Write, and a Grep may filter by glob
@@ -116,7 +118,10 @@ func bash(paths config.Paths, cfg *config.Config, cwd, home, shell, command stri
 		}
 		fmt.Fprintf(w, "  %d  %s\n", i+1, strings.Join(calls, "  |  "))
 	}
-	for _, s := range bashguard.Steps {
+	writes := bashguard.Step{Name: "guard-bash-writes", Check: func(h *hook.Hook) error {
+		return hooks.GuardWrites(h, bashguard.WriteTargets(command, home, cwd, shell))
+	}}
+	for _, s := range append(slices.Clip(bashguard.Steps), writes) {
 		h := dryHook(paths, cfg, home, s.Name, map[string]any{
 			"tool_name": "Bash", "cwd": cwd, "tool_input": map[string]any{"command": command},
 		})

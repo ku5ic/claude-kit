@@ -226,13 +226,18 @@ func checkChanges(h *hook.Hook, root, base string, changes []bashChange, olds ma
 	var problems []string
 	rewritten := false
 	formatUntil := time.Now().Add(bashEditsFormatBudget)
+	paths := make([]string, len(changes))
+	for i, c := range changes {
+		paths[i] = c.path
+	}
+	files := newFormatter(paths...)
 	for _, c := range changes {
 		found, checked := checkChange(h, c, olds)
 		problems = append(problems, found...)
 		if !checked || time.Until(formatUntil) <= formatBudget {
 			continue
 		}
-		afterEdit(h, c.path)
+		afterEdit(h, c.path, files)
 		if now, err := os.ReadFile(c.path); err == nil && !bytes.Equal(now, c.after) {
 			rewritten = true
 		}
@@ -345,13 +350,14 @@ func editChecks(h *hook.Hook, path, before, after string) []string {
 	return reasons
 }
 
-// afterEdit runs what PostToolUse runs after an Edit: sanitize, then format.
-func afterEdit(h *hook.Hook, path string) {
+// afterEdit runs what PostToolUse runs after an Edit of path, one of files:
+// sanitize, then format.
+func afterEdit(h *hook.Hook, path string, files formatter) {
 	raw, _ := json.Marshal(map[string]any{
 		"hook_event_name": "PostToolUse", "session_id": h.Payload.SessionID(), "cwd": h.Payload.Cwd(),
 		"tool_name": "Write", "tool_input": map[string]any{"file_path": path},
 	})
-	for _, c := range []hook.NamedCheck{{Name: "sanitize-output", Check: SanitizeOutput}, {Name: "format-dispatch", Check: FormatDispatch}} {
+	for _, c := range []hook.NamedCheck{{Name: "sanitize-output", Check: SanitizeOutput}, {Name: "format-dispatch", Check: files.format}} {
 		// Neither blocks: they rewrite the file or leave it.
 		_ = hook.RunCheck(subHook(h, c.Name, raw), c.Name, c.Check)
 	}

@@ -27,6 +27,8 @@ var (
 	fontVariable = regexp.MustCompile(`\bvariable\s*:\s*["'](--[\w-]+)`)
 	// markupValue is a Tailwind arbitrary value, or a color outside one.
 	markupValue = regexp.MustCompile(`-?[a-z][\w-]*-\[([^\]\s]+)\]|` + colorValue.String())
+	// typeHint tells Tailwind what an arbitrary value is: text-[color:#111].
+	typeHint = regexp.MustCompile(`^[a-z-]+:`)
 	// spaced are the properties a spacing, size, or radius token is for.
 	spaced = regexp.MustCompile(`^(?:margin|padding|scroll-(?:margin|padding)|inset|(?:row-|column-)?gap|font-size|border-(?:\w+-)*radius)`)
 )
@@ -72,6 +74,7 @@ type project struct {
 	literals           []literal
 	vars, shades       []mention
 	defined            map[string]bool
+	made               map[string]bool // squashed, each name a tokens file defines
 	uses               *usage
 	tailwind, jsConfig bool
 }
@@ -90,7 +93,7 @@ func Tokens(args []string, cwd string, skipDirs, lockfiles []string, stdout, std
 		fmt.Fprintln(stderr, "kit tokens:", err)
 		return 1
 	}
-	p := project{defined: map[string]bool{}, uses: newUsage()}
+	p := project{defined: map[string]bool{}, made: map[string]bool{}, uses: newUsage()}
 	for f := range files {
 		if err := p.read(f); err != nil {
 			fmt.Fprintf(stderr, "kit tokens: %s: not read: %v\n", f.Path, err)
@@ -133,6 +136,7 @@ func (p *project) read(f codegraph.File) error {
 	}
 	if f.Kind == "code" {
 		p.addBuilt(text, at)
+		p.addBuiltReads(text, at)
 	}
 	return nil
 }
@@ -150,6 +154,7 @@ func (p *project) readUI(kind, ext, text string, at func(int) place) error {
 	p.uses.add(blank(style, property.FindAllStringIndex(style, -1)))
 	p.uses.add(markup)
 	p.addBuilt(markup, at)
+	p.addBuiltReads(text, at)
 	p.addStyle(style, at)
 	if kind != "test" {
 		p.addMentions(style, at)
@@ -163,13 +168,13 @@ func (p *project) readUI(kind, ext, text string, at func(int) place) error {
 }
 
 // readTokensFile adds each token of a design tokens file, and what it
-// refers to. The custom property a build makes of a token is defined too.
+// refers to. A build makes a custom property of each, in a case of its own.
 func (p *project) readTokensFile(data []byte, text string, at func(int) place) error {
-	p.uses.add(text)
+	p.uses.add(referring(text))
 	found, err := tokensFile(data)
 	for _, t := range found {
 		p.tokens = append(p.tokens, token{name: t.name, value: t.value, file: true, at: at(t.offset)})
-		p.defined["--"+strings.ReplaceAll(t.name, ".", "-")] = true
+		p.made[squash(t.name)] = true
 	}
 	return err
 }
@@ -201,7 +206,16 @@ func (p *project) define(text string) {
 	p.tailwind = p.tailwind || tailwindImport.MatchString(text)
 }
 
-// addBuilt records each name text builds from a string.
+// addBuiltReads records each custom property text reads by a name it
+// builds. One with no fixed start may be any of them.
+func (p *project) addBuiltReads(text string, at func(int) place) {
+	for _, m := range builtRead.FindAllStringSubmatchIndex(text, -1) {
+		p.uses.built = append(p.uses.built, builtUse{text[m[2]:m[3]], at(m[2]).String()})
+	}
+}
+
+// addBuilt records each name text builds from a string. One with no fixed
+// start may be a flag or a class, so addBuiltReads alone counts it.
 func (p *project) addBuilt(text string, at func(int) place) {
 	for _, m := range builtName.FindAllStringSubmatchIndex(text, -1) {
 		start, end := max(m[2], m[4]), max(m[3], m[5])
@@ -243,7 +257,8 @@ func (p *project) addMarkup(markup string, at func(int) place) {
 	for _, m := range markupValue.FindAllStringSubmatchIndex(markup, -1) {
 		l := literal{value: markup[m[0]:m[1]], at: at(m[0])}
 		if m[2] >= 0 {
-			l.class, l.value = l.value, strings.ReplaceAll(markup[m[2]:m[3]], "_", " ")
+			value := typeHint.ReplaceAllString(markup[m[2]:m[3]], "")
+			l.class, l.value = l.value, strings.ReplaceAll(value, "_", " ")
 		}
 		p.literals = append(p.literals, l)
 	}

@@ -48,12 +48,7 @@ func memo(m *sync.Map, root string, of func(string) []string) []string {
 
 func subprojectsOf(root string) []string {
 	var found []string
-	anchors := sources.Anchors()
-	pathspecs := make([]string, 0, len(anchors))
-	for _, name := range anchors {
-		pathspecs = append(pathspecs, ":(glob)**/"+name)
-	}
-	paths, _ := git.Lines(root, append([]string{"ls-files", "--"}, pathspecs...)...)
+	paths, _ := git.Lines(root, append([]string{"ls-files", "--"}, manifestSpecs()...)...)
 	for _, path := range paths {
 		dir := filepath.Dir(path)
 		if !strings.Contains(path, "/") || strings.Count(dir, "/")+1 > maxDepth {
@@ -78,6 +73,16 @@ func subprojectsOf(root string) []string {
 	return append([]string{"."}, subs...)
 }
 
+// manifestSpecs is the pathspec of each language manifest, at any depth.
+func manifestSpecs() []string {
+	anchors := sources.Anchors()
+	specs := make([]string, 0, len(anchors))
+	for _, name := range anchors {
+		specs = append(specs, ":(glob)**/"+name)
+	}
+	return specs
+}
+
 // Workspace is every member directory, relative to root, a workspace
 // manifest at root names (each sources.Languages row's Workspaces).
 func Workspace(root string) []string { return memo(&workspaces, root, workspaceOf) }
@@ -99,17 +104,59 @@ func workspaceOf(root string) []string {
 	return out
 }
 
+// reach is which folders a pattern may enter and take. A pattern with **
+// never enters node_modules, and in a git repo it takes only a folder
+// holding a manifest git tracks or doesn't ignore, because ** would reach
+// every folder of an installed package.
+type reach struct {
+	globstar bool
+	// packages is each such folder, true, and each one above it, false; nil
+	// when git can't list the root.
+	packages map[string]bool
+}
+
+func reachOf(root, pattern string) reach {
+	r := reach{globstar: strings.Contains(pattern, "**")}
+	if !r.globstar {
+		return r
+	}
+	files, err := git.Files(root, manifestSpecs()...)
+	if err != nil {
+		return r
+	}
+	r.packages = map[string]bool{}
+	for _, f := range files {
+		dir := filepath.Dir(f)
+		r.packages[dir] = true
+		for dir != "." {
+			dir = filepath.Dir(dir)
+			if !r.packages[dir] {
+				r.packages[dir] = false
+			}
+		}
+	}
+	return r
+}
+
+func (r reach) enters(rel string) bool {
+	_, leads := r.packages[rel]
+	return !r.globstar || filepath.Base(rel) != "node_modules" && (r.packages == nil || leads)
+}
+
+func (r reach) takes(rel string) bool { return r.packages == nil || r.packages[filepath.Clean(rel)] }
+
 // globDirs expands pattern relative to root as bash does with globstar and
 // nullglob: ** spans zero or more directories, and a wildcard never matches
-// a leading dot. Only directories are returned.
+// a leading dot. Only directories in the pattern's reach are returned.
 func globDirs(root, pattern string) []string {
+	within := reachOf(root, pattern)
 	segments := strings.Split(strings.Trim(pattern, "/"), "/")
 	var out []string
 	var walk func(rel string, rest []string)
 	walk = func(rel string, rest []string) {
 		abs := filepath.Join(root, rel)
 		if len(rest) == 0 {
-			if fsx.IsDir(abs) {
+			if fsx.IsDir(abs) && within.takes(rel) {
 				out = append(out, rel)
 			}
 			return
@@ -118,7 +165,9 @@ func globDirs(root, pattern string) []string {
 		if seg == "**" {
 			walk(rel, rest[1:])
 			for _, child := range subdirs(abs) {
-				walk(filepath.Join(rel, child), rest)
+				if at := filepath.Join(rel, child); within.enters(at) {
+					walk(at, rest)
+				}
 			}
 			return
 		}
@@ -132,7 +181,7 @@ func globDirs(root, pattern string) []string {
 			if strings.HasPrefix(name, ".") && !strings.HasPrefix(seg, ".") {
 				continue
 			}
-			if ok, _ := filepath.Match(seg, name); ok {
+			if ok, _ := filepath.Match(seg, name); ok && within.enters(filepath.Join(rel, name)) {
 				walk(filepath.Join(rel, name), rest[1:])
 			}
 		}

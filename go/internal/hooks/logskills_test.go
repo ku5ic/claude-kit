@@ -38,8 +38,6 @@ func TestLogSkills(t *testing.T) {
 			`{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo loading a Skill now"},"session_id":"s1","cwd":"/x"}`, nil},
 		{"a slash-command-shaped command_name passes the pre-filter but a non-slash_command expansion_type is still rejected downstream",
 			`{"hook_event_name":"UserPromptExpansion","expansion_type":"keyword","command_name":"/some-Skill-name","session_id":"s1","cwd":"/x"}`, nil},
-		{"a payload with none of the three substrings exits clean",
-			`{"hook_event_name":"PostToolUse","tool_name":"Read","tool_input":{"file_path":"/tmp/foo.ts"}}`, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

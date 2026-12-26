@@ -79,15 +79,25 @@ func TestChatWritesTheNamedSkillsAndAChatManifest(t *testing.T) {
 func TestChatZipIsReproducible(t *testing.T) {
 	t.Parallel()
 	root, cfg := checkout(t)
+	path := filepath.Join(root, "bin", "kit-chat-1.2.3.zip")
 	zipBytes := func() string {
 		buildZip(t, root, cfg)
-		return testutil.Read(t, filepath.Join(root, "bin", "kit-chat-1.2.3.zip"))
+		return testutil.Read(t, path)
 	}
 	first := zipBytes()
-	// A newer mtime on a source must not reach the archive.
-	testutil.Put(t, root, "skills/alpha/SKILL.md", skillMD)
 	if first != zipBytes() {
 		t.Error("two builds of the same sources differ")
+	}
+	// Builds this close together would share a clock or a source's mtime too.
+	r, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	for _, f := range r.File {
+		if !f.Modified.Equal(zipTime) {
+			t.Errorf("%s is dated %v, want %v", f.Name, f.Modified, zipTime)
+		}
 	}
 }
 

@@ -4,9 +4,22 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
+
+// cpuTime is the CPU time this process has used. A test that bounds its own
+// runs alone, so nothing beside it counts: under -race and a busy machine,
+// the clock ran past a bound the work kept well within.
+func cpuTime(t *testing.T) time.Duration {
+	t.Helper()
+	var use syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &use); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(use.Utime.Nano() + use.Stime.Nano())
+}
 
 // What find -exec, xargs, or fd -x runs blocks where the same command
 // typed alone does. Only blocks count: one that would ask still passes, and
@@ -133,18 +146,17 @@ func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 // level, the time doubles with each: 14 took seconds, and a few more outran
 // the hook's timeout, which fails open.
 func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
-	t.Parallel()
 	k := newSandbox(t)
 	for _, form := range []string{"ls | xargs echo $(%s)", "ls | xargs cat <(%s)"} {
 		cmd := "ls"
 		for range 14 {
 			cmd = fmt.Sprintf(form, cmd)
 		}
-		start := time.Now()
+		start := cpuTime(t)
 		if got := k.hook("", "", cmd).verdict(); got != "pass" {
 			t.Errorf("got %s want pass: %s", got, form)
 		}
-		if took := time.Since(start); took > 2*time.Second {
+		if took := cpuTime(t) - start; took > 2*time.Second {
 			t.Errorf("14 levels of %s took %s", form, took)
 		}
 	}
@@ -154,7 +166,6 @@ func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
 // build on each other and however many words name them, so a block behind it
 // still lands before the hook's timeout.
 func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
-	t.Parallel()
 	k := newSandbox(t)
 	words := strings.Repeat("w ", 256)
 	grows := "a=x; b=" + strings.Repeat("$a", 200) + "; c=" + strings.Repeat("$b", 200) + "; d=" + strings.Repeat("$c", 200)
@@ -164,12 +175,60 @@ func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
 		"many such nested commands":      grows + "; find ." + strings.Repeat(` -exec cat $d \;`, 10),
 		"many references in two loops":   "for a in " + words + "; do for b in " + words + `; do cat "` + strings.Repeat("$a$b", 100) + `"; done; done`,
 	} {
-		start := time.Now()
+		start := cpuTime(t)
 		if got := k.hook("", t.TempDir(), cmd+"; rm -rf ~").verdict(); got != "block" {
 			t.Errorf("%s: got %s want block", name, got)
 		}
-		if took := time.Since(start); took > 5*time.Second {
+		if took := cpuTime(t) - start; took > 5*time.Second {
 			t.Errorf("%s took %v", name, took)
 		}
 	}
+}
+
+// So does a command that sets a thousand variables: the guard counts each
+// name's uses once, not once per variable.
+func TestAThousandVariablesStayFast(t *testing.T) {
+	k := newSandbox(t)
+	for _, line := range []string{"V%[1]d=/tmp/%[1]d; echo \"$V%[1]d\"\n", "V%[1]d=/tmp/%[1]d; rm \"$V%[1]d/x\"\n", "V%[1]d=/tmp/%[1]d && cat \"$V%[1]d\" &&\n"} {
+		var cmd strings.Builder
+		for i := range 1000 {
+			fmt.Fprintf(&cmd, line, i)
+		}
+		start := cpuTime(t)
+		if got := k.hook("", t.TempDir(), cmd.String()+"rm -rf ~").verdict(); got != "block" {
+			t.Errorf("%q: got %s want block", line, got)
+		}
+		if took := cpuTime(t) - start; took > 3*time.Second {
+			t.Errorf("%q took %v", line, took)
+		}
+	}
+}
+
+// A long run of parentheses, quoted or not, is scanned once, not once for
+// each one that opens.
+func TestLongRunsOfParenthesesStayFast(t *testing.T) {
+	k := newSandbox(t)
+	for name, parens := range map[string]string{"open": strings.Repeat("(", 40<<10), "nested": strings.Repeat("(", 20<<10) + strings.Repeat(")", 20<<10)} {
+		start := cpuTime(t)
+		if got := k.hook("", t.TempDir(), `V=/tmp/a; echo "$V" '`+parens+`'; rm -rf ~`).verdict(); got != "block" {
+			t.Errorf("%s: got %s want block", name, got)
+		}
+		if took := cpuTime(t) - start; took > 3*time.Second {
+			t.Errorf("%s took %v", name, took)
+		}
+	}
+}
+
+func TestGuardBashAsksPast200KB(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	fits := "echo " + strings.Repeat("x", maxCommand-len("echo "))
+	if got := k.hook("", "", fits).verdict(); got != "pass" {
+		t.Errorf("at the limit: got %s want pass", got)
+	}
+	r := k.hook("", "", fits+"x")
+	if r.verdict() != "ask" {
+		t.Errorf("past the limit: got %s want ask", r.verdict())
+	}
+	r.Has(t, "over 200 KB")
 }

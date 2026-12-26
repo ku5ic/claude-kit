@@ -57,10 +57,11 @@ func named(utilities []string) []string {
 }
 
 // readByTailwind is whether Tailwind itself reads the theme variable
-// token: --spacing is behind every p-4, and --default-* behind its base
-// styles.
+// token: --spacing is behind every p-4, and --default-* and the sans and
+// mono fonts, settings included, are behind its base styles.
 func readByTailwind(token string) bool {
-	return token == "--spacing" || strings.HasPrefix(token, "--default-")
+	font, _, _ := strings.Cut(strings.TrimPrefix(token, "--"), "--")
+	return token == "--spacing" || strings.HasPrefix(token, "--default-") || font == "font-sans" || font == "font-mono"
 }
 
 // classes is each class the theme variable token makes. One with a second
@@ -90,10 +91,12 @@ func classes(token string) []string {
 
 var (
 	word = regexp.MustCompile(`@?[\w-]+:?`)
-	// reference is a design token's path: {space}, {color.ink}, or
-	// tokens.color.ink.
-	reference = regexp.MustCompile(`\{([\w$-]+)\}|[\w$-]+(?:\.[\w$-]+)+`)
-	// builtName is the start of a name whose end a template or a + adds.
+	// reference is a design token's path: {color.ink} or tokens.color.ink.
+	reference = regexp.MustCompile(`[\w$-]+(?:\.[\w$-]+)+`)
+	// builtRead is the start of a custom property's name whose end a
+	// template or a + adds, where the property is read: bg-(--x) too.
+	builtRead = regexp.MustCompile("(?:(?:var|getPropertyValue)\\(\\s*|-[([](?:[\\w-]+:)?)[\"'\x60]?(--[\\w-]*)(?:[$#@]?\\{|<%|[\"'\x60]\\s*\\+)")
+	// builtName is the same for any name.
 	builtName = regexp.MustCompile("([\\w-]*-)(?:[$#]?\\{|<%|@[A-Za-z(])|[\"'\x60 ]([\\w-]*-)[\"'\x60]\\s*\\+")
 )
 
@@ -121,18 +124,12 @@ func (u *usage) add(text string) {
 		if strings.HasSuffix(w, ":") {
 			continue
 		}
-		u.squashed[squash(w)]++
-		// A build tool may put the project's prefix first: --acme-color-ink.
-		if _, rest, ok := strings.Cut(strings.TrimPrefix(w, "--"), "-"); ok && strings.HasPrefix(w, "--") {
-			u.squashed[squash(rest)]++
+		for _, s := range squashes(w) {
+			u.squashed[s]++
 		}
 	}
-	for _, m := range reference.FindAllStringSubmatch(text, -1) {
-		if m[1] != "" {
-			u.references[m[1]]++
-			continue
-		}
-		parts := strings.Split(m[0], ".")
+	for _, path := range reference.FindAllString(text, -1) {
+		parts := strings.Split(path, ".")
 		for i := range parts {
 			for j := i + 2; j <= len(parts); j++ {
 				u.references[strings.Join(parts[i:j], ".")]++
@@ -147,6 +144,19 @@ func squash(name string) string {
 	return strings.ToLower(strings.NewReplacer("-", "", "_", "", ".", "", "$", "").Replace(name))
 }
 
+// squashes is what squash makes of name, and of a custom property's without
+// its first word: a build tool may put the project's there, as in
+// --acme-color-ink.
+func squashes(name string) []string {
+	out := []string{squash(name)}
+	if custom, ok := strings.CutPrefix(name, "--"); ok {
+		if _, rest, ok := strings.Cut(custom, "-"); ok {
+			out = append(out, squash(rest))
+		}
+	}
+	return out
+}
+
 // of is how often t is used, and, when that can't be counted, "?" with
 // the reason.
 func (u *usage) of(t token) (count int, why string) {
@@ -156,9 +166,6 @@ func (u *usage) of(t token) (count int, why string) {
 	names := []string{t.name}
 	inTheme := strings.HasPrefix(t.theme, "@theme")
 	if inTheme {
-		if readByTailwind(t.name) {
-			return 0, "read by Tailwind"
-		}
 		names = append(names, classes(t.name)...)
 	}
 	for _, name := range names {
@@ -166,6 +173,9 @@ func (u *usage) of(t token) (count int, why string) {
 	}
 	if count > 0 {
 		return count, ""
+	}
+	if inTheme && readByTailwind(t.name) {
+		return 0, "read by Tailwind"
 	}
 	if inTheme && len(names) == 1 {
 		return 0, "no class is documented for its namespace"

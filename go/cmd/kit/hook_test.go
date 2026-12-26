@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
 // The registry and hooks/hooks.json describe the same hooks: every command
@@ -132,6 +135,40 @@ func TestStopDispatchRunsTheGateBesideACommitScanBlock(t *testing.T) {
 	status, out := runHook(t, "stop-dispatch", `{"hook_event_name":"Stop","session_id":"s1"}`)
 	if !gated || status != 2 || !strings.Contains(out, "a secret in a commit") {
 		t.Errorf("gate ran %v, status %d, output:\n%s", gated, status, out)
+	}
+}
+
+// A guard still running at guardLimit asks, but a claim check on what gh
+// posts may take longer.
+func TestBashDispatchAsksWhenItsGuardsRunLate(t *testing.T) {
+	saved := guardLimit
+	guardLimit = 300 * time.Millisecond
+	t.Cleanup(func() { guardLimit = saved })
+	const payload = `{"hook_event_name":"PreToolUse","session_id":"s1","tool_name":"Bash","tool_input":{"command":"ls"}}`
+	slow := func(*hook.Hook) error { time.Sleep(2 * guardLimit); return nil }
+	swapChecks(t, map[string]hook.Check{"bash-post": slow})
+	if status, out := runHook(t, "bash-dispatch", payload); status != 0 || strings.Contains(out, "permissionDecision") {
+		t.Errorf("a slow claim check: status %d, output:\n%s", status, out)
+	}
+	swapChecks(t, map[string]hook.Check{"guard-commit": func(*hook.Hook) error { select {} }})
+	if status, out := runHook(t, "bash-dispatch", payload); status != 0 || !strings.Contains(out, `"permissionDecision":"ask"`) {
+		t.Errorf("a guard that never ends: status %d, output:\n%s", status, out)
+	}
+}
+
+// A hook's snapshots share one index per repo, kept in the kit's cache.
+func TestAHookKeepsItsSnapshotsIndex(t *testing.T) {
+	repo := tmp(t)
+	testutil.Git(t, repo, "init", "-q")
+	testutil.Put(t, repo, "a.txt", "a")
+	var kept []string
+	swapChecks(t, map[string]hook.Check{"turn-tree": func(h *hook.Hook) error {
+		_, err := git.Snapshot(repo)
+		kept, _ = filepath.Glob(filepath.Join(h.Paths.CacheDir(), cache.Indexes, "*"))
+		return err
+	}})
+	if status, out := runHook(t, "turn-tree", `{"hook_event_name":"UserPromptSubmit","session_id":"s1"}`); status != 0 || len(kept) != 1 {
+		t.Errorf("status %d, kept %q, output:\n%s", status, kept, out)
 	}
 }
 

@@ -94,7 +94,7 @@ func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
 			return err
 		}
 	}
-	if gitDir.MatchString(path) {
+	if gitDir.MatchString(guard.FoldCase(path)) {
 		if err := h.Block("edit inside .git/", "git-dir-edit"); err != nil {
 			return err
 		}
@@ -112,7 +112,7 @@ func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
 // gate's config), names a kit switch, or drops a new report at the repo
 // root.
 func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
-	if ciWorkflows.MatchString(path) {
+	if ciWorkflows.MatchString(guard.FoldCase(path)) {
 		h.Ask("this is a CI workflow, which changes what runs on every push; confirm the change", "ci-workflow")
 	} else if tasks := gateTasks(h, cfg, path); len(tasks) > 0 {
 		h.Ask("this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change", "gate-config")
@@ -246,7 +246,8 @@ func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
 
 // GuardSkills blocks edits of mapped file types until the patterns skill
 // skill_file_map requires is loaded this session: one extra round trip per
-// skill set per session, by design. Reads are never gated.
+// skill set, by design, and one more after each compaction. Reads are never
+// gated.
 func GuardSkills(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err

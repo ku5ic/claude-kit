@@ -60,21 +60,32 @@ func (a ADR) Cites(rel string) bool {
 	})
 }
 
+// Files is each file in dir that may hold an ADR.
+func Files(dir string) []string {
+	names, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	return names
+}
+
 // Accepted is the accepted ADRs in dir.
 func Accepted(dir string) []ADR {
-	names, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 	var out []ADR
-	for _, name := range names {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			continue
-		}
-		if a, ok := parseADR(string(data)); ok {
-			a.Path = name
+	for _, file := range Files(dir) {
+		if a, ok := Read(file); ok {
 			out = append(out, a)
 		}
 	}
 	return out
+}
+
+// Read is the ADR in file, false unless it's an accepted one.
+func Read(file string) (ADR, bool) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return ADR{}, false
+	}
+	a, ok := parseADR(string(data))
+	a.Path = file
+	return a, ok
 }
 
 // parseADR reads an adr-tools or MADR record: its status from front

@@ -971,8 +971,13 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("pass", `command -v rm`)
 		// kit git-base: an explicit ask, so a settings allow rule can't approve it.
 		probe("allow", `kit git-base --diff`)
+		probe("allow", `kit git-base --log -20`)
+		probe("allow", `kit git-base --diff --name-only`)
+		probe("allow", `kit git-base --log --no-merges main`)
 		probe("ask", `kit git-base --diff --output=/tmp/x`)
+		probe("ask", `kit git-base --log -p --output /tmp/x`)
 		probe("ask", `kit git-base --log --ext-diff`)
+		probe("ask", `kit git-base --diff --ext-diff`)
 		probe("ask", `kit git-base --diff '--output=/tmp/x'`)
 		probe("ask", `kit git-base --diff \--output=/tmp/x`)
 		// A word that expands may turn into such a flag; a plain variable is a ref.

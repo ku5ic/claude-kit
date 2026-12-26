@@ -3,6 +3,7 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -15,9 +16,21 @@ import (
 
 // bin/kit picks the binary for this platform and plugin version. These run
 // the real launcher, so they need go/build.sh run first (CI builds before
-// testing).
+// testing). Its #!/bin/sh is bash on macOS and dash on Debian.
 func TestLauncher(t *testing.T) {
 	t.Parallel()
+	for _, shell := range []string{"bash", "sh", "dash"} {
+		t.Run(shell, func(t *testing.T) {
+			t.Parallel()
+			if _, err := exec.LookPath(shell); err != nil {
+				t.Skip(err) // kit: allow Alpine and Fedora have no dash
+			}
+			testLauncher(t, shell)
+		})
+	}
+}
+
+func testLauncher(t *testing.T, shell string) {
 	k := New(t)
 	kitFile := func(name string) string { return filepath.Join(kitRoot, name) }
 	t.Run("a hook blocks through the built binary", func(t *testing.T) {
@@ -41,7 +54,7 @@ func TestLauncher(t *testing.T) {
 	}
 	Write(t, bare, string(raw))
 	t.Run("without a binary a hook fails open, printing nothing to stdout", func(t *testing.T) {
-		r := k.exec("bash", "{}", bare, "hook", "guard-bash")
+		r := k.exec(shell, "{}", bare, "hook", "guard-bash")
 		r.Want(t, 0)
 		r.Has(t, "kit: no binary for")
 		if r.Stdout != "" {
@@ -49,7 +62,7 @@ func TestLauncher(t *testing.T) {
 		}
 	})
 	t.Run("without a binary SessionStart tells the user and Claude in one JSON object", func(t *testing.T) {
-		r := k.exec("bash", "{}", bare, "hook", "inject-context")
+		r := k.exec(shell, "{}", bare, "hook", "inject-context")
 		r.Want(t, 0)
 		var out struct {
 			SystemMessage      string `json:"systemMessage"`
@@ -68,9 +81,31 @@ func TestLauncher(t *testing.T) {
 		}
 	})
 	t.Run("without a binary a command fails with 127", func(t *testing.T) {
-		r := k.exec("bash", "", bare, "version")
+		r := k.exec(shell, "", bare, "version")
 		r.Want(t, 127)
 		r.Has(t, "build it with go/build.sh")
+	})
+
+	// A shell that isn't bash would fail to parse the script and exit 2,
+	// which blocks the call.
+	t.Run("an exported BASH_VERSION doesn't pass for bash", func(t *testing.T) {
+		k := New(t)
+		k.Setenv("BASH_VERSION", "5.3")
+		k.exec(shell, "", bare, "version").Want(t, 127)
+	})
+
+	// In sh's posix mode, a failed redirection on a builtin ends the script
+	// with an error, where a hook must fail open.
+	t.Run("KIT_DEV in a folder it can't write to fails open", func(t *testing.T) {
+		root := t.TempDir()
+		Write(t, filepath.Join(root, "bin/kit"), string(raw))
+		if err := os.Chmod(filepath.Join(root, "bin"), 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(filepath.Join(root, "bin"), 0o755) })
+		k := New(t)
+		k.Setenv("KIT_DEV", "1")
+		k.exec(shell, "{}", filepath.Join(root, "bin/kit"), "hook", "guard-bash").Want(t, 0)
 	})
 
 	// install is a plugin tree whose plugin.json names version 9.9.9, with
@@ -99,10 +134,10 @@ printf "$bin" >"$2"`
 
 	t.Run("a missing binary is downloaded from the matching release once, checksum first", func(t *testing.T) {
 		k, launcher, log := install(t, release(`printf "$bin"`))
-		r := k.exec("bash", "", launcher, "version")
+		r := k.exec(shell, "", launcher, "version")
 		r.Want(t, 0)
 		r.Has(t, "fetched version")
-		k.exec("bash", "", launcher, "version").Has(t, "fetched version")
+		k.exec(shell, "", launcher, "version").Has(t, "fetched version")
 		calls := testutil.Calls(t, log)
 		if len(calls) != 2 {
 			t.Errorf("curl ran %d times, want twice, the .sha256 and the binary:\n%s", len(calls), strings.Join(calls, "\n"))
@@ -120,7 +155,7 @@ printf "$bin" >"$2"`
 
 	t.Run("a download whose checksum doesn't match never runs", func(t *testing.T) {
 		k, launcher, _ := install(t, release(`printf 'something else'`))
-		r := k.exec("bash", "", launcher, "version")
+		r := k.exec(shell, "", launcher, "version")
 		r.Want(t, 127)
 		r.Has(t, "no binary for")
 	})
@@ -149,7 +184,7 @@ chmod +x "$2"
 		k.Dir = root
 		k.PrependPath(stubs)
 		k.Setenv("KIT_DEV", "1")
-		r := k.exec("bash", "", "bin/kit", "x")
+		r := k.exec(shell, "", "bin/kit", "x")
 		r.Want(t, 0)
 		r.Has(t, "built x")
 		if Exists(filepath.Join(root, "go/bin")) {
@@ -187,7 +222,7 @@ chmod +x "$2"
 			k.Dir = root
 			k.PrependPath(stubs)
 			k.Setenv("KIT_DEV", "1")
-			return k.exec("bash", "", "bin/kit", "x")
+			return k.exec(shell, "", "bin/kit", "x")
 		}
 		run(gostub(`echo good "$@"`)).Has(t, "good x")
 		// The source changes, and the new build panics at start.
@@ -227,7 +262,7 @@ exit 1`)
 			k.Dir = root
 			k.PrependPath(stubs)
 			k.Setenv("KIT_DEV", "1")
-			return k.exec("bash", "", "bin/kit", "x")
+			return k.exec(shell, "", "bin/kit", "x")
 		}
 		touch := func(path string, at time.Time) {
 			if err := os.Chtimes(path, at, at); err != nil {
@@ -289,7 +324,7 @@ exit 1`)
 				k.Dir = root
 				k.PrependPath(stubs)
 				k.Setenv("KIT_DEV", "1")
-				k.exec("bash", "", "bin/kit", "x")
+				k.exec(shell, "", "bin/kit", "x")
 			}
 			run()
 			run()
@@ -307,8 +342,8 @@ exit 1`)
 
 	t.Run("a failed download is not retried within a minute", func(t *testing.T) {
 		k, launcher, log := install(t, "exit 22")
-		k.exec("bash", "{}", launcher, "hook", "inject-context").Want(t, 0)
-		k.exec("bash", "{}", launcher, "hook", "inject-context").Want(t, 0)
+		k.exec(shell, "{}", launcher, "hook", "inject-context").Want(t, 0)
+		k.exec(shell, "{}", launcher, "hook", "inject-context").Want(t, 0)
 		if n := len(testutil.Calls(t, log)); n != 1 {
 			t.Errorf("curl ran %d times, want once", n)
 		}
@@ -316,7 +351,7 @@ exit 1`)
 
 	t.Run("a guard never downloads, since its timeout is shorter than curl's", func(t *testing.T) {
 		k, launcher, log := install(t, "exit 22")
-		k.exec("bash", "{}", launcher, "hook", "guard-bash").Want(t, 0)
+		k.exec(shell, "{}", launcher, "hook", "guard-bash").Want(t, 0)
 		if calls := testutil.Calls(t, log); calls != nil {
 			t.Errorf("guard-bash ran curl:\n%s", strings.Join(calls, "\n"))
 		}
@@ -324,7 +359,7 @@ exit 1`)
 
 	t.Run("a status line never downloads, since each refresh cancels it", func(t *testing.T) {
 		k, launcher, log := install(t, "exit 22")
-		k.exec("bash", "{}", launcher, "statusline").Want(t, 127)
+		k.exec(shell, "{}", launcher, "statusline").Want(t, 127)
 		if calls := testutil.Calls(t, log); calls != nil {
 			t.Errorf("a status line ran curl:\n%s", strings.Join(calls, "\n"))
 		}
@@ -357,7 +392,7 @@ exit 1`)
 	t.Run("a marketplace launcher with no binary runs the same version's from the cache, with no download", func(t *testing.T) {
 		k, launcher, log := marketplace(t, "exit 22", "9.9.8", "9.9.9")
 		for _, args := range [][]string{{"statusline"}, {"hook", "guard-bash"}, {"version"}, {"hook", "inject-context"}} {
-			r := k.exec("bash", "{}", append([]string{launcher}, args...)...)
+			r := k.exec(shell, "{}", append([]string{launcher}, args...)...)
 			r.Want(t, 0)
 			if got, want := r.Stdout, "cached 9.9.9 "+strings.Join(args, " ")+"\n"; got != want {
 				t.Errorf("%v: stdout = %q, want %q", args, got, want)
@@ -368,30 +403,32 @@ exit 1`)
 
 	t.Run("a marketplace launcher never runs another version's", func(t *testing.T) {
 		k, launcher, log := marketplace(t, release(`printf "$bin"`), "9.9.8")
-		r := k.exec("bash", "", launcher, "statusline")
+		r := k.exec(shell, "", launcher, "statusline")
 		r.Want(t, 127)
 		if r.Stdout != "" {
 			t.Errorf("a status line printed %q", r.Stdout)
 		}
-		r = k.exec("bash", "{}", launcher, "hook", "guard-bash")
+		r = k.exec(shell, "{}", launcher, "hook", "guard-bash")
 		r.Want(t, 0)
 		if r.Stdout != "" {
 			t.Errorf("a guard printed %q", r.Stdout)
 		}
 		noCurl(t, log)
-		k.exec("bash", "", launcher, "version").Has(t, "fetched version")
+		k.exec(shell, "", launcher, "version").Has(t, "fetched version")
 	})
 
 	t.Run("a marketplace launcher with no cache downloads for the CLI alone", func(t *testing.T) {
 		k, launcher, log := marketplace(t, release(`printf "$bin"`))
-		k.exec("bash", "", launcher, "statusline").Want(t, 127)
+		k.exec(shell, "", launcher, "statusline").Want(t, 127)
 		noCurl(t, log)
-		k.exec("bash", "", launcher, "version").Has(t, "fetched version")
+		k.exec(shell, "", launcher, "version").Has(t, "fetched version")
 	})
 
 	t.Run("its own binary comes before the cache's", func(t *testing.T) {
 		k, launcher, _ := marketplace(t, "exit 22", "9.9.9")
 		Stub(t, filepath.Join(filepath.Dir(launcher), "kit-9.9.9-"+runtime.GOOS+"-"+runtime.GOARCH), "echo own\n")
-		k.exec("bash", "", launcher, "version").Has(t, "own")
+		if r := k.exec(shell, "", launcher, "version"); r.Stdout != "own\n" {
+			t.Errorf("stdout = %q, want its own binary's", r.Stdout)
+		}
 	})
 }

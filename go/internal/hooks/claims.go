@@ -23,7 +23,7 @@ import (
 )
 
 // VerifyClaims holds a text until its claims were checked, so each is
-// checked or labeled before anyone relies on it. A chat reply is never
+// checked or cut before anyone relies on it. A chat reply is never
 // checked; see checkClaims.
 //   - SubagentStop, and PreToolUse for SubagentHandback: a subagent's
 //     report, by the hook's own run against its transcript, once per agent.
@@ -31,8 +31,8 @@ import (
 //     Edit of a scratch report (checkedReports): the hook's own run, sent
 //     back once per plan, tool, or report.
 //
-// It runs last in its dispatcher and skips a call an earlier check denied,
-// so no run is wasted.
+// It runs after its dispatcher's other checks, all but plan-changes, and
+// skips a call an earlier check denied, so no run is wasted.
 func VerifyClaims(h *hook.Hook) error {
 	p := h.Payload
 	if p.Err != nil || earlierDeny(h) {
@@ -242,8 +242,12 @@ type bashEdit struct {
 // changed is code, outside scratch and the plan dir.
 func recordBashEdit(h *hook.Hook, changed []string) {
 	id := h.Payload.String(hook.KeyToolUseID)
-	code := slices.DeleteFunc(slices.Clone(changed), func(file string) bool { return !isCode(h, file) })
-	if id == "" || h.DryRun || len(code) == 0 {
+	if id == "" || h.DryRun || len(changed) == 0 {
+		return
+	}
+	plans := project.PlanDir(h.Paths, h.Payload.Cwd())
+	code := slices.DeleteFunc(slices.Clone(changed), func(file string) bool { return h.Paths.IsScratch(file) || fsx.Within(plans, file) })
+	if len(code) == 0 {
 		return
 	}
 	line, err := json.Marshal(bashEdit{ID: id, Files: code})
@@ -269,12 +273,6 @@ func bashEdits(h *hook.Hook) map[string][]string {
 		}
 	}
 	return edits
-}
-
-// isCode is true for a file a claim can be about: outside scratch and the
-// plan dir.
-func isCode(h *hook.Hook, file string) bool {
-	return file != "" && !h.Paths.IsScratch(file) && !fsx.Within(project.PlanDir(h.Paths, h.Payload.Cwd()), file)
 }
 
 // statementKey is a checked statement's line in the session's record.
@@ -349,6 +347,9 @@ func unconfirmed(h *hook.Hook, kind, text, transcriptPath, where string) []claim
 	}
 	v.Unsupported = recordVerdicts(h, ledger, fresh, decided, v)
 	h.Log(kitlog.Guards, "claims", append([]string{"where", where, "unconfirmed", strconv.Itoa(len(v.Unsupported))}, v.Usage.Pairs()...)...)
+	if v.Unread > 0 {
+		h.Notify(fmt.Sprintf("kit claims: %d statement(s) in %s didn't fit in one check, and are left for its next check", v.Unread, where))
+	}
 	if v.Usage.Runs == 0 {
 		return v.Unsupported
 	}

@@ -28,6 +28,8 @@ type hookDef struct {
 	events []string
 	steps  []string
 	run    func(*hook.Hook) int
+	// timed asks when the steps before the last outlast guardLimit.
+	timed bool
 }
 
 // hookChecks are the single checks, by the name they report under.
@@ -81,7 +83,7 @@ var hookChecks = map[string]hook.Check{
 // registry is every `kit hook` name. A test holds it and hooks/hooks.json
 // to each other.
 var registry = map[string]hookDef{
-	"bash-dispatch":      {events: []string{"PreToolUse"}, steps: bashSteps()},
+	"bash-dispatch":      {events: []string{"PreToolUse"}, steps: bashSteps(), timed: true},
 	"guard-dispatch":     {events: []string{"PreToolUse"}, run: hooks.GuardDispatch},
 	"gate-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"rules-gate", "review-report", "review-pick"}},
 	"rules-gate":         {},
@@ -144,6 +146,10 @@ var registry = map[string]hookDef{
 	"plan-changes":       {},
 }
 
+// guardLimit is how long bash-dispatch's guards get before it asks, well
+// inside its timeout in hooks.json.
+var guardLimit = 60 * time.Second
+
 // cmdHook runs `kit hook <name>`: stdin is the payload, the exit status is
 // Claude Code's (0 allow, 2 block). Anything unexpected fails open.
 func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
@@ -176,6 +182,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 		hook.FailOpen(e.stderr, name, err)
 		return 0
 	}
+	git.SetIndexDir(filepath.Join(e.paths.CacheDir(), cache.Indexes))
 	h := &hook.Hook{
 		Name:    name,
 		Args:    args[1:],
@@ -189,8 +196,11 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 	if limit := hookTimeout(e.paths.Root, name, h.Payload.String(hook.KeyHookEventName), h.Payload.String(hook.KeyToolName)); limit > 0 {
 		git.SetDeadline(start.Add(limit - hookMargin))
 	}
-	if def.run != nil {
+	switch {
+	case def.run != nil:
 		return def.run(h)
+	case def.timed:
+		return hook.RunWithin(h, guardLimit, namedChecks(name, def.steps)...)
 	}
 	return hook.Run(h, namedChecks(name, def.steps)...)
 }

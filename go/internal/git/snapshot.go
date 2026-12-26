@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
@@ -18,17 +19,29 @@ import (
 // repo with nothing staged) no file is at path: git reads a missing index
 // as empty, and an empty file as corrupt.
 func TempIndex(dir string) (path string, remove func(), err error) {
-	gitDir, err := GitDir(dir)
+	index, err := indexPath(dir)
 	if err != nil {
 		return "", nil, err
 	}
-	tmpDir, err := os.MkdirTemp("", "kit-index-*")
+	return tempIndex("", index)
+}
+
+// indexPath is the index of the repo holding dir.
+func indexPath(dir string) (string, error) {
+	gitDir, err := GitDir(dir)
+	return filepath.Join(gitDir, "index"), err
+}
+
+// tempIndex is TempIndex for the index at from, in a new folder in dir, ""
+// for the system's temp folder.
+func tempIndex(dir, from string) (path string, remove func(), err error) {
+	tmpDir, err := os.MkdirTemp(dir, "kit-index-*")
 	if err != nil {
 		return "", nil, err
 	}
 	remove = func() { _ = os.RemoveAll(tmpDir) }
 	path = filepath.Join(tmpDir, "index")
-	if err := copyIndex(filepath.Join(gitDir, "index"), path); err != nil {
+	if err := copyIndex(from, path); err != nil {
 		remove()
 		return "", nil, err
 	}
@@ -60,10 +73,10 @@ func copyIndex(from, to string) error {
 // Snapshot is a tree object holding dir's working tree as it is now,
 // tracked and untracked files alike, ignored ones left out, a submodule as
 // the commit it's on: two snapshots are equal only when no such file's
-// content changed. It stages into a TempIndex, so only changed files are
-// rehashed. A file whose filter NoPrograms turns off is held as it is on
-// disk once it changed, and until then as the index has it, so a snapshot
-// compares with a commit's tree.
+// content changed. It stages into a copy of the repo's index, or of the one
+// SetIndexDir kept, so only changed files are rehashed. A file whose filter
+// NoPrograms turns off is held as it is on disk once it changed, and until
+// then as the index has it, so a snapshot compares with a commit's tree.
 func Snapshot(dir string) (string, error) { return snapshot(dir, false) }
 
 // RawSnapshot is Snapshot for a restore, or to compare with another
@@ -72,56 +85,113 @@ func Snapshot(dir string) (string, error) { return snapshot(dir, false) }
 func RawSnapshot(dir string) (string, error) { return snapshot(dir, true) }
 
 func snapshot(dir string, raw bool) (string, error) {
-	dir = cmp.Or(Toplevel(dir), dir)
+	s := snapshotter{top: cmp.Or(Toplevel(dir), dir), raw: raw}
 	// These run at once, since every Bash command takes a snapshot.
-	var programs [][2]string
-	var staged []string
-	var programsErr, stagedErr error
+	var staged, keptStaged, untracked []string
+	var programsErr, stagedErr, keptErr, untrackedErr error
 	var wg sync.WaitGroup
-	wg.Go(func() { programs, programsErr = repoPrograms(dir) })
-	wg.Go(func() { staged, stagedErr = Paths(dir, "ls-files", "-z", "--stage") })
-	index, remove, err := TempIndex(dir)
+	wg.Go(func() { s.programs, programsErr = repoPrograms(s.top) })
+	wg.Go(func() { staged, stagedErr = Paths(s.top, "ls-files", "-z", "--stage") })
+	index, err := indexPath(s.top)
+	kept := ""
+	if err == nil && !raw {
+		kept = keptIndex(s.top, index)
+	}
+	started := kept != "" && fsx.IsFile(kept)
+	if started {
+		wg.Go(func() { keptStaged, keptErr = paths(OnIndex(Command(s.top, "ls-files", "-z", "--stage"), kept)) })
+		wg.Go(func() {
+			untracked, untrackedErr = Paths(s.top, "ls-files", "-z", "--others", "--exclude-standard")
+		})
+	}
 	wg.Wait()
+	if err := errors.Join(err, programsErr, stagedErr); err != nil {
+		return "", err
+	}
+	s.staged = entries(staged)
+	if started && keptErr == nil && untrackedErr == nil {
+		if drop, ok := leftovers(s.top, s.staged, entries(keptStaged), untracked); ok {
+			// It fails when git gc deleted what an earlier snapshot wrote.
+			if tree, err := s.take(kept, kept, drop); err == nil {
+				return tree, nil
+			}
+		}
+	}
+	return s.take(index, kept, nil)
+}
+
+// snapshotter takes one snapshot of the work tree at top.
+type snapshotter struct {
+	top      string
+	raw      bool
+	programs [][2]string
+	staged   map[string]bool // the real index's entries
+}
+
+// take is the snapshot staged into a copy of the index at from, less the
+// paths in drop. A copy git changed is kept at kept, "" for nowhere.
+func (s snapshotter) take(from, kept string, drop []string) (string, error) {
+	var dir string
+	if kept != "" {
+		dir = indexDir // a rename into it needs the same filesystem
+	}
+	index, remove, err := tempIndex(dir, from)
 	if err != nil {
 		return "", err
 	}
 	defer remove()
-	if err := errors.Join(programsErr, stagedErr); err != nil {
-		return "", err
-	}
-	if raw && slices.ContainsFunc(programs, func(set [2]string) bool { return strings.HasPrefix(set[0], "filter.") }) {
+	if s.raw && slices.ContainsFunc(s.programs, func(set [2]string) bool { return strings.HasPrefix(set[0], "filter.") }) {
 		// git rehashes an entry no older than the index, here all of them.
 		oldest := time.Unix(1, 0)
 		if err := os.Chtimes(index, oldest, oldest); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return "", err
 		}
 	}
-	run := func(stdin string, args ...string) (string, error) {
-		cmd := OnIndex(Command(dir, args...), index)
-		cmd.Env = append(cmd.Env, configEnv(programs)...)
-		cmd.Stdin = strings.NewReader(stdin)
+	copied, _ := os.Stat(index)
+	tree, err := s.stage(index, drop)
+	if err == nil && kept != "" {
+		// A copy git left as it was would save the next snapshot nothing.
+		if staged, err := os.Stat(index); err == nil && !os.SameFile(copied, staged) {
+			keep(index, kept)
+		}
+	}
+	return tree, err
+}
+
+// stage is the tree of the work tree staged into index, less the paths
+// in drop.
+func (s snapshotter) stage(index string, drop []string) (string, error) {
+	run := func(stdin []string, args ...string) (string, error) {
+		cmd := OnIndex(Command(s.top, args...), index)
+		cmd.Env = append(cmd.Env, configEnv(s.programs)...)
+		cmd.Stdin = strings.NewReader(strings.Join(stdin, "\x00"))
 		out, err := cmd.Output()
 		return string(out), err
+	}
+	if len(drop) > 0 {
+		if _, err := run(drop, "update-index", "--force-remove", "-z", "--stdin"); err != nil {
+			return "", err
+		}
 	}
 	// git add runs git status in each submodule, by the submodule's own
 	// config. update-index only reads the commit it's on.
 	add := []string{"add", "-A", "--", ":/"}
-	var submodules strings.Builder
-	for _, entry := range staged {
-		if meta, path, _ := strings.Cut(entry, "\t"); strings.HasPrefix(meta, "160000 ") {
+	var submodules []string
+	for path, submodule := range s.staged {
+		if submodule {
 			add = append(add, ":(top,exclude,literal)"+path)
-			submodules.WriteString(path + "\x00")
+			submodules = append(submodules, path)
 		}
 	}
-	if _, err := run("", add...); err != nil {
+	if _, err := run(nil, add...); err != nil {
 		return "", err
 	}
-	if submodules.Len() > 0 {
-		if _, err := run(submodules.String(), "update-index", "--remove", "-z", "--stdin"); err != nil {
+	if len(submodules) > 0 {
+		if _, err := run(submodules, "update-index", "--remove", "-z", "--stdin"); err != nil {
 			return "", err
 		}
 	}
-	tree, err := run("", "write-tree")
+	tree, err := run(nil, "write-tree")
 	return strings.TrimSpace(tree), err
 }
 

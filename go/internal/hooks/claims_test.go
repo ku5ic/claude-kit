@@ -77,6 +77,7 @@ func TestVerifyClaimsSubagentStop(t *testing.T) {
 				r.Has(t, `"decision":"block"`, "nothing in the session confirms", claim, "git log -S Foo", "skills/kit-rules/reference/evidence.md", "kit claims: checked", "the hook's own kit:claim-checker run")
 			} else {
 				r.Want(t, tc.status)
+				r.Lacks(t, `"decision":"block"`)
 			}
 			if got := len(testutil.Calls(t, calls)); got != tc.runs {
 				t.Errorf("verifier ran %d times, want %d", got, tc.runs)
@@ -152,9 +153,6 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 		}, "none"},
 		{"a report with no slug", func(k *sandbox) map[string]any {
 			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debug.md"), "content": "# Debug\n\n" + claim})
-		}, "own"},
-		{"a rerun's numbered report", func(k *sandbox) map[string]any {
-			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debug-build-2.md"), "content": "# Debug\n\n" + claim})
 		}, "own"},
 		{"a scratch file whose name only starts like a kind", func(k *sandbox) map[string]any {
 			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debugging.md"), "content": claim})
@@ -266,7 +264,8 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 		k := newSandbox(t)
 		calls := k.verifier("")
 		k.run("verify-claims", handback("a1", claim)).Allowed(t)
-		k.run("verify-claims", subagentStop("a1", claim, false)).Want(t, 0)
+		// A statement the ledger doesn't hold, so only the marker spares it.
+		k.run("verify-claims", subagentStop("a1", "The cache lives in the session directory.", false)).Want(t, 0)
 		if got := len(testutil.Calls(t, calls)); got != 1 {
 			t.Errorf("verifier ran %d times, want 1", got)
 		}
@@ -610,8 +609,11 @@ func TestVerifyClaimsFailsOpen(t *testing.T) {
 	t.Run("claims in disabled_rules lets it through", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
-		k.verifier("disabled_rules: [claims]\n", claim)
-		k.run("verify-claims", subagentStop("a1", claim, false)).Want(t, 0)
+		calls := k.verifier("disabled_rules: [claims]\n", claim)
+		k.run("verify-claims", subagentStop("a1", claim, false)).Empty(t)
+		if got := testutil.Calls(t, calls); got != nil {
+			t.Errorf("verifier ran: %q", got)
+		}
 	})
 	for preset, runs := range map[string]int{"standard": 0, "light": 0, "strict": 1} {
 		t.Run("the verifier on the "+preset+" preset", func(t *testing.T) {

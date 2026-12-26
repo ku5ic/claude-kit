@@ -13,6 +13,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
@@ -93,7 +94,35 @@ func readTOML(file string) any {
 }
 
 func readTOMLTable(file string) map[string]any {
-	return Decode[map[string]any](file, toml.Unmarshal)
+	doc, _ := ReadTOML(file)
+	return doc
+}
+
+// tomlState is a TOML file as it was when it was read.
+type tomlState struct {
+	file       string
+	size, time int64
+}
+
+var tomlDocs sync.Map // tomlState -> its document
+
+// ReadTOML is file's document, nil with an error when it can't be read or
+// parsed. An unchanged file is decoded once per process, since one command
+// asks a manifest for several things. No caller may change the document.
+func ReadTOML(file string) (map[string]any, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return nil, err
+	}
+	state := tomlState{file, info.Size(), info.ModTime().UnixNano()}
+	if doc, ok := tomlDocs.Load(state); ok {
+		return doc.(map[string]any), nil
+	}
+	doc, err := DecodeErr[map[string]any](file, toml.Unmarshal)
+	if err == nil {
+		tomlDocs.Store(state, doc)
+	}
+	return doc, err
 }
 
 // JSONKeys lists the keys of the object at path, in file order.

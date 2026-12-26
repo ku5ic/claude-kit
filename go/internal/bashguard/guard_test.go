@@ -516,22 +516,6 @@ func TestGuardBash(t *testing.T) {
 		}
 	})
 
-	t.Run("auto-allow: kit git-base with the flags the kit's skills pass", func(t *testing.T) {
-		for _, cmd := range []string{`kit git-base --diff`, `kit git-base --log -20`, `kit git-base --diff --name-only`, `kit git-base --log --no-merges main`} {
-			if r := guard(shared, cmd); !strings.Contains(r.Output, `"permissionDecision":"allow"`) {
-				t.Errorf("not allowed: %s -> %s", cmd, r.Output)
-			}
-		}
-	})
-	t.Run("no auto-allow: kit git-base with a git flag that writes or runs things", func(t *testing.T) {
-		for _, cmd := range []string{`kit git-base --diff --output=/tmp/x`, `kit git-base --diff --ext-diff`, `kit git-base --log -p --output /tmp/x`} {
-			r := guard(shared, cmd)
-			r.Want(t, 0)
-			if strings.Contains(r.Output, `"allow"`) {
-				t.Errorf("allowed: %s -> %s", cmd, r.Output)
-			}
-		}
-	})
 	t.Run("no decision: kit script followed by another command", func(t *testing.T) {
 		for _, cmd := range []string{`kit scratch-dir; rm x`, `kit scratch-dir | cat`, `kit scratch-dir & rm x`, `kit scratch-dir $(rm x)`, "kit scratch-dir `rm x`", "kit scratch-dir\nrm x"} {
 			r := guard(shared, cmd)

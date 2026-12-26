@@ -14,22 +14,29 @@ type declaration struct {
 }
 
 var (
-	propName     = regexp.MustCompile(`^-{0,2}[A-Za-z_][\w-]*$`)
-	styleBlock   = regexp.MustCompile(`(?is)<style[^>]*>(.*?)</style>`)
-	blockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	// lineComment is Sass's and Less's. The space before it keeps a URL's //.
-	lineComment = regexp.MustCompile(`(?m)(?:^|\s)//.*$`)
+	propName   = regexp.MustCompile(`^-{0,2}[A-Za-z_][\w-]*$`)
+	styleBlock = regexp.MustCompile(`(?is)<style[^>]*>(.*?)</style>`)
+	// quoted is a string, which ends at its quote or not at all.
+	quoted = regexp.MustCompile(quotedCSS)
+	// cssComment and sassComment match a comment in their group, and a
+	// string outside it, so a comment mark in a string opens nothing. The
+	// space before Sass's and Less's // keeps a URL's.
+	cssComment  = regexp.MustCompile(quotedCSS + `|(/\*(?s:.*?)\*/)`)
+	sassComment = regexp.MustCompile(quotedCSS + `|(/\*(?s:.*?)\*/|(?m:^|\s)//[^\n]*)`)
 )
+
+const quotedCSS = `"(?:\\(?s:.)|[^"\\\n])*"|'(?:\\(?s:.)|[^'\\\n])*'`
 
 // declarations is every property css sets, in order. css holds no comment.
 func declarations(css string) []declaration {
 	var out []declaration
 	var selectors []string
 	start, parens, interpolations := 0, 0, 0
-	for i := range len(css) {
-		parens = nest(parens, css[i])
-		switch c := css[i]; {
-		case c == '{' && i > 0 && (css[i-1] == '#' || css[i-1] == '@'):
+	bare := blank(css, quoted.FindAllStringIndex(css, -1))
+	for i := range len(bare) {
+		parens = nest(parens, bare[i])
+		switch c := bare[i]; {
+		case c == '{' && i > 0 && (bare[i-1] == '#' || bare[i-1] == '@'):
 			interpolations++
 		case c == '}' && interpolations > 0:
 			interpolations--
@@ -85,10 +92,9 @@ func path(selectors []string) string {
 func splitStyle(ext, text string) (style, markup string) {
 	switch ext {
 	case ".css":
-		return blank(text, blockComment.FindAllStringIndex(text, -1)), ""
+		return uncomment(text, cssComment), ""
 	case ".scss", ".less":
-		text = blank(text, blockComment.FindAllStringIndex(text, -1))
-		return blank(text, lineComment.FindAllStringIndex(text, -1)), ""
+		return uncomment(text, sassComment), ""
 	}
 	var blocks, rest [][]int
 	end := 0
@@ -100,7 +106,18 @@ func splitStyle(ext, text string) (style, markup string) {
 		return "", text
 	}
 	style = blank(text, append(rest, []int{end, len(text)}))
-	return blank(style, blockComment.FindAllStringIndex(style, -1)), blank(text, blocks)
+	return uncomment(style, cssComment), blank(text, blocks)
+}
+
+// uncomment is css with each comment, comment's group, blank.
+func uncomment(css string, comment *regexp.Regexp) string {
+	var spans [][]int
+	for _, m := range comment.FindAllStringSubmatchIndex(css, -1) {
+		if m[2] >= 0 {
+			spans = append(spans, m[2:4])
+		}
+	}
+	return blank(css, spans)
 }
 
 // blank is text with each span's bytes made spaces, its newlines kept.

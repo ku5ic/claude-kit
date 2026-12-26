@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"iter"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -30,6 +29,11 @@ const defaultSince = "12.months"
 // argument limit.
 const sccBatch = 2000
 
+// configName ends a config file's name, or one with no extension. A folder
+// or a tool's name says infra for these alone, never for code or docs.
+const configName = `([^/.]*|[^/]*\.(ya?ml|json|toml|ini|cfg|conf(\.[^/]+)?|env|xml|rules|save|j2|jinja2?|tmpl|tpl|erb|template` +
+	`|socket|mount|automount|swap|target|path|slice|scope|network|netdev|link))$`
+
 // kinds is what a path says a file is; the first match wins.
 var kinds = []struct {
 	name string
@@ -39,8 +43,11 @@ var kinds = []struct {
 	{"test", testOrStory},
 	{"ci", regexp.MustCompile(`(^|/)\.github/(workflows|actions)/|(^|/)action\.ya?ml$|(^|/)\.gitlab-ci\.ya?ml$` +
 		`|(^|/)(\.circleci|\.buildkite)/|(^|/)(azure|bitbucket)-pipelines\.ya?ml$|(^|/)Jenkinsfile$`)},
-	{"infra", regexp.MustCompile(`(^|/)Dockerfile[^/]*$|\.dockerfile$|(^|/)\.dockerignore$|(^|/)(docker-)?compose[^/]*\.ya?ml$` +
-		`|\.(tf|tofu|tfvars|service|timer)$|(^|/)\.terraform\.lock\.hcl$|(^|/)(Chart|kustomization)\.ya?ml$|(^|/)(ansible|playbooks|nginx|systemd)/|(^|/)(nginx|cloud-init)[^/]*$`)},
+	{"infra", regexp.MustCompile(`(^|/)Dockerfile([^/.]*|\.[^/]*)$|\.dockerfile$|(^|/)\.dockerignore$|(^|/)(docker-)?compose[^/]*\.ya?ml$` +
+		`|\.(tf|tofu|tfvars|service|timer)$|(^|/)\.terraform\.lock\.hcl$|(^|/)(Chart|kustomization)\.ya?ml$` +
+		`|(^|/)sites-(available|enabled)/[^/]+$|\.nft$|(^|/)rules\.v[46]$|(^|/)pf\.conf$` +
+		`|(^|/)(ansible|playbooks|group_vars|host_vars|roles/[^/]+/(tasks|handlers|defaults|vars|meta|templates)|nginx|systemd|ufw|firewalld|iptables|nftables)/(.*/)?` + configName +
+		`|(^|/)(nginx|cloud-init|ip6?tables|nftables)` + configName)},
 	{"template", regexp.MustCompile(`\.(html?|erb|haml|slim|jinja2?|j2|njk|hbs|handlebars|mustache|ejs|pug|twig|liquid|cshtml|vbhtml|razor` +
 		`|jspx?|ftl|gohtml|tmpl|heex|eex)$|\.blade\.php$`)},
 	{"ui", regexp.MustCompile(`\.(tsx|jsx|vue|svelte|astro)$`)},
@@ -61,19 +68,28 @@ var (
 	manifestKind = regexp.MustCompile(`(?m)^kind:\s*\S`)
 )
 
+// playHosts and playWork are the fields every Ansible play has, on an item
+// of the file's top-level list; importedPlaybook is an item that runs one.
+var (
+	playHosts        = regexp.MustCompile(`(?m)^- (?:.*\n(?:  .*\n|[ \r]*\n|#.*\n)*?  )?hosts:`)
+	playWork         = regexp.MustCompile(`(?m)^(?:- |  )(?:roles|tasks|pre_tasks|post_tasks|handlers):`)
+	importedPlaybook = regexp.MustCompile(`(?m)^(?:- |  )(?:ansible\.builtin\.)?import_playbook:`)
+)
+
 // fixSubject is a commit subject that says it fixes something.
 var fixSubject = regexp.MustCompile(`(?i)\bfix(es|ed)?\b`)
 
-// fileRow is one file's row. complexity is -1 when scc gave none.
+// fileRow is one file's row. complexity is -1 when scc gave none, commits
+// and fixes when git gave none.
 type fileRow struct {
 	kind, path        string
 	lines, complexity int
 	commits, fixes    int
 }
 
-// score is complexity times commits, -1 without a complexity.
+// score is complexity times commits, -1 without either.
 func (r fileRow) score() int {
-	if r.complexity < 0 {
+	if r.complexity < 0 || r.commits < 0 {
 		return -1
 	}
 	return r.complexity * r.commits
@@ -83,8 +99,9 @@ func (r fileRow) score() int {
 // or untracked but not ignored, highest score first. Its columns are the
 // file's kind, lines, scc's complexity, the commits since args[1] that
 // changed it, how many of those were fixes, complexity times commits, and
-// its path from the root. A path under skipDirs or testdata is left out,
-// and one whose name lockfiles match is generated.
+// its path from the root. A column scc or git couldn't give is empty, and
+// stderr says why. A path under skipDirs or testdata is left out, and one
+// whose name lockfiles match is generated.
 func RunFiles(args, skipDirs, lockfiles []string, stdout, stderr io.Writer) int {
 	if len(args) < 1 || len(args) > 2 {
 		fmt.Fprintln(stderr, usage)
@@ -102,7 +119,7 @@ func RunFiles(args, skipDirs, lockfiles []string, stdout, stderr io.Writer) int 
 	w := bufio.NewWriter(stdout)
 	fmt.Fprintln(w, "kind\tlines\tcomplexity\tcommits\tfixes\tscore\tpath")
 	for _, r := range rows {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%d\t%s\t%s\n", r.kind, r.lines, column(r.complexity), r.commits, r.fixes, column(r.score()), r.path)
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\n", r.kind, r.lines, column(r.complexity), column(r.commits), column(r.fixes), column(r.score()), r.path)
 	}
 	if err := w.Flush(); err != nil {
 		return 1
@@ -110,7 +127,7 @@ func RunFiles(args, skipDirs, lockfiles []string, stdout, stderr io.Writer) int 
 	return 0
 }
 
-// column is n, or an empty column for a value scc didn't give.
+// column is n, or an empty column for a value scc or git didn't give.
 func column(n int) string {
 	if n < 0 {
 		return ""
@@ -125,9 +142,10 @@ type File struct {
 	Data       []byte
 }
 
-// Files is each file under root, tracked or untracked but not ignored,
-// read as it's reached. A path under skipDirs or testdata is left out, and
-// one whose name lockfiles match is generated.
+// Files is each regular file under root, tracked or untracked but not
+// ignored, read as it's reached. A link is left out, since its target is
+// listed on its own or isn't the repo's. A path under skipDirs or testdata
+// is left out too, and one whose name lockfiles match is generated.
 func Files(root string, skipDirs, lockfiles []string) (iter.Seq[File], error) {
 	listed, err := git.Files(root)
 	if err != nil {
@@ -139,22 +157,33 @@ func Files(root string, skipDirs, lockfiles []string) (iter.Seq[File], error) {
 			if skipped(f, skipDirs) || strings.ContainsAny(f, "\t\n") {
 				continue
 			}
-			data, err := os.ReadFile(filepath.Join(root, f))
+			file := filepath.Join(root, f)
+			if fsx.IsLink(file) {
+				continue
+			}
+			data, err := fsx.ReadRegular(file)
 			if err != nil {
-				continue // deleted in the working tree, or a link to a directory
+				continue // deleted in the working tree, or a submodule
 			}
-			kind := kindOf(f)
-			switch {
-			case guard.GlobAny(lockfiles, path.Base(f)) || generatedHeader.Match(head(data)):
-				kind = "generated"
-			case kind == "data" && manifest(f, data) || (kind == "data" || path.Ext(f) == ".tpl") && under(f, charts):
-				kind = "infra"
-			}
-			if !yield(File{f, kind, data}) {
+			if !yield(File{f, fileKind(f, data, lockfiles, charts), data}) {
 				return
 			}
 		}
 	}, nil
+}
+
+// fileKind is what f's name says it is, unless data or where f sits says it's
+// a tool's output or infrastructure.
+func fileKind(f string, data []byte, lockfiles []string, charts map[string]bool) string {
+	kind := kindOf(f)
+	switch {
+	case guard.GlobAny(lockfiles, path.Base(f)) || generatedHeader.Match(head(data)):
+		return "generated"
+	case kind == "data" && isYAML(f) && (manifest(data) || playbook(data)),
+		(kind == "data" || path.Ext(f) == ".tpl") && under(f, charts):
+		return "infra"
+	}
+	return kind
 }
 
 // chartDirs is each directory of files that holds a Helm chart.
@@ -180,10 +209,14 @@ func under(file string, dirs map[string]bool) bool {
 	}
 }
 
-// manifest is whether data, the YAML file f, is a Kubernetes manifest.
-func manifest(f string, data []byte) bool {
-	ext := path.Ext(f)
-	return (ext == ".yaml" || ext == ".yml") && manifestAPI.Match(data) && manifestKind.Match(data)
+func isYAML(f string) bool { return path.Ext(f) == ".yaml" || path.Ext(f) == ".yml" }
+
+// manifest is whether data, a YAML file's, is a Kubernetes manifest.
+func manifest(data []byte) bool { return manifestAPI.Match(data) && manifestKind.Match(data) }
+
+// playbook is whether data, a YAML file's, is an Ansible playbook.
+func playbook(data []byte) bool {
+	return playHosts.Match(data) && playWork.Match(data) || importedPlaybook.Match(data)
 }
 
 // fileRows is RunFiles's rows, sorted.
@@ -198,9 +231,9 @@ func fileRows(root, since string, skipDirs, lockfiles []string, stderr io.Writer
 		rows = append(rows, fileRow{kind: f.Kind, path: f.Path, lines: fsx.LineCount(f.Data), complexity: -1})
 		paths = append(paths, f.Path)
 	}
-	commits, fixes, err := churn(root, since)
-	if err != nil {
-		return nil, err
+	commits, fixes, churnErr := churn(root, since)
+	if churnErr != nil {
+		fmt.Fprintf(stderr, "no commits, fixes, or score: %v\n", churnErr)
 	}
 	complexity, err := complexities(root, paths)
 	if err != nil {
@@ -211,9 +244,12 @@ func fileRows(root, since string, skipDirs, lockfiles []string, stderr io.Writer
 			rows[i].complexity = c
 		}
 		rows[i].commits, rows[i].fixes = commits[r.path], fixes[r.path]
+		if churnErr != nil {
+			rows[i].commits, rows[i].fixes = -1, -1
+		}
 	}
 	slices.SortFunc(rows, func(a, b fileRow) int {
-		return cmp.Or(cmp.Compare(b.score(), a.score()), cmp.Compare(b.commits, a.commits), strings.Compare(a.path, b.path))
+		return cmp.Or(cmp.Compare(b.score(), a.score()), cmp.Compare(b.commits, a.commits), cmp.Compare(b.complexity, a.complexity), strings.Compare(a.path, b.path))
 	})
 	return rows, nil
 }
@@ -254,12 +290,16 @@ func churn(root, since string) (commits, fixes map[string]int, err error) {
 	if since != "all" {
 		args = append(args, "--since="+since)
 	}
-	lines, err := git.ReadLines(root, append(args, "--", ".")...)
+	cmd, err := git.ReadOnlyFor(scanTimeout, root, append(args, "--", ".")...)
 	if err != nil {
-		return nil, nil, fmt.Errorf("git log: %w", err)
+		return nil, nil, err
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, nil, scanError("git log", cmd, err)
 	}
 	fix := false
-	for _, line := range lines {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		if subject, ok := strings.CutPrefix(line, "\x00"); ok {
 			fix = fixSubject.MatchString(subject)
 			continue

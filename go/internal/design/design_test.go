@@ -185,6 +185,20 @@ func TestUndefinedTokens(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a linked stylesheet still defines its tokens, and a link to a pipe is passed over", func(t *testing.T) {
+		t.Parallel()
+		root := project(t, map[string]string{"src/a.css": ":root { --gap: 1rem; }\n"})
+		theme := filepath.Join(t.TempDir(), "theme.css")
+		testutil.Write(t, theme, ":root { --gap-lg: 2rem; }\n")
+		if err := os.Symlink(theme, filepath.Join(root, "src", "theme.css")); err != nil {
+			t.Fatal(err)
+		}
+		testutil.LinkToPipe(t, filepath.Join(root, "src", "pipe.css"))
+		got := UndefinedTokens("", filepath.Join(root, "src", "Card.tsx"), "", `<p style={{a: "var(--gap-lg)", b: "var(--gap-xl)"}} />`)
+		if want := []string{"var(--gap-xl)"}; !slices.Equal(got, want) {
+			t.Errorf("UndefinedTokens = %q, want %q", got, want)
+		}
+	})
 	t.Run("not a UI file", func(t *testing.T) {
 		t.Parallel()
 		root := project(t, tw)

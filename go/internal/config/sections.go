@@ -327,7 +327,7 @@ type SlopDensity struct {
 }
 
 // SlopRule is one tell: a regexp, the tier it belongs to, the surfaces it
-// applies to (all when empty), the surfaces where a hit only notes though
+// applies to (all but ui when empty), the surfaces where a hit only notes though
 // its tier blocks (NoteOn), and the rewrite direction a hit reports.
 type SlopRule struct {
 	ID     string   `yaml:"id"`

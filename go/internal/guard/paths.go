@@ -45,10 +45,10 @@ func IsSensitive(cfg *config.Config, home, path string) bool {
 	return matchSensitive(cfg, home, ExpandHome(home, path), false)
 }
 
-// foldHome is whether a "~/" entry matches whatever its case, as on
-// macOS, whose home filesystem folds case. A basename entry always does: a
+// foldsCase is whether two paths that differ only in case name one file, as
+// on macOS by default. A basename entry of sensitive_paths always folds: a
 // key copied in from such a system keeps its PROD.PEM anywhere.
-var foldHome = runtime.GOOS == "darwin"
+var foldsCase = runtime.GOOS == "darwin"
 
 // SensitiveExclusion is an rg glob excluding every basename entry of
 // sensitive_paths in any case ("!{.[eE][nN][vV],*.[pP][eE][mM]}"), "" when
@@ -108,7 +108,7 @@ func HoldsCredential(cfg *config.Config, home, path string) bool {
 			return false
 		}
 		file := filepath.Join(home, rest)
-		return homeCase(fsx.PhysicalPath(filepath.Dir(file))) == homeCase(path) && fsx.IsFile(file)
+		return FoldCase(fsx.PhysicalPath(filepath.Dir(file))) == FoldCase(path) && fsx.IsFile(file)
 	})
 }
 
@@ -189,9 +189,9 @@ func entryMatches(entry, home string, forms []string, holds bool) bool {
 	target := filepath.Join(home, rest)
 	isDir := strings.HasSuffix(rest, "/")
 	for _, t := range []string{target, physicalTarget(target)} {
-		t := homeCase(t)
+		t := FoldCase(t)
 		if slices.ContainsFunc(forms, func(f string) bool {
-			f = homeCase(f)
+			f = FoldCase(f)
 			return f == t || isDir && strings.HasPrefix(f, t+"/") || holds && (f == "/" || strings.HasPrefix(t, f+"/"))
 		}) {
 			return true
@@ -200,9 +200,10 @@ func entryMatches(entry, home string, forms []string, holds bool) bool {
 	return false
 }
 
-// homeCase is path lowercased where foldHome, as a "~/" entry compares it.
-func homeCase(path string) string {
-	if foldHome {
+// FoldCase is path, or a glob for one, lowercased where foldsCase, to compare
+// with another.
+func FoldCase(path string) string {
+	if foldsCase {
 		return strings.ToLower(path)
 	}
 	return path
@@ -278,18 +279,16 @@ func physicalTarget(target string) string {
 
 // IsRCFile is true when path is a shell rc file under home per rc_files.
 func IsRCFile(cfg *config.Config, home, path string) bool {
-	path = ExpandHome(home, path)
-	for _, entry := range cfg.RCFiles {
-		if path == home+"/"+strings.TrimPrefix(entry, "~/") {
-			return true
-		}
-	}
-	return false
+	path = FoldCase(ExpandHome(home, path))
+	return slices.ContainsFunc(cfg.RCFiles, func(entry string) bool {
+		return path == FoldCase(home+"/"+strings.TrimPrefix(entry, "~/"))
+	})
 }
 
 // IsGuardedLockfile is true when path's basename matches lockfile_globs.
 func IsGuardedLockfile(cfg *config.Config, path string) bool {
-	return GlobAny(cfg.LockfileGlobs, path[strings.LastIndex(path, "/")+1:])
+	base := FoldCase(path[strings.LastIndex(path, "/")+1:])
+	return slices.ContainsFunc(cfg.LockfileGlobs, func(glob string) bool { return Glob(FoldCase(glob), base) })
 }
 
 // KitSwitch names what path is when a write to it can turn the kit off or
@@ -311,16 +310,18 @@ func KitSwitch(paths config.Paths, cwd, path string) string {
 	return kitSwitch(paths, cwd, written, filepath.Clean)
 }
 
-// kitSwitch is KitSwitch for one form of p, with norm putting a guarded
+// kitSwitch is KitSwitch for one form of path, with inForm putting a guarded
 // path in that form.
-func kitSwitch(paths config.Paths, cwd, p string, norm func(string) string) string {
+func kitSwitch(paths config.Paths, cwd, path string, inForm func(string) string) string {
+	norm := func(guarded string) string { return FoldCase(inForm(guarded)) }
+	p := FoldCase(path)
 	dir, base := filepath.Dir(p), filepath.Base(p)
 	in := func(d string) bool { return fsx.Within(norm(d), p) }
 	switch {
 	case paths.Overlay != "" && p == norm(paths.Overlay):
 		return "the claude-kit overlay"
 	case (base == "settings.json" || base == "settings.local.json") && (filepath.Base(dir) == ".claude" || dir == norm(paths.ClaudeDir)) &&
-		!paths.IsScratch(p):
+		!paths.IsScratch(path):
 		// One under scratch is a test fixture no session reads.
 		return "a Claude Code settings file"
 	case in(paths.LogDir()):

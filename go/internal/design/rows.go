@@ -91,7 +91,7 @@ func (p *project) undefinedRows() []row {
 	counts := map[mention]int{}
 	var rows []row
 	for _, m := range mentions {
-		if p.defined[m.name] {
+		if p.defines(m.name) {
 			continue
 		}
 		key := mention{name: m.name, note: m.note}
@@ -110,6 +110,12 @@ func (p *project) undefinedRows() []row {
 	return rows
 }
 
+// defines is whether the project defines the custom property name, itself or
+// through a design token.
+func (p *project) defines(name string) bool {
+	return p.defined[name] || slices.ContainsFunc(squashes(name), func(s string) bool { return p.made[s] })
+}
+
 // definesLike is whether the project defines a token that starts as name
 // does: another shade of a color, or the same first word.
 func (p *project) definesLike(name string) bool {
@@ -122,11 +128,16 @@ func (p *project) definesLike(name string) bool {
 			return true
 		}
 	}
+	for made := range p.made {
+		if strings.HasPrefix(made, squash(like)) {
+			return true
+		}
+	}
 	return false
 }
 
 // hardCoded is each value written out that a token holds, whole first and
-// then piece by piece. A length counts only where a spacing, size, or
+// then piece by piece, with the colors inside its functions. A length counts only where a spacing, size, or
 // radius token fits, and only a token whose name doesn't say it's for
 // another.
 func (p *project) hardCoded() []row {
@@ -153,7 +164,7 @@ func (p *project) hardCoded() []row {
 		if report(l.value) {
 			continue
 		}
-		parts := pieces(l.value)
+		parts := append(pieces(l.value), writtenColors(l.value)...)
 		slices.Sort(parts)
 		for _, part := range slices.Compact(parts) {
 			report(part)
@@ -187,7 +198,7 @@ func purpose(name string) string {
 // name that states no purpose fits any.
 func (l literal) fits(name string) bool {
 	utility, _, isClass := strings.Cut(l.class, "-[")
-	if !isClass && !spaced.MatchString(l.prop) {
+	if !isClass && !spaced.MatchString(l.prop) || utility == "bg" { // bg-[24px] is a background's size
 		return false
 	}
 	have := purpose(name)

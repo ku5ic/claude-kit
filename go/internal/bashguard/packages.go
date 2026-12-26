@@ -44,7 +44,11 @@ func (c *command) packageManager() error {
 	if rest := strings.TrimSpace(c.rest); rest == "--version" || rest == "-v" {
 		return nil
 	}
-	root := fsx.RepoRoot(c.st.cwd)
+	root, ok := c.st.roots[c.st.cwd]
+	if !ok {
+		root = fsx.RepoRoot(c.st.cwd)
+		c.st.roots[c.st.cwd] = root
+	}
 	if root == "" {
 		return nil
 	}

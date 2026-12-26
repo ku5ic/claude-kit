@@ -18,7 +18,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section. With no target, take the repo.
 
 ## Sources
 
@@ -70,6 +70,6 @@ Each finding names the pattern `skills/engineering-fundamentals/reference/design
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir arch <target-slug>` prints.
+Write to the path `kit scratch-dir arch <target-slug>` prints.
 
 Arguments: `$ARGUMENTS`

@@ -58,6 +58,8 @@ func TestGuardSkills(t *testing.T) {
 	})
 
 	t.Run("an unparsable kit.yml fails open", func(t *testing.T) {
-		guard(sandbox(t, "not: [valid, yaml, skill_file_map"), "/tmp/project/foo.sh").Want(t, 0)
+		r := guard(sandbox(t, "not: [valid, yaml, skill_file_map"), "/tmp/project/foo.sh")
+		r.Want(t, 0)
+		r.Lacks(t, "permissionDecision")
 	})
 }

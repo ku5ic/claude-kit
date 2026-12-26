@@ -106,8 +106,6 @@ Defaults live in `kit.yml` and its topic files in `kit.d/`. Your overrides go in
 | `log_max_lines`           | Line cap for the kit's JSONL logs                                                                                                                                                                                                 |
 | Skill maps                | `skill_file_map`, `dependency_skills`, `skill_triggers`, `global_skills`: which pattern skills a file or dependency calls for                                                                                                     |
 
-`kit config` prints the merged result, each key marked with the files that set it; `kit config --check` flags unknown keys and wrong types.
-
 ## Presets
 
 A preset is a set of these keys under a name. Put `preset: <name>` in your overlay, and its file merges between `kit.yml` and your overlay, so your own keys still win. Each file in [`presets/`](../presets) is a few lines:

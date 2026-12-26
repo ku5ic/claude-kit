@@ -3,8 +3,10 @@ package hooks
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -40,7 +42,7 @@ func ReviewReport(h *hook.Hook) error {
 	// An AskUserQuestion sent beside the report's Write runs before that
 	// Write's result is in, so a pending one counts there.
 	pending := !stop && slices.ContainsFunc(slices.Collect(maps.Values(walk.ReportWrites)), func(w reportWrite) bool { return w.Line > walk.ReviewArrived })
-	if seen, _ := os.ReadFile(marker); walk.ReviewArrived <= walk.ReviewReported || pending || string(seen) == arrived {
+	if seen, _ := os.ReadFile(marker); walk.ReviewArrived <= walk.ReviewReported || pending || string(seen) == arrived || reportedSince(h, walk.ArrivedAt) {
 		return nil
 	}
 	if !markOnce(h, marker, []byte(arrived), "review-report") {
@@ -54,6 +56,25 @@ func ReviewReport(h *hook.Hook) error {
 	}
 	h.Deny(reason, "review-report")
 	return nil
+}
+
+// reportedSince is whether a review scratch report changed after at, when a
+// review's notification landed: the walk sees only the edit tools, and Bash
+// can write a report too.
+func reportedSince(h *hook.Hook, at string) bool {
+	arrived, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return false
+	}
+	dir, err := project.ScratchDir(h.Paths, h.Payload.Cwd(), false)
+	if err != nil {
+		return false
+	}
+	reports, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	return slices.ContainsFunc(reports, func(path string) bool {
+		info, err := os.Stat(path)
+		return err == nil && info.ModTime().After(arrived) && scratchReport(h, path, "review")
+	})
 }
 
 // ReviewNotice adds a line asking for proof of each finding when a finished

@@ -38,7 +38,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Collect
 
-1. Size: `tokei <root>` for the language mix, and `kit code-graph files <root> <since> > <raw>/files.tsv` for each file's kind, lines, complexity, and commits in the window. For all history, `<since>` is `all`. Without `scc`, its complexity and score columns are empty, so skip the hotspot quadrant and say so.
+1. Size: `tokei <root>` for the language mix, and `kit code-graph files <root> <since> > <raw>/files.tsv` for each file's kind, lines, complexity, and commits in the window. For all history, `<since>` is `all`. Without `scc`, or when stderr says `no commits`, its score column is empty, so skip the hotspot quadrant and say so.
 2. History, for activity and coupling: `git -C <root> -c core.quotePath=false log --since=<since> --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt`. On a subdirectory run, `<root>` is that subdirectory: `--relative -- .` keeps the history to it, with paths relative to it like `files.tsv`, ast-grep and `git ls-files` print them.
 3. Hotspots: the top 10 code and ui rows of `files.tsv`, which is sorted by score, complexity times commits.
 

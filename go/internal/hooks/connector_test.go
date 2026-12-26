@@ -104,6 +104,9 @@ func TestGuardConnectorRunsThePathRules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			// With no cwd, ./ would be this checkout, which may sit in a scratch
+			// folder.
+			tc.call["cwd"] = "/tmp/p"
 			r := newSandbox(t).run("guard-connector", tc.call)
 			if tc.want == "" {
 				r.Want(t, 0)

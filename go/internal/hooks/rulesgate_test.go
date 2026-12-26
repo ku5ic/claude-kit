@@ -34,7 +34,7 @@ func TestRulesGate(t *testing.T) {
 		t.Parallel()
 		r := call(setup(t, ""), "Bash", "", bash)
 		r.Denied(t)
-		r.Has(t, "the kit-rules skill isn't loaded yet", "rule  rules-gate")
+		r.Has(t, "the kit-rules skill isn't loaded yet", "Loading a skill isn't enough.", "rule  rules-gate")
 	})
 	t.Run("the Skill tool, a Read of the skill, and a hand-back pass before the load", func(t *testing.T) {
 		t.Parallel()

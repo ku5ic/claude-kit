@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -49,6 +50,16 @@ func Stub(t *testing.T, path, body string) {
 	t.Helper()
 	Write(t, path, "#!/usr/bin/env bash\n"+body)
 	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// LinkToPipe makes link a symlink to a named pipe outside link's directory,
+// which hangs whatever opens it.
+func LinkToPipe(t *testing.T, link string) {
+	t.Helper()
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := errors.Join(syscall.Mkfifo(pipe, 0o600), os.Symlink(pipe, link)); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -4,7 +4,7 @@ Working on the kit itself. Build, test, and release steps live in CONTRIBUTING.m
 
 ## One source of truth
 
-Every behavior the kit applies everywhere has exactly one owner, listed below. Before adding or changing guidance, find its owner here. Change it there, or nowhere. Every other file links to the owner or says nothing about the topic. It never restates, paraphrases, or reminds.
+Every behavior the kit applies everywhere has exactly one owner, listed below. Before adding or changing guidance, find its owner here. Change it there, or nowhere. Every other file links to the owner or says nothing about the topic. It never restates, paraphrases, or reminds. The hooks' own reminders are the exception, because a rule said once fades in a long session.
 
 - Data and mechanics belong to code: `kit.yml` and the `kit` binary. Prose never re-describes what a subcommand does.
 - `kit.yml` stays small enough for a person to read. Data another file already holds is derived from that file, and a new key needs the author's yes first.
@@ -13,7 +13,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 
 | Topic | Owner |
 | --- | --- |
-| Reply length, shape, clear sentences, where output goes, writing files with Edit/Write, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
+| Reply length, shape, clear sentences, where output goes, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
 | Minimal change, precedent, blast radius, dead code, comments, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |
@@ -26,8 +26,9 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Artifact naming and path | `kit scratch-dir` |
 | Resolving a linked ticket or doc before work starts | `skills/investigate` step 0 |
 | Report shape and severity | `skills/report-format` |
+| How an audit runs, from its target to its reply | `skills/report-format`, Run |
 | An audit's runtime checks: which are offered, the ask, and running them | `skills/report-format`, Runtime checks |
-| How an audit's findings are disproved before its report, and what `rejected.md` holds | `skills/report-format`, Refute |
+| How an audit's findings are disproved before its report, what `rejected.md` holds, and when a rejected finding stays out of a later run | `skills/report-format`, Refute and Earlier report |
 | Test design | `skills/test-patterns` |
 | A reference skill's shape: sources in `sources.md`, description and size budget | `go/e2e/kit_repo_test.go`; keeping `sources.md` current is `skills/meta-refresh/SKILL.md` |
 | Red-green-refactor cycle | `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug |
@@ -64,6 +65,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Precedence of kit rules over default, mode, and built-in skill instructions | `mods/precedence`, main thread only; its reply-length and step-pause clauses also stay in `skills/kit-rules/reference/output.md` and `workflow.md`, which hold them when the mod is off |
 | The evidence behind each rule's reason, for people (the model never loads it); the reason itself is in the rule | `docs/rules.md` |
 | What the kit does and how it works, for people; the code wins on any disagreement | `README.md`, `docs/guards.md`, `docs/checks.md`, `docs/configuration.md`, `docs/commands.md`, `docs/skills.md`, `docs/cli.md`, `docs/dependencies.md`, `docs/adding-a-stack.md`, `docs/chat.md` (ADR 0009, ADR 0011) |
+| Known gaps in the guards, why each stays open, and how to report a new one | `SECURITY.md`; what a guard covers is `docs/guards.md` |
 | Where a project keeps its ADRs, which are accepted, and which files each cites | `go/internal/adr` |
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
 | The sections of this repo's PR description | `.github/pull_request_template.md` |

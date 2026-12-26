@@ -19,11 +19,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
-
-## Prerequisites
-
-$ARGUMENTS should point to the code surface to check. Required.
+Load the report-format skill and follow its Run section. The target, the code to check, is required.
 
 ## Procedure
 
@@ -48,14 +44,13 @@ Each finding quotes both sides with `file:line`: the doc's claim and the code th
 - What it is, with the documentation's `file:line`
 - Evidence: what the documentation says (a short quote) and what the code does, with its `file:line`
 - Severity: `failure` when it actively misleads, `warning` when it's partly outdated, `info` for a cosmetic gap
-- Fix: the correction, noted and never applied
+- Fix: the correction
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir doc-drift <target-slug>` prints.
+Write to the path `kit scratch-dir doc-drift <target-slug>` prints.
 
 ## Scope rules
 
-- Do not edit documentation during the audit.
 - Do not flag "missing documentation" as drift. Only flag documented claims that no longer hold.
 - If nothing drifted, the report says "No drift detected" and lists what was checked so the user knows the scope covered.

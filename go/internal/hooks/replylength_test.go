@@ -79,7 +79,7 @@ func TestReplyLength(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
 		prompt(k, "go")
-		stop(t, k, words(30)+"\n| a | b |\n|---|---|\n```go\n"+words(200)+"\n```\n", false)
+		stop(t, k, words(38)+"\n| a | b |\n|---|---|\n```go\n"+words(200)+"\n```\n", false)
 		prompt(k, "go").Lacks(t, "The last reply")
 	})
 	t.Run("a write-* skill sets its target, code included", func(t *testing.T) {

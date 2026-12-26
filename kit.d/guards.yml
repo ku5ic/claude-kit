@@ -45,7 +45,8 @@ sensitive_paths:
 # matching skips (in a test file) or suppressions (in any file but skip's)
 # asks, or with block (the strict preset) blocks, unless `kit: allow
 # <reason>` is on it or the line above. A test
-# file left with fewer lines matching assertions asks first. So does an
+# file left with fewer lines matching assertions asks first, unless the
+# edit adds both a line matching table_loops and an assertion. So does an
 # edit to a snapshots file in a turn that changed no other code, and a
 # command matching snapshot_updates.
 weakened_checks:

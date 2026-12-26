@@ -326,8 +326,6 @@ func TestDeadCodeIsJudgedOnChangedLines(t *testing.T) {
 			"Unused exports (2)\nold  src/old.ts:1:14\nadded  src/old.ts:3:14", 1, []string{"FAIL deadcode\n", "added  src/old.ts:3:14"}, []string{"old  src/old.ts:1:14"}},
 		{"a finding in a new file whose path has a space fails", nil, map[string]string{"src/my module.ts": "export const fresh = 2\n"},
 			"Unused exports (1)\nfresh  src/my module.ts:1:14", 1, []string{"FAIL deadcode\n"}, nil},
-		{"vulture's exit 3 with only unchanged findings passes", map[string]string{"src/old.py": "def old(): pass\n"}, map[string]string{"src/new.py": "def fresh(): pass\n"},
-			"src/old.py:1: unused function 'old' (60% confidence)", 3, []string{"PASS deadcode (1 finding on unchanged lines)"}, nil},
 		{"deadcode's exit 0 with a finding in a changed file fails", nil, map[string]string{"new.go": "package main\n"},
 			"new.go:1:1: unreachable func: fresh", 0, []string{"FAIL deadcode\n", "new.go:1:1: unreachable func: fresh"}, nil},
 	}

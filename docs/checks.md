@@ -27,7 +27,7 @@ For the whole project, `kit run-checks` runs every quality gate, in every subpro
 
 ## Across a compaction
 
-Before Claude Code compacts a session, the `PreCompact` hook asks its summary to keep three things: the active plan's path and its first open step, the last Stop report, and the files the session edited. The session start after it repeats them. A note past Claude Code's 10,000-character limit loses the file list first, then the report, and the plan line only when it alone doesn't fit.
+Before Claude Code compacts a session, the `PreCompact` hook asks its summary to keep three things: the active plan's path and its first open step, the last Stop run's counts and check names with the path of its full report, and the files the session edited. The session start after it repeats them. What a check printed stays out, because the summary keeps the note word for word. A note past Claude Code's 10,000-character limit loses the file list first, then the check names, and the plan line only when it alone doesn't fit.
 
 ## Project-first tools
 
@@ -37,4 +37,4 @@ A tool the project declares but hasn't installed is skipped with the install com
 
 ## Formatting
 
-Each edited file is formatted by the fixers your git hooks would run on it (pre-commit, lint-staged, lefthook), else by the one formatter your project's config or dependencies state. Two formatters claiming one file (a migration mid-way) means neither runs. A file nothing claims gets `kit.yml` `on_edit`: Markdown is formatted by the first formatter found on PATH.
+Each edited file in the repo the session started in, linked worktrees included, is formatted by the fixers your git hooks would run on it (pre-commit, lint-staged, lefthook), else by the one formatter your project's config or dependencies state. Two formatters claiming one file (a migration mid-way) means neither runs. A file nothing claims gets `kit.yml` `on_edit`: Markdown is formatted by the first formatter found on PATH.

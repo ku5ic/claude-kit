@@ -51,14 +51,15 @@ func steps(plan []byte) []byte {
 	return kept
 }
 
-// PlanModeContext keeps plan work to one step per turn, which rule text
+// PlanModeContext states what step_pause means for the turn, which rule text
 // alone did not hold against an "execute autonomously" output style.
 //
 //   - UserPromptSubmit in plan mode: point Claude at investigate.
-//   - PostToolUse on ExitPlanMode: remember the session's plan, ask for
-//     step 1 only. PostToolUse takes context as JSON, not plain stdout.
+//   - PostToolUse on ExitPlanMode: remember the session's plan, and say
+//     whether this turn covers its first step or all of them (approvedPause).
+//     PostToolUse takes context as JSON, not plain stdout.
 //   - UserPromptSubmit otherwise: while that plan has an open step, remind
-//     Claude to do only the next one.
+//     Claude that a turn covers only the next one (openPause).
 //
 // Silent on anything else, a bad payload included.
 func PlanModeContext(h *hook.Hook) error {

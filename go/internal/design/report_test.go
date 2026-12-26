@@ -158,6 +158,80 @@ func TestTokensReport(t *testing.T) {
 			"hard-coded\t\tw-[16px]\t\ta.tsx:1\t\t--space-4, --z",
 			"hard-coded\t\trounded-t-[16px]\t\ta.tsx:1\t\t--radius-lg, --z",
 		}},
+		{"a brace or a comment mark in a string opens nothing", map[string]string{
+			"a.css":  ".x::before { content: \"{\"; quotes: '\\'}' \"/*\"; }\n@theme { --color-brand: #112233; }\n.y { content: \"*/;\"; }\n",
+			"a.tsx":  "<p className=\"bg-brand\" />\n",
+			"b.scss": "// it's \"\n.z { content: \" // \"; }\n:root { --b: 1px; }\n",
+		}, []string{
+			"token\t--color-brand\t#112233\t@theme\ta.css:2\t1\t",
+			"token\t--b\t1px\t:root\tb.scss:3\t0\t",
+		}},
+		{"a wholly built name may be any custom property", map[string]string{
+			"a.css": ":root { --dyn: #112233; }\n",
+			"a.tsx": "const s = { color: `var(--${name})` };\n",
+		}, []string{"token\t--dyn\t#112233\t:root\ta.css:1\t?\ta.tsx:1 --"}},
+		{"a name built in Sass, by a +, or in a script", map[string]string{
+			"a.scss": ":root { --gap-a: 1px; --pad-a: 1px; --rim-a: 1px; --tone-a: red; }\n@each $s in $all { .b { gap: var(--gap-#{$s}); } }\n",
+			"a.tsx":  "<p className={`bg-(--tone-${tone})`} />\n",
+			"a.ts":   "const pad = \"var(--pad-\" + size + \")\"; root.getPropertyValue('--rim-' + size);\n",
+		}, []string{
+			"token\t--gap-a\t1px\t:root\ta.scss:1\t?\ta.scss:2 --gap-",
+			"token\t--pad-a\t1px\t:root\ta.scss:1\t?\ta.ts:1 --pad-",
+			"token\t--rim-a\t1px\t:root\ta.scss:1\t?\ta.ts:1 --rim-",
+			"token\t--tone-a\tred\t:root\ta.scss:1\t?\ta.tsx:1 --tone-",
+		}},
+		{"a built flag or a built name being set reads no token", map[string]string{
+			"a.css":  ":root { --dead: #112233; }\n",
+			"a.tsx":  "<p style={{ [`--${name}`]: 1 }} ref={(e) => e.style.setProperty(`--${name}`, 1)} />;\n",
+			"run.ts": "exec(`tool --${flag}`);\n",
+			"b.scss": ".b { &--#{$mod} { gap: 1px; } }\n",
+		}, []string{"token\t--dead\t#112233\t:root\ta.css:1\t0\t"}},
+		{"Tailwind's base styles read the sans and mono fonts", map[string]string{
+			"a.css": "@import \"tailwindcss\";\n@theme { --font-sans: Geist; --font-mono--font-feature-settings: \"zero\"; --font-serif: Lora; --font-sansation: X; }\n",
+		}, []string{
+			"token\t--font-sans\tGeist\t@theme\ta.css:2\t?\tread by Tailwind",
+			"token\t--font-mono--font-feature-settings\t\"zero\"\t@theme\ta.css:2\t?\tread by Tailwind",
+			"token\t--font-serif\tLora\t@theme\ta.css:2\t0\t",
+			"token\t--font-sansation\tX\t@theme\ta.css:2\t0\t",
+		}},
+		{"a tokens file's own keys and descriptions use nothing", map[string]string{
+			"a.tokens.json": `{ "gone": { "$value": "#777777", "$description": "The gone ink: \"old\"." }, "ink": { "$value": "#111111" },
+  "text": { "$value": "{ink}", "$extensions": { "dark": "{pale}" } }, "pale": { "$value": "#eeeeee" } }`,
+		}, []string{
+			"token\tgone\t#777777\t\ta.tokens.json:1\t0\t",
+			"token\tink\t#111111\t\ta.tokens.json:1\t1\t",
+			"token\ttext\t{ink}\t\ta.tokens.json:2\t0\t",
+			"token\tpale\t#eeeeee\t\ta.tokens.json:2\t1\t",
+		}},
+		{"a camelCase token's custom property is defined, with a build's prefix or without", map[string]string{
+			"a.css":         ".a { font-size: var(--font-size-body-large); gap: var(--acme-font-size-body-large); top: var(--font-size-none); }\n",
+			"a.tokens.json": `{ "fontSize": { "bodyLarge": { "$value": "18px" } } }`,
+		}, []string{
+			"token\tfontSize.bodyLarge\t18px\t\ta.tokens.json:1\t2\t",
+			"undefined\t--font-size-none\t\t\ta.css:1\t1\t",
+		}},
+		{"a color inside a function is written out, but not one in a url() or a var() fallback", map[string]string{
+			"a.css": ":root { --grad: #abcdef; --deep: rgb(1 2 3); }\n.h { background: linear-gradient(#abcdef, #fff, #abcdef); color: color-mix(in srgb, rgb(from #abcdef r g b) 50%, rgb(1, 2, 3)); }\n.i { fill: url(#abcdef); color: var(--grad, #abcdef); background: image-set(url(#abcdef)) var(--deep, rgb(1 2 3)); content: \"(#abcdef)\"; }\n",
+			"a.tsx": "<p className=\"bg-[linear-gradient(90deg,#abcdef_10%,white)]\" />\n",
+		}, []string{
+			"token\t--grad\t#abcdef\t:root\ta.css:1\t1\t",
+			"token\t--deep\trgb(1 2 3)\t:root\ta.css:1\t1\t",
+			"hard-coded\t\tbackground: #abcdef\t\ta.css:2\t\t--grad",
+			"hard-coded\t\tcolor: #abcdef\t\ta.css:2\t\t--grad",
+			"hard-coded\t\tcolor: rgb(1, 2, 3)\t\ta.css:2\t\t--deep",
+			"hard-coded\t\tbg-[linear-gradient(90deg,#abcdef_10%,white)]\t\ta.tsx:1\t\t--grad",
+		}},
+		{"a type hint isn't part of a class's value", map[string]string{
+			"a.css": "@theme { --color-ink: #1a1a1a; --text-body: 18px; --spacing-lg: 24px; }\n",
+			"a.tsx": "<p className=\"text-[color:#1a1a1a] text-[length:18px] bg-[#1a1a1a] bg-[length:24px] bg-[url(https://x.io/18px)]\" />\n",
+		}, []string{
+			"token\t--color-ink\t#1a1a1a\t@theme\ta.css:1\t0\t",
+			"token\t--text-body\t18px\t@theme\ta.css:1\t0\t",
+			"token\t--spacing-lg\t24px\t@theme\ta.css:1\t0\t",
+			"hard-coded\t\ttext-[color:#1a1a1a]\t\ta.tsx:1\t\t--color-ink",
+			"hard-coded\t\ttext-[length:18px]\t\ta.tsx:1\t\t--text-body",
+			"hard-coded\t\tbg-[#1a1a1a]\t\ta.tsx:1\t\t--color-ink",
+		}},
 		{"no tokens", map[string]string{"main.go": "package main\n"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

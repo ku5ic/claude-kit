@@ -15,6 +15,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cite"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
@@ -29,11 +30,11 @@ const (
 )
 
 var (
-	backticked = regexp.MustCompile("`([^`\n]+)`")
-	citation   = regexp.MustCompile(`^[^\s:]+:\d+(-\d+)?$`)
-	commitSHA  = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
-	digit      = regexp.MustCompile(`[0-9]`)
-	listMarker = regexp.MustCompile(`^\d+[.)]$`)
+	backticked = lazyre.New("`([^`\n]+)`")
+	citation   = lazyre.New(`^[^\s:]+:\d+(-\d+)?$`)
+	commitSHA  = lazyre.New(`^[0-9a-f]{7,40}$`)
+	digit      = lazyre.New(`[0-9]`)
+	listMarker = lazyre.New(`^\d+[.)]$`)
 	// filler is the words a statement made only of references may carry
 	// around them: "See `a.go:3` and `b.go`." says nothing about either.
 	filler = map[string]bool{"see": true, "also": true, "in": true, "at": true, "and": true, "cf": true,
@@ -94,7 +95,7 @@ func settleReferences(dir, text string, deadline time.Time) (flagged []Unsupport
 		}
 		if len(problems) > 0 {
 			flagged = append(flagged, Unsupported{Claim: s.text, Check: strings.Join(problems, "; ")})
-		} else if !allSettled || len(s.refs) > 1 && blockStart.MatchString(s.text) {
+		} else if !allSettled || len(s.refs) > 1 && blockStart().MatchString(s.text) {
 			// A row or item pairing references says they belong together.
 			continue
 		}
@@ -161,17 +162,17 @@ func cut(text, s string) string {
 // but references and filler: every backticked span, and outside them each
 // word shaped like a path, a file:line, or a commit SHA.
 func references(s string) (refs []string, bare bool) {
-	for _, m := range backticked.FindAllStringSubmatch(s, -1) {
+	for _, m := range backticked().FindAllStringSubmatch(s, -1) {
 		refs = append(refs, m[1])
 	}
-	for i, word := range strings.Fields(backticked.ReplaceAllString(s, " ")) {
-		if i == 0 && listMarker.MatchString(word) {
+	for i, word := range strings.Fields(backticked().ReplaceAllString(s, " ")) {
+		if i == 0 && listMarker().MatchString(word) {
 			continue
 		}
 		word = strings.Trim(word, `.,;:!()[]"'|-*+#>`)
 		switch {
 		case word == "" || filler[strings.ToLower(word)]:
-		case strings.Contains(word, "/") || citation.MatchString(word) || isSHA(word):
+		case strings.Contains(word, "/") || citation().MatchString(word) || isSHA(word):
 			refs = append(refs, word)
 		default:
 			return nil, false
@@ -182,14 +183,14 @@ func references(s string) (refs []string, bare bool) {
 
 // isSHA is whether word is shaped like an abbreviated or full commit SHA;
 // a digit tells one from a hex-letter word such as "defaced".
-func isSHA(word string) bool { return commitSHA.MatchString(word) && digit.MatchString(word) }
+func isSHA(word string) bool { return commitSHA().MatchString(word) && digit().MatchString(word) }
 
 // settle checks one reference against root: a file:line with cite, a path
 // on disk, a SHA with git, and any other backticked span as a symbol rg
 // finds. A path whose first segment root lacks points at another tree.
 func settle(root, ref string) (resolution, string) {
 	switch {
-	case citation.MatchString(ref):
+	case citation().MatchString(ref):
 		if problems := cite.Broken(root, " "+ref); len(problems) > 0 {
 			return broken, problems[0].Reason
 		}

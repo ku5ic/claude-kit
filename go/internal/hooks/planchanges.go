@@ -109,9 +109,12 @@ func lastShown(h *hook.Hook, file, plan, text string) (string, bool) {
 	if cfg == nil {
 		return "", false
 	}
-	for _, dir := range []string{cmp.Or(git.Toplevel(cwd), cwd), filepath.Dir(fsx.Abs(cwd, plan))} {
-		path := fsx.Abs(dir, m[1])
-		if !fsx.Within(dir, path) || guard.IsSensitive(cfg, h.Home, path) {
+	dirs := []string{cmp.Or(git.Toplevel(cwd), cwd), filepath.Dir(fsx.Abs(cwd, plan))}
+	for _, dir := range dirs {
+		// A link counts by where it leads, since the diff goes to scratch.
+		path := fsx.PhysicalPath(fsx.Abs(dir, m[1]))
+		inside := slices.ContainsFunc(dirs, func(d string) bool { return fsx.Within(fsx.PhysicalPath(d), path) })
+		if !inside || guard.IsSensitive(cfg, h.Home, path) {
 			continue
 		}
 		if data, err := os.ReadFile(path); err == nil {

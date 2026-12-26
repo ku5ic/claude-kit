@@ -88,27 +88,6 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("Java test-file globs name tests, not production files that start with Test", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"src/test/java/com/acme/TestStrings.java":   true,
-			"src/main/java/com/acme/Testimonial.java":   false,
-			"src/main/java/com/acme/Testing/Util.java":  false,
-			"src/test/java/com/acme/StringsTest.java":   true,
-			"src/main/java/com/acme/TestimonialBo.java": false,
-		} {
-			if weaken.IsCode(cfg.WeakenedChecks, path) == test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
-			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
-			}
-		}
-	})
-
 	t.Run("each stack's test-file globs name its test files, not sources", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
@@ -121,6 +100,13 @@ func TestKitRepo(t *testing.T) {
 			isTest func(string) bool
 			paths  map[string]bool
 		}{
+			{"Java: test classes, not production files that start with Test", notCode, map[string]bool{
+				"src/test/java/com/acme/TestStrings.java":   true,
+				"src/test/java/com/acme/StringsTest.java":   true,
+				"src/main/java/com/acme/Testimonial.java":   false,
+				"src/main/java/com/acme/Testing/Util.java":  false,
+				"src/main/java/com/acme/TestimonialBo.java": false,
+			}},
 			{"Kotlin: Surefire's test classes, not production files that start with Test", notCode, map[string]bool{
 				"src/test/kotlin/com/acme/TestStrings.kt":      true,
 				"src/test/kotlin/com/acme/StringsTest.kt":      true,
@@ -171,44 +157,31 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("a .svelte component loads svelte-patterns", func(t *testing.T) {
+	t.Run("a file loads its language's packs, and no neighbor's", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := stackctx.FileMapSkills(cfg.SkillFileMap, "src/lib/Counter.svelte"); !slices.Contains(got, "svelte-patterns") {
-			t.Errorf("Counter.svelte loads %v, want svelte-patterns among them", got)
-		}
-	})
-
-	t.Run("a .h header loads both the C and the C++ pack", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, want := range map[string][]string{
-			"include/app.h": {"c-patterns", "cpp-patterns"},
-			"src/app.c":     {"c-patterns"},
-			"src/app.cpp":   {"cpp-patterns"},
+		for _, tc := range []struct {
+			path       string
+			has, lacks []string
+		}{
+			{"src/lib/Counter.svelte", []string{"svelte-patterns"}, nil},
+			{"include/app.h", []string{"c-patterns", "cpp-patterns"}, nil},
+			{"src/app.c", []string{"c-patterns"}, []string{"cpp-patterns"}},
+			{"src/app.cpp", []string{"cpp-patterns"}, []string{"c-patterns"}},
+			{"db/migrate/001_init.sql", []string{"engineering-fundamentals", "sql-patterns"}, nil},
 		} {
-			got := stackctx.FileMapSkills(cfg.SkillFileMap, path)
-			for _, pack := range []string{"c-patterns", "cpp-patterns"} {
-				if slices.Contains(got, pack) != slices.Contains(want, pack) {
-					t.Errorf("%s loads %v, want %v among them", path, got, want)
+			got := stackctx.FileMapSkills(cfg.SkillFileMap, tc.path)
+			for _, pack := range tc.has {
+				if !slices.Contains(got, pack) {
+					t.Errorf("%s loads %v, which lacks %s", tc.path, got, pack)
 				}
 			}
-		}
-	})
-
-	t.Run("a .sql file loads engineering-fundamentals and sql-patterns", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := stackctx.FileMapSkills(cfg.SkillFileMap, "db/migrate/001_init.sql")
-		for _, want := range []string{"engineering-fundamentals", "sql-patterns"} {
-			if !slices.Contains(got, want) {
-				t.Errorf("skill_file_map: a .sql file loads %v, missing %s", got, want)
+			for _, pack := range tc.lacks {
+				if slices.Contains(got, pack) {
+					t.Errorf("%s loads %v, which has %s", tc.path, got, pack)
+				}
 			}
 		}
 	})
@@ -349,7 +322,7 @@ func TestKitRepo(t *testing.T) {
 			// pattern skills, wcag-audit, slop-patterns, code-host-patterns,
 			// engineering-fundamentals' thresholds, or meta-skill's and
 			// meta-prompt's criteria.
-			"audit-a11y", "audit-debt", "audit-infra", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
+			"audit-a11y", "audit-debt", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
 			// Procedure skills that run only the kit's own steps, with no
 			// outside practice to cite.
 			"audit-all", "audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
@@ -370,6 +343,8 @@ func TestKitRepo(t *testing.T) {
 			// /meta-refresh reads it for every skill outside exempt.
 			if _, err := os.Stat(filepath.Join(dir, "sources.md")); err != nil && !slices.Contains(unversioned, filepath.Base(dir)) {
 				t.Errorf("%s: no sources.md; add it, or the skill to exempt if it's not a reference skill", rel)
+			} else if err == nil && slices.Contains(unversioned, filepath.Base(dir)) {
+				t.Errorf("%s: has a sources.md, so /meta-refresh must take it; drop it from unversioned", rel)
 			}
 			if n := len(front["description"]); !procedure && (n == 0 || n > maxDescription) {
 				t.Errorf("%s: description is %d characters, want 1 to %d", rel, n, maxDescription)

@@ -53,7 +53,7 @@ func TestGuardWeaken(t *testing.T) {
 	t.Run("an added skip with kit: allow goes through and is logged", func(t *testing.T) {
 		t.Parallel()
 		k, path := setup(t)
-		k.run("guard-dispatch", edit(path, "\tif got", "\t// kit: allow needs docker\n\tt.Skip(\"no docker\")\n\tif got")).Allowed(t)
+		k.run("guard-dispatch", edit(path, "\tif got", "\t// kit: allow needs docker\n\tt.Skip(\"no docker\")\n\tif got")).Empty(t)
 		if log := read(t, k.paths.LogFile(kitlog.Guards)); !strings.Contains(log, "weaken-allow") || !strings.Contains(log, "needs docker") {
 			t.Errorf("guards log lacks the allow:\n%s", log)
 		}

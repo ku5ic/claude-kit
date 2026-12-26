@@ -97,13 +97,14 @@ func removesNothing(path, item string) Warning {
 	return Warning{path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)}
 }
 
-// Load reads kit.yml and, when present, the preset the overlay names and
-// then the overlay, each merged over the last: maps
-// merge and sequences append, and a "!x" item removes x (mergeNode names
-// the exceptions).
+// Load reads kit.yml and what overlays merges over it, the preset, the
+// overlay, and the /config options, each over the last: maps merge and
+// sequences append, and a "!x" item removes x (mergeNode names the
+// exceptions).
 // Each file is also decoded strictly on its own, and what that rejects comes
-// back as warnings naming the file. The result is cached on disk until
-// either file changes, since every hook call would otherwise pay the parse.
+// back as warnings naming the file. The result is cached on disk until any
+// file cacheKey names changes, since every hook call would otherwise pay the
+// parse.
 func Load(p Paths) (*Config, []Warning, error) {
 	file, key := p.ConfigCache(), cacheKey(p)
 	if file == "" || key == "" {

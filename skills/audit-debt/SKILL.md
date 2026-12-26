@@ -20,7 +20,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section. The target is required.
 
 ## Procedure
 
@@ -28,7 +28,7 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 2. Load the patterns skill for the detected stack (react-patterns, django-patterns, etc.) for the anti-pattern reference.
 3. Read the target.
    1. A file is read whole. For a directory, run `kit code-graph files <path> > <raw>/files.tsv`, sorted by score, complexity times commits over 12 months. `<raw>` is the report's path without `.md`.
-   2. Read every code and ui file when together they hold 10,000 lines or fewer. Past that, read from the top down, at least 15 files and until the files read hold half of the total score, because debt costs most where hard code keeps changing. Without `scc` the score is empty, so rank by commits.
+   2. Read every code and ui file when together they hold 10,000 lines or fewer. Past that, read from the top down, at least 15 files and until the files read hold half of the total score, because debt costs most where hard code keeps changing. Without `scc` the score is empty, so rank by commits. When stderr says `no commits`, the rows rank by complexity, and half of the total complexity stands in for half of the score.
    3. Past 10,000 lines, also read each code or ui file with 3 or more fixes, each one over the file size in `skills/engineering-fundamentals/reference/metric-thresholds.md`, and the files that start the code or define its routes.
 4. Copied code, when `jscpd` is installed: `jscpd --reporters json --output <raw> --silent --no-tips <project root>`, which writes `jscpd-report.json`. Keep each clone with a copy in the target, and read both copies before it's a finding. Past 20 clones, read the ones in the files with the highest scores, and give the total in the report.
 5. Dead code: run the dead code tool `kit run-checks --plan` lists for the project, on the whole project, when it only reads the code. `knip` imports the project's config files, so it goes under "Needs a runtime check". With none listed, and JavaScript, TypeScript, or Python in the target, run `jscpd --dead-code --reporters json --output <raw> --silent --no-tips <project root>`, which writes `basta-report.json`. A hit is a finding only when `rg` finds no other mention of the name and no framework loads the file, because a file loaded by name looks unused. Without `jscpd`, the Scope line says which of the two scans didn't run.
@@ -58,6 +58,6 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir debt <target-slug>` prints.
+Write to the path `kit scratch-dir debt <target-slug>` prints.
 
 Sort findings by severity, then by effort (smallest first within each severity) so the quick wins are visible at the top.

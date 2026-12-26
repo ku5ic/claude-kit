@@ -41,7 +41,11 @@ type Resolver struct {
 	home     string
 	managers []string
 	userPins []string
+	goTools  map[goTool]string // each one asked for, "" when it can't run
 }
+
+// goTool is a tool and the go.mod that declares it.
+type goTool struct{ mod, name string }
 
 // binDir is a gitignored directory of binaries and the directory whose
 // commands it serves: node_modules/.bin serves node_modules' parent.
@@ -59,7 +63,7 @@ func New(root, home string, managers, userPins []string) *Resolver {
 		}
 		pins[i] = p
 	}
-	return &Resolver{root: root, bins: sync.OnceValue(func() []binDir { return ignoredBins(root) }), home: home, managers: managers, userPins: pins}
+	return &Resolver{root: root, bins: sync.OnceValue(func() []binDir { return ignoredBins(root) }), home: home, managers: managers, userPins: pins, goTools: map[goTool]string{}}
 }
 
 // ignoredBins are the directories gitignore hides that hold binaries: an
@@ -116,7 +120,7 @@ func (r *Resolver) Bin(dir, name string) Resolution {
 	if res, ok := r.local(dir, name); ok {
 		return res
 	}
-	if path := GoTool(dir, r.root, name); path != "" {
+	if path := r.goTool(dir, name); path != "" {
 		return Resolution{Path: path, Source: GoModTool}
 	}
 	if path := ActiveEnv(r.root, name); path != "" {

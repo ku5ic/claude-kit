@@ -29,10 +29,10 @@ func MarkCommits(h *hook.Hook) error {
 	if p.Err != nil || p.String(hook.KeyToolName) != "Bash" || h.DryRun {
 		return nil
 	}
-	cmd := p.String(hook.KeyInputCommand)
-	if fsx.IsFile(cache.ReadOnlyBash(h.Paths.CacheDir(), p.SessionID(), cmd)) {
+	if markedReadOnly(h) {
 		return nil
 	}
+	cmd := p.String(hook.KeyInputCommand)
 	dirs := []string{resolveDir(h.Home, "/", p.Cwd())}
 	segs, _ := parseAll(cmd, h.Shell)
 	for _, c := range pinnedCalls(h, cmd, segs).calls {
@@ -50,19 +50,27 @@ func MarkCommits(h *hook.Hook) error {
 	return nil
 }
 
+// markedReadOnly is whether the bash guard marked h's command as one that
+// only reads.
+func markedReadOnly(h *hook.Hook) bool {
+	return fsx.IsFile(cache.ReadOnlyBash(h.Paths.CacheDir(), h.Payload.SessionID(), h.Payload.String(hook.KeyInputCommand)))
+}
+
 // ScanCommits runs gitleaks on every commit HEAD's reflog gained since
 // MarkCommits, or since the last scan, in each repo marked this turn. What
 // landed is read from git, so no form of command hides it. A commit only
 // checked out or merged from history already there isn't new, and a pulled
 // one is. PostToolUse for Bash, and Stop, for a command that failed or ran
-// on in the background.
+// on in the background. A command that only reads is skipped, so a commit
+// made in the background during one waits for the next scan.
 func ScanCommits(h *hook.Hook) error {
 	return scanCommits(h, scanDeadline(time.Now(), git.Deadline()))
 }
 
 // scanCommits is ScanCommits, starting no gitleaks run past deadline.
 func scanCommits(h *hook.Hook, deadline time.Time) error {
-	if h.Payload.Err != nil || h.DryRun {
+	atStop := h.Payload.String(hook.KeyHookEventName) == "Stop"
+	if h.Payload.Err != nil || h.DryRun || !atStop && markedReadOnly(h) {
 		return nil
 	}
 	gitleaks, err := kittool.Path("gitleaks")
@@ -71,7 +79,6 @@ func scanCommits(h *hook.Hook, deadline time.Time) error {
 		return nil
 	}
 	marks, _ := filepath.Glob(pattern)
-	atStop := h.Payload.String(hook.KeyHookEventName) == "Stop"
 	var found, unread []string
 	var saves []func()
 	for _, mark := range marks {

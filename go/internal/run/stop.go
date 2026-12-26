@@ -26,9 +26,20 @@ type Checked struct {
 // Failed is true when a gate failed.
 func (c Checked) Failed() bool { return c.Result.Fail > 0 }
 
-// Report is every gate's line, then the summary, then each failure's full
-// detail.
+// Report is every gate's line, then the summary, then each failure's and
+// skip's full detail.
 func (c Checked) Report() string { return c.lines + c.summary + c.Detail }
+
+// Verdicts is a Report's summary, then its gates' lines, with nothing a
+// check printed; none when the report has no summary.
+func Verdicts(report string) []string {
+	lines := strings.Split(report, "\n")
+	end := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, summaryPrefix) })
+	if end < 0 {
+		return nil
+	}
+	return append([]string{lines[end]}, lines[:end]...)
+}
 
 // Files runs p's gates, the Stop hook's checks of the turn's edits, one per
 // CPU at a time so they don't starve each other into timeouts, each killed

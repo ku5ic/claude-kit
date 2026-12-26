@@ -336,3 +336,42 @@ func TestPayload(t *testing.T) {
 		t.Error("bad payloads must set Err")
 	}
 }
+
+// A guard that outlasts its limit asks: Claude Code lets a call through when
+// its hook times out. The last check has a limit of its own.
+func TestRunWithinAsksWhenTheChecksRunLate(t *testing.T) {
+	t.Parallel()
+	const limit = 50 * time.Millisecond
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	pass := NamedCheck{"pass", func(*Hook) error { return nil }}
+	block := NamedCheck{"block", func(h *Hook) error { return h.Block("no", "r") }}
+	stuck := NamedCheck{"stuck", func(*Hook) error { <-release; return nil }}
+	slow := NamedCheck{"slow", func(h *Hook) error { time.Sleep(3 * limit); h.Ask("from the last check", "r"); return nil }}
+	for _, tc := range []struct {
+		name   string
+		checks []NamedCheck
+		status int
+		has    string
+	}{
+		{"in time", []NamedCheck{pass, pass}, 0, ""},
+		{"a block in time", []NamedCheck{block, stuck}, 2, "BLOCKED no"},
+		{"a guard that never ends", []NamedCheck{pass, stuck, pass}, 0, `"permissionDecision":"ask"`},
+		{"a last check past the limit", []NamedCheck{pass, slow}, 0, "from the last check"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, stdout, stderr := newHook(t, `{"tool_input":{"command":"ls"}}`)
+			if got := RunWithin(h, limit, tc.checks...); got != tc.status {
+				t.Errorf("status %d, want %d", got, tc.status)
+			}
+			out := stdout.String() + stderr.String()
+			if tc.has == "" && out != "" || !strings.Contains(out, tc.has) {
+				t.Errorf("output %q, want %q", out, tc.has)
+			}
+			if tc.name == "a guard that never ends" && !strings.Contains(out, "still checking this command after 0.05 seconds") {
+				t.Errorf("the ask doesn't say why: %s", out)
+			}
+		})
+	}
+}

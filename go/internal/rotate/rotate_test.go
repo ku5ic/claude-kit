@@ -153,6 +153,23 @@ func TestRunPrunesTheHomeTierByAge(t *testing.T) {
 			has:  []string{"pruned 1 skill-loaded marker(s) older than 1d"},
 		},
 		{
+			name: "prunes a base tree whole, by the folder's own age",
+			files: map[string]time.Duration{
+				"cache/base/aaa/sub/f": 40 * day, "cache/base/aaa.done": 40 * day,
+				"cache/base/bbb/sub/f": 40 * day, "cache/base/bbb.done": time.Hour,
+			},
+			dirs: map[string]time.Duration{"cache/base/aaa": 40 * day},
+			gone: []string{"cache/base/aaa", "cache/base/aaa.done"},
+			kept: []string{"cache/base/bbb/sub/f", "cache/base/bbb.done"},
+			has:  []string{"pruned 2 git base tree(s) and check output(s) older than 7d"},
+		},
+		{
+			name:  "never prunes a gate mark, and says nothing of it",
+			files: map[string]time.Duration{"cache/marks/x.json": 400 * day},
+			kept:  []string{"cache/marks/x.json"},
+			lacks: []string{"cache/marks"},
+		},
+		{
 			name:  "no skills-loaded cache dir: skips that line",
 			lacks: []string{"skill-loaded marker"},
 		},
@@ -477,13 +494,26 @@ func TestDailyRunsOnceADay(t *testing.T) {
 	}
 }
 
+func TestTheRotateLogStopsGrowing(t *testing.T) {
+	t.Parallel()
+	dir := physicalTemp(t)
+	paths := kitHome(t, dir)
+	testutil.Write(t, rotateLog(paths), strings.Repeat("2026-01-01T00:00:00Z deleted /an/old/path\n", 2*logLines))
+	touch(t, paths.ScratchHome(), "old.md", 40*day)
+	rotate(t, paths, dir)
+	log := testutil.Read(t, rotateLog(paths))
+	if n := strings.Count(log, "\n"); n != logLines || !strings.HasSuffix(log, "old.md\n") {
+		t.Errorf("%d lines, want the newest %d", n, logLines)
+	}
+}
+
 func TestCleanRemovesOnlyTheKitsOwnState(t *testing.T) {
 	t.Parallel()
 	dir := physicalTemp(t)
 	paths := kitHome(t, dir)
 	kit := []string{
 		paths.LogFile("guards"), paths.LogFile("claims"), paths.LogFile("skills"), paths.ScratchRegistry(), paths.ScratchRegistry() + ".lock",
-		rotateLog(paths), filepath.Join(paths.CacheDir(), "stack", "x"),
+		rotateLog(paths), filepath.Join(paths.CacheDir(), "stack", "x"), filepath.Join(paths.CacheDir(), "base", "abc", "f"), filepath.Join(paths.CacheDir(), cache.Marks, "x"),
 		filepath.Join(paths.CacheDir(), "config.gob"), filepath.Join(paths.ScratchHome(), "report.md"),
 	}
 	others := []string{filepath.Join(paths.CacheDir(), "changelog.md"), filepath.Join(paths.LogDir(), "other.log"), filepath.Join(paths.PlansHome(), "p.md")}

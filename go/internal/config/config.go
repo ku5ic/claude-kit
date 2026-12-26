@@ -130,8 +130,8 @@ var Rules = []string{
 // holds it to the code's asks.
 var AskRules = []string{
 	"ci-workflow", "commit-approval", "computed-command", "download-target", "gate-config",
-	"git-add-credential", "git-clean", "git-history-loss", "git-push", "git-ref-delete", "host-irreversible",
-	"kit-git-base", "kit-switch", "loose-write", "lost-assertions", "network-sink", "package-add",
+	"git-add-credential", "git-clean", "git-history-loss", "git-push", "git-ref-delete", "guard-timeout", "host-irreversible",
+	"kit-git-base", "kit-switch", "loose-write", "lost-assertions", "network-sink", "oversized-command", "package-add",
 	"root-artifact", "rsync-delete", "runner-fetch", "snapshot-rewrite", "trap-unplaced", "unparsed", "zsh-expansion",
 }
 

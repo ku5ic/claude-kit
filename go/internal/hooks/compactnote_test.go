@@ -74,7 +74,7 @@ func (e *noteEnv) start(source string) result {
 func (e *noteEnv) everything() (plan string) {
 	e.t.Helper()
 	plan = e.plan("## Steps\n\n- [x] 1. done\n- [ ] 2. **Next up.** " + strings.Repeat("detail ", 300) + "\n")
-	e.report("FAIL test\n" + strings.Repeat("a failure line\n", 100))
+	e.report(strings.Repeat("PASS a check\n", 100) + "checks: 100 passed, 0 failed, 0 skipped\n")
 	var files []string
 	for i := range 400 {
 		files = append(files, fmt.Sprintf("pkg/some/long/dir/file%03d.go", i))
@@ -95,7 +95,7 @@ func TestCompactNote(t *testing.T) {
 		testutil.Write(t, e.paths.SessionFile(cache.Claims, "s1", bashEditsRecord), `{"id":"t1","files":["`+filepath.Join(e.root, "c.go")+`"]}`+"\n")
 		r := e.compact()
 		r.Want(t, 0)
-		r.Has(t, "plan: "+plan+"\n", "next step: 2. **Next up.** More.\n", "PASS lint\nchecks: 1 passed", "\na.go\nb.go\nc.go\n")
+		r.Has(t, "plan: "+plan+"\n", "next step: 2. **Next up.** More.\n", "checks: 1 passed, 0 failed, 0 skipped\nPASS lint\n", "\na.go\nb.go\nc.go\n")
 		r.Lacks(t, "3. later", "{")
 	})
 	t.Run("a plan picked up from a global plans folder under git is named for the session's project", func(t *testing.T) {
@@ -108,6 +108,15 @@ func TestCompactNote(t *testing.T) {
 		testutil.Write(t, plan, "## Steps\n\n- [x] 1. done\n- [ ] 2. Next up.\n")
 		e.run("plan-tick", map[string]any{"hook_event_name": "PostToolUse", "tool_name": "Edit", "session_id": "s1", "cwd": e.root, "transcript_path": e.transcript, "tool_input": map[string]any{"file_path": plan}}).Want(t, 0)
 		e.compact().Has(t, "plan: "+plan+"\n", "next step: 2. Next up.\n")
+	})
+	t.Run("a failed check is named with the report's path, and nothing it printed", func(t *testing.T) {
+		t.Parallel()
+		e := noteSetup(t)
+		path := e.report("PASS lint\nFAIL test\nchecks: 1 passed, 1 failed, 0 skipped\nFAIL test\n  cmd: go test\nmarker\n")
+		for _, r := range []result{e.compact(), e.start("compact")} {
+			r.Has(t, path, "\nchecks: 1 passed, 1 failed, 0 skipped\nPASS lint\nFAIL test\n")
+			r.Lacks(t, "marker", "cmd: ")
+		}
 	})
 	t.Run("a file outside the project keeps its whole path", func(t *testing.T) {
 		t.Parallel()
@@ -133,7 +142,7 @@ func TestCompactNote(t *testing.T) {
 	t.Run("a Stop report from before the session isn't its own", func(t *testing.T) {
 		t.Parallel()
 		e := noteSetup(t)
-		path := e.report("PASS lint\n")
+		path := e.report("PASS lint\nchecks: 1 passed, 0 failed, 0 skipped\n")
 		e.compact().Has(t, "PASS lint")
 		testutil.Age(t, 2*time.Hour, path)
 		e.compact().Empty(t)
@@ -142,7 +151,7 @@ func TestCompactNote(t *testing.T) {
 		t.Parallel()
 		e := noteSetup(t)
 		testutil.Write(t, e.transcript, "")
-		path := e.report("FAIL lint\n")
+		path := e.report("FAIL lint\nchecks: 0 passed, 1 failed, 0 skipped\n")
 		testutil.Age(t, 7*24*time.Hour, path)
 		e.compact().Empty(t)
 	})
@@ -156,16 +165,16 @@ func TestCompactNote(t *testing.T) {
 			t.Errorf("stdout is %d bytes", len(r.Stdout))
 		}
 		r.Has(t, "plan: "+plan, "next step: 2. **Next up.**", "file000.go", " more)\n</compaction-note>")
-		if n := strings.Count(r.Stdout, "a failure line"); n != 100 {
+		if n := strings.Count(r.Stdout, "PASS a check"); n != 100 {
 			t.Errorf("%d report lines, want all 100: the files are cut first", n)
 		}
 
-		e.report("FAIL test\n" + strings.Repeat("a failure line\n", 2000))
+		e.report(strings.Repeat("PASS a check\n", 2000) + "checks: 2000 passed, 0 failed, 0 skipped\n")
 		r = e.compact()
 		if len(r.Stdout) >= capped {
 			t.Errorf("stdout is %d bytes", len(r.Stdout))
 		}
-		r.Has(t, "plan: "+plan, "FAIL test", " more)\n")
+		r.Has(t, "plan: "+plan, "checks: 2000 passed", " more)\n")
 		r.Lacks(t, "file000.go")
 	})
 	t.Run("a transcript that can't be read and a bad payload never block", func(t *testing.T) {

@@ -38,6 +38,8 @@ type shellVars struct {
 	// refBytes is how much text refValues may still write, shared with the
 	// commands this one runs.
 	refBytes *int
+	// index is what names returns, nil until then.
+	index *nameIndex
 }
 
 // begin readies st to check segs, cmd parsed, one segment at a time.
@@ -45,7 +47,7 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.cmd = cmd
 	st.vars, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
-	st.reached = 0
+	st.reached, st.index = 0, nil
 	if st.refBytes == nil {
 		st.refBytes = new(maxRefBytes)
 	}
@@ -133,9 +135,7 @@ func (st *shellVars) pinned(name string, depth int) (string, bool) {
 	if !ok || st.inLoop(name) || !st.setOnly(name) {
 		return "", false
 	}
-	cmd := st.cmd
-	q := regexp.QuoteMeta(name)
-	if regexp.MustCompile(`\bIFS\b|\b(?:for|select)\s+` + q + `\b`).MatchString(cmd) {
+	if names := st.names(); names.looped[name] || names.splits {
 		return "", false
 	}
 	if m := pinBase.FindStringSubmatch(value); m != nil {
@@ -156,13 +156,7 @@ func (st *shellVars) pinned(name string, depth int) (string, bool) {
 // the command surely set before it.
 func (st *shellVars) setFromEarlier(name, inner string) bool {
 	at, set := st.sureAt[inner]
-	return set && at < st.sureAt[name] && setFrom(st.cmd, name, inner)
-}
-
-// setFrom is true when cmd sets name to $inner, bare or in double quotes:
-// '$S' and \$S set the text $S.
-func setFrom(cmd, name, inner string) bool {
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `="?\$\{?` + regexp.QuoteMeta(inner) + `\b`).MatchString(cmd)
+	return set && at < st.sureAt[name] && st.names().from[name+" "+inner]
 }
 
 // inLoop is true when a loop in the command assigns name.
@@ -230,65 +224,10 @@ func (st *shellVars) nonEmpty(name string, colonQ bool, use int) bool {
 
 // setOnly is true when the command names name only in one assignment and
 // in $name references, outside the words and values it passes as written,
-// and runs nothing that could set it unseen: no builtin outside
-// inertBuiltins but printf without -v, no declaration that sets a name it
-// doesn't spell, no command word it computes, and no arithmetic.
+// and runs nothing that could set it unseen (nameIndex.unseen).
 func (st *shellVars) setOnly(name string) bool {
-	if arithAssigns(st.cmd) {
-		return false
-	}
-	for _, seg := range st.segs {
-		for _, call := range seg.Calls {
-			if call.declOpaque {
-				return false
-			}
-			i := lead(call.Words)
-			if i >= len(call.Words) {
-				continue
-			}
-			// A bare [ is the test builtin, though its name reads as a glob.
-			if !call.Words[i].literal && call.Words[i].Raw != "[" {
-				if !st.fixedProgram(call.Words[i]) {
-					return false
-				}
-				continue
-			}
-			name := commandName(call.Words[i].Value)
-			// A trap's action is checked as commands of its own (trapAction).
-			if name != "trap" && bashBuiltins[name] && !inertBuiltins[name] && !plainPrintf(name, call.Words[i+1:]) {
-				return false
-			}
-		}
-	}
-	cmd := blankWritten(st.cmd, st.segs)
-	q := regexp.QuoteMeta(name)
-	count := func(pattern string) int { return len(regexp.MustCompile(pattern).FindAllStringIndex(cmd, -1)) }
-	sets := count(`\b` + q + `=`)
-	return sets == 1 && count(`\b`+q+`\b`) == sets+count(`\$`+q+`\b|\$\{`+q+`(?::\?)?\}`)
-}
-
-// fixedProgram is true for a command word that is one variable the command
-// sets once, to a plainWord naming no builtin ($KIT run-checks), or a path
-// under a variable ("$V/x", or $V/x with V set so). It runs as a child
-// process, which can't set the shell's variables.
-func (st *shellVars) fixedProgram(w Word) bool {
-	// A path one word long runs a file, never a builtin.
-	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && m[4] != "" {
-		return true
-	}
-	m := programRef.FindStringSubmatch(w.Value)
-	if m == nil {
-		return false
-	}
-	name, path := m[1]+m[2], m[3] != ""
-	var values []string
-	for _, seg := range st.segs {
-		if value, ok := assigned(seg)[name]; ok {
-			values = append(values, value)
-		}
-	}
-	count := len(regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`=`).FindAllStringIndex(st.cmd, -1))
-	return len(values) == 1 && count == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[commandName(values[0])])
+	use := st.names().uses[name]
+	return !st.names().unseen && use.sets == 1 && use.all == use.sets+use.refs
 }
 
 // arithAssign is an assignment operator in an arithmetic expression: =
@@ -300,17 +239,18 @@ var arithAssign = regexp.MustCompile(`(?:^|[^=!<>])=(?:[^=]|$)|<<=|>>=|\+\+|--`)
 // never spells; a counter like $((i+1)) assigns nothing. An expression
 // with no closing )) runs to the end of cmd.
 func arithAssigns(cmd string) bool {
-	for i := strings.Index(cmd, "(("); i >= 0; {
-		if arithAssign.MatchString(cmd[i+2 : closingParen(cmd, i)]) {
+	for {
+		i := strings.Index(cmd, "((")
+		if i < 0 {
+			return false
+		}
+		end := closingParen(cmd, i)
+		if arithAssign.MatchString(cmd[i+2 : end]) {
 			return true
 		}
-		next := strings.Index(cmd[i+2:], "((")
-		if next < 0 {
-			break
-		}
-		i += 2 + next
+		// What it holds was matched with it, any (( inside included.
+		cmd = cmd[end:]
 	}
-	return false
 }
 
 // closingParen is the index of the ")" that closes the "(" at s[i], or

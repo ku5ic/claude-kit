@@ -100,8 +100,10 @@ type planWalk struct {
 	Ticked     []string        `json:"ticked"`  // plans this turn edited, or changed through Bash
 	// ReviewArrived is where a finished review's notification landed, and
 	// ReviewReported where a review scratch report was last written.
-	ReviewArrived  int `json:"review_arrived"`
-	ReviewReported int `json:"review_reported"`
+	// ArrivedAt is the notification's own time.
+	ReviewArrived  int    `json:"review_arrived"`
+	ArrivedAt      string `json:"arrived_at"`
+	ReviewReported int    `json:"review_reported"`
 	// ReportWrites is a report write's tool_use id -> its line and path,
 	// until its result, since a write another guard denied wrote no report.
 	ReportWrites map[string]reportWrite `json:"report_writes"`
@@ -188,20 +190,20 @@ func (w *planWalk) notices(e transcript.Entry) {
 	}
 	for _, text := range []string{e.Text, e.Notice} {
 		for _, r := range endedReviews(text, w.Started) {
-			w.ended(r, e.Line)
+			w.ended(r, e)
 		}
 	}
 }
 
-// ended takes in review r, whose notice arrived at line.
-func (w *planWalk) ended(r endedReview, line int) {
+// ended takes in review r, whose notice is in e.
+func (w *planWalk) ended(r endedReview, e transcript.Entry) {
 	delete(w.Running, r.id)
 	if !r.completed {
 		return
 	}
-	w.LastReview, w.ReviewArrived = max(w.LastReview, r.started), line
+	w.LastReview, w.ReviewArrived, w.ArrivedAt = max(w.LastReview, r.started), e.Line, e.Timestamp
 	if !w.Fixes[r.id] {
-		w.HoldFrom = line
+		w.HoldFrom = e.Line
 	}
 }
 

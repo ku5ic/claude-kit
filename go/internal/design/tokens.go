@@ -200,10 +200,11 @@ func scanProject(root, cacheDir string) (projectTokens, bool) {
 
 // scanFile is what the UI file at path defines: cached when hit and its
 // size and mtime match cached's, else read again and fresh. ok is false
-// when path can't be read.
+// when path can't be read, or is or links to a pipe or a device. A link to
+// a file counts, or the tokens it brings in would read as undefined.
 func scanFile(path string, cached fileTokens, hit bool) (t fileTokens, fresh, ok bool) {
 	info, err := os.Stat(path)
-	if err != nil {
+	if err != nil || !info.Mode().IsRegular() {
 		return fileTokens{}, false, false
 	}
 	if hit && cached.Size == info.Size() && cached.MTime == info.ModTime().UnixNano() {

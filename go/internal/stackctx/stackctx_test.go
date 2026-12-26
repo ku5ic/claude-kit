@@ -194,3 +194,22 @@ func TestConfigTimeFollowsKitD(t *testing.T) {
 		})
 	}
 }
+
+// macOS finds Main.GO as Main.go, so the extension's case doesn't matter. The
+// rest of the name's does.
+func TestFileMapSkillsIgnoresOnlyTheExtensionsCase(t *testing.T) {
+	t.Parallel()
+	rules := []config.SkillFileRule{
+		{On: "basename", Globs: []string{"*.go"}, Skills: []string{"go"}},
+		{On: "basename", Globs: []string{"Dockerfile"}, Skills: []string{"docker"}},
+		{On: "path", Globs: []string{"*/ci/*.yml"}, Skills: []string{"ci"}},
+	}
+	for path, want := range map[string][]string{
+		"/r/main.go": {"go"}, "/r/Main.GO": {"go"}, "/r/Dockerfile": {"docker"}, "/r/dockerfile": nil,
+		"/r/ci/a.YML": {"ci"}, "/r/CI/a.yml": nil, "/r/go": nil,
+	} {
+		if got := FileMapSkills(rules, path); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+}

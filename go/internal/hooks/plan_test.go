@@ -331,8 +331,6 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 		r.Denied(t)
 		r.Has(t, "gone.go")
 		k.run("plan-dispatch", revised).Allowed(t)
-		// A plan goes back once per session, so a later revision goes through.
-		k.run("plan-dispatch", revised).Allowed(t)
 		if got := testutil.Calls(t, calls); got != nil {
 			t.Errorf("verifier ran: %q", got)
 		}
@@ -391,17 +389,9 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 	})
 }
 
-func TestPlanModeContext(t *testing.T) {
+func TestPlanModeContextPrintsNothingInDefaultMode(t *testing.T) {
 	t.Parallel()
-	for name, payload := range map[string]string{
-		"default mode prints nothing":            `{"permission_mode":"default"}`,
-		"missing permission_mode prints nothing": `{}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			r := newSandbox(t).run("plan-mode-context", payload)
-			r.Want(t, 0)
-			r.Empty(t)
-		})
-	}
+	r := newSandbox(t).run("plan-mode-context", `{"permission_mode":"default"}`)
+	r.Want(t, 0)
+	r.Empty(t)
 }

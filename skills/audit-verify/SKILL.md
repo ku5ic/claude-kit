@@ -33,9 +33,3 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 ## Output
 
 Write to the path `kit scratch-dir verify <original>` prints, where `<original>` is the original report's file name without `.md`, unique in its scratch dir. Never modify the original report: this command is append-only across files, so a bad verify run cannot corrupt an audit. The shape is [reference/report.md](reference/report.md).
-
-## Rules
-
-- Never edit or delete the original report.
-- A finding with no `file:line` is `unverifiable`, not silently dropped and not guessed at.
-- Do not expand scope into a fresh audit of the surface; unresolved findings outside the original list are out of scope for this command.

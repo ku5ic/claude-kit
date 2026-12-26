@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/pelletier/go-toml/v2"
-
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
@@ -113,7 +111,7 @@ func npmNames(file string) ([]string, error) {
 
 // cargoNames is Cargo.toml's registry dependencies, the workspace's too.
 func cargoNames(file string) ([]string, error) {
-	m, err := sources.DecodeErr[map[string]any](file, toml.Unmarshal)
+	m, err := sources.ReadTOML(file)
 	names := slices.Concat(registryNames(m["dependencies"]), registryNames(m["dev-dependencies"]),
 		registryNames(m["build-dependencies"]), registryNames(sources.GetPath(m, "workspace.dependencies")))
 	return names, err
@@ -123,7 +121,7 @@ func cargoNames(file string) ([]string, error) {
 // Poetry's table included, less what [tool.uv.sources] takes from a local
 // path.
 func pyprojectNames(file string) ([]string, error) {
-	m, err := sources.DecodeErr[map[string]any](file, toml.Unmarshal)
+	m, err := sources.ReadTOML(file)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +234,7 @@ func (m *manifests) addLayout(name, abs, file string, files []string) {
 // addRustRoots adds a crate's target roots: [lib] and [[bin]]-style paths,
 // and the auto-discovered target files.
 func (m manifests) addRustRoots(manifest, crate string, files []string) {
-	cargo := sources.Decode[map[string]any](manifest, toml.Unmarshal)
+	cargo, _ := sources.ReadTOML(manifest)
 	targets := []any{cargo["lib"]}
 	for _, kind := range []string{"bin", "example", "test", "bench"} {
 		list, _ := cargo[kind].([]any)

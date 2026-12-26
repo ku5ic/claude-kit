@@ -23,7 +23,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section. The target is required.
 
 ## Target
 
@@ -64,6 +64,6 @@ A gitleaks or trufflehog hit is reported redacted, never with the secret.
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir security <target-slug>` prints. The Scope line names the target, for `branch` its base, and how many endpoints `endpoints.tsv` holds and how many have a `none`.
+Write to the path `kit scratch-dir security <target-slug>` prints. The Scope line names the target, for `branch` its base, and how many endpoints `endpoints.tsv` holds and how many have a `none`.
 
 Arguments: `$ARGUMENTS`

@@ -101,7 +101,7 @@ func TestSanitizeOutput(t *testing.T) {
 		{"skip: */i18n/* directory is not rewritten", "i18n/en.json", true},
 		{"skip: *.snap file is not rewritten", "foo.snap", true},
 		{"skip: */fixtures/* directory is not rewritten", "fixtures/data.json", true},
-		{"skip: */__snapshots__/* directory is not rewritten", "__snapshots__/x.snap", true},
+		{"skip: */__snapshots__/* directory is not rewritten", "__snapshots__/x.json", true},
 		{"skip: */testdata/* directory is not rewritten", "testdata/x.json", true},
 		{"no false positive: a directory that merely contains 'locales' as a substring is still rewritten", "mylocalesdir/en.json", false},
 		{"no false positive: a .snap.bak file does not match the *.snap extension pattern", "foo.snap.bak", false},

@@ -45,9 +45,13 @@ func ADRNudge(h *hook.Hook) error {
 // wasn't named yet this session, marking each named.
 func adrsCiting(h *hook.Hook, root, dir, rel string) string {
 	var b strings.Builder
-	for _, a := range adr.Accepted(dir) {
-		marker := h.Paths.SessionFile(cache.ADRNudged, h.Payload.SessionID(), cache.RootKey(a.Path))
-		if marker == "" || fsx.IsFile(marker) || !a.Cites(rel) {
+	for _, file := range adr.Files(dir) {
+		marker := h.Paths.SessionFile(cache.ADRNudged, h.Payload.SessionID(), cache.RootKey(file))
+		if marker == "" || fsx.IsFile(marker) {
+			continue // named already, so there's no need to read it
+		}
+		a, accepted := adr.Read(file)
+		if !accepted || !a.Cites(rel) {
 			continue
 		}
 		if !h.DryRun {

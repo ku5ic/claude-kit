@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -113,6 +116,65 @@ func TestFilesWithoutSCCLeavesComplexityEmpty(t *testing.T) {
 	testutil.Has(t, out.String(), "code\t3\t\t2\t1\t\tapi/calc.go\n")
 }
 
+// A link would count its target's lines twice, or hold a file outside the
+// repo, or hang on a pipe.
+func TestFilesReadsOnlyRegularFiles(t *testing.T) {
+	stubSCC(t)
+	root := tracked(t, "a.go")
+	outside := filepath.Join(t.TempDir(), "secret.go")
+	testutil.Write(t, outside, "x\n")
+	for name, target := range map[string]string{"in.go": "a.go", "out.go": outside} {
+		if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.LinkToPipe(t, filepath.Join(root, "pipe.go"))
+	equalRows(t, files(t, root), "code\t0\t\t0\t0\t\ta.go")
+}
+
+// The scans that take git's list pass a pipe over too.
+func TestImportsPassALinkedPipeOver(t *testing.T) {
+	t.Parallel()
+	root := tracked(t, "a.go")
+	testutil.Write(t, filepath.Join(root, "a.go"), "package a\n")
+	testutil.Write(t, filepath.Join(root, "b.go"), "package a\n")
+	testutil.Write(t, filepath.Join(root, "B.vue"), "import x from \"./x\"\n")
+	testutil.LinkToPipe(t, filepath.Join(root, "p.go"))
+	testutil.LinkToPipe(t, filepath.Join(root, "p.vue"))
+	if got, want := componentImports(root, []string{"B.vue", "p.vue"}, nil), []found{{"B.vue", `"./x"`, 1}}; !slices.Equal(got, want) {
+		t.Errorf("componentImports = %v, want %v", got, want)
+	}
+	if got, want := samePackage(root, "a.go", []string{"a.go", "b.go", "p.go"}), []Importer{{"b.go", 1, "same-package"}}; !slices.Equal(got, want) {
+		t.Errorf("samePackage = %v, want %v", got, want)
+	}
+}
+
+// The rows rank by complexity when git can't give the commits.
+func TestFilesPrintsRowsWithoutCommitsWhenTheLogFails(t *testing.T) {
+	root := filesRepo(t)
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "scc"), sccStub)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	gitBin, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func(d time.Duration) { scanTimeout = d }(scanTimeout)
+	scanTimeout = 2 * time.Second
+	for log, want := range map[string]string{
+		"echo 'fatal: bad object' >&2; exit 128": "bad object",
+		"exec sleep 10":                          "timed out after 2s",
+	} {
+		testutil.Stub(t, filepath.Join(bin, "git"), "case \" $* \" in *\" log \"*) "+log+" ;; esac\nexec "+gitBin+" \"$@\"\n")
+		var out, stderr bytes.Buffer
+		if status := RunFiles([]string{root}, []string{"vendor"}, nil, &out, &stderr); status != 0 {
+			t.Errorf("%s: status %d", log, status)
+		}
+		testutil.Has(t, stderr.String(), "no commits, fixes, or score: ", want)
+		testutil.Has(t, out.String(), "path\ncode\t3\t4\t\t\t\tapi/calc.go\nui\t1\t2\t\t\t\tweb/card.tsx\n")
+	}
+}
+
 // kit code-graph needs no permission prompt.
 func TestFilesRunsNoProgramTheRepoNames(t *testing.T) {
 	stubSCC(t)
@@ -150,15 +212,23 @@ func TestFilesRejectsBadUsageAndANonRepo(t *testing.T) {
 	}
 }
 
-// A Kubernetes manifest has no name of its own, so its fields say what it is.
-func TestFilesReadsAKubernetesManifestAsInfra(t *testing.T) {
+// A Kubernetes manifest or an Ansible playbook has no name of its own, so
+// its fields say what it is.
+func TestFilesReadsAManifestOrAPlaybookAsInfra(t *testing.T) {
 	stubSCC(t)
-	root := tracked(t, "app/pod.yaml", "app/kinds.yaml", "app/openapi.yml", "shop/Chart.yaml", "shop/values.yaml", "shop/templates/web.yaml", "shop/templates/_names.tpl", "k8s/kustomization.yml", "app/pod.json")
+	root := tracked(t, "app/pod.yaml", "app/kinds.yaml", "app/openapi.yml", "shop/Chart.yaml", "shop/values.yaml", "shop/templates/web.yaml", "shop/templates/_names.tpl", "k8s/kustomization.yml", "app/pod.json",
+		"site.yml", "web.yaml", "all.yml", "hosts.yml", "servers.yml", "tasks.yml")
 	testutil.Write(t, filepath.Join(root, "app/pod.yaml"), "# A comment\n\n\n\n\n\napiVersion: v1\nkind: Pod\n")
 	testutil.Write(t, filepath.Join(root, "app/kinds.yaml"), "spec:\n  apiVersion: v1\n  kind: Pod\n")
 	testutil.Write(t, filepath.Join(root, "app/openapi.yml"), "openapi: 3.1.0\nkind: x\n")
 	testutil.Write(t, filepath.Join(root, "app/pod.json"), "apiVersion: v1\nkind: Pod\n")
 	testutil.Write(t, filepath.Join(root, "shop/templates/web.yaml"), "{{- if .Values.web }}\r\napiVersion: apps/v1\r\nkind: Deployment\r\n{{- end }}\r\n")
+	testutil.Write(t, filepath.Join(root, "site.yml"), "---\n- name: Web\r\n  # The front end.\r\n\r\n  vars:\r\n    a: 1\r\n  hosts: web\r\n  roles:\r\n    - nginx\r\n")
+	testutil.Write(t, filepath.Join(root, "web.yaml"), "- hosts: all\n  tasks: []\n")
+	testutil.Write(t, filepath.Join(root, "all.yml"), "- import_playbook: site.yml\n")
+	testutil.Write(t, filepath.Join(root, "hosts.yml"), "elastic:\n  hosts: [a]\n  roles: [b]\n")
+	testutil.Write(t, filepath.Join(root, "servers.yml"), "- name: a\n  hosts: [b]\n")
+	testutil.Write(t, filepath.Join(root, "tasks.yml"), "- name: a\n  tasks:\n    hosts: b\n")
 	kinds := map[string]string{}
 	for _, row := range files(t, root) {
 		fields := strings.Split(row, "\t")
@@ -167,6 +237,7 @@ func TestFilesReadsAKubernetesManifestAsInfra(t *testing.T) {
 	for path, want := range map[string]string{
 		"app/pod.yaml": "infra", "app/kinds.yaml": "data", "app/openapi.yml": "data", "app/pod.json": "data",
 		"shop/Chart.yaml": "infra", "shop/values.yaml": "infra", "shop/templates/web.yaml": "infra", "shop/templates/_names.tpl": "infra", "k8s/kustomization.yml": "infra",
+		"site.yml": "infra", "web.yaml": "infra", "all.yml": "infra", "hosts.yml": "data", "servers.yml": "data", "tasks.yml": "data",
 	} {
 		if kinds[path] != want {
 			t.Errorf("%s: %q, want %q", path, kinds[path], want)
@@ -184,7 +255,15 @@ func TestKindOf(t *testing.T) {
 		"web/theme.css": "style", "web/_mixins.scss": "style",
 		"README.md": "doc", "LICENSE": "doc", "docs/api.rst": "doc",
 		".github/workflows/ci.yml": "ci", ".github/actions/label/action.yml": "ci", ".gitlab-ci.yml": "ci", "Jenkinsfile": "ci",
-		"deploy/Dockerfile": "infra", "Dockerfile.dev": "infra", "compose.yaml": "infra", "infra/main.tf": "infra", "infra/main.tofu": "infra", "ansible/roles/web/tasks/main.yml": "infra",
+		"deploy/Dockerfile": "infra", "Dockerfile.dev": "infra", "Dockerfile_dev": "infra", "compose.yaml": "infra", "infra/main.tf": "infra", "infra/main.tofu": "infra", "ansible/roles/web/tasks/main.yml": "infra",
+		// A folder or a name says infra only for a config file.
+		"nginx/nginx.conf": "infra", "nginx.conf.j2": "infra", "nginx-prod.conf.example": "infra", "nginx/.env": "infra", "nginx/conf.d/default": "infra", "nginx/sites-available/example.com": "infra",
+		"cloud-init.yaml": "infra", "systemd/web.socket": "infra", "roles/web/templates/app.conf.j2": "infra", "group_vars/all.yml": "infra",
+		"src/nginx/client.ts": "code", "src/nginx_parser.py": "code", "ansible/library/ping.py": "code", "DockerfileParser.java": "code",
+		"docs/nginx-setup.md": "doc", "docs/systemd/README.md": "doc", "nginx/html/index.html": "template", "src/roles/admin/Card.tsx": "ui",
+		// Firewall rules.
+		"nftables.conf": "infra", "etc/web.nft": "infra", "iptables.rules": "infra", "etc/iptables/rules.v4": "infra", "ufw/user.rules": "infra",
+		"firewalld/zones/public.xml": "infra", "pf.conf": "infra", "src/iptables.go": "code", "alerts/web.rules": "code",
 		"config/app.yaml": "data", "package.json": "data", ".editorconfig": "data", "requirements-dev.txt": "data",
 		"logo.png": "asset", "icons/x.svg": "asset",
 		"dist.min.js": "generated", "ui/__snapshots__/a.snap": "generated",

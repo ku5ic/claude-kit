@@ -32,6 +32,8 @@ type state struct {
 	shadowed bool
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
+	// roots is the repo root each directory is in.
+	roots map[string]string
 	// partial is true for a command another one runs, whose last words
 	// xargs or find adds only when it runs.
 	partial bool
@@ -56,6 +58,10 @@ func (st *state) ask(reason, rule string) {
 	}
 }
 
+// maxCommand is the longest command, in bytes, Check reads: a hook that
+// times out lets the command through.
+const maxCommand = 200 << 10
+
 // Check is the PreToolUse hook for Bash.
 func Check(h *hook.Hook) error {
 	if h.Payload.Err != nil {
@@ -72,8 +78,12 @@ func Check(h *hook.Hook) error {
 	if err := wholeString(h, cfg, cmd, norm, home); err != nil {
 		return err
 	}
+	if len(cmd) > maxCommand {
+		h.Ask("this command is over 200 KB, too long for guard-bash to check before its hook times out; confirm it", "oversized-command")
+		return nil
+	}
 	session := resolveDir(home, "/", h.Payload.Cwd())
-	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}}
+	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}}
 	// The raw command, not norm: <<- strips tabs only, and norm would turn a
 	// tab-indented terminator into spaces that no longer close the heredoc.
 	p := parseFull(cmd, h.Shell)

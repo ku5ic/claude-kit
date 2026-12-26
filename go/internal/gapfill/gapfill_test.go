@@ -577,8 +577,9 @@ func TestVerification(t *testing.T) {
 	}
 
 	testutil.Put(t, f.root, "yarn.lock", "")
-	if r := f.run(ci, fetch, invent, strayed, badKind, aggregate); len(r.Managers) != 2 {
-		t.Errorf("verified on every read: the lockfile it cites now exists: %+v", r.Managers)
+	// Read back without asking, so only a stored answer can hold it.
+	if ms := Managers(f.cfg, f.root, f.cacheDir); len(ms) != 2 {
+		t.Errorf("verified on every read: the lockfile it cites now exists: %+v", ms)
 	}
 }
 
