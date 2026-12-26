@@ -264,12 +264,12 @@ func TestNegativeReplyLimitsWarn(t *testing.T) {
 
 func TestUnknownClaimKindWarns(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "claims:\n  only: [post, posts]\n")
+	base := write(t, dir, "kit.yml", "claims:\n  only: [post, chat, posts]\n")
 	_, warnings, err := Load(Paths{Base: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `claims: only has "posts"; a kind is plan, report, scratch, or post`
+	want := `claims: only has "posts"; a kind is one of plan, report, scratch, post, chat`
 	if len(warnings) != 1 || warnings[0].Err.Error() != want {
 		t.Errorf("warnings = %v, want %q", warnings, want)
 	}

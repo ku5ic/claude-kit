@@ -50,6 +50,7 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - Word limits cut facts and left texts as dense as before (`d7172de4`). Nothing told a writer which parts lose a reader, or which facts a rewrite dropped (`90d487ef`).
 - None of the seven plans in this repo opened with what to decide (`cb6e6d7a`). Each report template had its own top, so a missing decision or risk didn't show (`1d683e64`).
 - A word target cut a long chat reply that's all facts and passed a short packed one (`de00c016`).
+- A `/config` row could set only a top-level key of `kit.yml` (`1251667b`). Turning off one habit, such as the plan critic, took an overlay edit or a whole preset (`806e786a`).
 
 ## Decision
 
@@ -91,7 +92,15 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - A rewrite that lost a number, a path, a `file:line`, a link, or a code span goes back once more (`0674825a`). A plan or report may name the fact under "Left out" instead. The text then goes through, so a wrong flag costs two rounds at most.
 - `kit compress` runs the same check by hand and compares two versions of a text (`90d487ef`). `/unslop` rewrites with it, and lists each fact it left out (`3911a893`). Docs are checked only by hand, by the author's choice. The PR and ticket skills run `kit draft post` on a draft before the user approves it (`skills/pr-publish/SKILL.md`), because the hook would otherwise send back approved text.
 - The kit ships no word target for chat. The next prompt names what was hard to read in the last reply (`de00c016`). This amends ADR 13, under which every prompt stated a reply ceiling. A target set in `/config` or an overlay is still stated.
-- `easy_read` sets how strict the reading check is, or turns it off (`4de7a488`). It joins ADR 13's five settings in `/config`. The check runs in hooks, because a mod's own switch only turns a mod on or off.
+- `easy_read` sets how strict the reading check is, or turns it off (`4de7a488`). The check runs in hooks, because a mod's own switch only turns a mod on or off.
+- The ways of working the author picked are rows in `/config`, 26 in all (`806e786a`). This amends ADR 13, under which five settings were rows. A preset sets the start, and any row changes one thing on top of it.
+- A safety rule gets no row, by the author's choice. `Rows` in `go/internal/config/rows.go` names each rule a row may switch, and a test holds a second list of them (`806e786a`).
+- A row merges last and reads what the preset and the overlay set. So `on` undoes an earlier `off`, and no rule is listed twice (`1251667b`). No new `kit.yml` key was needed.
+- Claims in plans, reports, posts, and chat each have a row (`dea7a5b7`). `chat` is now a kind in `claims.only` (`1d3cc51f`). This amends ADR 18, whose `claims.only` never reached the chat check.
+- Turning a rule off stops that rule and nothing else (`452100d0`). With `weaken` off, a lost assertion or a rewritten snapshot no longer asks (`b85456a5`). AI tells in chat got their own rule, `chat-slop` (`695d6d57`).
+- Two rows are gone. `reply_slack` is set only in the overlay (`769b54c5`), and `/kit-stats` is always there (`28802d4c`). This amends ADR 13's five settings and ADR 12's switch for each mod.
+- The subagent rows keep their switch. While they're drawn, a subagent's tool call can't move to the background and shows no live output (`docs/cli.md`).
+- A row's description has 35 words at most, held by a test, and its details are in `docs/configuration.md` (`28fba832`).
 - The lexicon blocks more phrases that published sources name, each tried on docs people wrote in 2021 (`8b7f53bf`). Waste words such as "in order to" count only toward the reading check, when several pile up. The author approved `easy_read`, `slop.waste`, and `connectors.raw_fields` as new keys. The last names a post's fields the check passes over, such as a query.
 - The daily cleanup deletes a project's finished plan 14 days after its last change (`dec4665a`). It keeps a plan with an open box, one git tracks, one an open plan names, and every plan outside a git repo. It leaves `~/.claude/plans` alone, since every project shares it.
 
@@ -114,3 +123,6 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - A hard-to-read text costs one more round, and a second when its rewrite lost a fact (`0674825a`). On a new plan that comes after the plan-critic round (`590f7e0b`).
 - `kit stats` counts the texts resent unchanged (`0674825a`), so a limit set too tight shows.
 - The comparison knows a number by its value, so one of two equal numbers can go unseen (`5f243d60`).
+- A `reply_slack` or `kit_stats` choice saved in `/config` stops applying, with no warning, because the kit reads only the options `plugin.json` declares (`go/internal/config/options.go`).
+- An overlay whose `claims.only` leaves out `chat` no longer has chat references checked (`1d3cc51f`).
+- `/config` opens only in the terminal ([settings](https://code.claude.com/docs/en/settings.md)), so the VS Code chat panel and the desktop app still need the overlay.

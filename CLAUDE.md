@@ -41,7 +41,8 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | When the daily cleanup deletes a scratch file or a finished plan | `go/internal/rotate` |
 | When a plan stops for review | `kit.yml` `step_pause:`, its lines in `go/internal/hooks/plan.go` |
 | Presets: which keys each sets, and where they merge | `presets/*.yml`, merged by `go/internal/config` |
-| Which `kit.yml` keys `/config` sets, their order with the overlay, and each row's description | `.claude-plugin/plugin.json` `userConfig`, layered by `go/internal/config` |
+| Which rows `/config` shows, their order with the overlay, and each row's description | `.claude-plugin/plugin.json` `userConfig`, layered by `go/internal/config` |
+| Which rule, key, or kind of text a `/config` switch turns on or off | `Rows` in `go/internal/config/rows.go` |
 | Which checks, fixers, hooks, and package managers a project has | its own configs, read by `go/internal/sources`; gap-fill (`go/internal/gapfill`) for what they leave open |
 | What runs at each checkpoint: full gate, Stop, per edit, commit message | `go/internal/enforce` |
 | Languages a project uses, and its subprojects | the manifests `go/internal/sources` reads (`Languages`, `Anchors`) |

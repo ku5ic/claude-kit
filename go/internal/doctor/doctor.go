@@ -43,7 +43,7 @@ func Run(paths config.Paths, version, exe, cwd string, args []string, stdout, st
 		binaryCheck(paths, version, exe),
 		overlay,
 		sandboxCheck(paths, cwd),
-		attributionCheck(paths, cwd),
+		attributionCheck(cfg, paths, cwd),
 	}
 	if cfg != nil {
 		checks = append(checks, toolsCheck(cfg))
@@ -119,11 +119,17 @@ func sandboxCheck(paths config.Paths, cwd string) check {
 	return check{info, "sandbox", value + " (" + from + ")"}
 }
 
-func attributionCheck(paths config.Paths, cwd string) check {
-	if file := AttributionOn(paths, cwd); file != "" {
-		return check{problem, "attribution", "on (" + file + ")"}
+// attributionCheck is a problem while attribution is on and a guard blocks
+// it. With no config, cfg nil, the guard is taken to.
+func attributionCheck(cfg *config.Config, paths config.Paths, cwd string) check {
+	file := AttributionOn(paths, cwd)
+	switch {
+	case file == "":
+		return check{ok, "attribution", "off"}
+	case cfg != nil && !cfg.RuleEnforced("ai-attribution"):
+		return check{info, "attribution", "on (" + file + "), and no guard blocks it"}
 	}
-	return check{ok, "attribution", "off"}
+	return check{problem, "attribution", "on (" + file + ")"}
 }
 
 func toolsCheck(cfg *config.Config) check {

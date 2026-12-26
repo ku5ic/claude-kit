@@ -110,11 +110,11 @@ func (w *sessionWalk) launched() bool { return len(w.Started) > 0 }
 // holds only until a review has launched: the edits since one may be its
 // fixes, which need no second review. A session that can't launch one
 // stops on the second retry, told so. held is whether planDone decided the
-// stop.
+// stop, which a disabled or shadowed rule never does.
 func planDone(h *hook.Hook, walk *sessionWalk, root string, retry bool) (held bool, err error) {
 	marker := h.Paths.SessionFile(cache.ReviewReport, h.Payload.SessionID(), "plan-done")
 	plan, reviewed := walk.done()
-	if plan == "" || reviewed || retry && walk.launched() {
+	if plan == "" || reviewed || retry && (walk.launched() || !h.RuleEnforced("plan-done")) {
 		return false, nil
 	}
 	if retry && marker != "" && fsx.IsFile(marker) {
@@ -136,5 +136,6 @@ func planDone(h *hook.Hook, walk *sessionWalk, root string, retry bool) (held bo
 	if walk.LastReview >= 0 {
 		todo = []string{layout.KV("if", fixes), layout.KV("else", review), verify}
 	}
-	return true, h.Block(fmt.Sprintf("plan %s %s\n", fsx.Rel(root, plan), planDoneHeld)+strings.Join(todo, "\n"), "plan-done")
+	err = h.Block(fmt.Sprintf("plan %s %s\n", fsx.Rel(root, plan), planDoneHeld)+strings.Join(todo, "\n"), "plan-done")
+	return err != nil, err
 }

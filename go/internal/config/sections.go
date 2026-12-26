@@ -172,16 +172,21 @@ type Claims struct {
 	Only      []string `yaml:"only"`
 }
 
-// The kinds of text Claims.Only picks from and SizeBudgets limits.
+// The kinds of text Claims.Only picks from. SizeBudgets limits all but chat.
 const (
 	KindPlan    = "plan"
 	KindReport  = "report"
 	KindScratch = "scratch"
 	KindPost    = "post"
+	KindChat    = "chat"
 )
 
-// Kinds are those kinds.
-var Kinds = []string{KindPlan, KindReport, KindScratch, KindPost}
+// Kinds are the kinds SizeBudgets limits, and ClaimKinds the ones Claims
+// checks.
+var (
+	Kinds      = []string{KindPlan, KindReport, KindScratch, KindPost}
+	ClaimKinds = slices.Concat(Kinds, []string{KindChat})
+)
 
 // Checks is whether a text of kind gets checked.
 func (c Claims) Checks(kind string) bool {
@@ -200,8 +205,8 @@ func (c Claims) problems() []error {
 		errs = append(errs, fmt.Errorf("claims: budget_usd is %g; 0 turns the verifier off", c.BudgetUSD))
 	}
 	for _, kind := range c.Only {
-		if !slices.Contains(Kinds, kind) {
-			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is plan, report, scratch, or post", kind))
+		if !slices.Contains(ClaimKinds, kind) {
+			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is one of %s", kind, strings.Join(ClaimKinds, ", ")))
 		}
 	}
 	return errs

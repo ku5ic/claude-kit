@@ -10,6 +10,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
 	"github.com/ku5ic/claude-kit/go/internal/compress"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/project"
@@ -22,13 +23,16 @@ type chatHit struct {
 	Fix   string `json:"fix"`
 }
 
+// chatSlop is the rule that turns ChatSlop and checkTells off.
+const chatSlop = "chat-slop"
+
 // ChatSlop corrects AI tells in chat replies on the next turn: a Stop runs
 // after the reply is on screen, so nothing can stop one. At Stop it logs
 // every hit and keeps those in a slop.block_tiers tier.
 func ChatSlop(h *hook.Hook) error {
 	nextTurn(h, h.Paths.SessionFile(cache.Slop, h.Payload.SessionID(), "chat"), func() []chatHit {
 		cfg := h.Config()
-		if cfg == nil {
+		if cfg == nil || h.RuleDisabled(chatSlop) {
 			return nil
 		}
 		_, blocking := slop.New(cfg).Check(slop.Prose(h.Payload.String(hook.KeyLastAssistantMessage)), "chat", logHit(h, "chat reply"))
@@ -70,7 +74,7 @@ func ChatCompress(h *hook.Hook) error {
 func ChatClaims(h *hook.Hook) error {
 	nextTurn(h, h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), "chat"), func() []claims.Unsupported {
 		cfg := h.Config()
-		if cfg == nil || h.RuleDisabled("claims") || cfg.Claims.Off() {
+		if cfg == nil || h.RuleDisabled("claims") || cfg.Claims.Off() || !cfg.Claims.Checks(config.KindChat) {
 			return nil
 		}
 		root, _ := project.Root(h.Payload.Cwd())

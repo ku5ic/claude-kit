@@ -147,6 +147,10 @@ func TestDoctorLines(t *testing.T) {
 			testutil.Write(t, i.paths.Base, "tools: [git, no-such-tool-a, no-such-tool-b]\n")
 		}, "tools", []string{"problem", "missing: no-such-tool-a, no-such-tool-b"}},
 		{"scratch gitignored", nil, "scratch", []string{"ok", "gitignored", "repo/.claude/scratch"}},
+		{"attribution on with its rule off", func(t *testing.T, i *install) {
+			i.user(t, "{}")
+			testutil.Write(t, i.paths.Overlay, "disabled_rules: [ai-attribution]\n")
+		}, "attribution", []string{"info", "on (default)", "no guard blocks it"}},
 		{"scratch not gitignored", func(t *testing.T, i *install) {
 			testutil.Put(t, i.repo, ".gitignore", "")
 		}, "scratch", []string{"problem", "not gitignored", "repo/.claude/scratch"}},

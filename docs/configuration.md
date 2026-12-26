@@ -2,7 +2,7 @@
 
 # Configuration
 
-The common dials are rows in Claude Code's `/config` ([From `/config`](#from-config)). Every other change goes in `~/.claude/claude-kit.local.yml`, merged over the defaults in `kit.yml`. `kit config` prints the merged result, each key marked with the file that set it, and `kit config --check` flags unknown keys and wrong types.
+Most ways of working are rows in Claude Code's `/config` ([From `/config`](#from-config)). Every other change goes in `~/.claude/claude-kit.local.yml`, merged over the defaults in `kit.yml`. `kit config` prints the merged result, each key marked with the file that set it, and `kit config --check` flags unknown keys and wrong types.
 
 ## Common changes
 
@@ -13,8 +13,8 @@ The common dials are rows in Claude Code's `/config` ([From `/config`](#from-con
 | Pattern skills required before the first edit of a file type, ASCII typography, claims checked, and a skipped test blocked | `preset: strict`                                          |
 | Claude never to push to a branch                                                                                           | `protected_branches: [staging]`                           |
 | One guard rule let through                                                                                                 | `disabled_rules: [<slug>]`, the slug `kit explain` prints |
-| One review at the end of a plan instead of after each step                                                                 | `step_pause: plan`, or the Kit: step pause row            |
-| A word target for chat replies                                                                                             | `reply_length: terse`, or the Kit: reply length row       |
+| One review at the end of a plan instead of after each step                                                                 | `step_pause: plan`, or the Kit: plan pauses row           |
+| A word target for chat replies                                                                                             | `reply_length: terse`, or the Kit: chat length row        |
 | A check gate off                                                                                                           | `disabled_checks: [<kind or label>]`                      |
 | A file type formatted that your project's own fixers don't claim                                                           | `on_edit`                                                 |
 | More credential files guarded                                                                                              | `sensitive_paths`                                         |
@@ -38,31 +38,74 @@ The common dials are rows in Claude Code's `/config` ([From `/config`](#from-con
 | Status line                                                                                                                                                                                                                            | Off      | One line in `~/.claude/settings.json` ([Status line](cli.md#status-line))                                     |
 | Subagent rows: status, model, effort, and the tool each agent is running                                                                                                                                                               | On       | Turn off with the `subagent_rows` option in `/plugin` config ([Subagent rows](cli.md#subagent-rows))          |
 | A system-prompt section and a per-prompt reminder putting the kit's rules ahead of default and mode instructions. Where Claude Code skips the section, a prompt carries its text, the first one once the machine has recorded the skip | On       | Turn off with the `precedence` option in `/plugin` config                                                     |
-| `/kit-stats`, which prints `kit stats` ([Commands](commands.md))                                                                                                                                                                       | On       | Turn off with the `kit_stats` option in `/plugin` config                                                      |
+| `/kit-stats`, which prints `kit stats` ([Commands](commands.md))                                                                                                                                                                       | On       | Nothing                                                                                                       |
 | `kit` in your own terminal                                                                                                                                                                                                             | Off      | PATH and completion in your shell rc ([Shell completion](cli.md#in-your-own-terminal))                        |
 | claude.ai chat                                                                                                                                                                                                                         | Separate | Upload the release's chat zip ([Use it in claude.ai chat](chat.md))                                           |
 
 ## From `/config`
 
-Nine settings are rows in Claude Code's `/config`, each titled `Kit:` and described there. Claude Code saves them under `pluginConfigs` in `~/.claude/settings.json`, and the kit reads that file for its hooks and the `kit` CLI alike, from the next call after a change. Managed settings aren't read.
+Most ways of working are rows in Claude Code's `/config`, 26 in all, titled `Kit:` and described there. Safety rules have no row, and only the overlay can let one through.
 
-| Row                        | Key             | Choices                                         |
-| -------------------------- | --------------- | ----------------------------------------------- |
-| Kit: preset                | `preset`        | `default`, `standard`, `light`, `strict`        |
-| Kit: step pause            | `step_pause`    | `default`, `step`, `plan`, `off`                |
-| Kit: gate receipt          | `receipt`       | `default`, `all`, `failures`                    |
-| Kit: reply length          | `reply_length`  | `default`, `terse`, `moderate`, `explanatory`   |
-| Kit: reply slack           | `reply_slack`   | `default`, `none`, `25%`, `50%`, `100%`         |
-| Kit: easy reading          | `easy_read`     | `default`, `light`, `standard`, `strict`, `off` |
-| Kit: rules take precedence | `precedence`    | on, off                                         |
-| Kit: /kit-stats command    | `kit_stats`     | on, off                                         |
-| Kit: subagent rows         | `subagent_rows` | on, off                                         |
+- **Where it's saved:** Claude Code saves the rows under `pluginConfigs` in `~/.claude/settings.json`. The kit's hooks and the `kit` CLI read that file from the next call after a change. Managed settings aren't read. A `--plugin-dir` session saves its rows apart from the installed kit's. The kit it runs reads those rows, or the installed kit's when it has none.
+- **What wins:** The order is `kit.yml`, the preset, your overlay, then `/config`. A preset picked here replaces the overlay's `preset:`.
+- **`default`** sets nothing, so your overlay, its preset, or `kit.yml` decides. Subagent rows and rules first are plain on or off, with no overlay key.
+- **To see the result,** run `kit config`. It names `settings.json` for each key a row set.
 
-The last three switch a mod on or off and have no overlay key. For the first six, `default` sets nothing, so your overlay, its preset, or `kit.yml` decides. Any other choice wins over your overlay, and a preset picked here replaces the overlay's `preset:`. The order is `kit.yml`, the preset, your overlay, then `/config`, and `kit config` names `settings.json` for each key a row set.
+### Plans, reviews, and claims
+
+A row with no choices listed offers `default`, `on`, and `off`. The last column is the same setting in your overlay.
+
+| Row                    | Key             | Choices               | In the overlay                                |
+| ---------------------- | --------------- | --------------------- | --------------------------------------------- |
+| Kit: plan pauses       | `step_pause`    | `step`, `plan`, `off` | `step_pause`                                  |
+| Kit: plan critic       | `plan_critic`   |                       | `disabled_rules: [plan-critic]`               |
+| Kit: plan code review  | `plan_done`     |                       | `disabled_rules: [plan-done]`                 |
+| Kit: plan changes      | `plan_changes`  |                       | `disabled_rules: [plan-changes]`              |
+| Kit: plan citations    | `citations`     |                       | `disabled_rules: [citations]`                 |
+| Kit: review picks      | `review_pick`   |                       | `disabled_rules: [review-pick]`               |
+| Kit: claims in plans   | `claims_plan`   |                       | `claims.timeout`, and `plan` in `claims.only` |
+| Kit: claims in reports | `claims_report` |                       | the same, with `report` and `scratch`         |
+| Kit: claims in posts   | `claims_post`   |                       | the same, with `post`                         |
+| Kit: claims in chat    | `claims_chat`   |                       | the same, with `chat`                         |
+
+A claims row adds its text to what your preset and overlay check now, or takes it out. Turning the first one on sets `claims.timeout` to 240 seconds. With `claims.budget_usd: 0` in your overlay, the checker stays off whatever the rows say.
+
+### Text and chat
+
+| Row                      | Key                   | Choices                              | In the overlay                     |
+| ------------------------ | --------------------- | ------------------------------------ | ---------------------------------- |
+| Kit: text easy reading   | `easy_read`           | `light`, `standard`, `strict`, `off` | `easy_read`                        |
+| Kit: text AI tells       | `ai_tells`            |                                      | `disabled_rules: [slop]`           |
+| Kit: text AI attribution | `ai_attribution`      |                                      | `disabled_rules: [ai-attribution]` |
+| Kit: text typography     | `sanitize_typography` |                                      | `sanitize_typography`              |
+| Kit: chat length         | `reply_length`        | `terse`, `moderate`, `explanatory`   | `reply_length`                     |
+| Kit: chat AI tells       | `chat_ai_tells`       |                                      | `disabled_rules: [chat-slop]`      |
+
+### Code and the kit itself
+
+| Row                       | Key                  | Choices                       | In the overlay                                         |
+| ------------------------- | -------------------- | ----------------------------- | ------------------------------------------------------ |
+| Kit: code skills required | `guard_skills`       |                               | `guard_skills`                                         |
+| Kit: code skill hints     | `skills_nudge`       |                               | `disabled_rules: [skills-nudge]`                       |
+| Kit: code weakened checks | `check_weakening`    | `ask`, `block`, `off`         | `weakened_checks.block`, or `disabled_rules: [weaken]` |
+| Kit: code design tokens   | `ui_undefined_token` |                               | `disabled_rules: [ui-undefined-token]`                 |
+| Kit: code ADR reminders   | `adr_nudge`          |                               | `disabled_rules: [adr-nudge]`                          |
+| Kit: code gate receipt    | `receipt`            | `all`, `failures`             | `receipt`                                              |
+| Kit: preset               | `preset`             | `standard`, `light`, `strict` | `preset`                                               |
+| Kit: scratch cleanup      | `scratch_rotate`     |                               | `disabled_rules: [scratch-rotate]`                     |
+| Kit: subagent rows        | `subagent_rows`      | on, off                       | none                                                   |
+| Kit: rules first          | `precedence`         | on, off                       | none                                                   |
+
+`CLAUDE_GUARD_SKILLS=1` and `CLAUDE_SANITIZE_TYPOGRAPHY=1` in your settings `env` turn those two on even when their rows say `off`.
+
+### What the chat length and gate receipt rows cover
+
+- **Kit: chat length** counts a reply's words without its fenced code. The second number is for an explanation, such as a "why" question, a review, or an opinion. A detail request, such as "in depth" or "walk me through", has no target.
+- **Kit: code gate receipt** covers the Stop checks and the full gate. `kit explain stop` shows the last receipt, hidden or not.
 
 ### How strict the reading check is
 
-Kit: easy reading, or `easy_read` in your overlay, sets how strict [check-compress](guards.md#check-compress) is:
+Kit: text easy reading, or `easy_read` in your overlay, sets how strict [check-compress](guards.md#check-compress) is:
 
 | Choice     | Packed sentences | Blocks, lists, headings, waste words | Short top and lost facts | Chat replies           |
 | ---------- | ---------------- | ------------------------------------ | ------------------------ | ---------------------- |
@@ -105,7 +148,7 @@ Defaults live in `kit.yml` and its topic files in `kit.d/`. Your overrides go in
 | `gate_env`                | `NAME=value` pairs every check runs with                                                                                                                                                                                                                                                                                                |
 | `gate_discovery`          | CI jobs and steps never run as checks: deny lists of commands, names, and actions                                                                                                                                                                                                                                                       |
 | `classifier`              | The command gap-fill runs instead of `claude`, as an argv list                                                                                                                                                                                                                                                                          |
-| `claims`                  | The claim checker's model, timeout, budget, extra read-only tools, the kinds of text it checks (`only`: `plan`, `report`, `scratch`, `post`), or a command run instead of `claude`. Runs only with a `timeout` above 0                                                                                                                  |
+| `claims`                  | The claim checker's model, timeout, budget, extra read-only tools, the kinds of text it checks (`only`: `plan`, `report`, `scratch`, `post`, `chat`), or a command run instead of `claude`. Runs only with a `timeout` above 0                                                                                                          |
 | `connectors`              | The verbs that tell an MCP tool that writes from one that reads, the input fields that hold code, the ones whose text no one reads as it's written (`raw_fields`), which the reading check passes over, and the ones that hold a path (`path_fields`), which get guard-edit's path rules on the local file servers `path_servers` names |
 | `weakened_checks`         | What counts as a skipped or focused test, a silenced linter, an assertion, a snapshot, and a snapshot update                                                                                                                                                                                                                            |
 | `package_lookups`         | The registry lookup for each package manager's add command                                                                                                                                                                                                                                                                              |

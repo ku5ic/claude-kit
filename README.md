@@ -123,21 +123,21 @@ Type a command to start it, or Claude starts it when your request is what its de
 
 ## Tune it
 
-Nine dials are rows in Claude Code's `/config`, each titled `Kit:`:
+Most ways of working are rows in Claude Code's `/config`, 26 in all. Pick a preset, then switch any one of them on its own:
 
-| Row                        | Choices                              |
-| -------------------------- | ------------------------------------ |
-| Kit: preset                | `standard`, `light`, `strict`        |
-| Kit: step pause            | `step`, `plan`, `off`                |
-| Kit: gate receipt          | `all`, `failures`                    |
-| Kit: reply length          | `explanatory`, `terse`, `moderate`   |
-| Kit: reply slack           | `none`, `25%`, `50%`, `100%`         |
-| Kit: easy reading          | `standard`, `light`, `strict`, `off` |
-| Kit: rules take precedence | on, off                              |
-| Kit: /kit-stats command    | on, off                              |
-| Kit: subagent rows         | on, off                              |
+| Rows titled     | Switch                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Kit: plan ...   | When Claude pauses, the critic, the closing review, changed plans, and citations       |
+| Kit: review ... | Whether edits wait after a review until you pick what to fix                           |
+| Kit: claims ... | Fact checks on plans, reports, posts, and chat, in any mix                             |
+| Kit: text ...   | Easy reading, AI tells, AI attribution, and ASCII typography                           |
+| Kit: chat ...   | A word target, and AI tells in replies                                                 |
+| Kit: code ...   | Pattern skills, weakened checks, design tokens, ADR reminders, and the checks' receipt |
+| The rest        | The preset, scratch cleanup, subagent rows, and whether the kit's rules come first     |
 
-`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Each also sets Kit: easy reading to its own name. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
+Safety rules, such as a force push or a credential read, have no row.
+
+`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Each also sets Kit: text easy reading to its own name. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
 
 ## What it costs
 

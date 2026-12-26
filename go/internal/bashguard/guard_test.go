@@ -789,6 +789,13 @@ func TestGuardBash(t *testing.T) {
 		r.Want(t, 2)
 		r.Has(t, "rm with recursive force", "cmd   find . -delete && rm -rf ~")
 	})
+	t.Run("weaken in disabled_rules stops the ask about rewriting every snapshot, and no other", func(t *testing.T) {
+		k, src := guardBashOverlay(t)
+		guard(k, `pytest --snapshot-update`).Has(t, "rewrites every snapshot")
+		testutil.Write(t, src, "disabled_rules: [weaken]\n")
+		guard(k, `pytest --snapshot-update`).Empty(t)
+		guard(k, `pytest --snapshot-update && rm -rf ~`).Want(t, 2)
+	})
 	t.Run("a disabled rule doesn't end the checks for the rest of the same command", func(t *testing.T) {
 		k, src := guardBashOverlay(t)
 		testutil.Write(t, src, "disabled_rules: [sensitive-read]\n")

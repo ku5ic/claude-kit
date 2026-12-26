@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -13,12 +14,11 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// pluginOptions is the /config layer: the options plugin.json's userConfig
-// declares, as Claude Code saved them under pluginConfigs in the user's
-// settings.json, for each one that is preset or a top-level key of base and
-// isn't at its manifest default. nil when nothing applies. Managed settings
-// aren't read: the kit has no team policy layer.
-func pluginOptions(p Paths, base *yaml.Node) (*yaml.Node, []Warning) {
+// pluginOptions are the /config options plugin.json's userConfig declares, as
+// Claude Code saved them under pluginConfigs in the user's settings.json, for
+// each one that isn't at its manifest default. Managed settings aren't read:
+// the kit has no team policy layer.
+func pluginOptions(p Paths) (map[string]any, []Warning) {
 	declared, name := manifestOptions(p.Manifest)
 	if name == "" || p.Settings == "" {
 		return nil, nil
@@ -39,21 +39,41 @@ func pluginOptions(p Paths, base *yaml.Node) (*yaml.Node, []Warning) {
 	if err != nil {
 		return nil, []Warning{{p.Settings, fmt.Errorf("ignored: %w", err)}}
 	}
-	ids := slices.Collect(maps.Keys(settings.PluginConfigs))
-	id, err := kitEntry(slices.DeleteFunc(ids, func(id string) bool { return !strings.HasPrefix(id, name+"@") }), settings.EnabledPlugins)
+	ids := slices.DeleteFunc(slices.Collect(maps.Keys(settings.PluginConfigs)), func(id string) bool { return !strings.HasPrefix(id, name+"@") })
+	id, err := kitEntry(ids, name+"@inline", installedCopy(p.Root, name), settings.EnabledPlugins)
 	if err != nil {
 		return nil, []Warning{{p.Settings, err}}
 	}
 	if id == "" {
 		return nil, nil
 	}
-	return optionsNode(p, id, settings.PluginConfigs[id].Options, declared, base)
+	options := settings.PluginConfigs[id].Options
+	maps.DeleteFunc(options, func(key string, value any) bool {
+		def, ok := declared[key]
+		return !ok || reflect.DeepEqual(value, def)
+	})
+	return options, nil
+}
+
+// installedCopy is whether root is a copy of the plugin called name that
+// Claude Code installed, at cache/<marketplace>/<name>/<version>.
+func installedCopy(root, name string) bool {
+	plugin := filepath.Dir(root)
+	return filepath.Base(plugin) == name && filepath.Base(filepath.Dir(filepath.Dir(plugin))) == "cache"
 }
 
 // kitEntry is the one of ids, the pluginConfigs entries naming the kit,
-// that applies: an entry left by another marketplace or a dev install
-// yields to the enabled one. "" for none, an error for several.
-func kitEntry(ids []string, enabled map[string]bool) (string, error) {
+// that applies. inline is the entry Claude Code saves for a --plugin-dir
+// session: a checkout reads it first, and an installed copy never does. An
+// entry left by another marketplace yields to the enabled one. "" for none,
+// an error for several.
+func kitEntry(ids []string, inline string, installed bool, enabled map[string]bool) (string, error) {
+	switch {
+	case installed:
+		ids = slices.DeleteFunc(ids, func(id string) bool { return id == inline })
+	case slices.Contains(ids, inline):
+		return inline, nil
+	}
 	if on := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return !enabled[id] }); len(ids) > 1 && len(on) == 1 {
 		ids = on
 	}
@@ -67,29 +87,43 @@ func kitEntry(ids []string, enabled map[string]bool) (string, error) {
 	return "", fmt.Errorf("pluginConfigs: %s all name this plugin, so none applies", strings.Join(ids, ", "))
 }
 
-// optionsNode is entry id's options as a layer: each one plugin.json
-// declares that isn't at its default, and is preset or a top-level key of
-// base.
-func optionsNode(p Paths, id string, options, declared map[string]any, base *yaml.Node) (*yaml.Node, []Warning) {
-	node := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+// optionsNode is options as the layer that merges over merged, kit.yml with
+// the preset and the overlay: what each of Rows chose, and each other option
+// that is preset or a top-level key of merged. nil when nothing applies.
+func optionsNode(options map[string]any, merged *yaml.Node) (*yaml.Node, []error) {
+	layer := map[string]any{}
+	// The claims rows change one list, so they apply together.
+	var claims []RowChoice
+	var errs []error
 	for _, key := range slices.Sorted(maps.Keys(options)) {
-		def, ok := declared[key]
 		switch {
-		case !ok, reflect.DeepEqual(options[key], def):
-			continue
-		case key != "preset" && mappingValue(base, key) == nil:
-			continue
+		case Rows[key] != nil:
+			choice, err := rowChoice(key, options[key])
+			if err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			choice.apply(layer, merged)
+			if len(choice.Kinds) > 0 {
+				claims = append(claims, choice)
+			}
+		case key == "preset" || mappingValue(merged, key) != nil:
+			layer[key] = options[key]
 		}
-		var value yaml.Node
-		if err := value.Encode(options[key]); err != nil {
-			return nil, []Warning{{p.Settings, fmt.Errorf("pluginConfigs %s: %s: %w", id, key, err)}}
+	}
+	if len(claims) > 0 {
+		if err := applyClaims(layer, merged, claims); err != nil {
+			errs = append(errs, err)
 		}
-		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key}, &value)
 	}
-	if len(node.Content) == 0 {
-		return nil, nil
+	if len(layer) == 0 {
+		return nil, errs
 	}
-	return node, nil
+	var node yaml.Node
+	if err := node.Encode(layer); err != nil {
+		return nil, append(errs, fmt.Errorf("pluginConfigs: %w", err))
+	}
+	return &node, errs
 }
 
 // manifestOptions is each userConfig option's default, and the plugin's

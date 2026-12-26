@@ -305,6 +305,12 @@ func TestReplyLength(t *testing.T) {
 		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
 			prompt(k, p).Has(t, "Before you send a reply, check every sentence of it against the slop-patterns skill")
 		}
+		k.overlay("global_skills: [slop-patterns]\ndisabled_rules: [slop]\n")
+		prompt(k, "go").Has(t, "Before you send a reply")
+		k.overlay("global_skills: [slop-patterns]\ndisabled_rules: [chat-slop]\n")
+		r := prompt(k, "go")
+		r.Lacks(t, "Before you send a reply")
+		r.Has(t, "Before you show the user a fact")
 	})
 	t.Run("an unclosed fence doesn't hide the prose after it; a tilde fence is code", func(t *testing.T) {
 		t.Parallel()

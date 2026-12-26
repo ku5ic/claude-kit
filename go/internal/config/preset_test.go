@@ -179,6 +179,9 @@ func TestShippedPresetsLoadCleanly(t *testing.T) {
 		if name == "strict" && (!cfg.GuardSkills || !cfg.SanitizeTypography) {
 			t.Errorf("strict: guard_skills=%v sanitize_typography=%v", cfg.GuardSkills, cfg.SanitizeTypography)
 		}
+		if name == "strict" && cfg.Claims.Timeout != claimsTimeout {
+			t.Errorf("strict: claims.timeout=%d, but a claims row sets %d", cfg.Claims.Timeout, claimsTimeout)
+		}
 		if off := cfg.Claims.Off(); off != (name != "strict") || slices.Contains(cfg.DisabledRules, "claims") {
 			t.Errorf("%s: claims off=%v disabled_rules=%v", name, off, cfg.DisabledRules)
 		}

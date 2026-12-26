@@ -71,8 +71,8 @@ sanitize_skip: ["*.po", "*.pot", "*.svg", "*.html.j2", "*.j2", "*.jinja", "*.jin
 # are passed to it, timeout is its limit in seconds (0 turns it off, and the
 # strict preset turns it on), and allow names more connector tools it may
 # call; a write tool is never let through. only names the kinds of text to
-# check, as size_budgets names them: plan, report, scratch, post. Empty
-# checks all four.
+# check: plan, report, scratch, and post, as size_budgets names them, and
+# chat, whose references are looked up with no model. Empty checks all five.
 # command replaces the claude call.
 claims:
   model: haiku
@@ -191,10 +191,14 @@ on_edit:
   - globs: ["*.sh", "*.bash"]
     note: "shellcheck {file}"
 
-# Each value is described in .claude-plugin/plugin.json userConfig.reply_length
-# and userConfig.reply_slack. explanatory is no target: a reply is held to how
-# it reads instead (go/internal/hooks/chat.go).
+# Each value is described in .claude-plugin/plugin.json userConfig.reply_length.
+# explanatory is no target: a reply is held to how it reads instead
+# (go/internal/hooks/chat.go).
 reply_length: explanatory
+
+# How far past its word target a text may run when the extra words make it
+# clearer or a fact correct: none, 25%, 50%, or 100% of the target. It covers
+# a chat reply, a write-* draft, and each text with a size_budgets entry.
 reply_slack: 50%
 
 # How strictly check-compress and kit compress hold a text to how it reads:

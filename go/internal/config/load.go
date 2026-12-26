@@ -137,7 +137,7 @@ func load(p Paths) (*Config, []Warning, error) {
 	}
 	cfg := m.cfg
 	cfg.Tag, cfg.From = "base", p.Base
-	cfg.OverlayIgnored = overlayIgnored(p, m.layers)
+	cfg.OverlayIgnored, cfg.OptionsIgnored = overlayIgnored(p, m.layers), m.optionsIgnored
 	applyDefaults(&cfg)
 	cfg.resolveReply()
 	if len(m.layers) > 0 {
@@ -157,13 +157,15 @@ func load(p Paths) (*Config, []Warning, error) {
 }
 
 // merged is kit.yml and kit.d/, whose files are parts, with layers merged over
-// them: the document, and cfg, that decoded. decodeErr is why it doesn't.
+// them: the document, and cfg, that decoded. decodeErr is why it doesn't, and
+// optionsIgnored whether any /config option was left out.
 type merged struct {
-	node          *yaml.Node
-	cfg           Config
-	parts, layers []layer
-	warnings      []Warning
-	decodeErr     error
+	node           *yaml.Node
+	cfg            Config
+	parts, layers  []layer
+	warnings       []Warning
+	decodeErr      error
+	optionsIgnored bool
 }
 
 // mergeLayers reads kit.yml and merges overlays over it. When the result doesn't
@@ -174,20 +176,32 @@ func mergeLayers(p Paths) (merged, error) {
 	if err != nil {
 		return merged{warnings: warnings}, err
 	}
-	layers, layerWarnings := overlays(p, base)
-	m := merged{node: base, parts: parts, layers: layers, warnings: append(warnings, layerWarnings...)}
+	options, optionWarnings := pluginOptions(p)
+	layers, layerWarnings := overlays(p, options)
+	m := merged{node: base, parts: parts, warnings: slices.Concat(warnings, optionWarnings, layerWarnings)}
 	for _, l := range layers {
 		for _, item := range mergeNode(base, l.node) {
 			m.warnings = append(m.warnings, removesNothing(l.path, item))
 		}
 	}
+	// Last, so /config wins, and a row knows what the others set.
+	node, errs := optionsNode(options, base)
+	for _, err := range errs {
+		m.warnings = append(m.warnings, Warning{p.Settings, err})
+	}
+	if node != nil {
+		mergeNode(base, node)
+		layers = append(layers, layer{p.Settings, node})
+	}
+	m.layers = layers
+	m.optionsIgnored = len(optionWarnings) > 0 || len(errs) > 0
 	m.decodeErr = m.node.Decode(&m.cfg)
 	if m.decodeErr != nil && len(layers) > 0 {
 		// mergeNode rewrote base in place, so it's read again.
 		if m.node, m.parts, _, err = readBase(p); err != nil {
 			return m, err
 		}
-		m.cfg, m.layers = Config{}, nil
+		m.cfg, m.layers, m.optionsIgnored = Config{}, nil, m.optionsIgnored || node != nil
 		if m.decodeErr = m.node.Decode(&m.cfg); m.decodeErr == nil {
 			m.warnings = append(m.warnings, leftOut(p, layers)...)
 		}
@@ -217,7 +231,7 @@ func leftOut(p Paths, layers []layer) []Warning {
 
 // overlayInstalls is how many global_installs entries the user's overlay
 // adds: mergeNode appends its list to kit.yml's, after the preset's, and
-// the /config options hold no list.
+// no /config row adds to it.
 func overlayInstalls(p Paths, layers []layer) int {
 	i := overlayIndex(p, layers)
 	if i < 0 {
@@ -251,34 +265,32 @@ type layer struct {
 	node *yaml.Node
 }
 
-// overlays are what's merged over kit.yml, in order: the preset, then the
-// overlay, then the /config options (pluginOptions), so /config wins. The
-// preset is the one /config picks, else the overlay's. A file that's missing
-// adds nothing, and one that can't be read is a warning.
-func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
+// overlays are what's merged over kit.yml before the /config options, in
+// order: the preset, then the overlay. The preset is the one the options
+// pick, else the overlay's. A file that's missing adds nothing, and one that
+// can't be read is a warning.
+func overlays(p Paths, options map[string]any) ([]layer, []Warning) {
 	overlay, warnings, err := readNode(p.Overlay)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		warnings = append(warnings, Warning{p.Overlay, fmt.Errorf("ignored: %w", err)})
 	}
-	options, optionWarnings := pluginOptions(p, base)
-	warnings = append(warnings, optionWarnings...)
-
-	var out []layer
-	for _, l := range []layer{{p.Settings, options}, {p.Overlay, overlay}} {
-		if l.node == nil {
-			continue
-		}
-		if name := mappingValue(l.node, "preset"); name != nil && name.Value != "" {
-			preset, presetWarnings := presetLayer(p, l.path, name.Value)
-			warnings = append(warnings, presetWarnings...)
-			out = append(out, preset...)
-			break
+	from, name := p.Settings, ""
+	if picked, ok := options["preset"]; ok {
+		name = fmt.Sprint(picked)
+	}
+	if name == "" && overlay != nil {
+		if picked := mappingValue(overlay, "preset"); picked != nil {
+			from, name = p.Overlay, picked.Value
 		}
 	}
-	for _, l := range []layer{{p.Overlay, overlay}, {p.Settings, options}} {
-		if l.node != nil {
-			out = append(out, l)
-		}
+	var out []layer
+	if name != "" {
+		preset, presetWarnings := presetLayer(p, from, name)
+		warnings = append(warnings, presetWarnings...)
+		out = append(out, preset...)
+	}
+	if overlay != nil {
+		out = append(out, layer{p.Overlay, overlay})
 	}
 	return out, warnings
 }
@@ -347,15 +359,15 @@ func Merged(p Paths) (*yaml.Node, error) {
 func (c *Config) ReceiptOnFailures() bool { return c.Receipt == "failures" }
 
 // StepPauses are step_pause's values: stop after each plan step, after the
-// whole plan, or never. Receipts are receipt's, and ReplySlacks reply_slack's
-// with their percent. EasyReads are easy_read's, whose limits go/internal/compress
-// holds. Exported for the test that holds plugin.json's /config
-// choices to them.
+// whole plan, or never. Receipts are receipt's, and EasyReads easy_read's,
+// whose limits go/internal/compress holds. Exported for the test that holds
+// plugin.json's /config choices to them. replySlacks are reply_slack's, with
+// their percent, which only the overlay sets.
 var (
 	StepPauses  = []string{"step", "plan", "off"}
 	Receipts    = []string{"all", "failures"}
 	EasyReads   = []string{"light", "standard", "strict", "off"}
-	ReplySlacks = map[string]int{"none": 0, "25%": 25, "50%": 50, "100%": 100}
+	replySlacks = map[string]int{"none": 0, "25%": 25, "50%": 50, "100%": 100}
 )
 
 // picker is a key whose value is one of a list, and what applies when it's
@@ -378,7 +390,7 @@ func (c *Config) pickers() []picker {
 		{"step_pause", c.StepPause, "step", StepPauses},
 		{"receipt", c.Receipt, "all", Receipts},
 		{"reply_length", c.ReplyLength, "explanatory", slices.Sorted(maps.Keys(c.ReplyLimits.Modes))},
-		{"reply_slack", c.ReplySlack, "50%", slices.Sorted(maps.Keys(ReplySlacks))},
+		{"reply_slack", c.ReplySlack, "50%", slices.Sorted(maps.Keys(replySlacks))},
 		{"easy_read", c.EasyRead, "standard", EasyReads},
 	}
 }
@@ -416,7 +428,7 @@ func (c *Config) resolveReply() {
 	l := &c.ReplyLimits
 	l.Mode = c.picked("reply_length")
 	l.Chat, l.Explain = l.Modes[l.Mode].Chat, l.Modes[l.Mode].Explain
-	l.Slack = ReplySlacks[c.picked("reply_slack")]
+	l.Slack = replySlacks[c.picked("reply_slack")]
 }
 
 func applyDefaults(cfg *Config) {

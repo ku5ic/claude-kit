@@ -123,11 +123,11 @@ func (h *Hook) RuleDisabled(rule string) bool {
 	return cfg != nil && slices.Contains(cfg.DisabledRules, rule)
 }
 
-// RuleEnforced reports whether rule blocks when it matches: neither disabled
-// nor shadowed, the two that letThrough passes.
+// RuleEnforced is Config.RuleEnforced, false with no kit.yml. What it's false
+// for is what letThrough passes.
 func (h *Hook) RuleEnforced(rule string) bool {
 	cfg := h.Config()
-	return cfg != nil && !slices.Contains(cfg.DisabledRules, rule) && !slices.Contains(cfg.ShadowRules, rule)
+	return cfg != nil && cfg.RuleEnforced(rule)
 }
 
 // Block returns a *Blocked for rule, logging it to guards.jsonl. A rule

@@ -151,6 +151,8 @@ After a Bash command, each file it changed gets the edit checks (slop, weaken, i
 
 A line carrying `kit: allow <reason>` passes, and is logged.
 
+`disabled_rules: [weaken]` turns all of it off, with guard-bash's ask about [updating every snapshot](#what-it-asks-about) and the check of a [deleted test file](#bash-edits).
+
 ## guard-imports
 
 - **JavaScript, TypeScript, Go, Rust, and Dart:** blocks an import of a package no manifest declares. Claude confirms the package on its registry and adds it with your package manager first.
@@ -191,6 +193,8 @@ They block AI tells in three places. Each names the line and its fix.
 - **guard-pr:** the text a `gh` or `glab` command posts to a PR, MR, or issue, its flags before the subcommand included. Text it can't read blocks too.
 - **guard-connector:** what an MCP tool posts, such as a message, a comment, or a page. A tool that only reads goes through.
 
+Turn these blocks off with `disabled_rules: [slop]`, which also covers commit messages and a subagent's report. Chat has its own rule, `disabled_rules: [chat-slop]`. It stops chat-slop's note and the reminder about AI tells on every prompt.
+
 ## guard-plan
 
 It sends a plan back once, before you're asked to approve it, when `kit:plan-critic` hasn't read the plan since it was first written.
@@ -210,7 +214,7 @@ It denies a plan whose text changed since you last saw it, before the approval d
 
 ## verify-claims
 
-Off by default. The `strict` preset turns it on, and so does a `claims.timeout` above 0. `claims.only` limits it to the kinds it lists, such as `[post]`; empty is all of them.
+Off by default. The `strict` preset turns it on, and so does a `claims.timeout` above 0. `claims.only` limits it to the kinds it lists, such as `[post]`; empty is all of them. The four Kit: claims rows in [`/config`](configuration.md#from-config) switch each kind on its own.
 
 **It reads:**
 
@@ -233,7 +237,7 @@ Off by default. The `strict` preset turns it on, and so does a `claims.timeout` 
 - A statement cut from a run for length isn't recorded, so the next write sends it.
 - A failed run sends the text back once for Claude to check itself. It pauses the verifier for an hour, or skips only that text when the run hit its budget, turn, or time limit.
 
-**In chat,** a reply's bare references are checked at Stop, and one that doesn't resolve is corrected on the next turn. Each prompt reminds Claude to check its claims or cut them, with the verifier off too.
+**In chat,** a reply's bare references are checked at Stop with no model, and one that doesn't resolve is corrected on the next turn. A `claims.only` that leaves out `chat` skips this check. Each prompt reminds Claude to check its claims or cut them, with the verifier off too.
 
 ## check-size
 
@@ -315,7 +319,7 @@ Turn it off with `disabled_rules: [skills-nudge]`.
 ## When a guard gets in your way
 
 - **See why:** `kit explain bash '<cmd>'`, `kit explain edit <path>`, or `kit explain stop <file>` shows each guard's decision and the exact rule, and it blocks and logs nothing. `explain bash` leaves out the size, reading, and claim checks on a post, because the claim check can start a model run.
-- **Turn one rule off:** add its slug to `disabled_rules`. Every block is logged with its slug in `~/.claude/logs/guards.jsonl`, a subagent's with its agent type, and so is every ask. A call auto mode denied is logged by its tool, and `kit stats` counts those too.
+- **Turn one rule off:** set its row in [`/config`](configuration.md#from-config) to `off`, or, for a rule with no row, add its slug to `disabled_rules`. Every block is logged with its slug in `~/.claude/logs/guards.jsonl`, a subagent's with its agent type, and so is every ask. A call auto mode denied is logged by its tool, and `kit stats` counts those too.
 - **Try a rule before it costs a turn:** add its slug to `shadow_rules`. Its blocks are logged as `shadow` and let through, and `kit stats` counts them.
 - **A kit bug never blocks you.** A crashing hook or a missing binary fails open. A crashing hook is logged in `guards.jsonl` with its error, and the session's first one is shown to you as `kit <hook>: FAILED OPEN`, as is a `kit.yml` that stops loading mid-session. A missing binary can't log: it's reported only when a session starts without it, and a hook that finds it gone mid-session says so on stderr alone. The binary goes missing when the first download can't finish: offline, a read-only plugin directory, a link too slow for `bin/kit`'s download timeout, or a platform other than macOS or Linux on arm64 or amd64. Until it lands, every guard is off.
 - **A bad overlay never turns guards off.** If `claude-kit.local.yml` or the `/config` options don't merge, the kit uses `kit.yml` alone and says why at session start. A `settings.json` that isn't valid JSON is skipped the same way, with a warning naming it.

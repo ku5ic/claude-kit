@@ -38,13 +38,6 @@ describe('session start', () => {
     expect(h.runs).toEqual([VERSION, VERSION])
   })
 
-  test('with kit_stats off it still runs', { options: { kit_stats: false } }, async ($, on) => {
-    const h = host(on)
-    await start($)
-    await h.clock.settle()
-    expect(h.runs).toEqual([VERSION])
-  })
-
   // A stand-in $, since the engine only reports a callback that throws, and the test passes.
   test('a run that cannot start stays inside the timer', async () => {
     let callback: () => unknown = () => undefined

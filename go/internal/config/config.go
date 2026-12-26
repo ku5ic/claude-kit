@@ -61,6 +61,9 @@ type Config struct {
 	// OverlayIgnored is true when the overlay exists and none of it applies,
 	// so a value here may not be the one the user set.
 	OverlayIgnored bool `yaml:"-"`
+	// OptionsIgnored is the same for the /config options, or for any one of
+	// them.
+	OptionsIgnored bool `yaml:"-"`
 	// Tag is "merged" when an overlay or /config options were merged in,
 	// else "base". Caches derived from the config carry it in their file
 	// name, so deleting the overlay can't leave its derived state in use.
@@ -108,12 +111,18 @@ func rootLabel(label string) string {
 	return label
 }
 
+// RuleEnforced reports whether rule blocks when it matches: neither disabled
+// nor shadowed.
+func (c *Config) RuleEnforced(rule string) bool {
+	return !slices.Contains(c.DisabledRules, rule) && !slices.Contains(c.ShadowRules, rule)
+}
+
 // Rules are the slugs disabled_rules can name, besides slop- and a slop
 // rule's id. TestRulesMatchTheCode holds it to the code's blocks; a slug
 // from a table or a variable is added by hand.
 var Rules = []string{
 	"adr-nudge", "ai-attribution", "aws-ec2-terminate", "aws-s3-force-rb", "aws-s3-recursive-rm",
-	"bash-edits", "bash-reports", "checks-failed", "chmod-777", "chmod-broad-x", "citations", "claims", "commit-msg", "commit-wall-of-text",
+	"bash-edits", "bash-reports", "chat-slop", "checks-failed", "chmod-777", "chmod-broad-x", "citations", "claims", "commit-msg", "commit-wall-of-text",
 	"device-write", "disk-tool", "docker-prune-all-force", "download-to-repo", "easy-read",
 	"find-delete", "find-exec-rm", "fork-bomb",
 	"gcloud-delete", "git-config-global", "git-dir-edit", "git-force-push", "git-no-verify",

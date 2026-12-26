@@ -117,11 +117,11 @@ func commandMoments(h *hook.Hook) string {
 }
 
 // housekeeping prunes the cache, rotates scratch once a day, and drops old
-// restore points in the cwd's repo. Scratch stays while kit.yml or the
-// overlay can't be read, since its scratch_days may be longer.
+// restore points in the cwd's repo. Scratch stays while kit.yml, the overlay,
+// or a /config choice can't be read, since one of them may say to keep it.
 func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
 	cache.Prune(h.Paths.CacheDir(), now)
-	if cfg != nil && !cfg.OverlayIgnored && !h.RuleDisabled("scratch-rotate") {
+	if cfg != nil && !cfg.OverlayIgnored && !cfg.OptionsIgnored && !h.RuleDisabled("scratch-rotate") {
 		rotate.Daily(h.Paths, h.Home, cfg.ScratchDays, now)
 	}
 	if top := git.Toplevel(h.Payload.Cwd()); top != "" {
@@ -130,8 +130,8 @@ func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
 }
 
 // installNotice is what the user sees about the install: config warnings,
-// a leftover rules link, and Claude Code's attribution being on; "" for
-// none.
+// a leftover rules link, and Claude Code's attribution being on while the
+// guards block it; "" for none.
 func installNotice(h *hook.Hook) string {
 	var lines []string
 	for _, w := range h.Warnings() {
@@ -144,7 +144,7 @@ func installNotice(h *hook.Hook) string {
 	if len(lines) > 0 {
 		notices = append(notices, "claude-kit install problems:\n"+strings.Join(lines, "\n"))
 	}
-	if file := doctor.AttributionOn(h.Paths, h.Payload.Cwd()); file != "" {
+	if file := doctor.AttributionOn(h.Paths, h.Payload.Cwd()); file != "" && h.RuleEnforced("ai-attribution") {
 		notices = append(notices, "Claude Code's attribution is on ("+file+"): it adds a co-author trailer, a PR footer, and a session link, which the kit's guards then block. "+
 			`Set "attribution": false in your settings, or commit and pr to "" and sessionUrl to false.`)
 	}

@@ -544,6 +544,33 @@ dependency_skills:
 			}
 		})
 	}
+	const off = `{"options": {"scratch_rotate": "off"}}`
+	for name, tc := range map[string]struct {
+		settings string
+		kept     bool
+	}{
+		"says off":                 {`{"pluginConfigs": {"kit@m": ` + off + `}}`, true},
+		"is one of two that apply": {`{"enabledPlugins": {"kit@m": true, "kit@d": true}, "pluginConfigs": {"kit@m": ` + off + `, "kit@d": ` + off + `}}`, true},
+		"is in broken JSON":        {`{"pluginConfigs": {"kit@m": ` + off + `}`, true},
+		"holds an unknown value":   {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": false}}}}`, true},
+		"doesn't merge":            {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": "off", "step_pause": ["x"]}}}}`, true},
+		"says default":             {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": "default"}}}}`, false},
+	} {
+		t.Run("session start and a /config choice that "+name, func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.kitYML("step_pause: step\n")
+			e.paths.Settings, e.paths.Manifest = filepath.Join(e.claude, "settings.json"), filepath.Join(kitRoot, ".claude-plugin", "plugin.json")
+			testutil.Write(t, e.paths.Settings, tc.settings)
+			old := filepath.Join(e.claude, "scratch", "old.md")
+			testutil.Write(t, old, "")
+			testutil.Age(t, 40*24*time.Hour, old)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); (err == nil) != tc.kept {
+				t.Errorf("old scratch file kept: %t, want %t", err == nil, tc.kept)
+			}
+		})
+	}
 	t.Run("disabled_rules scratch-rotate keeps scratch at session start", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
@@ -669,6 +696,15 @@ func TestInjectContextNotesAttributionLeftOn(t *testing.T) {
 					t.Errorf("notice missing from %q", text)
 				}
 			}
+		})
+	}
+	for _, key := range []string{"disabled_rules", "shadow_rules"} {
+		t.Run("no notice with ai-attribution in "+key+", since nothing blocks it", func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			testutil.Write(t, filepath.Join(e.claude, "settings.json"), `{}`)
+			e.overlay(key + ": [ai-attribution]\n")
+			e.inject("s1", "").Lacks(t, "attribution is on")
 		})
 	}
 }

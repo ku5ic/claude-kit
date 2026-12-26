@@ -1,10 +1,9 @@
-import type { EngineInterface, PluginOptions, Register } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 const STATS_COMMAND = 'kit-stats'
 
 // A command is registered for the session, so on each start.
-export async function start($: EngineInterface, options: PluginOptions): Promise<void> {
-  if (options.kit_stats === false) return
+export async function start($: EngineInterface): Promise<void> {
   await $.command.register({
     name: STATS_COMMAND,
     description: 'Show kit stats: blocks, shadow blocks, and skips per rule, and the claims each checker flagged.',
@@ -12,9 +11,7 @@ export async function start($: EngineInterface, options: PluginOptions): Promise
   })
 }
 
-export const register: Register = (on, options) => {
-  if (options.kit_stats === false) return
-
+export const register: Register = on => {
   // The binary writes the table; the command prints it from its own line, since the output
   // row opens with the plugin's name and would push the header off its columns. kit stats
   // parses its own flags, and the argv runs with no shell, so what was typed after the name

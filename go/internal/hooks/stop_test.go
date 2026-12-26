@@ -186,6 +186,23 @@ func TestStopPlanDone(t *testing.T) {
 		// The next turn's stop holds again.
 		e.stop(false).Want(t, 2)
 	})
+	for _, key := range []string{"disabled_rules", "shadow_rules"} {
+		t.Run("plan-done in "+key+" holds nothing, and the edited files are still checked", func(t *testing.T) {
+			t.Parallel()
+			e := stopSetup(t)
+			e.k.overlay(key + ": [plan-done]\n")
+			testutil.Touch(t, e.path("fail"))
+			e.turn("Edit", e.path("a.ts"), e.plan(done))
+			r := e.stop(false)
+			r.Has(t, `"decision":"block"`, "1 of 1 checks failed")
+			r.Lacks(t, "/code-review")
+			for range 2 {
+				r := e.stop(true)
+				r.Want(t, 0)
+				r.Lacks(t, "plan-done")
+			}
+		})
+	}
 	t.Run("a retry passes on fixes after an earlier review, with no second one", func(t *testing.T) {
 		t.Parallel()
 		e := stopSetup(t)

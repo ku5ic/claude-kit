@@ -78,6 +78,20 @@ func TestGuardConnectorBlocksAttributionOnGitHub(t *testing.T) {
 			}
 		})
 	}
+	for _, key := range []string{"disabled_rules", "shadow_rules"} {
+		t.Run("ai-attribution in "+key+" lets the footer through, and a tell beside it still blocks", func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			k.overlay(key + ": [ai-attribution]\n")
+			post := func(body string) result {
+				return k.run("guard-connector", toolCall("mcp__github__create_pull_request", map[string]any{"title": "fix: x", "body": body + "\n\nClaude-Session: x"}))
+			}
+			post("Reads the body from disk.").Want(t, 0)
+			r := post(tell)
+			r.Want(t, 2)
+			r.Has(t, "rule  slop")
+		})
+	}
 }
 
 // A connector's path fields get guard-edit's path rules: a read tool's as

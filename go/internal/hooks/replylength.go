@@ -108,7 +108,8 @@ const attackFirst = "Before you call a change to a guard, a parser, auth, secret
 
 // checkTells is checkClaims for AI tells: ChatSlop reads a reply only once
 // it's on screen, and no rule sees every tell. Said while slopSkill is
-// required, so it names a skill the session has loaded.
+// required, so it names a skill the session has loaded, unless chat-slop is
+// in disabled_rules.
 const (
 	slopSkill  = "slop-patterns"
 	checkTells = "Before you send a reply, check every sentence of it against the " + slopSkill + " skill, its What blocks table and the tells no rule sees, and rewrite each one it catches."
@@ -176,7 +177,7 @@ func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 		lines = append(lines, checkClaims)
 	}
 	lines = append(lines, clearSentences, attackFirst)
-	if slices.Contains(requiredSkills(h.Config()), slopSkill) {
+	if !h.RuleDisabled(chatSlop) && slices.Contains(requiredSkills(h.Config()), slopSkill) {
 		lines = append(lines, checkTells)
 	}
 	for _, line := range lines {

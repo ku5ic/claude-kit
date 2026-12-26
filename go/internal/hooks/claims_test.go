@@ -477,7 +477,7 @@ func TestClaimsOnlyPicksWhatIsChecked(t *testing.T) {
 			return k.run("check-post", toolCall("Bash", map[string]any{"command": "gh"}), claim, "gh pr comment --body")
 		}},
 	}
-	for _, only := range []string{"", "plan", "report", "scratch", "post"} {
+	for _, only := range []string{"", "plan", "report", "scratch", "post", "chat"} {
 		for _, text := range texts {
 			t.Run(fmt.Sprintf("%s with only [%s]", text.name, only), func(t *testing.T) {
 				t.Parallel()

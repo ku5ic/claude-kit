@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -49,6 +50,20 @@ func TestChatSlop(t *testing.T) {
 			k.run("chat-slop", chatPrompt).Empty(t)
 		})
 	}
+	for rule, off := range map[string]bool{"chat-slop": true, "slop": false} {
+		t.Run(fmt.Sprintf("disabled_rules: [%s] turns the note off: %t", rule, off), func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			k.overlay("disabled_rules: [" + rule + "]\n")
+			k.run("chat-slop", chatStop(tell)).Empty(t)
+			r := k.run("chat-slop", chatPrompt)
+			if off {
+				r.Empty(t)
+				return
+			}
+			r.Has(t, "The last reply held AI tells")
+		})
+	}
 	t.Run("every hit is logged", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
@@ -82,6 +97,14 @@ func TestChatClaims(t *testing.T) {
 	k.run("chat-claims", chatPrompt).Empty(t)
 	k.run("chat-claims", reply("See `src/stop.go:2`.")).Empty(t)
 	k.run("chat-claims", chatPrompt).Empty(t)
+	for only, corrected := range map[string]bool{"": true, "chat": true, "post, chat": true, "post": false} {
+		k.overlay("claims:\n  timeout: 240\n  only: [" + only + "]\n")
+		k.run("chat-claims", reply("See `src/stop.go:40`."))
+		if got := strings.Contains(k.run("chat-claims", chatPrompt).Output, "src/stop.go:40"); got != corrected {
+			t.Errorf("only: [%s] corrected the reply: %t, want %t", only, got, corrected)
+		}
+		k.run("reply-length", chatPrompt).Has(t, "Before you show the user a fact")
+	}
 }
 
 func TestChatCompress(t *testing.T) {

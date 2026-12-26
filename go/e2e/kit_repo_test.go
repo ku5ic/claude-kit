@@ -37,12 +37,16 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("every /config choice in plugin.json is a value the kit accepts, and every row is titled Kit:", func(t *testing.T) {
+	t.Run("every /config choice in plugin.json is a value the kit accepts, and every row is titled Kit: and short", func(t *testing.T) {
+		// A longer description is a wall of text in /config; its details go in
+		// docs/configuration.md.
+		const maxWords = 35
 		var manifest struct {
 			UserConfig map[string]struct {
-				Title   string   `json:"title"`
-				Options []string `json:"options"`
-				Default any      `json:"default"`
+				Title       string   `json:"title"`
+				Description string   `json:"description"`
+				Options     []string `json:"options"`
+				Default     any      `json:"default"`
 			} `json:"userConfig"`
 		}
 		data, err := os.ReadFile(filepath.Join(kitRoot, ".claude-plugin", "plugin.json"))
@@ -69,8 +73,10 @@ func TestKitRepo(t *testing.T) {
 			"step_pause":   config.StepPauses,
 			"receipt":      config.Receipts,
 			"reply_length": slices.Collect(maps.Keys(cfg.ReplyLimits.Modes)),
-			"reply_slack":  slices.Collect(maps.Keys(config.ReplySlacks)),
 			"easy_read":    config.EasyReads,
+		}
+		for key, choices := range config.Rows {
+			pickers[key] = slices.Collect(maps.Keys(choices))
 		}
 		for key, accepted := range pickers {
 			option, ok := manifest.UserConfig[key]
@@ -86,10 +92,27 @@ func TestKitRepo(t *testing.T) {
 					t.Errorf("%s offers %q, which the kit doesn't accept (%v)", key, choice, accepted)
 				}
 			}
+			for _, choice := range accepted {
+				if !slices.Contains(option.Options, choice) {
+					t.Errorf("%s doesn't offer %q, which the kit accepts", key, choice)
+				}
+			}
 		}
 		for key, option := range manifest.UserConfig {
+			if _, isMod := option.Default.(bool); !isMod && pickers[key] == nil {
+				t.Errorf("%s: no code reads this row", key)
+			}
 			if !strings.HasPrefix(option.Title, "Kit: ") {
 				t.Errorf("%s: title %q doesn't start with \"Kit: \"", key, option.Title)
+			}
+			words := len(strings.Fields(option.Description))
+			if words == 0 || words > maxWords {
+				t.Errorf("%s: description has %d words, want 1 to %d", key, words, maxWords)
+			}
+			for _, choice := range option.Options {
+				if !strings.Contains(option.Description, choice+":") {
+					t.Errorf("%s: description doesn't say what %q does", key, choice)
+				}
 			}
 		}
 	})
