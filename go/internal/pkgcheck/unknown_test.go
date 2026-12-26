@@ -272,6 +272,10 @@ esac`)
 	if NewLookups(c, local, local).Missing("pip", "mylib") {
 		t.Error("a Python project beside the command was looked up as a package")
 	}
+	npm := config.PackageLookup{Managers: []string{"npm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: []string{stub, "{pkg}"}, Missing: `\b404\b`}
+	if !NewLookups(config.PackageLookups{Timeout: 2, Ecosystems: map[string]config.PackageLookup{"npm": npm}}, local, local).Missing("npm", "mylib") {
+		t.Error("a Python project beside the command hid an npm package from its lookup")
+	}
 	testutil.Mkdir(t, filepath.Join(local, "made-up-pkg"))
 	testutil.Write(t, filepath.Join(local, "made-up-lib"), "")
 	if !NewLookups(c, local, local).Missing("uv", "made-up-pkg") || !NewLookups(c, local, local).Missing("pip", "made-up-lib") {

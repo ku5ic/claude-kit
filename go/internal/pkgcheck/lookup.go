@@ -143,12 +143,18 @@ func (l *Lookups) FirstMissing(manager string, operands []string) string {
 	return ""
 }
 
+// maxLookups is how many registry lookups run at once.
+const maxLookups = 8
+
 // allMissing is Missing of each of operands, looked up at once.
 func (l *Lookups) allMissing(manager string, operands []string) []bool {
 	missing := make([]bool, len(operands))
 	var wg sync.WaitGroup
+	slots := make(chan struct{}, maxLookups)
 	for i, p := range operands {
 		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			defer proc.Recover(nil) // the package counts as found
 			missing[i] = l.Missing(manager, p)
 		})
@@ -240,13 +246,21 @@ func (l *Lookups) Missing(manager, operand string) bool {
 	return false
 }
 
+// pythonProject is whether operand names a Python project beside the
+// command, which pip installs as a path. Only pip's ecosystem reads it so,
+// and any other looks the name up.
+func (l *Lookups) pythonProject(e config.PackageLookup, operand string) bool {
+	path := filepath.Join(l.dir, operand)
+	return slices.Contains(e.Managers, "pip") && fsx.FindUp(path, path, "pyproject.toml", "setup.py") != ""
+}
+
 // missingIn is Missing for the first ecosystem e that covers manager. With
 // Parents set, a name the registry lacks is missing only when each parent
 // path down to its last two parts is missing too.
 func (l *Lookups) missingIn(e config.PackageLookup, manager, operand string) bool {
 	name, missing := named(e.Name, Bare(operand)), compile(e.Missing)
-	if fsx.FindUp(filepath.Join(l.dir, operand), filepath.Join(l.dir, operand), "pyproject.toml", "setup.py") != "" {
-		return false // a Python project beside the command, which pip installs as a path
+	if l.pythonProject(e, operand) {
+		return false
 	}
 	// A workspace package is named in a package.json, which only the
 	// JS package managers read, whatever key an overlay files them under.

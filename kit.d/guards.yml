@@ -153,7 +153,7 @@ package_lookups:
       # less -e, --editable, and --no-binary, which take no value in uv add. The
       # word after them is looked up, and their values are paths, URLs, or real
       # packages.
-      value_flags: [-r, --requirements, -c, --constraints, -m, --marker, --optional, --group, --bounds, --rev, --tag, --branch, --extra,
+      value_flags: [-r, --requirements, --with-requirements, --with-editable, -c, --constraints, -m, --marker, --optional, --group, --bounds, --rev, --tag, --branch, --extra,
         --package, --script, --no-install-package, --index-strategy, --keyring-provider, -P, --upgrade-package, --upgrade-group,
         --resolution, --prerelease, --prerelease-package, --fork-strategy, --exclude-newer, --exclude-newer-package, --no-sources-package,
         --reinstall-package, --link-mode, -C, --config-setting, --config-settings-package, --no-build-isolation-package,
@@ -162,7 +162,7 @@ package_lookups:
         --build-constraints, --cert, -t, --target, --prefix, --only-binary, --python-version, --python-platform,
         --output-format, --torch-backend, --requirement, --constraint, --build-constraint, --requirements-from-script, --platform,
         --implementation, --abi, --root, --src, --upgrade-strategy, --config-settings, --progress-bar, --root-user-action, --report,
-        --all-releases, --only-final, --uploaded-prior-to, --log, --proxy, --retries, --timeout, --exists-action, --trusted-host,
+        --all-releases, --only-final, --uploaded-prior-to, --env-file, --only-group, --no-group, --no-extra, --log, --proxy, --retries, --timeout, --exists-action, --trusted-host,
         --client-cert, --use-feature, --use-deprecated, --resume-retries, -L, --lockfile, --override, -k, --skip, -G, -E, --extras,
         --markers]
       registry_flags: [-i, --index-url, --extra-index-url, --index, --default-index, -f, --find-links, --source, --git]

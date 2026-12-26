@@ -89,7 +89,7 @@ var printsToken = "this prints a stored token or password into the transcript\n"
 // printer for its name.
 func (c *command) printsSecret() error {
 	printer := secretPrinters[c.name]
-	if strings.HasPrefix(c.name, "git-credential-") {
+	if strings.HasPrefix(c.name, "git-credential-") || strings.HasPrefix(c.name, "docker-credential-") {
 		printer = helperGets
 	}
 	if printer != nil && printer(c.values()) {

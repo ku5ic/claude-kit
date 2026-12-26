@@ -1,10 +1,10 @@
 package bashguard
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -84,6 +84,7 @@ func TestGuardCommitBlocksAnUnreadMessage(t *testing.T) {
 		`git commit --amend --no-edit`:                              0,
 	} {
 		t.Run(cmd, func(t *testing.T) {
+			t.Parallel()
 			r := k.commit(cwd, cmd)
 			r.Want(t, status)
 			if status == 2 {
@@ -141,41 +142,11 @@ func TestTheCommitMsgCheckIsTheRepoGitDashCNames(t *testing.T) {
 // prose is n consecutive prose lines.
 func prose(n int) string { return strings.Repeat("a line of plain prose\n", n) }
 
-// gitleaksStub puts a gitleaks first on PATH for the rest of t, one that
-// exits code and records its runs in the file it returns. PATH is the
-// process's, so t can't run in parallel.
-func gitleaksStub(t *testing.T, code int) string {
-	t.Helper()
-	dir := t.TempDir()
-	calls := filepath.Join(dir, "gitleaks.calls")
-	testutil.FakeTool(t, filepath.Join(dir, "gitleaks"), calls, fmt.Sprintf("exit %d", code))
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-	return calls
-}
-
-// leakToken is the secret leakStub finds.
-const leakToken = "s3cret-token"
-
-// leakStub is gitleaksStub with the diff gitleaks 8.30 itself reads: what
-// the index holds under the directory it's given, or, whole, the commits
-// --log-opts names. It exits 1 when a line that diff adds has leakToken, and
-// 126, as on an error of its own, when one says unscannable.
-func leakStub(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	testutil.FakeTool(t, filepath.Join(dir, "gitleaks"), filepath.Join(dir, "gitleaks.calls"),
-		`read="diff -U0 --no-ext-diff --staged ."
-for repo; do case $repo in --log-opts=*) read="log -p -U0 ${repo#--log-opts=}" ;; esac; done
-git -C "$repo" $read | grep -q '^+.*unscannable' && exit 126
-git -C "$repo" $read | grep -q '^+.*`+leakToken+`' && exit 1; exit 0`)
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-}
-
 // skills/kit-rules/reference/workflow.md section 1: a commit request is the
 // go, so a commit gets a prompt unless the current prompt asks for it or an
 // earlier turn showed its subject.
 func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	commit := func(transcript ...any) result {
 		t.Helper()
@@ -294,7 +265,7 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 // Each commit in a command is approved and scanned on its own: showing
 // the first message approves no second one chained after it.
 func TestGuardCommitChecksEveryCommit(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"), testutil.AssistantText("Commit as `fix: add sums`?"), testutil.UserPrompt("go"))
@@ -361,6 +332,7 @@ func TestGuardCommit(t *testing.T) {
 		{"allow: a tell quoted in the body", "git commit -m \"docs: x\" -m 'Ban the phrase \"I hope this helps\".'", 0},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			shared.commit("", c.cmd).Want(t, c.status)
 		})
 	}
@@ -369,6 +341,7 @@ func TestGuardCommit(t *testing.T) {
 // The -F file is scanned for AI tells too; a blocked one names the tell and
 // its slug, a logged one lands in the guards log with its rule.
 func TestGuardCommitScansTheMessageForAITells(t *testing.T) {
+	t.Parallel()
 	k := newSandbox(t)
 	testutil.Write(t, filepath.Join(k.home, "msg.txt"), "fix: x\n\nI hope this helps.\n")
 	r := k.commit("", "git commit -F msg.txt")
@@ -389,6 +362,7 @@ func TestGuardCommitScansTheMessageForAITells(t *testing.T) {
 // parsing, so a commit with an unquoted -m, or none, is still scanned, and
 // git -C <dir> commit still counts as one.
 func TestGuardCommitScansTheStagedDiff(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, cmd    string
 		code, status int
@@ -400,7 +374,7 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 		{"block: gitleaks leak is still caught with an unquoted -m message", "git commit -m foo", 1, 2, "gitleaks flagged a secret"},
 		{"allow: unquoted -m message with a clean gitleaks scan still passes through", "git commit -m foo", 0, 0, ""},
 		{"block: gitleaks leak is still caught with no -m at all (--allow-empty)", "git commit --allow-empty", 1, 2, ""},
-		{"block: git -C <dir> commit is still caught by the entry guard (gitleaks leak)", "git -C " + t.TempDir() + " commit -m test", 1, 2, "gitleaks flagged a secret"},
+		{"block: git -C <dir> commit is still caught by the entry guard (gitleaks leak)", "git -C OTHER commit -m test", 1, 2, "gitleaks flagged a secret"},
 		// gitleaks exits 1 on a path it can't stat, the same code as a leak.
 		{"allow (fail open): git -C names a missing directory", "git -C " + filepath.Join(t.TempDir(), "missing") + " commit -m test", 1, 0, ""},
 		{"block: git -C ~ resolves against home and is scanned", "git -C ~ commit -m test", 1, 2, "gitleaks flagged a secret"},
@@ -408,8 +382,13 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 		{"block: git -C names an expansion, so the cwd's repo is scanned", `git -C "$PWD" commit -m test`, 1, 2, "gitleaks flagged a secret"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			gitleaksStub(t, c.code)
-			r := newSandbox(t).commit("", c.cmd)
+			t.Parallel()
+			k := newSandbox(t)
+			other := testutil.Physical(t, t.TempDir())
+			for _, dir := range []string{k.home, other} {
+				stubGitleaks(t, dir, "exit "+strconv.Itoa(c.code))
+			}
+			r := k.commit("", strings.ReplaceAll(c.cmd, "OTHER", other))
 			r.Want(t, c.status)
 			if c.has != "" {
 				r.Has(t, c.has)
@@ -417,43 +396,42 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 		})
 	}
 
-	t.Run("allow: gitleaks not installed, scan is skipped silently", func(t *testing.T) {
-		t.Setenv("PATH", t.TempDir())
-		r := newSandbox(t).commit("", `git commit -m "feat: add foo"`)
-		r.Want(t, 0)
-		// No transcript shows the message, so it asks; nothing about gitleaks.
-		if strings.Contains(r.Output, "gitleaks") {
-			t.Errorf("gitleaks notice in output:\n%s", r.Output)
-		}
-	})
-
 	t.Run("gitleaks is invoked against payload .cwd, not the hook's own cwd", func(t *testing.T) {
-		calls := gitleaksStub(t, 0)
+		t.Parallel()
 		fixture := filepath.Join(testutil.Physical(t, t.TempDir()), "fixture-repo")
 		testutil.Mkdir(t, fixture)
-		newSandbox(t).commit(fixture, `git commit -m "feat: add foo"`).Want(t, 0)
-		if runs := strings.Join(testutil.Calls(t, calls), "\n"); !strings.Contains(runs, fixture) {
-			t.Errorf("gitleaks runs %q lack %q", runs, fixture)
-		}
+		stubGitleaks(t, fixture, "exit 1")
+		newSandbox(t).commit(fixture, `git commit -m "feat: add foo"`).Want(t, 2)
 	})
 
-	// No $ in the name: the stub's calls path is under t.TempDir, in a shell string.
 	t.Run("a commit that git -C or cd points at home is scanned at home, not the cwd", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		stubGitleaks(t, k.home, "exit 1")
 		for _, cmd := range []string{"git -C $HOME commit -m test", "git -C ${HOME}/ commit -m test", "cd && git commit -m test", "cd $HOME; git commit -m test"} {
-			calls := gitleaksStub(t, 0)
-			k := newSandbox(t)
-			k.commit(t.TempDir(), cmd).Want(t, 0)
-			if runs := strings.Join(testutil.Calls(t, calls), "\n"); !strings.Contains(runs, k.home) {
-				t.Errorf("%s: gitleaks runs %q lack %q", cmd, runs, k.home)
+			if r := k.commit(t.TempDir(), cmd); r.Status != 2 {
+				t.Errorf("%s: home wasn't scanned:\n%s", cmd, r.Output)
 			}
 		}
 	})
 }
 
+// Without gitleaks the scan is skipped silently. PATH is the process's, so
+// this can't run in parallel.
+func TestGuardCommitSkipsTheScanWithoutGitleaks(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	r := newSandbox(t).commit("", `git commit -m "feat: add foo"`)
+	r.Want(t, 0)
+	// No transcript shows the message, so it asks; nothing about gitleaks.
+	if strings.Contains(r.Output, "gitleaks") {
+		t.Errorf("gitleaks notice in output:\n%s", r.Output)
+	}
+}
+
 // gitleaks reads only the directory it's given, so a commit from below the
 // repo's top is scanned from the top.
 func TestGuardCommitScansTheWholeRepoFromASubdirectory(t *testing.T) {
-	leakStub(t)
+	t.Parallel()
 	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 	testutil.Put(t, repo, "config.js", leakToken)
 	testutil.Mkdir(t, filepath.Join(repo, "sub"))
@@ -470,8 +448,15 @@ func TestGuardCommitScansTheWholeRepoFromASubdirectory(t *testing.T) {
 // writes, removes, or unstages first is left as the index has it: its
 // content on disk isn't what gets committed.
 func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
-	leakStub(t)
+	t.Parallel()
 	const msg = ` && git commit -m "feat: add foo"`
+	base := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Put(t, base, "tracked.js", "clean")
+	testutil.Put(t, base, "sub/tracked.js", "clean")
+	testutil.Put(t, base, ".gitignore", "ignored.js\n")
+	testutil.Git(t, base, "add", "-A")
+	testutil.GitID(t, base, "commit", "-qm", "base")
+	testutil.Put(t, base, "clean.js", "clean")
 	for _, c := range []struct {
 		name, cmd string
 		leak      string // the file holding leakToken, untracked unless it's tracked.js
@@ -509,8 +494,27 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"--all cut short", `git add --al` + msg, "config.js", true},
 		{"--update cut short", `git add --upd` + msg, "tracked.js", true},
 		{"commit --all cut short", `git commit --al -m "feat: add foo"`, "tracked.js", true},
+		{"a file written before an add naming others", `printf x > notes.txt && git add notes.txt config.js` + msg, "config.js", true},
+		{"another path unstaged after the add", `git add -A && git reset tracked.js` + msg, "config.js", true},
+		{"another path unstaged by restore", `git add -A && git restore --staged tracked.js` + msg, "config.js", true},
+		{"a soft reset after the add", `git add -A && git reset --soft HEAD` + msg, "config.js", true},
+		{"the file unstaged by an interactive restore", `git add -A && git restore --staged -p config.js` + msg, "config.js", true},
+		{"the file unstaged by a reset that may not run", `git add -A && (false && git reset -q config.js); git commit -m "feat: add foo"`, "config.js", true},
+		{"the files unstaged by a reset that may not run", `git add -A && (false && git reset -q); git commit -m "feat: add foo"`, "config.js", true},
+		{"the files stashed by a stash that may not run", `git add -A && (false && git stash -q); git commit -m "feat: add foo"`, "config.js", true},
+		{"a reset glob git would match more widely than the shell", `git add -A && git reset -q *.js` + msg, "sub/config.js", true},
 		{"a first commit before the files change", `git add config.js && git commit -m "feat: add foo" && git stash && git commit --allow-empty -m "feat: add bar"`, "config.js", true},
+		{"the files unstaged by an interactive reset", `git add -A && git reset -p` + msg, "config.js", true},
+		{"paths unstaged from a file", `git add -A && git reset -q --pathspec-from-file=list` + msg, "config.js", true},
+		{"a stash before the add that may not run", `(false && git stash -q); git add -A` + msg, "config.js", true},
+		{"a file no one writes in an add the commit waits for", `make gen && git add gen.js config.js` + msg, "config.js", true},
 
+		{"an exclude beside a file written first", `printf x > notes.txt && git add notes.txt . ':!config.js'` + msg, "config.js", false},
+		{"an exclude by ^ beside a file written first", `printf x > notes.txt && git add notes.txt . ':^config.js'` + msg, "config.js", false},
+		{"an exclude from the top beside a file written first", `printf x > notes.txt && git add notes.txt . ':/!config.js'` + msg, "config.js", false},
+		{"an add git refuses", `git add config.js typo.js; git commit -m "feat: add foo"`, "config.js", false},
+		{"everything unstaged by reset HEAD --", `git add -A && git reset -q HEAD --` + msg, "config.js", false},
+		{"the file unstaged by reset HEAD -- file", `git add -A && git reset -q HEAD -- config.js` + msg, "config.js", false},
 		{"the leak in a file it doesn't stage", `git add clean.js` + msg, "config.js", false},
 		{"commit -am with the leak untracked", `git commit -am "feat: add foo"`, "config.js", false},
 		{"a dry run", `git add -n config.js` + msg, "config.js", false},
@@ -519,6 +523,7 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"an interactive commit", `git commit -p -m "feat: add foo" tracked.js`, "tracked.js", false},
 		{"a path the guard can't expand", `git add -A "$DIR"` + msg, "config.js", false},
 		{"a glob git would match more widely than the shell", `git add *.js` + msg, "sub/config.js", false},
+		{"everything unstaged after the add", `git add -A && git reset -q` + msg, "config.js", false},
 		{"unstaged again", `git add . && git reset config.js` + msg, "config.js", false},
 		{"the tree reset first", `git reset --hard && git add -A` + msg, "tracked.js", false},
 		{"restored first", `git restore tracked.js && git add -A` + msg, "tracked.js", false},
@@ -540,13 +545,8 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"a missing file", `git add missing.js` + msg, "config.js", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
-			testutil.Put(t, repo, "tracked.js", "clean")
-			testutil.Put(t, repo, "sub/tracked.js", "clean")
-			testutil.Put(t, repo, ".gitignore", "ignored.js\n")
-			testutil.Git(t, repo, "add", "-A")
-			testutil.GitID(t, repo, "commit", "-qm", "base")
-			testutil.Put(t, repo, "clean.js", "clean")
+			t.Parallel()
+			repo := copyRepo(t, base)
 			testutil.Put(t, repo, c.leak, leakToken)
 			index := testutil.Read(t, filepath.Join(repo, ".git", "index"))
 			r := newSandbox(t).commit(repo, c.cmd)
@@ -560,10 +560,27 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 	}
 }
 
+// A path-limited reset to an older commit stages that commit's version.
+func TestGuardCommitScansWhatAResetTakesFromATree(t *testing.T) {
+	t.Parallel()
+	for _, reset := range []string{`git reset -q HEAD~1 config.js`, `git reset -q HEAD~1 -- config.js`} {
+		t.Run(reset, func(t *testing.T) {
+			t.Parallel()
+			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+			for _, body := range []string{leakToken, "clean"} {
+				testutil.Put(t, repo, "config.js", body)
+				testutil.Git(t, repo, "add", "-A")
+				testutil.GitID(t, repo, "commit", "-qm", body)
+			}
+			newSandbox(t).commit(repo, reset+` && git commit -m "feat: add foo"`).Has(t, "gitleaks flagged a secret")
+		})
+	}
+}
+
 // A secret staged and then cleaned on disk is still in the index, so it's
 // carried by any commit that may run before an add replaces it.
 func TestGuardCommitScansTheIndexEachCommitSees(t *testing.T) {
-	leakStub(t)
+	t.Parallel()
 	for _, c := range []struct {
 		name, cmd string
 		block     bool
@@ -576,6 +593,7 @@ func TestGuardCommitScansTheIndexEachCommitSees(t *testing.T) {
 		{"the clean file staged after a test that must pass", `test -f clean.js && git add config.js && git commit -m "feat: add foo"`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 			testutil.Put(t, repo, "clean.js", "clean")
 			testutil.Put(t, repo, "config.js", leakToken)
@@ -617,7 +635,7 @@ func TestShown(t *testing.T) {
 // dir with no repo of its own, where git finds the project's, and a repo
 // whose hooks or config run a program.
 func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
@@ -736,7 +754,7 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 // repo's path, a fresh mktemp -d HOME, and git's identity, but not beside
 // anything that changes which git runs or where a cd lands.
 func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
@@ -808,7 +826,7 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 // ScratchRule tells a subagent which calls and exports a throwaway commit
 // may sit beside; each one it names passes, with a fresh mktemp HOME.
 func TestScratchRuleNamesWhatPasses(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
@@ -840,17 +858,14 @@ func TestScratchRuleNamesWhatPasses(t *testing.T) {
 // HOME the command sets, and skips a dir the command has yet to make
 // without a word.
 func TestGuardCommitScansTheRepoUnderTheHomeItSets(t *testing.T) {
-	calls := gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	home := filepath.Join(k.claude, "scratch", "home3")
 	repo := filepath.Join(home, ".claude", "scratch", "r")
 	testutil.Mkdir(t, repo)
 	testutil.Git(t, repo, "init", "-q")
-	k.commit("", "export HOME="+home+`; git -C ~/.claude/scratch/r commit -qm "fix: sub"`)
-	got, err := os.ReadFile(calls)
-	if err != nil || !strings.Contains(string(got), " "+repo+"\n") {
-		t.Errorf("gitleaks didn't scan %s: %q %v", repo, got, err)
-	}
+	stubGitleaks(t, repo, "exit 1")
+	k.commit("", "export HOME="+home+`; git -C ~/.claude/scratch/r commit -qm "fix: sub"`).Want(t, 2)
 	cmd := `git -C ~/.claude/scratch/new init -q && git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums"`
 	if r := k.commit("", cmd); strings.Contains(r.Output, "skipping scan") {
 		t.Errorf("a dir the command makes printed a notice:\n%s", r.Output)
@@ -861,7 +876,7 @@ func TestGuardCommitScansTheRepoUnderTheHomeItSets(t *testing.T) {
 // to commit, the yes is the request. A yes to another question, or a no,
 // isn't.
 func TestGuardCommitTakesABareYesToACommitQuestion(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	commit := func(reply, prompt string) result {
 		t.Helper()
@@ -907,7 +922,7 @@ func TestGuardCommitTakesABareYesToACommitQuestion(t *testing.T) {
 // now, as a prompt would. A commit that ran since spent it; one that failed
 // didn't. The question text, which Claude wrote, never counts.
 func TestGuardCommitTakesAPickedCommitOption(t *testing.T) {
-	gitleaksStub(t, 0)
+	t.Parallel()
 	k := newSandbox(t)
 	const question = "Step 26 is ready. Commit it?"
 	labels := []string{"Commit (Recommended)", "Commit, then step 26", "Commit after I review the diff", "Yes, commit it", "Push", "Don't commit yet"}

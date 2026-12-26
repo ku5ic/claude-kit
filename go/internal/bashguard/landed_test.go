@@ -1,19 +1,26 @@
 package bashguard
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
 // The commits a command made are scanned as git recorded them, whatever
 // form made them, and one it only checked out or merged isn't.
 func TestScanCommitsReadsWhatLanded(t *testing.T) {
-	leakStub(t)
+	t.Parallel()
 	const commit = ` && git commit -qm "feat: add foo"`
+	base := landedRepo(t)
 	for _, c := range []struct {
 		name, cmd string
 		found     bool
@@ -37,7 +44,28 @@ func TestScanCommitsReadsWhatLanded(t *testing.T) {
 		{"a secret staged while resolving a rebase", `echo a > tracked.js && git commit -qam a && git checkout -qb other HEAD~1 && echo b > tracked.js && git commit -qam b; git rebase -q main; echo c > tracked.js; git add tracked.js config.js && GIT_EDITOR=true git rebase --continue`, true},
 		{"a patch applied by am", `git add config.js` + commit + ` && git format-patch -q -1 && git reset -q --hard HEAD~1 && git am -q 0001-feat-add-foo.patch`, true},
 		{"a commit under another reflog action", `git add config.js && GIT_REFLOG_ACTION=release git commit -qm "feat: add foo"`, true},
+		{"a commit-tree commit a reset moves to", `git add config.js && git reset -q --soft "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)"`, true},
+		{"a commit-tree commit checked out", `git add config.js && git checkout -q "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)"`, true},
+		{"a commit-tree commit a new branch holds, then reset to", `git add config.js && C=$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky) && git branch keep "$C" && git reset -q --soft "$C"`, true},
+		{"a commit-tree commit on a new branch checked out", `git add config.js && git branch keep "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)" && git checkout -q keep`, true},
+		{"a commit-tree commit a remote ref holds, then reset to", `git add config.js && git update-ref refs/remotes/origin/tmp "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)" && git reset -q --soft refs/remotes/origin/tmp`, true},
+		{"a commit-tree commit a remote ref holds as if pushed", `git add config.js && C=$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky) && git update-ref -m "update by push" refs/remotes/origin/tmp "$C" && git reset -q --soft "$C"`, true},
+		{"a commit-tree commit a remote ref holds as if fetched", `git add config.js && C=$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky) && git update-ref -m "fetch: fast-forward" refs/remotes/origin/tmp "$C" && git reset -q --soft "$C"`, true},
+		{"a commit-tree commit fetched from this repo", `git add config.js && git branch tmp "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)" && git fetch -q . tmp:refs/remotes/origin/tmp && git reset -q --soft origin/tmp`, true},
+		{"a leak a fetch brought in, then reset to", `git fetch -q origin && git reset -q --hard origin/up`, true},
+		{"a cherry-pick in another repo", `git init -q made && git -C made fetch -q .. main:main leaked:leaked && git -C made checkout -q main && git -C made cherry-pick -x leaked`, true},
+		{"a commit-tree commit fast-forwarded in", `git add config.js && git update-ref refs/heads/tmp "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)" && git merge -q --ff-only tmp`, true},
+		{"the older of two commit-tree commits a reset brings in", `git add config.js && A=$(git commit-tree "$(git write-tree)" -p HEAD -m a) && git rm -q --cached config.js && B=$(git commit-tree "$(git write-tree)" -p "$A" -m b) && git reset -q --soft "$B"`, true},
+		{"a leak a pull brought in, committed apart from the merge", `git pull -q --no-rebase --no-commit --no-ff origin up; git commit -qm merged`, true},
+		{"a leak a conflicted pull brought in", `echo a > up.js && git add up.js` + commit + `; git pull -q --no-rebase --no-ff origin up; echo b > up.js; git add up.js; git commit -qm merged`, true},
+		{"a commit-tree commit merged with --no-commit", `git add config.js && C=$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky) && git reset -q && rm config.js && git branch tmp "$C" && git merge -q --no-commit --no-ff tmp; git commit -qm merged`, true},
+		{"a commit-tree commit under the one update-ref moves HEAD to", `git add config.js && C=$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky) && git rm -q --cached config.js && git update-ref HEAD "$(git commit-tree "$(git write-tree)" -p "$C" -m b)"`, true},
+		{"a commit-tree commit HEAD moves to as if cloned", `git add config.js && git update-ref -m "clone: from x" HEAD "$(git commit-tree "$(git write-tree)" -p HEAD -m sneaky)"`, true},
+		{"a leak committed in a new clone", `git clone -q . made && cp config.js made && git -C made add config.js && git -C made commit -qm foo`, true},
+		{"a leak committed in a new worktree", `git worktree add -q made -b wt && cp config.js made && git -C made add config.js && git -C made commit -qm foo`, true},
 
+		{"a worktree on the leak", `git worktree add -q made leaked && git -C made status -s`, false},
+		{"a branch holding the leak rebased", `git add clean.js` + commit + ` && git rebase -q main leaked`, false},
 		{"a clean commit", `git add clean.js` + commit, false},
 		{"no commit", `git add config.js`, false},
 		{"a clean commit from a directory the command makes", `mkdir sub && git add clean.js && git -C sub commit -qm "feat: add foo"`, false},
@@ -45,39 +73,15 @@ func TestScanCommitsReadsWhatLanded(t *testing.T) {
 		{"a branch with the leak merged", `git merge -q leaked`, false},
 		{"a branch rebased onto the leak", `git add clean.js` + commit + ` && git rebase -q leaked`, false},
 		{"a hard reset to the leak", `git reset -q --hard leaked`, false},
+		{"a reset back to an older commit with the leak", `git add clean.js` + commit + ` && git reset -q --hard HEAD~1`, false},
 		{"a branch with the leak merged beside new work", `git add clean.js` + commit + ` && git merge -q --no-edit leaked`, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			for _, who := range []string{"AUTHOR", "COMMITTER"} {
-				t.Setenv("GIT_"+who+"_NAME", "t")
-				t.Setenv("GIT_"+who+"_EMAIL", "t@t")
-			}
-			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
-			testutil.Put(t, repo, "tracked.js", "clean")
-			testutil.Git(t, repo, "add", "-A")
-			testutil.GitID(t, repo, "commit", "-qm", "base")
-			// A leak from before the turn, which no command here made.
-			testutil.Put(t, repo, "past.js", leakToken)
-			testutil.Git(t, repo, "add", "past.js")
-			testutil.GitID(t, repo, "commit", "-qm", "past")
-			testutil.Git(t, repo, "checkout", "-qb", "leaked")
-			testutil.Put(t, repo, "old.js", leakToken)
-			testutil.Git(t, repo, "add", "old.js")
-			testutil.GitID(t, repo, "commit", "-qm", "leak")
-			testutil.Git(t, repo, "checkout", "-q", "main")
-			testutil.Put(t, repo, "clean.js", "clean")
-			testutil.Put(t, repo, "config.js", leakToken)
-
+			t.Parallel()
+			repo := copyRepo(t, base)
 			k := newSandbox(t)
-			before := hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}
 			after := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
-			k.run(before, "s1", repo, c.cmd).Want(t, 0)
-			sh := exec.Command("sh", "-c", c.cmd)
-			sh.Dir = repo
-			if out, err := sh.CombinedOutput(); err != nil && !strings.HasSuffix(c.cmd, "false") {
-				t.Fatalf("%v: %s", err, out)
-			}
-			r := k.run(after, "s1", repo, c.cmd)
+			r := runLanded(t, k, repo, c.cmd)
 			if got := strings.Contains(r.Output, "gitleaks flagged a secret in a commit"); got != c.found || got != (r.Status == 2) {
 				t.Errorf("found = %v (status %d), want %v:\n%s", got, r.Status, c.found, r.Output)
 			}
@@ -88,29 +92,182 @@ func TestScanCommitsReadsWhatLanded(t *testing.T) {
 	}
 }
 
+// History from before the turn stays old wherever the turn meets it again.
+func TestScanCommitsKnowsWhatWasThere(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ name, before, cmd string }{
+		{"a detached HEAD left and returned to", `git checkout -q --detach && git add config.js && git commit -qm D`, `D=$(git rev-parse HEAD); git checkout -q main && git checkout -q "$D"`},
+		{"a clone of a repo never seen", "true", `git clone -q "$(git remote get-url origin)" ../made && git -C ../made status -s`},
+		{"a worktree outside the repo", "true", `git worktree add -q ../made -b wt && git -C ../made status -s`},
+		{"a worktree of another repo", `git clone -q . ../other`, `git -C ../other worktree add -q ../made -b wt && git -C ../made status -s`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			repo := filepath.Join(testutil.Physical(t, t.TempDir()), "repo")
+			if err := os.Rename(landedRepo(t), repo); err != nil {
+				t.Fatal(err)
+			}
+			before := exec.Command("sh", "-c", c.before)
+			before.Dir = repo
+			if out, err := before.CombinedOutput(); err != nil {
+				t.Fatalf("%v: %s", err, out)
+			}
+			runLanded(t, newSandbox(t), repo, c.cmd).Want(t, 0)
+		})
+	}
+}
+
+// A commit reported once isn't new when a later command checks it out.
+func TestScanCommitsReportsACommitOnce(t *testing.T) {
+	t.Parallel()
+	repo, k := landedRepo(t), newSandbox(t)
+	runLanded(t, k, repo, `git checkout -qb side && git add config.js && git commit -qm x && git checkout -q main`).Want(t, 2)
+	runLanded(t, k, repo, `git checkout -q side`).Want(t, 0)
+}
+
+// When git can't list what landed, the next scan tries again, and Stop
+// names the repo. The failing git goes on PATH, which is the process's, so
+// this can't run in parallel.
+func TestScanCommitsRetriesAFailedListing(t *testing.T) {
+	repo, k := landedRepo(t), newSandbox(t)
+	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+	testutil.Git(t, repo, "add", "config.js")
+	testutil.GitID(t, repo, "commit", "-qm", "leak")
+	path := os.Getenv("PATH")
+	gitPath, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	testutil.FakeTool(t, filepath.Join(dir, "git"), filepath.Join(dir, "git.calls"), `case "$*" in *--ignore-missing*) exit 1 ;; esac; exec `+gitPath+` "$@"`)
+	t.Setenv("PATH", dir+":"+path)
+	k.run(scan, "s1", repo, "true").Want(t, 0)
+	t.Setenv("PATH", path)
+	k.run(scan, "s1", repo, "true").Want(t, 2)
+
+	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "more")
+	t.Setenv("PATH", dir+":"+path)
+	k.event = "Stop"
+	r := k.run(scan, "s1", repo, "")
+	r.Has(t, "couldn't scan", repo)
+}
+
+// The scan ends in time for a hook whose earlier steps used up its timeout.
+// The hook's end is the process's, so this can't run in parallel.
+func TestScanCommitsEndsBeforeItsHook(t *testing.T) {
+	repo, k := landedRepo(t), newSandbox(t)
+	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+	testutil.Git(t, repo, "add", "config.js")
+	testutil.GitID(t, repo, "commit", "-qm", "leak")
+	git.SetDeadline(time.Now().Add(proc.Quick))
+	defer git.SetDeadline(time.Time{})
+	k.run(scan, "s1", repo, "true").Want(t, 0)
+	git.SetDeadline(time.Time{})
+	k.run(scan, "s1", repo, "true").Want(t, 2)
+}
+
+func TestScanDeadline(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for _, c := range []struct {
+		name          string
+		hookEnd, want time.Time
+	}{
+		{"no hook end", time.Time{}, now.Add(scanBudget)},
+		{"a hook that ends well after the budget", now.Add(2 * scanBudget), now.Add(scanBudget)},
+		{"a hook that ends sooner, less one gitleaks run", now.Add(30 * time.Second), now.Add(30*time.Second - proc.Quick)},
+	} {
+		if got := scanDeadline(now, c.hookEnd); !got.Equal(c.want) {
+			t.Errorf("%s: %v from now, want %v", c.name, got.Sub(now), c.want.Sub(now))
+		}
+	}
+}
+
+// scanWithin is scan-commits with budget to spend.
+func scanWithin(budget time.Duration) hook.NamedCheck {
+	return hook.NamedCheck{Name: "scan-commits", Check: func(h *hook.Hook) error { return scanCommits(h, time.Now().Add(budget)) }}
+}
+
+// landedRepo is a repo with a leak committed before the turn, another on
+// the branch leaked, and origin, holding a third on up that only a fetch
+// brings in. config.js holds a leak no commit has yet.
+func landedRepo(t *testing.T) string {
+	t.Helper()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Put(t, repo, "tracked.js", "clean")
+	testutil.Git(t, repo, "add", "-A")
+	testutil.GitID(t, repo, "commit", "-qm", "base")
+	testutil.Put(t, repo, "past.js", leakToken)
+	testutil.Git(t, repo, "add", "past.js")
+	testutil.GitID(t, repo, "commit", "-qm", "past")
+	testutil.Git(t, repo, "checkout", "-qb", "leaked")
+	testutil.Put(t, repo, "old.js", leakToken)
+	testutil.Git(t, repo, "add", "old.js")
+	testutil.GitID(t, repo, "commit", "-qm", "leak")
+	testutil.Git(t, repo, "checkout", "-q", "main")
+	up := testutil.Physical(t, t.TempDir())
+	testutil.Git(t, up, "clone", "-q", repo, ".")
+	testutil.Git(t, up, "checkout", "-qb", "up")
+	testutil.Put(t, up, "up.js", leakToken)
+	testutil.Git(t, up, "add", "up.js")
+	testutil.GitID(t, up, "commit", "-qm", "up")
+	testutil.Git(t, repo, "remote", "add", "origin", up)
+	testutil.Put(t, repo, "clean.js", "clean")
+	testutil.Put(t, repo, "config.js", leakToken)
+	return repo
+}
+
+// runLanded marks repo, runs cmd there, and returns the scan after it.
+func runLanded(t *testing.T, k *sandbox, repo, cmd string) result {
+	t.Helper()
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, cmd).Want(t, 0)
+	sh := exec.Command("sh", "-c", cmd)
+	sh.Dir = repo
+	if out, err := sh.CombinedOutput(); err != nil && !strings.HasSuffix(cmd, "false") {
+		t.Fatalf("%v: %s", err, out)
+	}
+	return k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", repo, cmd)
+}
+
+// A pull's block names the commit holding the secret, not the clean ones
+// pulled beside it, and doesn't send Claude to amend someone else's work.
+func TestScanCommitsNamesOnlyTheLeakyPulledCommit(t *testing.T) {
+	t.Parallel()
+	repo := landedRepo(t)
+	remote, _ := git.Lines(repo, "remote", "get-url", "origin")
+	leaky, _ := git.Lines(remote[0], "rev-parse", "up")
+	testutil.GitID(t, remote[0], "commit", "-q", "--allow-empty", "-m", "clean")
+	r := runLanded(t, newSandbox(t), repo, "git pull -q --ff-only origin up")
+	r.Want(t, 2)
+	r.Has(t, repo+": "+leaky[0]+"\n", "leave a commit someone else made as it is")
+}
+
 // A scan that couldn't run leaves its commits for the next one.
 func TestScanCommitsRetriesAFailedScan(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
 	k := newSandbox(t)
 	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
-	gitleaksStub(t, 126)
+	restore := stubGitleaks(t, repo, "exit 126")
 	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
 	testutil.Put(t, repo, "config.js", leakToken)
 	testutil.Git(t, repo, "add", "-A")
 	testutil.GitID(t, repo, "commit", "-qm", "leak")
 	k.run(scan, "s1", repo, "true").Want(t, 0)
-	leakStub(t)
+	restore()
 	k.run(scan, "s1", repo, "true").Want(t, 2)
 	k.run(scan, "s1", repo, "true").Want(t, 0)
 }
 
 // A commit gitleaks can't scan doesn't hide the ones beside it.
 func TestScanCommitsScansPastAFailure(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
 	k := newSandbox(t)
-	leakStub(t)
 	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
 	for _, c := range [][2]string{{"config.js", leakToken}, {"huge.js", "unscannable"}} {
 		testutil.Put(t, repo, c[0], c[1])
@@ -127,10 +284,10 @@ func TestScanCommitsScansPastAFailure(t *testing.T) {
 // A commit no scan this turn could read is named at Stop, and until then
 // each command's scan tries it again.
 func TestScanCommitsNamesAnUnreadCommitAtStop(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
 	k := newSandbox(t)
-	leakStub(t)
 	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
 	testutil.Put(t, repo, "huge.js", "unscannable")
 	testutil.Git(t, repo, "add", "-A")
@@ -151,23 +308,118 @@ func TestScanCommitsNamesAnUnreadCommitAtStop(t *testing.T) {
 // Without gitleaks there's nothing to scan with, and without a mark there's
 // nothing to say which commits are new.
 func TestScanCommitsStaysSilent(t *testing.T) {
+	t.Parallel()
 	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
 	testutil.Put(t, repo, "config.js", leakToken)
 	testutil.Git(t, repo, "add", "-A")
 	testutil.GitID(t, repo, "commit", "-qm", "leak")
 	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
 	t.Run("no mark", func(t *testing.T) {
-		leakStub(t)
+		t.Parallel()
 		newSandbox(t).run(scan, "s1", repo, "true").Want(t, 0)
 	})
 	t.Run("no session", func(t *testing.T) {
-		leakStub(t)
+		t.Parallel()
 		newSandbox(t).run(scan, "", repo, "true").Want(t, 0)
 	})
 	t.Run("outside a repo", func(t *testing.T) {
-		leakStub(t)
+		t.Parallel()
 		k, dir := newSandbox(t), testutil.Physical(t, t.TempDir())
 		k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", dir, "true").Want(t, 0)
 		k.run(scan, "s1", dir, "true").Want(t, 0)
 	})
+}
+
+// A scan gitleaks keeps failing stops at its budget, and the commits it
+// didn't read are named at Stop, so the hook is never killed silently.
+func TestScanCommitsStopsAtItsBudget(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	repo := commitsAfterMark(t, k, 8)
+	stubGitleaks(t, repo, "sleep 1; exit 126")
+	const budget = 2 * time.Second
+	k.event = "Stop"
+	start := time.Now()
+	r := k.run(scanWithin(budget), "s1", repo, "")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the scan took %v, past its %v budget", took, budget)
+	}
+	r.Has(t, "couldn't scan")
+}
+
+// A secret found in a run of commits still blocks when no commit read alone
+// shows which one holds it.
+func TestScanCommitsBlocksWhenItCannotNarrow(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, stub string
+		budget     time.Duration
+	}{
+		{"no time left", "sleep 1; exit 1", 500 * time.Millisecond},
+		{"each commit fails alone", `for a; do case $a in --log-opts=*) set -- $a; [ $# -gt 2 ] && exit 1 ;; esac; done; exit 126`, scanBudget},
+		{"each commit passes alone", `for a; do case $a in --log-opts=*) set -- $a; [ $# -gt 2 ] && exit 1 ;; esac; done; exit 0`, scanBudget},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			repo := commitsAfterMark(t, k, 3)
+			stubGitleaks(t, repo, c.stub)
+			k.run(scanWithin(c.budget), "s1", repo, "true").Want(t, 2)
+		})
+	}
+}
+
+// slowStub takes a second a run, fails a run of more than one commit, and
+// passes one of a single commit.
+const slowStub = `sleep 1; for a; do case $a in --log-opts=*) set -- $a; [ $# -gt 2 ] && exit 126 ;; esac; done; exit 0`
+
+// commitsAfterMark marks a new repo, then makes n empty commits in it.
+func commitsAfterMark(t *testing.T, k *sandbox, n int) string {
+	t.Helper()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+	for i := range n {
+		testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", strconv.Itoa(i))
+	}
+	return repo
+}
+
+// One budget covers every repo a scan reads, not one budget each.
+func TestScanCommitsSharesOneBudget(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	var repo string
+	for range 3 {
+		repo = commitsAfterMark(t, k, 6)
+		stubGitleaks(t, repo, slowStub)
+	}
+	const budget = 2 * time.Second
+	start := time.Now()
+	k.run(scanWithin(budget), "s1", repo, "true")
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("three repos took %v under one %v budget", took, budget)
+	}
+}
+
+// Commits the budget left unread are read by the next scan.
+func TestScanCommitsReadsWhatTheBudgetLeft(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+	testutil.Put(t, repo, "config.js", leakToken)
+	testutil.Git(t, repo, "add", "config.js")
+	testutil.GitID(t, repo, "commit", "-qm", "leak")
+	for i := range 4 {
+		testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", strconv.Itoa(i))
+	}
+	restore := stubGitleaks(t, repo, slowStub)
+	k.run(scanWithin(2500*time.Millisecond), "s1", repo, "true").Want(t, 0)
+	restore()
+	scan := hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}
+	r := k.run(scan, "s1", repo, "true")
+	r.Want(t, 2)
+	r.Has(t, "gitleaks flagged a secret in a commit")
 }

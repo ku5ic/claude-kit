@@ -13,6 +13,7 @@ import (
 // install, so it passes.
 func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 	t.Parallel()
+	base := gitRepo(t, t.TempDir(), "main")
 	for _, c := range []struct{ cmd, want, has string }{
 		{`npx made-up-cli-zz9`, "block", "made-up-cli-zz9 isn't on its registry"},
 		{`npx cowsay hi`, "ask", "fetches and runs cowsay"},
@@ -28,6 +29,49 @@ func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 		{`uvx ruff check`, "ask", "fetches and runs ruff"},
 		{`uvx --python 3.12 ruff`, "ask", "fetches and runs ruff"},
 		{`uvx --from made-up-pkg x`, "block", "isn't on its registry"},
+		{`uvx --with rich made-up-cli-zz9`, "block", "made-up-cli-zz9 isn't on its registry"},
+		{`uvx -w made-up-cli-zz9 ruff`, "block", "made-up-cli-zz9 isn't on its registry"},
+		{`uvx -wmade-up-cli-zz9 ruff`, "block", "made-up-cli-zz9 isn't on its registry"},
+		{`uvx --with rich,made-up-cli-zz9 ruff`, "block", "isn't on its registry"},
+		{`uvx --with 'cowsay>=1,<2' ruff`, "ask", "fetches and runs ruff, cowsay>=1,<2,"},
+		{`uvx --with 'cowsay[a,b]' ruff`, "ask", "fetches and runs ruff, cowsay[a,b],"},
+		{`uv run --with made-up-cli-zz9 python -c 1`, "block", "made-up-cli-zz9 isn't on its registry"},
+		{`uv run --python 3.12 --with=cowsay main.py`, "ask", "fetches and runs cowsay"},
+		{`uv run main.py --with made-up-cli-zz9`, "pass", ""},
+		{`uv run --only-group dev --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --no-group dev --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --no-extra x --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --env-file conf --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --index https://x.example/simple --with made-up-cli-zz9 python`, "ask", "fetches and runs made-up-cli-zz9"},
+		{`uv run --default-index https://x.example --with made-up-cli-zz9 python`, "ask", "fetches and runs made-up-cli-zz9"},
+		{`uv run -i https://x.example --with made-up-cli-zz9 python`, "ask", "fetches and runs made-up-cli-zz9"},
+		{`uv run -f ./wheels --with made-up-cli-zz9 python`, "ask", "fetches and runs made-up-cli-zz9"},
+		{`uv run --index-strategy first-index --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --isolated --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --frozen -v --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --a-flag-uv-adds-later value --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --a-flag-uv-adds-later value --other value --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv --directory sub run --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv --cache-dir=c -q run --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv --color never run --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv --config-file f run --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run -qw made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run -qwmade-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run -w=made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --with cowsay --with made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uv run --with made-up-cli-zz9==1.0 python`, "block", "isn't on its registry"},
+		{`uv run --with cowsay,made-up-cli-zz9 python`, "block", "isn't on its registry"},
+		{`uvx --index https://x.example/simple cowsay`, "ask", "fetches and runs cowsay,"},
+		{`uvx --only-group dev made-up-cli-zz9`, "block", "isn't on its registry"},
+		{`npx --registry https://x.example cowsay`, "ask", "fetches and runs cowsay,"},
+		{`uv run --with ./local python`, "pass", ""},
+		{`uv run -- python --with made-up-cli-zz9`, "pass", ""},
+		{`uv run --only-group dev pytest`, "pass", ""},
+		{`uv run -q main.py`, "pass", ""},
+		{`uv run python -c 1 -w made-up-cli-zz9`, "pass", ""},
+		{`uv sync`, "pass", ""},
+		{`uv run pytest`, "pass", ""},
+		{`uvx --with-requirements reqs.txt ruff`, "ask", "fetches and runs ruff"},
 		{`uv tool run ruff`, "ask", "fetches and runs ruff"},
 		{`pipx run cowsay`, "ask", "fetches and runs cowsay"},
 		{`npx github:user/repo`, "ask", "fetches and runs github:user/repo"},
@@ -50,7 +94,7 @@ func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 		t.Run(c.cmd, func(t *testing.T) {
 			t.Parallel()
 			k := newSandbox(t)
-			dir := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+			dir := copyRepo(t, base)
 			testutil.Write(t, filepath.Join(dir, "package.json"), `{"devDependencies":{"vite":"^7"}}`)
 			testutil.Write(t, filepath.Join(dir, "node_modules", "vite", "package.json"), `{"name":"vite"}`)
 			testutil.Write(t, filepath.Join(dir, "node_modules", ".bin", "vite"), "")

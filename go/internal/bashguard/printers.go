@@ -20,6 +20,8 @@ var secretPrinters = func() map[string]func([]string) bool {
 		"kubectl":  kubectlRaw,
 		"aws":      awsCredentials,
 		"git":      gitCredential,
+		"gcloud":   gcloudToken,
+		"npm":      npmAuthConfig,
 	}
 }()
 
@@ -44,14 +46,17 @@ func inOrder(words []string, want ...string) (rest []string, ok bool) {
 // pflagTrue are the values pflag reads as true for a boolean flag.
 var pflagTrue = []string{"1", "t", "T", "true", "TRUE", "True"}
 
-// hostAuthPrints is gh or glab auth token, auth git-credential get, or auth
-// status showing the token. Cobra reads flags before and between
-// subcommands, so the subcommands match in order with any words between.
+// hostAuthPrints is gh or glab auth token, auth git-credential get, config
+// get of the key each keeps its token under, or auth status showing the
+// token. Cobra reads flags before and between subcommands, so the
+// subcommands match in order with any words between.
 func hostAuthPrints(words []string) bool {
 	_, token := inOrder(words, "auth", "token")
 	_, helper := inOrder(words, "auth", "git-credential", "get")
 	_, status := inOrder(words, "auth", "status")
-	return token || helper || status && slices.ContainsFunc(words, showsToken)
+	key, config := inOrder(words, "config", "get")
+	config = config && (slices.Contains(key, "token") || slices.Contains(key, "oauth_token"))
+	return token || helper || config || status && slices.ContainsFunc(words, showsToken)
 }
 
 // showsToken is whether w sets auth status's --show-token (-t) to true, as
@@ -76,16 +81,36 @@ func showsToken(w string) bool {
 	return false
 }
 
-// kubectlRaw is kubectl config view with --raw set to any true value pflag
-// reads.
+// kubectlRaw is kubectl config view with --raw or --flatten, either of
+// which skips the redaction, set to any true value pflag reads.
 func kubectlRaw(words []string) bool {
-	if _, ok := inOrder(words, "config", "view"); !ok {
-		return false
+	_, ok := inOrder(words, "config", "view")
+	return ok && slices.ContainsFunc(words, func(w string) bool { return flagTrue(w, "--raw") || flagTrue(w, "--flatten") })
+}
+
+// flagTrue is whether w sets the boolean long flag name to a value pflag
+// reads as true.
+func flagTrue(w, name string) bool {
+	value, set := strings.CutPrefix(w, name+"=")
+	return w == name || set && slices.Contains(pflagTrue, value)
+}
+
+// gcloudToken is gcloud auth print-access-token or print-identity-token,
+// application-default's included, or config config-helper, whose output
+// holds an access token.
+func gcloudToken(words []string) bool {
+	if _, helper := inOrder(words, "config", "config-helper"); helper {
+		return true
 	}
-	return slices.ContainsFunc(words, func(w string) bool {
-		value, set := strings.CutPrefix(w, "--raw=")
-		return w == "--raw" || set && slices.Contains(pflagTrue, value)
-	})
+	rest, ok := inOrder(words, "auth")
+	return ok && slices.ContainsFunc(rest, func(w string) bool { return strings.HasPrefix(w, "print-") && strings.HasSuffix(w, "-token") })
+}
+
+// npmAuthConfig is npm config get of a registry token or password.
+func npmAuthConfig(words []string) bool {
+	return slices.ContainsFunc(nonOptionsAfter(words, "get"), func(w string) bool {
+		return strings.HasSuffix(w, "_authToken") || strings.HasSuffix(w, "_auth") || strings.HasSuffix(w, "_password")
+	}) && slices.Contains(words, "config")
 }
 
 // awsCredentials is aws configure export-credentials, or configure get of a
@@ -122,7 +147,7 @@ func credentialFill(args []string) bool {
 	return len(ops) > 0 && ops[0] == "fill"
 }
 
-// helperGets is a git-credential-* helper run on its own with get. Its
+// helperGets is a git-credential-* or docker-credential-* helper run on its own with get. Its
 // options' values (--file, --socket) are operands to nonOptions, so get
 // counts anywhere among them.
 func helperGets(words []string) bool { return slices.Contains(nonOptions(words), "get") }

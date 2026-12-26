@@ -431,6 +431,9 @@ var deadline time.Time
 // t comes first: Claude Code kills a hook at its timeout without a word.
 func SetDeadline(t time.Time) { deadline = t }
 
+// Deadline is the time SetDeadline set; zero is none.
+func Deadline() time.Time { return deadline }
+
 // budget is how long the next git call may take.
 func budget() time.Duration {
 	if deadline.IsZero() {

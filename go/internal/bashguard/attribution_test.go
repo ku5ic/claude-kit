@@ -77,6 +77,7 @@ func TestGuardAttribution(t *testing.T) {
 
 // A -F file under ~ or $HOME is read from a cwd elsewhere.
 func TestGuardAttributionReadsTheFFileUnderHome(t *testing.T) {
+	t.Parallel()
 	k := newSandbox(t)
 	testutil.Write(t, filepath.Join(k.home, "signed.txt"), "fix: x\n\nCo-Authored-By: Claude <c@a.com>\n")
 	k.attribution("", "git commit -F signed.txt && rm signed.txt").Want(t, 2)

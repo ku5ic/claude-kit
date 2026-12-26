@@ -460,12 +460,16 @@ func TestGuardBashParsing(t *testing.T) {
 			`git credential fill`, `git -C x credential fill`, `printf 'host=x\n' | git credential fill`, `security dump-keychain -d login.keychain`,
 			`kubectl config view --raw=1`, `kubectl config view --raw=TRUE`, `kubectl config --kubeconfig x view --raw`, `aws configure --profile x export-credentials`,
 			`git credential-osxkeychain get`, `git credential-store get`, `printf 'host=x\n' | git credential-cache get`, `git-credential-osxkeychain get`,
-			`git credential-store --file x get`, `git-credential-cache --socket x get`, `git-credential fill`, `/usr/libexec/git-core/git-credential fill`} {
+			`git credential-store --file x get`, `git-credential-cache --socket x get`, `git-credential fill`, `/usr/libexec/git-core/git-credential fill`,
+			`kubectl config view --flatten`, `kubectl config view --minify --flatten`, `kubectl config view --flatten=true`,
+			`gcloud auth print-access-token`, `gcloud auth print-identity-token`, `gcloud --project x auth print-access-token`, `glab config get token`, `glab config get token --host gitlab.com`, `gh config get oauth_token -h github.com`, `gh config get -h github.com oauth_token`,
+			`docker-credential-osxkeychain get`, `echo https://index.docker.io/v1/ | docker-credential-desktop get`, `npm config get //registry.npmjs.org/:_authToken`, `gcloud config config-helper --format=json`, `gcloud config config-helper --format='value(credential.access_token)'`} {
 			probe("block", cmd)
 		}
 		for _, cmd := range []string{`kubectl config view`, `kubectl config view --minify`, `kubectl config view --raw=false`, `aws configure list`, `aws configure get region`,
 			`git credential reject`, `security dump-keychain`, `git commit -m "git credential fill"`,
-			`kubectl config view --raw=0`, `git credential-store store`, `git-credential-osxkeychain erase`, `git-credential reject`} {
+			`kubectl config view --raw=0`, `git credential-store store`, `git-credential-osxkeychain erase`, `git-credential reject`,
+			`kubectl config view --flatten=false`, `gcloud auth list`, `glab config get editor`, `gh config get git_protocol`, `docker-credential-osxkeychain list`, `npm config get registry`, `gcloud config get project`} {
 			probe("pass", cmd)
 		}
 		// Deletes git and the code host keep nothing to bring back, and the

@@ -11,10 +11,17 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 )
 
-// staging is a git add to run on a copy of the index: in dir, with args.
+// staging is a git add to run on a copy of the index: in dir, with args,
+// from the command's segment seg. unstage marks a reset or restore replayed
+// there, which the scan drops unless it surely runs before the commit. retry
+// is whether the commit still runs when git refuses the call here: a path
+// that matches nothing yet is then one the command makes first.
 type staging struct {
-	dir  string
-	args []string
+	dir     string
+	args    []string
+	unstage bool
+	seg     int
+	retry   bool
 }
 
 // carry is what one commit takes from the command itself: adds, each git
@@ -35,41 +42,104 @@ func carried(h *hook.Hook, cmd string, segs []Segment, pin pinnedGit, top string
 	}
 	changes := append(writtenFiles(cmd, h.Home, h.Payload.Cwd(), h.Shell), operandsChanged(h, segs)...)
 	var out []carry
-	var next carry
-	var stagedIn []int // the segment of each of next.adds
-	unknown := false   // the files on disk now aren't the ones a later add stages
+	var adds []staging
+	var rewrites []int // segments after which the files on disk now may not be the ones an add stages
+	var undos []indexUndo
 	for _, c := range pin.calls {
 		if !c.in(top) {
 			continue
 		}
-		switch c.undoes() {
-		case undoesFiles:
-			unknown = true
-			fallthrough
-		case undoesIndex:
-			next.adds, stagedIn = nil, nil
+		if args, ok := c.unstages(); ok {
+			if args != nil {
+				adds = append(adds, staging{dir: c.repo, args: args, unstage: true, seg: c.seg})
+			}
 			continue
 		}
-		if args := c.stages(); args != nil && !unknown {
+		switch c.undoes() {
+		case undoesFiles:
+			rewrites = append(rewrites, c.seg)
+			fallthrough
+		case undoesIndex:
+			undos = append(undos, indexUndo{len(adds), c.seg})
+			continue
+		}
+		rewritten := slices.ContainsFunc(rewrites, func(seg int) bool { return surelyRan(segs, seg, c.seg) })
+		if args := c.stages(); args != nil && !rewritten {
 			if left, ok := leaveOut(changes, segs, c, top); ok {
-				next.adds, stagedIn = append(next.adds, staging{c.repo, append(args, left...)}), append(stagedIn, c.seg)
+				adds = append(adds, staging{dir: c.repo, args: append(args, left...), seg: c.seg, retry: len(left) > 0})
 			}
 		}
 		if c.sub == "commit" {
-			next.unsure = slices.ContainsFunc(stagedIn, func(i int) bool { return !surelyRan(segs, i, c.seg) })
-			out = append(out, next)
-			next, stagedIn = carry{}, nil
+			out = append(out, carryAt(segs, c.seg, adds, undos))
+			adds, undos = nil, nil
 		}
 	}
 	return out
+}
+
+// indexUndo is a call that undoes the whole index: how many of the adds
+// carried has gathered came before it, and its segment.
+type indexUndo struct{ at, seg int }
+
+// carryAt is what the commit in segment seg takes from adds and undos, the
+// calls before it. An undo or unstage that may not run would hide what it
+// names, so the scan keeps the larger staged set.
+func carryAt(segs []Segment, seg int, adds []staging, undos []indexUndo) carry {
+	mayNotRun := func(before int) bool { return !surelyRan(segs, before, seg) }
+	for _, u := range slices.Backward(undos) {
+		if !mayNotRun(u.seg) {
+			adds = adds[u.at:]
+			break
+		}
+	}
+	adds = slices.DeleteFunc(adds, func(a staging) bool { return a.unstage && mayNotRun(a.seg) })
+	for i, a := range adds {
+		adds[i].retry = a.retry || andChain(segs, a.seg, seg)
+	}
+	return carry{adds, slices.ContainsFunc(adds, func(a staging) bool { return mayNotRun(a.seg) })}
 }
 
 // stage runs each of adds on the index at path. An add git refuses stages
 // nothing there, as it would for real.
 func stage(path string, adds []staging) {
 	for _, a := range adds {
-		_ = git.OnIndex(git.Command(a.dir, a.args...), path).Run()
+		if git.OnIndex(git.Command(a.dir, a.args...), path).Run() == nil || !a.retry {
+			continue
+		}
+		// git refuses the whole add when one pathspec matches nothing yet,
+		// such as a file the command writes before it, so each goes alone.
+		at := slices.Index(a.args, "--")
+		if at < 0 {
+			continue
+		}
+		var specs, excludes []string
+		for _, spec := range a.args[at+1:] {
+			if isExclude(spec) {
+				excludes = append(excludes, spec)
+			} else {
+				specs = append(specs, spec)
+			}
+		}
+		for _, spec := range specs {
+			args := append(append(slices.Clone(a.args[:at+1]), spec), excludes...)
+			_ = git.OnIndex(git.Command(a.dir, args...), path).Run()
+		}
 	}
+}
+
+// isExclude is whether spec leaves paths out: :(exclude) among other long
+// magic words, or ! or ^ among the short ones after the colon.
+func isExclude(spec string) bool {
+	magic, ok := strings.CutPrefix(spec, ":")
+	if !ok {
+		return false
+	}
+	if long, ok := strings.CutPrefix(magic, "("); ok {
+		words, _, _ := strings.Cut(long, ")")
+		return slices.Contains(strings.Split(words, ","), "exclude")
+	}
+	short := magic[:len(magic)-len(strings.TrimLeft(magic, "/!^"))]
+	return strings.ContainsAny(short, "!^")
 }
 
 // setsRepo is whether a call in segs sets one of repoVars, for itself or
@@ -109,7 +179,10 @@ func (c commit) undoes() undoing {
 	switch c.sub {
 	case "rm", "mv", "apply", "clean":
 	case "reset":
-		if !has("", "--hard", "--merge", "--keep") {
+		switch {
+		case has("", "--soft"):
+			return undoesNothing
+		case !has("", "--hard", "--merge", "--keep"):
 			return undoesIndex
 		}
 	case "restore":
@@ -129,6 +202,53 @@ func (c commit) undoes() undoing {
 		return undoesNothing
 	}
 	return undoesFiles
+}
+
+// unstages is c as a path-limited reset or restore --staged, to replay on
+// the scan's index. Such a call unstages only the paths it names, and with
+// them after -- the replay can't move HEAD. ok is false for any other call.
+// One with an option the replay can't model, such as -p or --source, or a
+// path the shell still has to expand, gives nil args: the scan keeps what's
+// staged, since staging more is safe.
+func (c commit) unstages() (args []string, ok bool) {
+	has := optionTest(c.words)
+	switch {
+	case c.sub == "reset" && !has("", "--soft", "--hard", "--merge", "--keep"):
+		if has("pN", "--patch", "--intent-to-add", "--pathspec-from-file") {
+			return nil, true
+		}
+		return c.resetPaths()
+	case c.sub == "restore" && has("S", "--staged") && !has("W", "--worktree"):
+		if has("ps", "--patch", "--source", "--pathspec-from-file") {
+			return nil, true
+		}
+		paths, expanded := passedAll(nonOptionsOf(c.words, func(w Word) string { return w.Value }))
+		if !expanded {
+			return nil, true
+		}
+		return append([]string{"restore", "--staged", "--"}, paths...), len(paths) > 0
+	}
+	return nil, false
+}
+
+// resetPaths is unstages for a reset. What comes before a -- is the tree it
+// takes the paths from, and without a --, so is a first word that names a
+// commit. With no paths it resets the whole index, so ok is false.
+func (c commit) resetPaths() (args []string, ok bool) {
+	words, expanded := passedAll(nonOptionsOf(c.words, func(w Word) string { return w.Value }))
+	if !expanded {
+		return nil, true
+	}
+	trees := 0
+	if dash := slices.Index(c.args, "--"); dash >= 0 {
+		trees = len(nonOptions(c.args[:dash]))
+	} else if len(words) > 0 && git.Verify(c.repo, words[0]+"^{commit}") {
+		trees = 1
+	}
+	if len(words) == trees {
+		return nil, false
+	}
+	return slices.Concat([]string{"reset", "-q"}, words[:trees], []string{"--"}, words[trees:]), true
 }
 
 // stages is the git add that stages what c does, nil when c stages nothing

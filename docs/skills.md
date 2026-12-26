@@ -22,7 +22,7 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 | `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, I/O boundaries, errors, red-green-refactor | Before planning a change or editing code, in any language            |
 | `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                           | Before editing a test, helper, fixture, or test config               |
 | `git-patterns`             | Conventional Commits, rebase, reflog recovery, bisect, worktrees                                      | Before a commit, rebase, or other git operation                      |
-| `security-patterns`        | XSS, injection, auth, sessions, CSRF, CSP, secrets, CVEs                                              | Before code that handles auth, secrets, or user input                |
+| `security-patterns`        | Injection, XSS, auth, sessions, CSRF, CSP, secrets, CVEs, LLM and agent code, in any language         | Before code that handles auth, secrets, input, or a model            |
 | `slop-patterns`            | How to spot AI tells and filler, and rewrite them around a fact                                       | When a guard flags AI tells, or before drafting a commit, PR, or doc |
 | `report-format`            | The shape and severity scale of audit, review, and dependency reports                                 | Before writing a report                                              |
 | `code-host-patterns`       | GitHub and GitLab CLI and API calls for PRs, MRs, reviews, issues                                     | Before a `gh` or `glab` call                                         |

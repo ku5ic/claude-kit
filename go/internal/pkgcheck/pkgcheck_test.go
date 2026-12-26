@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -555,6 +556,30 @@ func TestFirstMissingNamesTheFirstInOrder(t *testing.T) {
 	}
 	if got := l.FirstMissing("pnpm", []string{"react", "vue"}); got != "" {
 		t.Errorf("FirstMissing = %q, want none", got)
+	}
+}
+
+// Many names look up a few at a time, never one request per name at once.
+func TestFirstMissingBoundsItsLookups(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	running, peaks := filepath.Join(dir, "running"), filepath.Join(dir, "peaks")
+	testutil.Mkdir(t, running)
+	stub := filepath.Join(dir, "lookup")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), fmt.Sprintf(
+		"mkdir %[1]s/$$; sleep 0.3; ls %[1]s | wc -l >> %[2]s; rmdir %[1]s/$$; echo found", running, peaks))
+	c := config.PackageLookups{Timeout: 5, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: []string{stub, "{pkg}"}, Missing: `\bE404\b`},
+	}}
+	names := make([]string, 24)
+	for i := range names {
+		names[i] = fmt.Sprintf("pkg-%d", i)
+	}
+	NewLookups(c, t.TempDir(), t.TempDir()).FirstMissing("pnpm", names)
+	for field := range strings.FieldsSeq(testutil.Read(t, peaks)) {
+		if n, _ := strconv.Atoi(field); n > maxLookups {
+			t.Fatalf("%d lookups ran at once, want at most %d", n, maxLookups)
+		}
 	}
 }
 

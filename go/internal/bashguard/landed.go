@@ -7,18 +7,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
 
 // MarkCommits is the PreToolUse step that notes, once a turn, the newest
 // entry of HEAD's reflog in each repo a Bash command may commit in, the one
-// it runs in and each a git commit of its names. ScanCommits reads what the reflog
+// it runs in and each its git calls name, since a cherry-pick, am, revert,
+// or rebase commits as git commit does. ScanCommits reads what the reflog
 // gains. The turn-tree hook clears the marks, so a commit the user makes
 // between turns is never charged to Claude.
 func MarkCommits(h *hook.Hook) error {
@@ -33,7 +36,7 @@ func MarkCommits(h *hook.Hook) error {
 	dirs := []string{resolveDir(h.Home, "/", p.Cwd())}
 	segs, _ := parseAll(cmd, h.Shell)
 	for _, c := range pinnedCalls(h, cmd, segs).calls {
-		if c.sub == "commit" && c.repo != "" {
+		if c.repo != "" {
 			dirs = append(dirs, c.repo)
 		}
 	}
@@ -42,7 +45,7 @@ func MarkCommits(h *hook.Hook) error {
 		if mark == "" || fsx.IsFile(mark) {
 			continue
 		}
-		markDir(mark, dir)
+		markDir(mark, dir, dirs)
 	}
 	return nil
 }
@@ -50,9 +53,15 @@ func MarkCommits(h *hook.Hook) error {
 // ScanCommits runs gitleaks on every commit HEAD's reflog gained since
 // MarkCommits, or since the last scan, in each repo marked this turn. What
 // landed is read from git, so no form of command hides it. A commit only
-// checked out, merged, or pulled isn't new. PostToolUse for Bash, and Stop,
-// for a command that failed or ran on in the background.
+// checked out or merged from history already there isn't new, and a pulled
+// one is. PostToolUse for Bash, and Stop, for a command that failed or ran
+// on in the background.
 func ScanCommits(h *hook.Hook) error {
+	return scanCommits(h, scanDeadline(time.Now(), git.Deadline()))
+}
+
+// scanCommits is ScanCommits, starting no gitleaks run past deadline.
+func scanCommits(h *hook.Hook, deadline time.Time) error {
 	if h.Payload.Err != nil || h.DryRun {
 		return nil
 	}
@@ -64,12 +73,12 @@ func ScanCommits(h *hook.Hook) error {
 	marks, _ := filepath.Glob(pattern)
 	atStop := h.Payload.String(hook.KeyHookEventName) == "Stop"
 	var found, unread []string
+	var saves []func()
 	for _, mark := range marks {
 		l := landedSince(mark)
-		leaky, failed := l.scan(h, gitleaks)
-		// Commits gitleaks read none of wait for the next scan, until Stop.
-		if l.newest != "" && (len(l.commits) == 0 || len(failed) < len(l.commits) || atStop) {
-			saveMark(mark, l.dir, l.newest)
+		leaky, failed, skipped, done := l.read(h, gitleaks, deadline, atStop)
+		if done {
+			saves = append(saves, func() { saveMark(mark, l.dir, l.newest, l.known, skipped) })
 			unread = append(unread, failed...)
 		}
 		// Two marks may be one repo's, from its top and from a subdirectory.
@@ -77,6 +86,17 @@ func ScanCommits(h *hook.Hook) error {
 			found = append(found, line)
 		}
 	}
+	// A mark moves on only once what it found is ready to report, so a
+	// hook killed before then leaves its commits to the next scan.
+	for _, save := range saves {
+		save()
+	}
+	return reportLanded(h, found, unread)
+}
+
+// reportLanded blocks on found, a line for each repo with the commits that
+// hold a secret, and names unread, the commits gitleaks couldn't scan.
+func reportLanded(h *hook.Hook, found, unread []string) error {
 	missed := "gitleaks couldn't scan " + strings.Join(unread, ", ") + ", so check it by hand"
 	if len(found) == 0 {
 		if len(unread) > 0 {
@@ -87,8 +107,9 @@ func ScanCommits(h *hook.Hook) error {
 	if len(unread) > 0 {
 		found = append(found, missed)
 	}
-	return h.Block("gitleaks flagged a secret in a commit this turn made\n"+strings.Join(found, "\n")+"\n"+
-		layout.KV("do", "take the secret out of the file, then amend or redo the commit before anything is pushed")+"\n"+
+	return h.Block("gitleaks flagged a secret in a commit this turn made or brought in\n"+strings.Join(found, "\n")+"\n"+
+		layout.KV("do", "if this turn made the commit, take the secret out of the file, then amend or redo the commit before anything is pushed")+"\n"+
+		layout.KV("else", "leave a commit someone else made as it is, such as one a pull brought in")+"\n"+
 		layout.KV("then", "tell the user, who has to rotate the secret if it's real and was pushed"), "staged-secret")
 }
 
@@ -98,9 +119,11 @@ func commitMark(h *hook.Hook, key string) string {
 	return h.Paths.SessionFile(cache.TurnTree, h.Payload.SessionID(), "commits", key)
 }
 
-// markDir saves mark for dir as its reflog is now. A directory the command
-// has yet to make takes the repo of the nearest one there is.
-func markDir(mark, dir string) {
+// markDir saves mark for dir as its reflog and refs are now. A directory
+// the command has yet to make takes the repo of the nearest one there is,
+// and with none, the refs of every repo in dirs, the command's own: a new
+// worktree of one starts from its history.
+func markDir(mark, dir string, dirs []string) {
 	at := dir
 	for !fsx.IsDir(at) && at != filepath.Dir(at) {
 		at = filepath.Dir(at)
@@ -109,20 +132,52 @@ func markDir(mark, dir string) {
 	if entries := reflog(at, 1); len(entries) > 0 {
 		newest = entries[0]
 	}
-	saveMark(mark, dir, newest)
+	known := tips(at)
+	if len(known) == 0 {
+		for _, d := range dirs {
+			known = append(known, tips(d)...)
+		}
+	}
+	saveMark(mark, dir, newest, known, nil)
 }
 
-// saveMark records in mark a directory and the newest entry of its HEAD
-// reflog that needs no scan.
-func saveMark(mark, dir, newest string) {
-	_ = fsx.WriteAtomic(mark, []byte(dir+"\x00"+newest), 0o600)
+// tips is each commit a ref or HEAD holds in the repo at dir, HEAD's own
+// for when it's detached.
+func tips(dir string) []string {
+	shas, _ := git.Lines(dir, "show-ref", "--head", "--hash")
+	return shas
 }
 
-// fewEntries is how much of a reflog landedSince reads before all of it.
+// saveMark records in mark a directory, the newest entry of its HEAD reflog
+// that needs no scan, known, commits whose history needs none either (the
+// tips at the mark, and what each scan since has read), and pending, commits
+// a scan's budget left for the next.
+func saveMark(mark, dir, newest string, known, pending []string) {
+	_ = fsx.WriteAtomic(mark, []byte(strings.Join([]string{dir, newest, strings.Join(known, "\n"), strings.Join(pending, "\n")}, "\x00")), 0o600)
+}
+
+// scanBudget is how long one scan spends in gitleaks before it leaves the
+// rest for the next one: well under the 300-second timeout of the
+// PostToolUse hook it shares with bash-edits.
+const scanBudget = 120 * time.Second
+
+// scanDeadline is when a scan begun at now starts no more gitleaks runs: at
+// the end of its budget, or one run short of hookEnd, the hook's own end,
+// when that comes first, so the hook is never killed before it reports.
+func scanDeadline(now, hookEnd time.Time) time.Time {
+	end := now.Add(scanBudget)
+	if !hookEnd.IsZero() && hookEnd.Add(-proc.Quick).Before(end) {
+		return hookEnd.Add(-proc.Quick)
+	}
+	return end
+}
+
+// fewEntries is how much of a reflog entriesSince reads before all of it.
 const fewEntries = 20
 
-// moves are the reflog actions that bring in no commit of this turn's own.
-// Any other action, a name git doesn't use included, made one.
+// moves are the reflog actions that make no commit of their own, only bring
+// in what their target holds. Any other action, a name git doesn't use
+// included, made a commit.
 var moves = []string{"checkout:", "reset:", "merge ", "pull", "clone:", "Branch:",
 	"rebase (start)", "rebase (pick)", "rebase (finish)", "rebase (abort)"}
 
@@ -132,70 +187,176 @@ func isMove(action string) bool {
 	return !strings.Contains(action, "(continue)") && slices.ContainsFunc(moves, func(m string) bool { return strings.HasPrefix(action, m) })
 }
 
-// landed is the commits made in the repo at top since its mark was saved,
-// newest first. dir is the directory marked, and newest the reflog's newest
-// entry.
+// landed is the commits that reached HEAD in the repo at top since its mark
+// was saved. dir is the directory marked, newest the reflog's newest entry,
+// "" when nothing landed, and known the mark's known commits plus these. err
+// is why git couldn't list them.
 type landed struct {
 	dir, top, newest string
-	commits          []string
+	commits, known   []string
+	err              error
 }
 
-// scan is each of l's commits that holds a secret, or the lot when one run
-// finds one in them, and each gitleaks can't read. A commit it can't read
-// fails that run, so then each gets its own.
-func (l landed) scan(h *hook.Hook, gitleaks string) (leaky, failed []string) {
-	if len(l.commits) == 0 {
-		return nil, nil
-	}
-	leak, ran := leaks(h, gitleaks, "", l.logOpts(l.commits), l.top)
+// read is scan's answer and whether the mark can move past l. Commits
+// gitleaks read none of, or git couldn't list, wait for the next scan until
+// Stop, which names them.
+func (l landed) read(h *hook.Hook, gitleaks string, deadline time.Time, atStop bool) (leaky, failed, skipped []string, done bool) {
 	switch {
-	case leak:
-		return l.commits, nil
-	case ran:
-		return nil, nil
-	case len(l.commits) == 1:
-		return nil, l.commits
+	case l.newest == "":
+		return nil, nil, nil, false
+	case l.err != nil:
+		return nil, []string{"what landed in " + l.top}, nil, atStop
 	}
-	for _, sha := range l.commits {
-		one := []string{sha}
-		if leak, ran := leaks(h, gitleaks, "", l.logOpts(one), l.top); leak {
+	leaky, failed, skipped = l.scan(h, gitleaks, deadline)
+	if atStop {
+		return leaky, append(failed, skipped...), nil, true
+	}
+	return leaky, failed, skipped, len(l.commits) == 0 || len(failed)+len(skipped) < len(l.commits)
+}
+
+// scan is each of l's commits that holds a secret, each gitleaks can't read,
+// and each it had no time for before deadline.
+func (l landed) scan(h *hook.Hook, gitleaks string, deadline time.Time) (leaky, failed, skipped []string) {
+	for chunk := range slices.Chunk(l.commits, scanChunk) {
+		if time.Now().After(deadline) {
+			skipped = append(skipped, chunk...)
+			continue
+		}
+		chunkLeaky, chunkFailed, chunkSkipped := l.scanSome(h, gitleaks, chunk, deadline)
+		leaky, failed, skipped = append(leaky, chunkLeaky...), append(failed, chunkFailed...), append(skipped, chunkSkipped...)
+	}
+	return leaky, failed, skipped
+}
+
+// scanChunk is how many commits one gitleaks run reads, so a run of a big
+// pull fits its timeout and its argument list.
+const scanChunk = 50
+
+// scanSome is scan of commits: all in one run, then each alone when that run
+// finds a secret or fails, since it names no commit. When the run found one,
+// those left at deadline count as leaky, and so do all of them when none
+// leaks alone, so a known leak still blocks.
+func (l landed) scanSome(h *hook.Hook, gitleaks string, commits []string, deadline time.Time) (leaky, failed, skipped []string) {
+	leak, ran := leaks(h, gitleaks, "", l.logOpts(commits), l.top)
+	switch {
+	case ran && !leak:
+		return nil, nil, nil
+	case len(commits) == 1 && leak:
+		return commits, nil, nil
+	case len(commits) == 1:
+		return nil, commits, nil
+	}
+	for i, sha := range commits {
+		if time.Now().After(deadline) {
+			if leak {
+				return append(leaky, commits[i:]...), failed, nil
+			}
+			return leaky, failed, commits[i:]
+		}
+		if holds, ran := leaks(h, gitleaks, "", l.logOpts([]string{sha}), l.top); holds {
 			leaky = append(leaky, sha)
 		} else if !ran {
 			failed = append(failed, sha)
 		}
 	}
-	return leaky, failed
+	if leak && len(leaky) == 0 {
+		return commits, nil, nil
+	}
+	return leaky, failed, nil
 }
 
 // landedSince is what landed since mark was saved. Every commit is new in a
-// repo made since, whose reflog lacks the entry the mark holds.
+// repo made since, whose reflog lacks the entry the mark holds, apart from
+// what a clone started with.
 func landedSince(mark string) landed {
 	data, _ := os.ReadFile(mark)
-	dir, newest, ok := strings.Cut(string(data), "\x00")
-	if !ok {
+	parts := strings.SplitN(string(data), "\x00", 4)
+	if len(parts) < 4 {
 		return landed{}
 	}
-	entries := reflog(dir, fewEntries)
-	at := slices.Index(entries, newest)
-	if at < 0 && len(entries) == fewEntries {
-		entries = reflog(dir, -1)
-		at = slices.Index(entries, newest)
-	}
-	if at >= 0 {
-		entries = entries[:at]
-	}
-	if len(entries) == 0 {
+	dir, newest, known, pending := parts[0], parts[1], strings.Fields(parts[2]), strings.Fields(parts[3])
+	entries, whole := entriesSince(dir, newest)
+	if len(entries) == 0 && len(pending) == 0 {
 		return landed{}
 	}
-	l := landed{dir: dir, top: cmp.Or(git.Toplevel(dir), dir), newest: entries[0]}
-	for _, entry := range entries {
+	l := landed{dir: dir, top: cmp.Or(git.Toplevel(dir), dir), newest: newest}
+	if len(entries) > 0 {
+		l.newest = entries[0]
+	}
+	var heads, picked []string
+	made := map[string]bool{}
+	for i, entry := range entries {
 		sha, rest, _ := strings.Cut(entry, " ")
 		_, action, _ := strings.Cut(rest, " ")
-		if !isMove(action) && !slices.Contains(l.commits, sha) {
-			l.commits = append(l.commits, sha)
+		// Only a repo's very first entry can be its clone.
+		if whole && i == len(entries)-1 && strings.HasPrefix(action, "clone: from ") {
+			known = append(known, sha)
+		}
+		if strings.Contains(action, "(pick)") {
+			picked = append(picked, sha)
+		}
+		heads = append(heads, sha)
+		made[sha] = made[sha] || !isMove(action)
+	}
+	l.known = slices.Concat(known, heads)
+	brought, err := newCommits(l.top, heads, known)
+	if err != nil {
+		l.err = err
+		return l
+	}
+	old := replayed(l.top, picked, known)
+	brought = slices.DeleteFunc(brought, func(sha string) bool { return old[sha] })
+	// What the turn's own entries made goes first, then what an earlier
+	// budget left, so a scan whose budget runs out leaves commits a move
+	// brought in.
+	own := slices.DeleteFunc(slices.Clone(brought), func(sha string) bool { return !made[sha] })
+	brought = slices.DeleteFunc(brought, func(sha string) bool { return made[sha] })
+	l.commits = slices.Concat(own, pending, brought)
+	return l
+}
+
+// newCommits is the commits heads hold that none of known does.
+func newCommits(top string, heads, known []string) ([]string, error) {
+	if len(heads) == 0 {
+		return nil, nil
+	}
+	revs := slices.Clone(heads)
+	for _, k := range known {
+		revs = append(revs, "^"+k)
+	}
+	return revList(top, revs)
+}
+
+// replayed is which commits up to picked, the ones a rebase picked, make
+// the same change as one known holds: a rebase gives an old commit a new
+// SHA. When git can't say, none are, so the scan reads them all.
+func replayed(top string, picked, known []string) map[string]bool {
+	if len(picked) == 0 {
+		return nil
+	}
+	var ranges []string
+	for _, k := range known {
+		for _, p := range picked {
+			ranges = append(ranges, k+"..."+p)
 		}
 	}
-	return l
+	marked, _ := revList(top, ranges, "--cherry")
+	old := map[string]bool{}
+	for _, line := range marked {
+		if sha, same := strings.CutPrefix(line, "="); same {
+			old[sha] = true
+		}
+	}
+	return old
+}
+
+// revList is git rev-list with options, of revs, given on stdin since there
+// may be more than an argument list holds.
+func revList(top string, revs []string, options ...string) ([]string, error) {
+	list := git.Command(top, append([]string{"rev-list", "--ignore-missing", "--stdin"}, options...)...)
+	list.Stdin = strings.NewReader(strings.Join(revs, "\n") + "\n")
+	out, err := list.Output()
+	return strings.Fields(string(out)), err
 }
 
 // logOpts is the git log options that show gitleaks commits. git shows
@@ -208,6 +369,21 @@ func (l landed) logOpts(commits []string) string {
 		opts += "--remerge-diff "
 	}
 	return opts + strings.Join(commits, " ")
+}
+
+// entriesSince is each entry of dir's reflog newer than newest. With none
+// equal to newest it's all of them, and whole is true.
+func entriesSince(dir, newest string) (entries []string, whole bool) {
+	entries = reflog(dir, fewEntries)
+	at := slices.Index(entries, newest)
+	if at < 0 && len(entries) == fewEntries {
+		entries = reflog(dir, -1)
+		at = slices.Index(entries, newest)
+	}
+	if at >= 0 {
+		return entries[:at], false
+	}
+	return entries, true
 }
 
 // reflog is the newest n entries, all for -1, of HEAD's reflog in the repo

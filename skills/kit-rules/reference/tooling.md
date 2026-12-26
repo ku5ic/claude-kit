@@ -16,6 +16,8 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 | Complexity per file | `scc` | reading files to judge |
 | Secrets, quick | `gitleaks` | manual grep |
 | Secrets, deep history | `trufflehog git file://.` | gitleaks |
+| Security flaws in code, by rule | `semgrep` | reading every file for sinks |
+| Known CVEs in lockfiles | `osv-scanner` | the code host's alerts alone |
 | Timing a perf claim | `hyperfine` | opinion |
 | JSON | `jq`, or `gron` to grep flat paths | substring matching |
 | YAML/TOML | `yq` | manual parsing |

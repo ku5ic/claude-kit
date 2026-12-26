@@ -78,6 +78,8 @@ The reader skims and may stop after the TL;DR. This section holds for every repo
 
 An `audit-*` skill runs these after its report, in the main session, since an auditor can't ask. A report with nothing under "Needs a runtime check" skips them.
 
+An audit run at plan end, or as a part of another audit, skips them too and leaves each check listed, because the user didn't start that run and its report already names every check.
+
 1. Name the command that runs each item: the project's own first (a test task, its axe or Storybook a11y run, a benchmark script), then the one the audit's references or the stack's pattern skill name.
 2. Offer only a check that reads: `tofu plan`, axe on a page already running, `actionlint`, a benchmark on this machine. Never an `apply`, an install, a config change, a deploy, or load on a shared target.
 3. Ask once with AskUserQuestion (`skills/kit-rules/reference/workflow.md` section 4), one option per check, each with its command and what it touches: a server it starts, a file it writes such as `.terraform/`, the database a query runs against.

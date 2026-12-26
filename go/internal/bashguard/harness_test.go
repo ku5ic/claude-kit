@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -28,7 +29,49 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	os.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
-	os.Exit(m.Run())
+	for _, who := range []string{"AUTHOR", "COMMITTER"} {
+		os.Setenv("GIT_"+who+"_NAME", "t")
+		os.Setenv("GIT_"+who+"_EMAIL", "t@t")
+	}
+	bin, err := os.MkdirTemp("", "bashguard-bin")
+	if err != nil {
+		panic(err)
+	}
+	if err := os.WriteFile(filepath.Join(bin, "gitleaks"), []byte(gitleaksStub), 0o755); err != nil {
+		panic(err)
+	}
+	os.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	status := m.Run()
+	os.RemoveAll(bin)
+	os.Exit(status)
+}
+
+// leakToken is the secret gitleaksStub finds.
+const leakToken = "s3cret-token"
+
+// gitleaksStub is the gitleaks every case runs. It reads the diff gitleaks
+// 8.30 itself reads: what the index holds under the directory it's given,
+// or, whole, the commits --log-opts names. It exits 1 when a line that diff
+// adds has leakToken, and 126, as on an error of its own, when one says
+// unscannable. stubGitleaks replaces it for one directory, since PATH is the
+// process's and a case that set it couldn't run in parallel.
+const gitleaksStub = `#!/bin/sh
+read="diff -U0 --no-ext-diff --staged ."
+for repo; do case $repo in --log-opts=*) read="log -p -U0 ${repo#--log-opts=}" ;; esac; done
+[ -f "$repo.gitleaks" ] && . "$repo.gitleaks"
+git -C "$repo" $read | awk '/^\+.*unscannable/ { bad = 1 } /^\+.*` + leakToken + `/ { leak = 1 } END { exit bad ? 126 : leak }'
+`
+
+// stubGitleaks makes gitleaks run the shell in script on dir until the
+// returned function is called.
+func stubGitleaks(t *testing.T, dir, script string) (restore func()) {
+	t.Helper()
+	testutil.Write(t, dir+".gitleaks", script)
+	return func() {
+		if err := os.Remove(dir + ".gitleaks"); err != nil {
+			t.Error(err)
+		}
+	}
 }
 
 // sandbox is one case's fake $HOME, with Claude's config dir under it
@@ -48,7 +91,37 @@ func newSandbox(t *testing.T) *sandbox {
 	home := testutil.Physical(t, t.TempDir())
 	k := &sandbox{t: t, home: home, claude: filepath.Join(home, ".claude")}
 	testutil.Mkdir(t, filepath.Join(k.claude, "logs"))
+	testutil.Write(t, k.paths().ConfigCache(), parsedConfig())
 	return k
+}
+
+// parsedConfig is the config cache once kit.yml has been parsed, which costs
+// more than most cases' own check. A sandbox with an overlay parses anew.
+var parsedConfig = sync.OnceValue(func() string {
+	claude, err := os.MkdirTemp("", "bashguard-cache")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(claude)
+	paths := (&sandbox{claude: claude}).paths()
+	if _, _, err := config.Load(paths); err != nil {
+		panic(err)
+	}
+	data, err := os.ReadFile(paths.ConfigCache())
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+})
+
+// paths are the config paths of each run.
+func (k *sandbox) paths() config.Paths {
+	return config.Paths{
+		Root:      cmp.Or(k.root, filepath.Dir(kitYML)),
+		ClaudeDir: k.claude,
+		Base:      kitYML,
+		Overlay:   filepath.Join(k.claude, "claude-kit.local.yml"),
+	}
 }
 
 // result is one run: its exit status (0 allow, 2 block) and its stdout and
@@ -106,16 +179,11 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 	h := &hook.Hook{
 		Name:    check.Name,
 		Payload: hook.ParsePayload(raw),
-		Paths: config.Paths{
-			Root:      cmp.Or(k.root, filepath.Dir(kitYML)),
-			ClaudeDir: k.claude,
-			Base:      kitYML,
-			Overlay:   filepath.Join(k.claude, "claude-kit.local.yml"),
-		},
-		Stdout: &out,
-		Stderr: &out,
-		Home:   k.home,
-		Shell:  k.shell,
+		Paths:   k.paths(),
+		Stdout:  &out,
+		Stderr:  &out,
+		Home:    k.home,
+		Shell:   k.shell,
 	}
 	status := hook.Run(h, check)
 	return result{status, out.String()}
@@ -165,4 +233,15 @@ func gitRepo(t *testing.T, dir, branch string) string {
 	testutil.Mkdir(t, dir)
 	testutil.Git(t, dir, "init", "-q", "-b", branch)
 	return dir
+}
+
+// copyRepo is a fresh copy of the repo at dir. Starting git is most of a
+// case's time, so a table builds its repo once and copies it for each case.
+func copyRepo(t *testing.T, dir string) string {
+	t.Helper()
+	repo := testutil.Physical(t, t.TempDir())
+	if err := os.CopyFS(repo, os.DirFS(dir)); err != nil {
+		t.Fatal(err)
+	}
+	return repo
 }
