@@ -158,8 +158,9 @@ func (s snapshotter) take(from, kept string, drop []string) (string, error) {
 	copied, _ := os.Stat(index)
 	tree, err := s.stage(index, drop)
 	if err == nil && kept != "" {
-		// A copy git left as it was would save the next snapshot nothing.
-		if staged, err := os.Stat(index); err == nil && !os.SameFile(copied, staged) {
+		// A copy git left as it was would save the next snapshot nothing. The
+		// inode alone can't tell: Linux gives a deleted file's to the next one.
+		if staged, err := os.Stat(index); err == nil && (!os.SameFile(copied, staged) || !staged.ModTime().Equal(copied.ModTime())) {
 			keep(index, kept)
 		}
 	}
