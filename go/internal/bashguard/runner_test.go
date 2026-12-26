@@ -152,6 +152,8 @@ func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 			t.Parallel()
 			k := newSandbox(t)
 			dir := copyRepo(t, base)
+			// The developer's own ignore file may name node_modules.
+			testutil.Write(t, filepath.Join(dir, ".gitignore"), "!node_modules\n")
 			testutil.Write(t, filepath.Join(dir, "node_modules", "create-installed", "package.json"), `{"name":"create-installed"}`)
 			testutil.Write(t, filepath.Join(dir, "package.json"), `{"devDependencies":{"vite":"^7"}}`)
 			testutil.Write(t, filepath.Join(dir, "node_modules", "vite", "package.json"), `{"name":"vite"}`)

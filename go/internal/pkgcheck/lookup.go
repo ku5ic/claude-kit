@@ -113,13 +113,14 @@ func matchPrefix(glob, target string) bool {
 var jsManagers = []string{"npm", "pnpm", "yarn", "bun"}
 
 // workspace is true when a package.json in the repository is named name:
-// a workspace package, or a flag's value like --filter's.
+// a workspace package, or a flag's value like --filter's. An installed one's
+// isn't, even where git doesn't ignore node_modules.
 func (l *Lookups) workspace(name string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.local == nil {
 		l.local = map[string]bool{}
-		files, _ := git.Files(l.root, ":(glob)**/package.json")
+		files, _ := git.Files(l.root, ":(glob)**/package.json", ":(exclude,glob)**/node_modules/**")
 		for _, f := range files {
 			data, err := os.ReadFile(filepath.Join(l.root, f))
 			if err != nil {
