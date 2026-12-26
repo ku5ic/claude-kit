@@ -1,6 +1,6 @@
 // Package pkgcheck catches a package that may not exist: one an add verb
 // names that its registry doesn't know, and an import an edit adds that no
-// manifest declares.
+// manifest declares, or in Python and Ruby that nothing provides.
 package pkgcheck
 
 import (
@@ -137,6 +137,14 @@ func (l *Lookups) workspace(name string) bool {
 // FirstMissing is the first of operands, in their order, manager's
 // registry says doesn't exist, "" for none; it looks them up at once.
 func (l *Lookups) FirstMissing(manager string, operands []string) string {
+	if i := slices.Index(l.allMissing(manager, operands), true); i >= 0 {
+		return operands[i]
+	}
+	return ""
+}
+
+// allMissing is Missing of each of operands, looked up at once.
+func (l *Lookups) allMissing(manager string, operands []string) []bool {
 	missing := make([]bool, len(operands))
 	var wg sync.WaitGroup
 	for i, p := range operands {
@@ -146,10 +154,7 @@ func (l *Lookups) FirstMissing(manager string, operands []string) string {
 		})
 	}
 	wg.Wait()
-	if i := slices.Index(missing, true); i >= 0 {
-		return operands[i]
-	}
-	return ""
+	return missing
 }
 
 // workDir is the empty dir a lookup runs in: outside the project, so its
@@ -239,10 +244,13 @@ func (l *Lookups) Missing(manager, operand string) bool {
 // Parents set, a name the registry lacks is missing only when each parent
 // path down to its last two parts is missing too.
 func (l *Lookups) missingIn(e config.PackageLookup, manager, operand string) bool {
-	name, missing := bare(operand), compile(e.Missing)
+	name, missing := named(e.Name, Bare(operand)), compile(e.Missing)
+	if fsx.FindUp(filepath.Join(l.dir, operand), filepath.Join(l.dir, operand), "pyproject.toml", "setup.py") != "" {
+		return false // a Python project beside the command, which pip installs as a path
+	}
 	// A workspace package is named in a package.json, which only the
 	// JS package managers read, whatever key an overlay files them under.
-	if name == "" || missing == nil || len(e.Cmd) == 0 || !compileOK(e.Name, name) || slices.Contains(jsManagers, manager) && l.workspace(name) || l.private(e, name) || l.cached(manager, name) {
+	if name == "" || missing == nil || len(e.Cmd) == 0 || slices.Contains(jsManagers, manager) && l.workspace(name) || l.private(e, name) || l.cached(manager, name) {
 		return false
 	}
 	for p := name; ; p = parent(p) {
@@ -281,10 +289,10 @@ func (l *Lookups) lookup(argv []string, name string, missing *regexp.Regexp) (fo
 	return err == nil, err != nil && !cmd.TimedOut() && missing.Match(out)
 }
 
-// bare is operand without its version, or "" when it's a path, a URL, an
-// alias, or a protocol spec rather than a registry name.
-func bare(operand string) string {
-	if operand == "" || strings.ContainsAny(operand, ":\\") || strings.HasPrefix(operand, ".") || strings.HasPrefix(operand, "/") || strings.HasPrefix(operand, "~") {
+// Bare is operand without its version, or "" when it's a path, a URL, an
+// alias, a protocol spec, or an archive rather than a registry name.
+func Bare(operand string) string {
+	if operand == "" || strings.ContainsAny(operand, ":\\") || strings.HasPrefix(operand, ".") || strings.HasPrefix(operand, "/") || strings.HasPrefix(operand, "~") || strings.HasSuffix(operand, ".whl") || strings.HasSuffix(operand, ".tar.gz") {
 		return ""
 	}
 	if i := strings.LastIndex(operand, "@"); i > 0 {
@@ -306,7 +314,19 @@ func compile(re string) *regexp.Regexp {
 	return r
 }
 
-func compileOK(re, s string) bool {
+// named is the package operand names by re: re's pkg group, for a pattern
+// that takes a version too, else all of operand. "" when re doesn't match.
+func named(re, operand string) string {
 	r := compile(re)
-	return r != nil && r.MatchString(s)
+	if r == nil {
+		return ""
+	}
+	m := r.FindStringSubmatch(operand)
+	if i := r.SubexpIndex("pkg"); m != nil && i > 0 {
+		return m[i]
+	}
+	if m == nil {
+		return ""
+	}
+	return operand
 }

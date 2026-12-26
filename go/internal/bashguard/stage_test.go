@@ -61,6 +61,7 @@ func TestGitAddAsksBeforeStagingACredential(t *testing.T) {
 	for _, tc := range []struct{ cwd, cmd, names string }{
 		{loose, `git add -A`, ".env"},
 		{loose, `git add --all`, ".env"},
+		{loose, `git add --al`, ".env"},
 		{loose, `git add .`, ".env"},
 		{loose, `git add ./`, ".env"},
 		{loose, `git add -v .`, ".env"},

@@ -30,22 +30,36 @@ var (
 
 // Undeclared is each package an edit of path adds an import of that no
 // manifest declares: no package.json from path's directory up for JS and
-// TS, and neither the standard library nor go.mod (or a go.work module)
-// for Go. nil for any other file, under a skipDirs or testdata directory,
-// or with no manifest to check against.
+// TS, neither the standard library nor go.mod (or a go.work module) for Go,
+// the crate's Cargo.toml for Rust, and pubspec.yaml for Dart. nil for any
+// other file, under a skipDirs or testdata directory, in a template
+// ({{name}}/), or with no manifest to check against.
 func Undeclared(skipDirs []string, path, before, after string) []string {
-	for dir := range strings.SplitSeq(filepath.ToSlash(filepath.Dir(path)), "/") {
-		if dir == "testdata" || slices.Contains(skipDirs, dir) {
-			return nil
-		}
+	if skipped(skipDirs, path) {
+		return nil
 	}
 	switch codegraph.Ecosystem(path) {
 	case "go":
 		return goUndeclared(path, before, after)
 	case "npm":
 		return jsUndeclared(path, before, after)
+	case "rust":
+		return rustUndeclared(path, before, after)
+	case "dart":
+		return dartUndeclared(path, before, after)
 	}
 	return nil
+}
+
+// skipped is whether path is under a skipDirs or testdata directory, or in a
+// template ({{name}}/).
+func skipped(skipDirs []string, path string) bool {
+	for dir := range strings.SplitSeq(filepath.ToSlash(filepath.Dir(path)), "/") {
+		if dir == "testdata" || strings.Contains(dir, "{{") || slices.Contains(skipDirs, dir) {
+			return true
+		}
+	}
+	return false
 }
 
 func goUndeclared(path, before, after string) []string {

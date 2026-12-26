@@ -85,20 +85,14 @@ var (
 // in the transcript.
 var printsToken = "this prints a stored token or password into the transcript\n" + layout.KV("do", "ask the user to run it, and never to paste the result")
 
-// secretPrinters matches, per command, the arguments that make it print a
-// stored secret, joined by spaces with their quotes off.
-var secretPrinters = func() map[string]*regexp.Regexp {
-	host := regexp.MustCompile(`^auth (token( |$)|git-credential get|status (.* )?(-[a-z]*t[a-z]*|--show-token(=true)?)( |$))`)
-	return map[string]*regexp.Regexp{
-		"gh": host, "glab": host,
-		// -w prints the password alone, -g among the item's other fields.
-		"security": regexp.MustCompile(`(^| )find-(generic|internet)-password (.* )?-[a-zA-Z]*[wg]`),
-	}
-}()
-
-// printsSecret blocks a secretPrinters command.
+// printsSecret blocks a command that prints a stored secret, by the
+// printer for its name.
 func (c *command) printsSecret() error {
-	if re := secretPrinters[c.name]; re != nil && re.MatchString(strings.Join(c.values(), " ")) {
+	printer := secretPrinters[c.name]
+	if strings.HasPrefix(c.name, "git-credential-") {
+		printer = helperGets
+	}
+	if printer != nil && printer(c.values()) {
 		return c.block(printsToken, "sensitive-read")
 	}
 	return nil
@@ -131,7 +125,7 @@ var destructive = []struct {
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
+	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs, c.fetchesPackage} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -240,10 +234,13 @@ var commandChecks = map[string]func(*command) error{
 		}
 		return nil
 	},
-	"kit": (*command).kit,
-	"sed": (*command).inPlaceEdit,
-	"sd":  (*command).inPlaceEdit,
-	"tee": (*command).tee,
+	"kit":    (*command).kit,
+	"sed":    (*command).inPlaceEdit,
+	"sd":     (*command).inPlaceEdit,
+	"tee":    (*command).tee,
+	"gh":     (*command).hostIrreversible,
+	"glab":   (*command).hostIrreversible,
+	"claude": (*command).pluginOff,
 }
 
 func (c *command) diskTool() error { return c.block("low level disk or filesystem tool", "disk-tool") }

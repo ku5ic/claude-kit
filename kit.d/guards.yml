@@ -123,9 +123,49 @@ package_lookups:
       cmd: [gem, specification, --remote, "{pkg}", name]
       missing: '\bNo gem matching\b'
       private:
-        Gemfile: '^\s*source\s+\S+\s+do\b'
+        # RE2 has no lookahead, so any host but rubygems.org is spelled as a
+        # wrong character at some place in it. So is any but pypi.org below.
+        Gemfile: '^\s*source\s+\S+\s+do\b|^\s*source[\s(]+[^\s("'']|\bsource:\s|:source\s*=>|^\s*source[\s(]+["'']https?://([^r]|r[^u]|ru[^b]|rub[^y]|ruby[^g]|rubyg[^e]|rubyge[^m]|rubygem[^s]|rubygems[^.]|rubygems\.[^o]|rubygems\.o[^r]|rubygems\.or[^g]|rubygems\.org[^/:"''])'
       value_flags: [--group, -g, --version, -v, --source, --git, --branch]
       registry_flags: [--source, --git]
+    # PyPI's 404 is the one answer that means no such project: pip and uv
+    # also fail on one with no release for this Python.
+    pypi:
+      managers: [pip, pip3, uv, poetry, pdm]
+      name: '^(?P<pkg>[A-Za-z0-9]([\w.-]*[A-Za-z0-9])?)\s*(\[[^\]]*\])?\s*([<>=!~;].*)?$'
+      cmd: [curl, -sSfL, -o, /dev/null, 'https://pypi.org/simple/{pkg}/']
+      missing: '\berror: 404\b'
+      private:
+        pyproject.toml: '^\s*\[\[?tool\.(uv\.index|poetry\.source|pdm\.source)|^\s*((extra-)?index-url|find-links)\s*='
+        uv.toml: '^\s*\[\[index\]\]|^\s*((extra-)?index-url|find-links)\s*='
+        requirements.txt: '^\s*(-i|-f|--(extra-)?index-url|--find-links)\b'
+        Pipfile: '^\s*url\s*=\s*["'']https?://([^p]|p[^y]|py[^p]|pyp[^i]|pypi[^.]|pypi\.[^o]|pypi\.o[^r]|pypi\.or[^g]|pypi\.org[^/:"''])'
+      # Prints * when the user's own pip or uv settings name another index.
+      private_cmd:
+        - sh
+        - -c
+        - >-
+          { env | grep -Eq '^(PIP|UV)_[A-Z_]*(INDEX|FIND_LINKS)'
+          || grep -Eqs '(index-url|find-links)[[:space:]]*=|\[\[index\]\]'
+          "$HOME/.config/pip/pip.conf" "$HOME/.pip/pip.conf" "$HOME/Library/Application Support/pip/pip.conf" /etc/pip.conf
+          "$HOME/.config/uv/uv.toml" /etc/uv/uv.toml; } && echo '*'
+      # From pip install, uv add, uv pip install, pdm add, and poetry add --help,
+      # less -e, --editable, and --no-binary, which take no value in uv add. The
+      # word after them is looked up, and their values are paths, URLs, or real
+      # packages.
+      value_flags: [-r, --requirements, -c, --constraints, -m, --marker, --optional, --group, --bounds, --rev, --tag, --branch, --extra,
+        --package, --script, --no-install-package, --index-strategy, --keyring-provider, -P, --upgrade-package, --upgrade-group,
+        --resolution, --prerelease, --prerelease-package, --fork-strategy, --exclude-newer, --exclude-newer-package, --no-sources-package,
+        --reinstall-package, --link-mode, -C, --config-setting, --config-settings-package, --no-build-isolation-package,
+        --no-build-package, --no-binary-package, --cache-dir, --refresh-package, -p, --python, --color, --tls-ca-store,
+        --allow-insecure-host, --directory, --project, --config-file, --no-editable-package, --overrides, --excludes, -b,
+        --build-constraints, --cert, -t, --target, --prefix, --only-binary, --python-version, --python-platform,
+        --output-format, --torch-backend, --requirement, --constraint, --build-constraint, --requirements-from-script, --platform,
+        --implementation, --abi, --root, --src, --upgrade-strategy, --config-settings, --progress-bar, --root-user-action, --report,
+        --all-releases, --only-final, --uploaded-prior-to, --log, --proxy, --retries, --timeout, --exists-action, --trusted-host,
+        --client-cert, --use-feature, --use-deprecated, --resume-retries, -L, --lockfile, --override, -k, --skip, -G, -E, --extras,
+        --markers]
+      registry_flags: [-i, --index-url, --extra-index-url, --index, --default-index, -f, --find-links, --source, --git]
     packagist:
       managers: [composer]
       name: '^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$'

@@ -16,12 +16,11 @@ Each of these could be caught. It's open because catching it would add a prompt,
 - A flag held in a variable, as in `F=--no-verify; git commit $F`, except for `rm`, or a function that passes its arguments on, as in `f() { git "$@"; }; f push --force`.
 - A command another one runs: `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string that isn't literal. What `find -exec`, `xargs`, or `fd -x` runs is only ever blocked, so a command that would ask when typed alone, such as `xargs git push`, passes.
 - Credential reads: a loop over `~/.aws/*`, a wildcard before the last `/`, a variable set twice, `cd ~/.aws && rg x`, a search of `~` or `~/.config`, and moving a credential folder.
-- Printing a secret: `kubectl config view --raw`, `aws configure export-credentials`, `git credential fill`, and `security dump-keychain -d`.
-- Staging a credential file through a glob the shell expands (`git add *`), `--pathspec-from-file`, `--git-dir` or `--work-tree`, or a shortened option (`git add --al`).
+- Staging a credential file through a glob the shell expands (`git add *`), `--pathspec-from-file`, or `--git-dir` or `--work-tree`.
+- Committing a secret and pushing it in one command, when the scan before the command can't tell what gets committed (`git add *.js`, or a file the same command wrote). The scan after the command finds the commit once it's pushed. That second scan doesn't see a commit in a repo named only by an expansion or inside a script, or one a background command makes after the turn ends.
+- A package nobody declared: an import in a language other than JavaScript, TypeScript, Go, Rust, Dart, Python, or Ruby, or in a Rust proc-macro or 2015-edition crate, a Python or Ruby import when a declared package isn't installed or when the registry has any package by its name, and an add from a registry the kit doesn't look up, such as NuGet.
 - Running a download: a long option whose value comes before the script, as in `node --title x <(curl ...)`.
-- Deletes on a remote or of a ref: `git update-ref -d`, `gh api -X DELETE` on a branch, `gh pr merge --admin`, `gh repo delete`.
 - Moving the home directory by its full path. `mv ~` and `mv $HOME` block.
-- `claude plugin uninstall kit` and `claude plugin disable kit`.
 
 ### Gaps by design
 

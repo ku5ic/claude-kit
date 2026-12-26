@@ -153,6 +153,24 @@ func gitleaksStub(t *testing.T, code int) string {
 	return calls
 }
 
+// leakToken is the secret leakStub finds.
+const leakToken = "s3cret-token"
+
+// leakStub is gitleaksStub with the diff gitleaks 8.30 itself reads: what
+// the index holds under the directory it's given, or, whole, the commits
+// --log-opts names. It exits 1 when a line that diff adds has leakToken, and
+// 126, as on an error of its own, when one says unscannable.
+func leakStub(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	testutil.FakeTool(t, filepath.Join(dir, "gitleaks"), filepath.Join(dir, "gitleaks.calls"),
+		`read="diff -U0 --no-ext-diff --staged ."
+for repo; do case $repo in --log-opts=*) read="log -p -U0 ${repo#--log-opts=}" ;; esac; done
+git -C "$repo" $read | grep -q '^+.*unscannable' && exit 126
+git -C "$repo" $read | grep -q '^+.*`+leakToken+`' && exit 1; exit 0`)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+}
+
 // skills/kit-rules/reference/workflow.md section 1: a commit request is the
 // go, so a commit gets a prompt unless the current prompt asks for it or an
 // earlier turn showed its subject.
@@ -176,7 +194,7 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		"asked not to, plainly":        {testutil.UserPrompt("Do not commit this.")},
 		"not ready yet":                {testutil.UserPrompt("I'm not ready to commit.")},
 		"a contracted refusal":         {testutil.UserPrompt("We aren't going to commit this")},
-		"a curly-quoted refusal":       {testutil.UserPrompt("We aren’t going to commit this")},
+		"a curly-quoted refusal":       {testutil.UserPrompt("We aren't going to commit this")},
 		"asks whether to":              {testutil.UserPrompt("Is it ok to commit?")},
 		"asks what's left":             {testutil.UserPrompt("what's left to commit?")},
 		"the user's own plan":          {testutil.UserPrompt("let me review the diff first, then commit")},
@@ -430,6 +448,145 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 			}
 		}
 	})
+}
+
+// gitleaks reads only the directory it's given, so a commit from below the
+// repo's top is scanned from the top.
+func TestGuardCommitScansTheWholeRepoFromASubdirectory(t *testing.T) {
+	leakStub(t)
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Put(t, repo, "config.js", leakToken)
+	testutil.Mkdir(t, filepath.Join(repo, "sub"))
+	testutil.Git(t, repo, "add", "config.js")
+	for _, cmd := range []string{`cd sub && git commit -m "feat: add foo"`, `git -C sub commit -m "feat: add foo"`} {
+		r := newSandbox(t).commit(repo, cmd)
+		r.Want(t, 2)
+		r.Has(t, "gitleaks flagged a secret")
+	}
+}
+
+// What the command itself stages is in no index yet when the scan runs, so
+// the scan reads a copy of the index with it staged. A file the command
+// writes, removes, or unstages first is left as the index has it: its
+// content on disk isn't what gets committed.
+func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
+	leakStub(t)
+	const msg = ` && git commit -m "feat: add foo"`
+	for _, c := range []struct {
+		name, cmd string
+		leak      string // the file holding leakToken, untracked unless it's tracked.js
+		block     bool
+	}{
+		{"a named file", `git add config.js` + msg, "config.js", true},
+		{"git stage", `git stage config.js` + msg, "config.js", true},
+		{"-A", `git add -A` + msg, "config.js", true},
+		{"-A from a subdirectory", `cd sub && git add -A` + msg, "config.js", true},
+		{"a dot", `git add .` + msg, "config.js", true},
+		{"a dot in a subdirectory", `cd sub && git add .` + msg, "sub/config.js", true},
+		{"a path out of a subdirectory", `cd sub && git add ../config.js` + msg, "config.js", true},
+		{"-u", `git add -u` + msg, "tracked.js", true},
+		{"-f on an ignored file", `git add -f ignored.js` + msg, "ignored.js", true},
+		{"-C on both calls", `git -C . add config.js && git -C . commit -m "feat: add foo"`, "config.js", true},
+		{"-c beside commit -am", `git -c user.name=t commit -am "feat: add foo"`, "tracked.js", true},
+		{"commit -am", `git commit -am "feat: add foo"`, "tracked.js", true},
+		{"commit --all", `git commit --all -m "feat: add foo"`, "tracked.js", true},
+		{"a path before the message", `git commit tracked.js -m "feat: add foo"`, "tracked.js", true},
+		{"a path after --", `git commit -m "feat: add foo" -- tracked.js`, "tracked.js", true},
+		{"the second of two commits", `git add clean.js && git commit -m "feat: add foo" && git add config.js && git commit -m "feat: add bar"`, "config.js", true},
+		{"a heredoc message", "git add config.js && git commit -m \"$(cat <<'EOF'\nfeat: add foo\nEOF\n)\"", "config.js", true},
+		{"a new branch first", `git checkout -b feat && git add config.js` + msg, "config.js", true},
+		{"another file written first", `echo hi > notes.md && git add -A` + msg, "config.js", true},
+		{"output thrown away", `git add config.js > /dev/null 2>&1` + msg, "config.js", true},
+		{"a path quoted in a variable", `F=config.js; git add "$F"` + msg, "config.js", true},
+
+		{"the file changed only after the commit", `git add config.js` + msg + ` && echo done > config.js`, "config.js", true},
+		{"a change the guard can't name after the commit", `git add config.js` + msg + ` && rm "$TMPFILE"`, "config.js", true},
+		{".gitignore changed only after the add", `git add config.js && echo x >> .gitignore` + msg, "config.js", true},
+		{"a git variable only named in the message", `git add config.js && git commit -m "docs: explain GIT_DIR"`, "config.js", true},
+		{"unstaged before the add", `git reset -q && git add config.js` + msg, "config.js", true},
+		{"unstaged by restore before the add", `git restore --staged . && git add config.js` + msg, "config.js", true},
+		{"the stash only listed", `git stash list && git add config.js` + msg, "config.js", true},
+		{"--all cut short", `git add --al` + msg, "config.js", true},
+		{"--update cut short", `git add --upd` + msg, "tracked.js", true},
+		{"commit --all cut short", `git commit --al -m "feat: add foo"`, "tracked.js", true},
+		{"a first commit before the files change", `git add config.js && git commit -m "feat: add foo" && git stash && git commit --allow-empty -m "feat: add bar"`, "config.js", true},
+
+		{"the leak in a file it doesn't stage", `git add clean.js` + msg, "config.js", false},
+		{"commit -am with the leak untracked", `git commit -am "feat: add foo"`, "config.js", false},
+		{"a dry run", `git add -n config.js` + msg, "config.js", false},
+		{"an interactive add", `git add -p config.js` + msg, "config.js", false},
+		{"an add in the editor", `git add -e tracked.js` + msg, "tracked.js", false},
+		{"an interactive commit", `git commit -p -m "feat: add foo" tracked.js`, "tracked.js", false},
+		{"a path the guard can't expand", `git add -A "$DIR"` + msg, "config.js", false},
+		{"a glob git would match more widely than the shell", `git add *.js` + msg, "sub/config.js", false},
+		{"unstaged again", `git add . && git reset config.js` + msg, "config.js", false},
+		{"the tree reset first", `git reset --hard && git add -A` + msg, "tracked.js", false},
+		{"restored first", `git restore tracked.js && git add -A` + msg, "tracked.js", false},
+		{"edited in the loop that stages it", `for i in 1 2; do git add config.js; echo clean > config.js; done` + msg, "config.js", false},
+		{"GIT_DIR set", `GIT_DIR=/x/.git git add config.js` + msg, "config.js", false},
+		{"GIT_WORK_TREE exported", `export GIT_WORK_TREE=/x; git add config.js` + msg, "config.js", false},
+		{"edited first", `sed -i '' 's/s3cret/x/' config.js && git add config.js` + msg, "config.js", false},
+		{"edited by perl first", `perl -i -pe 's/s3cret/x/' config.js && git add config.js` + msg, "config.js", false},
+		{"rewritten first", `echo clean > config.js && git add config.js` + msg, "config.js", false},
+		{"edited first by a name the guard can't expand", `for f in *.js; do sed -i '' 's/s3cret/x/' "$f"; done; git add -A` + msg, "config.js", false},
+		{"removed first", `rm config.js && git add -A` + msg, "config.js", false},
+		{"removed first by a glob", `rm *.js && git add -A` + msg, "config.js", false},
+		{"its directory removed first", `rm -r sub && git add -A` + msg, "sub/config.js", false},
+		{"moved out first", `mv config.js /tmp/ && git add -A` + msg, "config.js", false},
+		{"ignored first", `echo config.js >> .gitignore && git add .` + msg, "config.js", false},
+		{"staged after the commit", `git commit -m "feat: add foo"; git add config.js`, "config.js", false},
+		{"staged in another repo", `git -C "` + gitRepo(t, testutil.Physical(t, t.TempDir()), "main") + `" add . && git commit -m "feat: add foo"`, "config.js", false},
+		{"--git-dir on the add", `git --git-dir=/x/.git add config.js` + msg, "config.js", false},
+		{"a missing file", `git add missing.js` + msg, "config.js", false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+			testutil.Put(t, repo, "tracked.js", "clean")
+			testutil.Put(t, repo, "sub/tracked.js", "clean")
+			testutil.Put(t, repo, ".gitignore", "ignored.js\n")
+			testutil.Git(t, repo, "add", "-A")
+			testutil.GitID(t, repo, "commit", "-qm", "base")
+			testutil.Put(t, repo, "clean.js", "clean")
+			testutil.Put(t, repo, c.leak, leakToken)
+			index := testutil.Read(t, filepath.Join(repo, ".git", "index"))
+			r := newSandbox(t).commit(repo, c.cmd)
+			if got := strings.Contains(r.Output, "gitleaks flagged a secret"); got != c.block {
+				t.Errorf("blocked = %v, want %v:\n%s", got, c.block, r.Output)
+			}
+			if testutil.Read(t, filepath.Join(repo, ".git", "index")) != index {
+				t.Error("the scan touched the real index")
+			}
+		})
+	}
+}
+
+// A secret staged and then cleaned on disk is still in the index, so it's
+// carried by any commit that may run before an add replaces it.
+func TestGuardCommitScansTheIndexEachCommitSees(t *testing.T) {
+	leakStub(t)
+	for _, c := range []struct {
+		name, cmd string
+		block     bool
+	}{
+		{"a commit, then the add", `git commit -m "feat: add foo" && git add config.js && git commit -m "feat: add bar"`, true},
+		{"an add of another file", `git add clean.js && git commit -m "feat: add foo"`, true},
+		{"an add that may not run", `test -f missing && git add config.js; git commit -m "feat: add foo"`, true},
+		{"an add in one branch of an if", `if test -f missing; then git add config.js; fi; git commit -m "feat: add foo"`, true},
+		{"the clean file staged first", `git add config.js && git commit -m "feat: add foo"`, false},
+		{"the clean file staged after a test that must pass", `test -f clean.js && git add config.js && git commit -m "feat: add foo"`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+			testutil.Put(t, repo, "clean.js", "clean")
+			testutil.Put(t, repo, "config.js", leakToken)
+			testutil.Git(t, repo, "add", "config.js")
+			testutil.Put(t, repo, "config.js", "clean")
+			r := newSandbox(t).commit(repo, c.cmd)
+			if got := strings.Contains(r.Output, "gitleaks flagged a secret"); got != c.block {
+				t.Errorf("blocked = %v, want %v:\n%s", got, c.block, r.Output)
+			}
+		})
+	}
 }
 
 func TestShown(t *testing.T) {

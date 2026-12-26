@@ -578,7 +578,7 @@ func TestGuardBash(t *testing.T) {
 			}
 		})
 	}
-	// Bundler, Cargo, and Composer, each with its shipped lookup's command
+	// Bundler, uv, Cargo, and Composer, each with its shipped lookup's command
 	// swapped for a stub that knows one package.
 	type lookupCase struct {
 		name, cmd string
@@ -602,6 +602,23 @@ func TestGuardBash(t *testing.T) {
 				{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
 				{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
 				{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"py", "pyproject.toml", "[project]\nname = \"app\"\n", "uv.lock",
+			"curl", `case "$*" in *"/requests/"*) exit 0;; esac; echo "curl: (22) The requested URL returned error: 404"; exit 22`,
+			"pypi", `"https://pypi.org/simple/{pkg}/"]
+      private_cmd: ["true"`,
+			"uv", "uv add",
+			[]lookupCase{
+				{"pm: uv add of a known package asks", `uv add 'requests>=2'`, 0, "adds a dependency"},
+				{"pm: uv add of a package PyPI doesn't know blocks", `uv add 'made-up-pkg[extra]==1.0'`, 2, "made-up-pkg[extra]==1.0 isn't on its registry"},
+				{"pm: uv add from another index isn't looked up", `uv add made-up-pkg --index https://pypi.acme.dev/simple`, 0, "adds a dependency"},
+				{"pm: uv add's group value isn't a package", `uv add --group lint requests`, 0, "adds a dependency"},
+				{"pm: uv add's fork strategy value isn't a package", `uv add --fork-strategy fewest requests`, 0, "adds a dependency"},
+				{"pm: uv add's color value isn't a package", `uv add --color never requests`, 0, "adds a dependency"},
+				{"pm: a flag that takes no value in uv add doesn't hide the package after it", `uv add --no-binary made-up-pkg`, 2, "made-up-pkg isn't on its registry"},
+				{"pm: uv add --editable doesn't hide the package after it", `uv add -e made-up-pkg`, 2, "made-up-pkg isn't on its registry"},
 			},
 		},
 		{
@@ -1222,25 +1239,5 @@ func wantRm(t *testing.T, cwd, cmd, want string) {
 	r := newSandbox(t).hook("", cwd, strings.ReplaceAll(cmd, "ROOT", filepath.Dir(kitYML)))
 	if got := r.verdict(); got != want {
 		t.Errorf("got %s want %s: %s\n%s", got, want, cmd, r.Output)
-	}
-}
-
-// A package command's repo is the one git finds: the walk up for .git
-// follows the physical path, as git does, not the link's parents.
-func TestRepoRootWalksThePhysicalPath(t *testing.T) {
-	t.Parallel()
-	dir := testutil.Physical(t, t.TempDir())
-	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	testutil.Mkdir(t, filepath.Join(a, ".git"))
-	testutil.Mkdir(t, filepath.Join(b, ".git"))
-	testutil.Mkdir(t, filepath.Join(b, "sub"))
-	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
-		t.Fatal(err)
-	}
-	if got := repoRoot(filepath.Join(a, "link")); got != b {
-		t.Errorf("repoRoot through the link = %q, want %q", got, b)
-	}
-	if got := repoRoot(dir); got != "" {
-		t.Errorf("repoRoot outside a repo = %q, want none", got)
 	}
 }

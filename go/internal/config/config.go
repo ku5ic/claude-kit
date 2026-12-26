@@ -130,9 +130,9 @@ var Rules = []string{
 // holds it to the code's asks.
 var AskRules = []string{
 	"ci-workflow", "commit-approval", "computed-command", "download-target", "gate-config",
-	"git-add-credential", "git-clean", "git-history-loss", "git-push", "git-ref-delete",
+	"git-add-credential", "git-clean", "git-history-loss", "git-push", "git-ref-delete", "host-irreversible",
 	"kit-git-base", "kit-switch", "loose-write", "lost-assertions", "network-sink", "package-add",
-	"root-artifact", "rsync-delete", "snapshot-rewrite", "trap-unplaced", "unparsed", "zsh-expansion",
+	"root-artifact", "rsync-delete", "runner-fetch", "snapshot-rewrite", "trap-unplaced", "unparsed", "zsh-expansion",
 }
 
 // unknownDisables names the disabled_checks, disabled_rules, and shadow_rules

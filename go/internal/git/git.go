@@ -230,52 +230,72 @@ func GitDir(dir string) (string, error) {
 	return Line(dir, "rev-parse", "--absolute-git-dir")
 }
 
-// Snapshot is a tree object holding dir's working tree as it is now,
-// tracked and untracked files alike, ignored ones left out: two snapshots
-// are equal only when no such file's content changed. It stages into a temp
-// index seeded from the real one, so only changed files are rehashed, and
-// the real index is never touched.
-func Snapshot(dir string) (string, error) {
+// TempIndex is a copy of the index of the repo holding dir, to stage into
+// without touching the real one; remove deletes it. With no index yet (a
+// repo with nothing staged) no file is at path: git reads a missing index
+// as empty, and an empty file as corrupt.
+func TempIndex(dir string) (path string, remove func(), err error) {
 	gitDir, err := GitDir(dir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	tmpDir, err := os.MkdirTemp("", "kit-index-*")
 	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { _ = os.RemoveAll(tmpDir) }
+	path = filepath.Join(tmpDir, "index")
+	if err := copyIndex(filepath.Join(gitDir, "index"), path); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return path, remove, nil
+}
+
+// copyIndex copies the index at from to a new file at to, modification time
+// included: git rehashes an entry no older than the index file (a racy one),
+// and a copy dated now would make it trust a same-size rewrite's stat. A
+// missing from copies nothing.
+func copyIndex(from, to string) error {
+	index, err := os.ReadFile(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, index, 0o600); err != nil {
+		return err
+	}
+	info, err := os.Stat(from)
+	if err != nil {
+		return err
+	}
+	return os.Chtimes(to, info.ModTime(), info.ModTime())
+}
+
+// Snapshot is a tree object holding dir's working tree as it is now,
+// tracked and untracked files alike, ignored ones left out: two snapshots
+// are equal only when no such file's content changed. It stages into a
+// TempIndex, so only changed files are rehashed.
+func Snapshot(dir string) (string, error) {
+	index, remove, err := TempIndex(dir)
+	if err != nil {
 		return "", err
 	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-	// No index yet (a repo with nothing staged) leaves none to seed: git
-	// reads a missing index as empty, and an empty file as corrupt.
-	tmp := filepath.Join(tmpDir, "index")
-	resolved := filepath.Join(gitDir, "index")
-	switch index, err := os.ReadFile(resolved); {
-	case err == nil:
-		if err := os.WriteFile(tmp, index, 0o600); err != nil {
-			return "", err
-		}
-		// Git rehashes an entry no older than the index file (a racy one);
-		// a copy dated now would make it trust a same-size rewrite's stat.
-		info, err := os.Stat(resolved)
-		if err == nil {
-			err = os.Chtimes(tmp, info.ModTime(), info.ModTime())
-		}
-		if err != nil {
-			return "", err
-		}
-	case !errors.Is(err, os.ErrNotExist):
+	defer remove()
+	if err := OnIndex(Command(dir, "add", "-A", "--", ":/"), index).Run(); err != nil {
 		return "", err
 	}
-	withIndex := func(args ...string) (string, error) {
-		cmd := Command(dir, args...)
-		cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+tmp)
-		out, err := cmd.Output()
-		return strings.TrimSpace(string(out)), err
-	}
-	if _, err := withIndex("add", "-A", "--", ":/"); err != nil {
-		return "", err
-	}
-	return withIndex("write-tree")
+	tree, err := OnIndex(Command(dir, "write-tree"), index).Output()
+	return strings.TrimSpace(string(tree)), err
+}
+
+// OnIndex is cmd, git or a program that runs it, reading and writing the
+// index at path instead of the repo's own.
+func OnIndex(cmd *proc.Cmd, path string) *proc.Cmd {
+	cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+path)
+	return cmd
 }
 
 // TreeDiff is the paths, from the repo root, whose content differs between

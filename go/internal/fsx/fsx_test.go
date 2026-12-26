@@ -105,3 +105,26 @@ func TestWithin(t *testing.T) {
 		}
 	}
 }
+
+// The repo of a path is the one git finds: the walk up for .git
+// follows the physical path, as git does, not the link's parents.
+func TestRepoRootWalksThePhysicalPath(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	put(t, filepath.Join(a, ".git", "HEAD"))
+	put(t, filepath.Join(b, ".git", "HEAD"))
+	put(t, filepath.Join(b, "sub", "x"))
+	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if got := RepoRoot(filepath.Join(a, "link")); got != b {
+		t.Errorf("RepoRoot through the link = %q, want %q", got, b)
+	}
+	if got := RepoRoot(dir); got != "" {
+		t.Errorf("RepoRoot outside a repo = %q, want none", got)
+	}
+}

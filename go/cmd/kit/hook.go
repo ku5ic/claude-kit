@@ -67,6 +67,8 @@ var hookChecks = map[string]hook.Check{
 	"plan-changes":            hooks.PlanChanges,
 	"stop-checks":             hooks.StopChecks,
 	"turn-tree":               hooks.TurnTree,
+	"mark-commits":            bashguard.MarkCommits,
+	"scan-commits":            bashguard.ScanCommits,
 	"bash-edits":              onBashWrites(hooks.BashEdits),
 	"edit-seen":               hooks.MarkEditSeen,
 	"review-checks":           hooks.ReviewChecks,
@@ -85,14 +87,19 @@ var registry = map[string]hookDef{
 	"rules-gate":         {},
 	"post-edit-dispatch": {events: []string{"PostToolUse"}, steps: []string{"sanitize-output", "format-dispatch", "edit-seen", "plan-tick"}},
 	"edit-seen":          {},
-	"bash-edits":         {events: []string{"PostToolUse"}, steps: []string{"bash-edits", "bash-reports"}},
-	"log-skills":         {events: []string{"PostToolUse", "UserPromptExpansion"}},
-	"log-denied":         {events: []string{"PermissionDenied"}},
-	"plan-mode-context":  {events: []string{"PostToolUse"}},
-	"prompt-dispatch":    {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-claims"}},
-	// stop-checks runs before review-report: the first block ends a run, and
-	// stop-checks skips a retried Stop, which review-report still gates.
-	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report"}},
+	// After a command, every step reports: a secret in its commit and a
+	// problem in a file it changed go back together.
+	"bash-edits": {events: []string{"PostToolUse"}, run: func(h *hook.Hook) int {
+		return hook.RunAll(h, namedChecks("bash-edits", []string{"scan-commits", "bash-edits", "bash-reports"})...)
+	}},
+	"log-skills":        {events: []string{"PostToolUse", "UserPromptExpansion"}},
+	"log-denied":        {events: []string{"PermissionDenied"}},
+	"plan-mode-context": {events: []string{"PostToolUse"}},
+	"prompt-dispatch":   {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-claims"}},
+	// stop-checks runs before review-report and scan-commits: the first block
+	// ends a run, and stop-checks skips a retried Stop, which the other two
+	// still gate.
+	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report", "scan-commits"}},
 	"inject-context":          {events: []string{"SessionStart"}},
 	"compact-note":            {events: []string{"PreCompact"}},
 	"inject-subagent-context": {events: []string{"SubagentStart"}},
@@ -105,6 +112,8 @@ var registry = map[string]hookDef{
 	"chat-claims":             {},
 	"stop-checks":             {},
 	"turn-tree":               {},
+	"mark-commits":            {},
+	"scan-commits":            {},
 	"guard-plan":              {},
 	// verify-claims runs last, so a cheap guard's block saves its model run.
 	"handback-dispatch":  {events: []string{"PreToolUse"}, steps: []string{"guard-handback", "check-size", "check-citations", "verify-claims"}},
@@ -207,14 +216,15 @@ func init() {
 }
 
 // bashSteps are bash-dispatch's steps: bashguard.Steps, the write paths,
-// the baseline bash-edits diffs from, the nudge, then the post checks,
+// the baseline bash-edits diffs from, the commit marks, the nudge, then the
+// post checks,
 // last so a cheap guard's block saves their model run.
 func bashSteps() []string {
-	names := make([]string, 0, len(bashguard.Steps)+4)
+	names := make([]string, 0, len(bashguard.Steps)+5)
 	for _, s := range bashguard.Steps {
 		names = append(names, s.Name)
 	}
-	return append(names, "guard-bash-writes", "bash-baseline", "skills-nudge", "bash-post")
+	return append(names, "guard-bash-writes", "bash-baseline", "mark-commits", "skills-nudge", "bash-post")
 }
 
 // bashPost is check-size and verify-claims on what a Bash command posts

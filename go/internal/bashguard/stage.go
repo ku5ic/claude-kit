@@ -79,14 +79,16 @@ func (c *command) looseCredential(args []Word, dir string) string {
 }
 
 // optionTest reports whether args, up to a "--", hold one of the long
-// options or a short cluster with one of the letters.
+// options, cut short or not, or a short cluster with one of the letters.
 func optionTest(args []Word) func(letters string, long ...string) bool {
 	options := values(args)
 	if i := slices.Index(options, "--"); i >= 0 {
 		options = options[:i]
 	}
 	return func(letters string, long ...string) bool {
-		return slices.ContainsFunc(options, func(a string) bool { return slices.Contains(long, a) || shortCluster(a, letters) })
+		return slices.ContainsFunc(options, func(a string) bool {
+			return shortCluster(a, letters) || slices.ContainsFunc(long, func(l string) bool { return abbrevOf(a, l) })
+		})
 	}
 }
 
@@ -115,7 +117,7 @@ func (st *state) ignoredFirst(top string) []string {
 	ignore := fsx.PhysicalPath(filepath.Join(top, ".gitignore"))
 	var patterns []string
 	for i, seg := range st.segs[:st.at] {
-		if !st.surelyRan(i) {
+		if !surelyRan(st.segs, i, st.at) {
 			continue
 		}
 		for _, call := range seg.Calls {
@@ -137,16 +139,16 @@ func (st *state) ignoredFirst(top string) []string {
 	return patterns
 }
 
-// surelyRan is whether segment i has run by the time the current one runs:
-// it always runs, or every joint from the head of its list through the
-// current segment is &&. a || b && c runs c without b.
-func (st *state) surelyRan(i int) bool {
-	if seg := st.segs[i]; !seg.conditional && seg.loop == 0 {
+// surelyRan is whether segment i of segs has run by the time segment at
+// runs: it's at itself, it always runs, or every joint from the head of its
+// list through at is &&. a || b && c runs c without b.
+func surelyRan(segs []Segment, i, at int) bool {
+	if seg := segs[i]; i == at || !seg.conditional && seg.loop == 0 {
 		return true
 	}
 	for head := i - 1; head >= 0; head-- {
-		if seg := st.segs[head]; !seg.subshell && !seg.conditional {
-			return andChain(st.segs, head, st.at)
+		if seg := segs[head]; !seg.subshell && !seg.conditional {
+			return andChain(segs, head, at)
 		}
 	}
 	return false
@@ -273,9 +275,15 @@ func (c *command) pathspecs(args []Word) []string {
 	var out []string
 	for _, w := range nonOptionsOf(c.st.pinWords(args), func(w Word) string { return w.Value }) {
 		spec := c.st.expand(c.st.expandPwd(w.Value))
-		if !strings.Contains(spec, "$") && (w.literal || !strings.ContainsAny(spec, "*?[{`")) {
+		if passed(w, spec) {
 			out = append(out, spec)
 		}
 	}
 	return out
+}
+
+// passed is whether git gets w, expanded as spec, as it's written, with
+// nothing left for the shell to expand.
+func passed(w Word, spec string) bool {
+	return !strings.Contains(spec, "$") && (w.literal || !strings.ContainsAny(spec, "*?[{`"))
 }

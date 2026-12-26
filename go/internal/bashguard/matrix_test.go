@@ -443,13 +443,50 @@ func TestGuardBashParsing(t *testing.T) {
 		// A command that prints a stored token reads it as well.
 		for _, cmd := range []string{`gh auth token`, `gh auth token -h github.com`, `T=$(gh auth token)`, `gh auth token | pbcopy`,
 			`gh auth status --show-token`, `gh auth status -h github.com -t`, `gh auth status -at`, `gh auth status -ta`, `gh auth status "-t"`, `gh auth git-credential get`, `security find-generic-password "-w" -s x`, `gh auth status --show-token=true`, `glab auth status -t`,
+			`gh auth status --show-token=1`, `gh auth status --show-token=TRUE`, `gh auth status -t=true`, `gh auth status -at=T`,
+			`gh -h github.com auth status -t`, `gh --hostname github.com auth token`, `gh auth status -ta=true`, `gh auth status -thgithub.com`, `gh auth status -th=github.com`,
 			`security find-generic-password -s x -w`, `security find-generic-password -gs x`, `security find-internet-password -w -s x`,
 			`ls | xargs -n1 security find-generic-password -w -s`} {
 			probe("block", cmd)
 		}
-		for _, cmd := range []string{`gh auth status`, `gh auth status -h github.com`, `gh auth login`, `gh auth status --show-token=false`,
+		for _, cmd := range []string{`gh auth status`, `gh auth status -h github.com`, `gh auth login`, `gh auth status --show-token=false`, `gh auth status --show-token=0`, `gh auth status -t=false`, `gh auth status -ht`, `gh -h github.com auth status`,
 			`security find-generic-password -s x`, `security find-certificate -a`, `rg "gh auth token" docs`, `git commit -m "block gh auth token"`,
 			`gh pr list --search "auth token"`, `gh issue create --title "auth status -t"`} {
+			probe("pass", cmd)
+		}
+		// Cluster, cloud, git, and keychain secrets printed by their own tools.
+		for _, cmd := range []string{`kubectl config view --raw`, `kubectl config view --minify --raw`, `kubectl --context x config view --raw`, `kubectl config view --raw=true`,
+			`aws configure export-credentials`, `aws configure export-credentials --format env`, `aws configure get aws_secret_access_key`, `aws --profile x configure get aws_session_token`,
+			`git credential fill`, `git -C x credential fill`, `printf 'host=x\n' | git credential fill`, `security dump-keychain -d login.keychain`,
+			`kubectl config view --raw=1`, `kubectl config view --raw=TRUE`, `kubectl config --kubeconfig x view --raw`, `aws configure --profile x export-credentials`,
+			`git credential-osxkeychain get`, `git credential-store get`, `printf 'host=x\n' | git credential-cache get`, `git-credential-osxkeychain get`,
+			`git credential-store --file x get`, `git-credential-cache --socket x get`, `git-credential fill`, `/usr/libexec/git-core/git-credential fill`} {
+			probe("block", cmd)
+		}
+		for _, cmd := range []string{`kubectl config view`, `kubectl config view --minify`, `kubectl config view --raw=false`, `aws configure list`, `aws configure get region`,
+			`git credential reject`, `security dump-keychain`, `git commit -m "git credential fill"`,
+			`kubectl config view --raw=0`, `git credential-store store`, `git-credential-osxkeychain erase`, `git-credential reject`} {
+			probe("pass", cmd)
+		}
+		// Deletes git and the code host keep nothing to bring back, and the
+		// kit switched off.
+		for _, cmd := range []string{`git update-ref -d refs/heads/x`, `git update-ref --delete refs/heads/x`, `gh repo delete o/r --yes`, `glab repo delete o/r`,
+			`gh api -X DELETE repos/o/r/git/refs/heads/x`, `gh api --method DELETE repos/o/r`, `gh api -XDELETE repos/o/r`, `gh api --method=DELETE repos/o/r`, `gh pr merge 1 --admin`,
+			`claude plugin uninstall kit`, `claude plugin uninstall kit@ku5ic`, `claude plugin disable kit`, `claude plugin marketplace remove ku5ic`,
+			`claude plugin disable kit --scope user`, `claude plugin uninstall kit -s project`, `claude plugin remove --keep-data kit`, `claude plugin disable --all`, `claude plugin disable -a`,
+			`claude plugin marketplace rm ku5ic --scope user`,
+			`gh api -X=DELETE repos/o/r`, `gh api -iXDELETE repos/o/r`, `gh api -iX DELETE repos/o/r`, `gh pr merge 1 --admin=true`, `gh pr merge -R o/r 1 --admin`,
+			`claude plugins uninstall kit`, `claude --debug plugin uninstall kit`, `claude plugins disable kit -s user`, `git update-ref --stdin`, `git update-ref --std -z`,
+			`gh api -H -XGET -X DELETE repos/o/r`, `gh api -X DELETE --method GET repos/o/r`, `gh api --header -XGET -X DELETE repos/o/r`, `git update-ref --s`, `git update-ref -dm msg refs/heads/x`,
+			`gh api -i=t -XDELETE repos/o/r`, `claude --model plugin plugin uninstall kit`, `gh pr -R o/r merge 1 --admin`,
+			`gh -R o/r pr merge 1 --admin`, `gh --yes repo delete o/r`, `gh -X DELETE api repos/o/r`,
+			`git update-ref refs/heads/x 0000000000000000000000000000000000000000`, `git update-ref -m d refs/heads/x 0000000000000000000000000000000000000000`} {
+			probe("ask", cmd)
+		}
+		for _, cmd := range []string{`git update-ref refs/heads/x HEAD`, `gh api repos/o/r`, `gh api -X GET repos/o/r`, `gh pr merge 1 --squash`,
+			`claude plugin list`, `claude plugin uninstall other`, `claude plugin marketplace remove other`,
+			`gh api -iX GET repos/o/r`, `gh pr merge 1 --admin=false`, `claude plugins list`, `gh api -H X-Method:DELETE repos/o/r`, `git update-ref -m d refs/heads/x HEAD`,
+			`git update-ref refs/heads/x HEAD 0000000000000000000000000000000000000000`, `gh api -i -XGET repos/o/r`, `claude --model plugin plugin list`} {
 			probe("pass", cmd)
 		}
 		// curl sends a file named after @, and a glob reads what it names.

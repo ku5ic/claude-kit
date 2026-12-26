@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -76,18 +77,38 @@ func (h *Hook) failedOpen(name string, cause any) {
 // notice meant for the user.
 func Run(h *Hook, checks ...NamedCheck) int {
 	for _, c := range checks {
-		b := RunCheck(h, c.Name, c.Check)
-		if b == nil {
-			continue
+		if b := RunCheck(h, c.Name, c.Check); b != nil {
+			return h.blocked(b.Reason)
 		}
-		if h.notices == nil {
-			fmt.Fprintln(h.Stderr, b.Reason)
-			return 2
-		}
-		h.flush(b.Reason)
-		return 0
 	}
 	h.flush("")
+	return 0
+}
+
+// RunAll is Run for a hook whose call already happened, such as a
+// PostToolUse: each check runs, and every block's reason goes back in one.
+func RunAll(h *Hook, checks ...NamedCheck) int {
+	var reasons []string
+	for _, c := range checks {
+		if b := RunCheck(h, c.Name, c.Check); b != nil {
+			reasons = append(reasons, b.Reason)
+		}
+	}
+	if len(reasons) > 0 {
+		return h.blocked(strings.Join(reasons, "\n\n"))
+	}
+	h.flush("")
+	return 0
+}
+
+// blocked ends a run with reason: exit 2, or a JSON decision beside a
+// notice.
+func (h *Hook) blocked(reason string) int {
+	if h.notices == nil {
+		fmt.Fprintln(h.Stderr, reason)
+		return 2
+	}
+	h.flush(reason)
 	return 0
 }
 

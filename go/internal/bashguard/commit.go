@@ -50,7 +50,7 @@ func CheckCommit(h *hook.Hook) error {
 	pin := pinnedCalls(h, cmd, segs)
 	texts := commitTexts(h, cmd, commits, pin)
 	ok := approval(h, cmd, segs, unparsed, pin, commits, texts)
-	if err := checkMessages(h, cmd, texts); err != nil {
+	if err := checkMessages(h, cmd, texts, func(top string) []carry { return carried(h, cmd, segs, pin, top) }); err != nil {
 		return err
 	}
 	if !<-ok {
@@ -99,15 +99,17 @@ func approval(h *hook.Hook, cmd string, segs []Segment, unparsed bool, pin pinne
 	return ok
 }
 
-// checkMessages scans each repo's staged diff once, the command for a wall
-// of text, then each message. The secret scan comes first: it must not
-// depend on whether -m used a quoted message.
-func checkMessages(h *hook.Hook, cmd string, texts []commitText) error {
+// checkMessages scans what the commits carry once per repo, the command for
+// a wall of text, then each message. The secret scan comes first: it must
+// not depend on whether -m used a quoted message. carries is carried, for
+// the repo at top.
+func checkMessages(h *hook.Hook, cmd string, texts []commitText, carries func(top string) []carry) error {
 	scanned, d := map[string]bool{}, detector(h)
 	for i, t := range texts {
-		if !scanned[t.repo] {
-			scanned[t.repo] = true
-			if err := scanStaged(h, t.repo); err != nil {
+		// gitleaks reads only the diff under the directory it's given.
+		if top := cmp.Or(git.Toplevel(t.repo), t.repo); !scanned[top] {
+			scanned[top] = true
+			if err := scanStaged(h, top, carries); err != nil {
 				return err
 			}
 		}
@@ -188,12 +190,15 @@ type commit struct {
 	repo            string
 	found, unparsed bool
 	start           int // source offset of the git call
-	// dir is its one git -C word, nil for none; elsewhere is true when
-	// something else may pick the repo (several or joined -C, --git-dir,
-	// --work-tree, --namespace, -c). seg is the segment it's in, cwd
+	// words are args with their quoting.
+	words []Word
+	// dir is its one git -C word, nil for none; otherRepo is true when
+	// something else picks the repo (several or joined -C, --git-dir,
+	// --work-tree, --namespace), and elsewhere when that or a -c may. seg is the segment it's in, cwd
 	// where the cds before it moved, and sure whether the shell surely
 	// runs it there (dirs.lost).
 	dir       *Word
+	otherRepo bool
 	elsewhere bool
 	seg       int
 	cwd       string
@@ -236,7 +241,7 @@ func gitCalls(segs []Segment, home, cwd string, unparsed bool, pin pinFunc) []co
 			if strings.ContainsAny(repo, "$`") {
 				repo = ""
 			}
-			c := commit{sub: sub, args: args, repo: repo, found: true, unparsed: unparsed, start: w.call.start, cwd: w.cwd, sure: w.sure}
+			c := commit{sub: sub, args: args, words: w.call.Words[len(w.call.Words)-len(args):], repo: repo, found: true, unparsed: unparsed, start: w.call.start, cwd: w.cwd, sure: w.sure}
 			// Read before the subcommand, since git commit -C reuses a message.
 			words := w.call.Words[w.i+1:]
 			for i := 0; i < len(words) && words[i].Value != sub; i++ {
@@ -244,9 +249,11 @@ func gitCalls(segs []Segment, home, cwd string, unparsed bool, pin pinFunc) []co
 				case v == "-C" && i+1 < len(words) && c.dir == nil:
 					c.dir = &words[i+1]
 					i++
-				case strings.HasPrefix(v, "-C"), v == "-c", strings.HasPrefix(v, "--git-dir"),
-					strings.HasPrefix(v, "--work-tree"), strings.HasPrefix(v, "--namespace"):
+				case v == "-c":
 					c.elsewhere = true
+				case strings.HasPrefix(v, "-C"), strings.HasPrefix(v, "--git-dir"),
+					strings.HasPrefix(v, "--work-tree"), strings.HasPrefix(v, "--namespace"):
+					c.otherRepo, c.elsewhere = true, true
 				}
 			}
 			c.seg = slices.IndexFunc(segs, func(s Segment) bool {
@@ -284,29 +291,73 @@ func commitMsg(h *hook.Hook, msg, repo string) string {
 	return run.Commit(p, commitMsgBudget)
 }
 
-// scanStaged runs gitleaks on repo's staged diff. Its exit codes: 0 clean, 1 a
-// leak, anything else an operational error that fails open with a notice.
-func scanStaged(h *hook.Hook, repo string) error {
+// scanStaged runs gitleaks on what each commit in the repo at top will
+// carry: the index as it is for the first, unless the command surely stages
+// more before it, then a copy with what the command stages by then.
+func scanStaged(h *hook.Hook, top string, carries func(top string) []carry) error {
 	gitleaks, err := kittool.Path("gitleaks")
 	if err != nil {
 		return nil
 	}
 	// gitleaks exits 1, a leak's code, on a path it can't stat. A missing
 	// repo dir has nothing staged: the command makes it, or git fails.
-	if !fsx.IsDir(repo) {
+	if !fsx.IsDir(top) {
 		return nil
 	}
-	err = proc.Command(proc.Quick, gitleaks, "git", "--staged", "--no-banner", "--redact", "--log-level", "error", repo).Run()
-	if err == nil {
+	commits := carries(top)
+	if len(commits) == 0 || len(commits[0].adds) == 0 || slices.ContainsFunc(commits, func(c carry) bool { return c.unsure }) {
+		if err := scanIndex(h, gitleaks, top, ""); err != nil {
+			return err
+		}
+	}
+	if !slices.ContainsFunc(commits, func(c carry) bool { return len(c.adds) > 0 }) {
 		return nil
+	}
+	index, remove, err := git.TempIndex(top)
+	if err != nil {
+		return scanIndex(h, gitleaks, top, "")
+	}
+	defer remove()
+	for _, c := range commits {
+		if len(c.adds) == 0 {
+			continue
+		}
+		stage(index, c.adds)
+		if err := scanIndex(h, gitleaks, top, index); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// scanIndex blocks a leak in the staged diff of the repo at top, of the
+// index at path when it's set.
+func scanIndex(h *hook.Hook, gitleaks, top, path string) error {
+	if leak, _ := leaks(h, gitleaks, path, "--staged", top); leak {
+		return h.Block("gitleaks flagged a secret in what this commit stages", "staged-secret")
+	}
+	return nil
+}
+
+// leaks is whether gitleaks git, given args, finds a secret, on the index
+// at path when it's set. Its exit codes: 0 clean, 1 a leak, anything else an
+// operational error, for which ran is false, that fails open with a notice.
+func leaks(h *hook.Hook, gitleaks, path string, args ...string) (leak, ran bool) {
+	scan := proc.Command(proc.Quick, gitleaks, append([]string{"git", "--no-banner", "--redact", "--log-level", "error"}, args...)...)
+	if path != "" {
+		scan = git.OnIndex(scan, path)
+	}
+	err := scan.Run()
+	if err == nil {
+		return false, true
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		if exit.ExitCode() == 1 {
-			return h.Block("gitleaks flagged a secret in the staged diff", "staged-secret")
+			return true, true
 		}
 		fmt.Fprintf(h.Stderr, "%s: gitleaks exited %d (not a leak signal); skipping scan\n", h.Name, exit.ExitCode())
-		return nil
+		return false, false
 	}
 	fmt.Fprintf(h.Stderr, "%s: gitleaks failed (%v); skipping scan\n", h.Name, err)
-	return nil
+	return false, false
 }

@@ -288,6 +288,16 @@ func (st *state) linksBefore(at int) bool {
 // pipeline moves zsh but not bash, so each write after it counts in both
 // directories.
 func WriteTargets(cmd, home, cwd, shell string) []string {
+	files := writtenFiles(cmd, home, cwd, shell)
+	out := make([]string, 0, len(files))
+	for _, f := range files {
+		out = append(out, f.path)
+	}
+	return out
+}
+
+// writtenFiles is WriteTargets with the first call that writes each.
+func writtenFiles(cmd, home, cwd, shell string) []fileChange {
 	segs, _ := parseAll(cmd, shell)
 	st := &state{dirs: dirs{home: home, cwd: resolveDir(home, "/", cwd)}}
 	st.begin(cmd, segs)
@@ -296,6 +306,7 @@ func WriteTargets(cmd, home, cwd, shell string) []string {
 		w.leave(seg)
 		st.at = at
 		for ci, call := range seg.Calls {
+			w.start, w.loop = call.start, seg.loop
 			w.call(seg, ci, call)
 		}
 		st.track(at, seg)
@@ -305,12 +316,15 @@ func WriteTargets(cmd, home, cwd, shell string) []string {
 
 // dirSet is WriteTargets' walk: ds are the directories the shell may be
 // in, saved holds the ones from before a cd moved a subshell, for when it
-// ends, and out is every write target found.
+// ends, and out is every write target found. start and loop place the call
+// it's at, as fileChange does.
 type dirSet struct {
 	st    *state
 	ds    []dirs
 	saved []scopeDirs
-	out   []string
+	out   []fileChange
+
+	start, loop int
 }
 
 // scopeDirs is the directories a subshell scope started in.
@@ -328,8 +342,9 @@ func (w *dirSet) leave(seg Segment) {
 
 // addIn adds p, resolved in d, once.
 func (w *dirSet) addIn(d dirs, p string) {
-	if p := resolveDir(w.st.pinnedHome(), d.cwd, w.st.expandPins(unquote(p))); !slices.Contains(w.out, p) {
-		w.out = append(w.out, p)
+	p = resolveDir(w.st.pinnedHome(), d.cwd, w.st.expandPins(unquote(p)))
+	if !slices.ContainsFunc(w.out, func(f fileChange) bool { return f.path == p }) {
+		w.out = append(w.out, fileChange{path: p, literal: true, unnamed: strings.ContainsAny(p, "$`"), start: w.start, loop: w.loop})
 	}
 }
 
@@ -430,61 +445,4 @@ func copyTargets(args []string, isDir func(string) bool) []string {
 		out = append(out, filepath.Join(dir, filepath.Base(unquote(src))))
 	}
 	return out
-}
-
-// sedFiles is the files sed's args name: not a script given with -e,
-// --expression, -f, or --file, nor BSD's empty suffix after -i,
-// nor, with no script flag, the first operand, which is the script.
-func sedFiles(args []string) []string {
-	var files []string
-	scripted, done := false, false
-	for i := 0; i < len(args); i++ {
-		a := args[i]
-		switch {
-		case done:
-			files = append(files, a)
-		case a == "--":
-			done = true
-		case strings.HasPrefix(a, "-"):
-			script, skip := sedOption(a, args[i+1:])
-			scripted, i = scripted || script, i+skip
-		default:
-			files = append(files, a)
-		}
-	}
-	if !scripted && len(files) > 0 {
-		files = files[1:]
-	}
-	return files
-}
-
-// sedOption reads sed's option a, rest the words after it: whether it
-// gives the script, and how many of rest it takes. BSD's -i, alone
-// or ending a cluster (-Ei), takes an empty suffix as a word of its own.
-func sedOption(a string, rest []string) (script bool, skip int) {
-	switch {
-	case a == "-e" || a == "--expression" || a == "-f" || a == "--file":
-		return true, 1
-	case strings.HasPrefix(a, "--expression=") || strings.HasPrefix(a, "--file="):
-		return true, 0
-	case !strings.HasPrefix(a, "--") && (strings.HasPrefix(a, "-e") || strings.HasPrefix(a, "-f")) && len(a) > 2:
-		return true, 0
-	case !strings.HasPrefix(a, "--") && strings.HasSuffix(a, "i") && len(rest) > 0 && rest[0] == "":
-		return false, 1
-	}
-	return false, 0
-}
-
-// inPlace is true when sed's, perl's, or ruby's args edit the file in
-// place: a flag holding i before any --.
-func inPlace(args []string) bool {
-	for _, a := range args {
-		if a == "--" {
-			return false
-		}
-		if strings.HasPrefix(a, "-") && !strings.HasPrefix(a, "--") && strings.Contains(a, "i") || a == "--in-place" || strings.HasPrefix(a, "--in-place=") {
-			return true
-		}
-	}
-	return false
 }

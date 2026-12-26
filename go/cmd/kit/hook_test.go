@@ -3,10 +3,14 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/hook"
 )
 
 // The registry and hooks/hooks.json describe the same hooks: every command
@@ -84,5 +88,63 @@ func TestHookTimeoutComesFromHooksJSON(t *testing.T) {
 		if got := hookTimeout("../../..", tc.name, tc.event, tc.tool); got != tc.want {
 			t.Errorf("hookTimeout(%s, %s, %s) = %s, want %s", tc.name, tc.event, tc.tool, got, tc.want)
 		}
+	}
+}
+
+// swapChecks stands fakes in for hookChecks' entries until t ends. Its tests
+// aren't parallel: parallel tests, which read the map, wait for them.
+func swapChecks(t *testing.T, fakes map[string]hook.Check) {
+	t.Helper()
+	for name, check := range fakes {
+		saved := hookChecks[name]
+		hookChecks[name] = check
+		t.Cleanup(func() { hookChecks[name] = saved })
+	}
+}
+
+// runHook runs `kit hook name` on payload, with a throwaway kit home.
+func runHook(t *testing.T, name, payload string) (int, string) {
+	t.Helper()
+	var out strings.Builder
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claude := filepath.Join(tmp(t), ".claude")
+	e := &env{paths: config.Paths{Root: root, ClaudeDir: claude, Base: filepath.Join(root, "kit.yml"), Overlay: filepath.Join(claude, "none.yml")},
+		stdout: &out, stderr: &out}
+	return cmdHook(e, []string{name}, strings.NewReader(payload)), out.String()
+}
+
+// blocks is a check that blocks with reason.
+func blocks(reason string) hook.Check {
+	return func(h *hook.Hook) error { return h.Block(reason, "fake") }
+}
+
+// A secret in a commit doesn't stop the Stop's gate from running: stop-checks
+// skips a retried Stop, so a block ahead of it would skip it for good.
+func TestStopDispatchRunsTheGateBesideACommitScanBlock(t *testing.T) {
+	gated := false
+	swapChecks(t, map[string]hook.Check{
+		"scan-commits": blocks("a secret in a commit"),
+		"stop-checks":  func(*hook.Hook) error { gated = true; return nil },
+	})
+	status, out := runHook(t, "stop-dispatch", `{"hook_event_name":"Stop","session_id":"s1"}`)
+	if !gated || status != 2 || !strings.Contains(out, "a secret in a commit") {
+		t.Errorf("gate ran %v, status %d, output:\n%s", gated, status, out)
+	}
+}
+
+// After a Bash command, a secret in its commit and a problem in a file it
+// changed are reported together, so neither waits for the next command.
+func TestBashEditsReportsEveryBlock(t *testing.T) {
+	swapChecks(t, map[string]hook.Check{
+		"scan-commits": blocks("a secret in a commit"),
+		"bash-edits":   blocks("a tell in a changed file"),
+		"bash-reports": func(*hook.Hook) error { return nil },
+	})
+	status, out := runHook(t, "bash-edits", `{"hook_event_name":"PostToolUse","session_id":"s1","tool_name":"Bash"}`)
+	if status != 2 || !strings.Contains(out, "a secret in a commit") || !strings.Contains(out, "a tell in a changed file") {
+		t.Errorf("status %d, output:\n%s", status, out)
 	}
 }

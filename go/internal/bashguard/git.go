@@ -117,6 +117,8 @@ func historyLoss(sub string, args []string) string {
 		return "git reflog " + first + " drops the entries that recover lost commits; confirm"
 	case sub == "gc" && has("--prune=now", "--prune=all"):
 		return "git gc --prune=now deletes unreachable commits at once, with no grace period; confirm"
+	case sub == "update-ref":
+		return updateRefLoss(args)
 	case sub == "checkout" && has("-f", "--force"):
 		return "git checkout --force discards uncommitted changes in the files it switches; confirm"
 	}
@@ -354,13 +356,20 @@ func (c *command) gitCommit(args []string, _ string) error {
 	return nil
 }
 
-// commitOptions walks git commit's args as git reads them, up to "--",
-// calling fn with each option and its value ("" for none): a long one by
-// name, a short cluster's letters one by one, up to the first that takes a
-// value (in -mn the n is the message).
-func commitOptions(args []string, fn func(opt, value string)) {
-	valued := []string{"--message", "--file", "--author", "--date", "--template", "--trailer", "--cleanup",
+// commitValued are git commit's long options that take a value, and
+// commitFlags the ones without that a rule reads.
+var (
+	commitValued = []string{"--message", "--file", "--author", "--date", "--template", "--trailer", "--cleanup",
 		"--reuse-message", "--reedit-message", "--fixup", "--squash", "--pathspec-from-file"}
+	commitFlags = []string{"--all", "--patch", "--interactive", "--dry-run"}
+)
+
+// commitOptions walks git commit's args as git reads them, calling fn with
+// each option and its value ("" for none): a long one by its full name
+// (commitLong), a short cluster's letters one by one, up to the first that
+// takes a value (in -mn the n is the message). A path comes as the value of
+// option "".
+func commitOptions(args []string, fn func(opt, value string)) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		next := func() string {
@@ -372,16 +381,37 @@ func commitOptions(args []string, fn func(opt, value string)) {
 		}
 		switch {
 		case a == "--":
+			for _, path := range args[i+1:] {
+				fn("", path)
+			}
 			return
-		case slices.Contains(valued, a):
-			fn(a, next())
 		case strings.HasPrefix(a, "--"):
-			name, value, _ := strings.Cut(a, "=")
+			name, value, given := strings.Cut(a, "=")
+			name, valued := commitLong(name)
+			if valued && !given {
+				value = next()
+			}
 			fn(name, value)
 		case strings.HasPrefix(a, "-"):
 			commitCluster(a, next, fn)
+		default:
+			fn("", a)
 		}
 	}
+}
+
+// commitLong is the full name of name, a long option of git commit's that
+// may be cut short, and whether it takes a value; name itself when neither
+// commitValued nor commitFlags has it.
+func commitLong(name string) (full string, valued bool) {
+	is := func(long string) bool { return abbrevOf(name, long) }
+	if i := slices.IndexFunc(commitValued, is); i >= 0 {
+		return commitValued[i], true
+	}
+	if i := slices.IndexFunc(commitFlags, is); i >= 0 {
+		return commitFlags[i], false
+	}
+	return name, false
 }
 
 // commitCluster calls fn with each letter of a short cluster, up to the

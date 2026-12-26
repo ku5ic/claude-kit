@@ -44,7 +44,7 @@ func (c *command) packageManager() error {
 	if rest := strings.TrimSpace(c.rest); rest == "--version" || rest == "-v" {
 		return nil
 	}
-	root := repoRoot(c.st.cwd)
+	root := fsx.RepoRoot(c.st.cwd)
 	if root == "" {
 		return nil
 	}
@@ -180,14 +180,4 @@ func rival(m gapfill.Manager, name string) string {
 		lines = append(lines, layout.KV("dir", strings.Join(m.DirFlags, ", ")))
 	}
 	return strings.Join(lines, "\n")
-}
-
-// repoRoot is the repo holding cwd, found by walking up for .git along the
-// physical path, as git walks it, "" outside one. Not git rev-parse: this
-// runs for every command the switch doesn't name, and an exec costs more.
-func repoRoot(cwd string) string {
-	if dotGit := fsx.FindUp(fsx.PhysicalPath(cwd), "/", ".git"); dotGit != "" {
-		return filepath.Dir(dotGit)
-	}
-	return ""
 }

@@ -166,6 +166,16 @@ func FindUp(start, stop string, names ...string) string {
 	return ""
 }
 
+// RepoRoot is the repo holding path, found by walking up for .git along the
+// physical path, as git walks it, "" outside one. Not git rev-parse: hooks
+// run this for every command and edit, and an exec costs more.
+func RepoRoot(path string) string {
+	if dotGit := FindUp(PhysicalPath(path), "/", ".git"); dotGit != "" {
+		return filepath.Dir(dotGit)
+	}
+	return ""
+}
+
 // Up yields each dir from start up to and including stop, never above it.
 // A start outside stop is yielded on its own.
 func Up(start, stop string) iter.Seq[string] {

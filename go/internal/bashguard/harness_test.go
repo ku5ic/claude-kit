@@ -40,6 +40,7 @@ type sandbox struct {
 	transcript string // transcript_path of each run; none when ""
 	shell      string // $SHELL of each run; bash when ""
 	root       string // the plugin root of each run; the checkout when ""
+	event      string // hook_event_name of each run; none when ""
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -88,6 +89,9 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 		cwd = k.home
 	}
 	payload := map[string]any{"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}, "cwd": cwd}
+	if k.event != "" {
+		payload["hook_event_name"] = k.event
+	}
 	if session != "" {
 		payload["session_id"] = session
 	}

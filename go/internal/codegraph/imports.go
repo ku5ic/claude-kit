@@ -105,8 +105,11 @@ var componentFiles = set(".vue", ".svelte", ".astro")
 var jsImport = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]`)
 
 // Ecosystem is the package ecosystem file's extension belongs to (npm,
-// python, go, rust, ruby), "" for none.
+// python, go, rust, ruby, dart), "" for none.
 func Ecosystem(file string) string { return ecosystems[path.Ext(file)] }
+
+// PythonStdlib is whether name is a standard-library module.
+func PythonStdlib(name string) bool { return pythonStdlib[strings.ToLower(name)] }
 
 // JSSpecs is every literal module specifier src imports, in order.
 func JSSpecs(src string) []string {
@@ -114,6 +117,25 @@ func JSSpecs(src string) []string {
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
 		out = append(out, m[1])
+	}
+	return out
+}
+
+var (
+	// rustNoise is Rust text that holds no use of its own: comments, doc
+	// examples among them, strings, and characters.
+	rustNoise = regexp.MustCompile(`(?s)//[^\n]*|/\*.*?\*/|\br"[^"]*"|\br#".*?"#|\br##".*?"##|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'`)
+	rustUse   = regexp.MustCompile(`(?:^|[\n;{}\]])\s*((?:pub(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s[^;$]+;)`)
+)
+
+// RustSpecs is each path src's use and extern crate statements name, a
+// group's one by one, in order.
+func RustSpecs(src string) []string {
+	var out []string
+	for _, m := range rustUse.FindAllStringSubmatch(rustNoise.ReplaceAllString(src, " "), -1) {
+		for _, s := range rawSpecs(m[1]) {
+			out = append(out, strings.TrimPrefix(s.path, "::"))
+		}
 	}
 	return out
 }
