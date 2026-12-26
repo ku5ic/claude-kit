@@ -81,6 +81,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Where a project keeps its ADRs, which are accepted, and which files each cites | `go/internal/adr` |
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
 | The sections of this repo's PR description | `.github/pull_request_template.md` |
+| What a bug report or an idea asks for, and where a vulnerability goes instead | `.github/ISSUE_TEMPLATE/` |
 | A skill's `model:`, `effort:`, and `context: fork` pins, a pattern skill's file shape, what its entries hold, and how its stack is researched, and a procedure skill's `reference/` | `skills/meta-skill/SKILL.md`; the file shape and entries, `skills/meta-skill/reference/pattern-skill-content.md`; the research, `skills/meta-skill/reference/pattern-research.md`; the frontmatter checks are `go/e2e/kit_repo_test.go` |
 | How a new command is written, the parts of its SKILL.md, and every place it's wired in | `skills/meta-command/SKILL.md`; the parts, `skills/meta-command/reference/command-shape.md`; the places, `skills/meta-command/reference/wiring.md` |
 | Which command Claude starts at which moment, unasked, and which one answers a question about a file, a past session, or a plan | `hooks/commands.md`, printed at session start by `go/internal/hooks/context.go`; a command that posts, or that only the user starts, stays out |
