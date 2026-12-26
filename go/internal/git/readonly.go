@@ -31,7 +31,7 @@ var readOnlyConfig = [][2]string{
 	{"core.hooksPath", os.DevNull}, // a diff that refreshes the index runs a hook
 	{"diff.submodule", "short"},    // diff runs git in the submodule, by its config
 	{"gpg.program", "true"},        // gpg.openpgp.program is the same setting
-	{"gpg.ssh.program", "true"},
+	{"gpg.ssh.program", "echo"},    // git dies writing to a program that prints no signer and quits
 	{"gpg.x509.program", "true"},
 	{"log.diffMerges", "separate"}, // remerge runs a merge driver
 	{"log.showSignature", "false"},

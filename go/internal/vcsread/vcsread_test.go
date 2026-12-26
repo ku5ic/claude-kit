@@ -105,6 +105,32 @@ func TestRunRunsNoProgramTheRepoNames(t *testing.T) {
 	}
 }
 
+// git writes a signed commit to the program that checks its signature. One that
+// quits without reading a commit past a pipe's size gets git killed.
+func TestRunReadsASignedCommitPastAPipesSize(t *testing.T) {
+	for _, kind := range []string{"SSH SIGNATURE", "PGP SIGNATURE", "SIGNED MESSAGE"} {
+		t.Run(kind, func(t *testing.T) {
+			dir, ran := testutil.HostileRepo(t)
+			t.Chdir(dir)
+			message := filepath.Join(t.TempDir(), "message")
+			testutil.Write(t, message, "long\n\n"+strings.Repeat("words\n", 200_000))
+			testutil.GitID(t, dir, "commit", "-q", "--allow-empty", "-F", message)
+			testutil.Sign(t, dir, kind)
+			testutil.Git(t, dir, "tag", "signed")
+			ran()
+			for _, args := range [][]string{{"log", "-1", "--pretty=sig"}, {"show", "-s", "--pretty=sig"}, {"tag", "-l", "--format=%(signature)"}} {
+				var stdout, stderr bytes.Buffer
+				if code := Run(append([]string{"git"}, args...), &stdout, &stderr); code != 0 || stdout.Len() == 0 {
+					t.Errorf("%q exited %d and printed %q: %s", args, code, stdout.String(), stderr.String())
+				}
+				if got := ran(); got != "" {
+					t.Errorf("%q ran %s", args, got)
+				}
+			}
+		})
+	}
+}
+
 // blame.ignoreRevsFile names a file whose lines git prints as it fails on
 // them. blame prints the same with it as without, however it's set, and still
 // says what's wrong with a call of its own.

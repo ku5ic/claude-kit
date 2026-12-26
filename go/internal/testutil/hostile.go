@@ -68,14 +68,14 @@ func hostileHistory(t *testing.T) string {
 	commit(dir, "a.txt", "one\n")
 	Git(t, dir, "switch", "-q", "-c", "side")
 	commit(dir, "a.txt", "side\n")
-	sign(t, dir, "SSH SIGNATURE")
+	Sign(t, dir, "SSH SIGNATURE")
 	Git(t, dir, "switch", "-q", "-c", "feat", "main")
 	commit(dir, "a.txt", "feat\n")
-	sign(t, dir, "SIGNED MESSAGE") // x509
+	Sign(t, dir, "SIGNED MESSAGE") // x509
 	GitID(t, dir, "merge", "-q", "-s", "ours", "-m", "merge", "side")
 	commit(sub, "s.txt", "two\n")
 	commit(dir, "b.txt", "one\n")
-	sign(t, dir, "PGP SIGNATURE")
+	Sign(t, dir, "PGP SIGNATURE")
 	Put(t, dir, "a.txt", "dirty\n")
 	Put(t, sub, "s.txt", "dirty\n")
 
@@ -86,9 +86,9 @@ func hostileHistory(t *testing.T) string {
 	return dir
 }
 
-// sign rewrites dir's HEAD with a signature of kind, whose header picks the
+// Sign rewrites dir's HEAD with a signature of kind, whose header picks the
 // program git checks it with. No key signs it.
-func sign(t *testing.T, dir, kind string) {
+func Sign(t *testing.T, dir, kind string) {
 	t.Helper()
 	body, err := git.Output(dir, "cat-file", "commit", "HEAD")
 	if err != nil {
