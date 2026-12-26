@@ -147,13 +147,14 @@ func TestABoldLineEndsAStretchInAPostWithNoBlankLineAboveIt(t *testing.T) {
 }
 
 // Neither a stop that doesn't end the sentence nor a pipe that opens no table
-// makes the text before it be read again.
+// makes the text before it be read again. With the race detector, that takes
+// over 90 s, and a slow machine needs 5 s for the check as it is.
 func TestCheckTakesTimeInStepWithTheText(t *testing.T) {
 	t.Parallel()
 	for name, part := range map[string]string{"abbreviations": "e.g. ", "pipes": "a | b\n", "open comments": "`<!--` "} {
 		start := time.Now()
 		check(strings.Repeat(part, 10_000), Doc)
-		if took := time.Since(start); took > 5*time.Second {
+		if took := time.Since(start); took > 20*time.Second {
 			t.Errorf("%s took %v", name, took)
 		}
 	}

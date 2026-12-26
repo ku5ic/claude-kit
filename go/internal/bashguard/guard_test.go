@@ -1218,7 +1218,8 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{scratch, `(trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
 		{scratch, `(trap 'rm -rf rc' EXIT); cd /tmp`, "pass"},
 		{proj, `cd SCR; (trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
-		{scratch, `(S=/tmp; trap 'rm -rf "$S"' EXIT)`, "ask"},
+		// Not /tmp itself: Linux's temp folders are in it, so rm there blocks.
+		{scratch, `(S=/tmp/x; trap 'rm -rf "$S"' EXIT)`, "ask"},
 		{scratch, `(trap 'rm -rf rc' INT; cd /tmp; sleep 9)`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT; cd /tmp"`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT"`, "pass"},

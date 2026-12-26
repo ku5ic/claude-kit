@@ -27,13 +27,17 @@ func KitConfig(t *testing.T) *config.Config {
 	return cfg
 }
 
-// Put writes body to dir/name, creating its directories.
+// Put writes body to dir/name, creating its directories. No other test's
+// command starts meanwhile: it would hold the file open for writing, and Linux
+// runs no script that's open so.
 func Put(t *testing.T, dir, name, body string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}

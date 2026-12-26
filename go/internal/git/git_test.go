@@ -12,6 +12,13 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
+// The system's git config can set up Git LFS, which would run in place of a
+// test's own filter.
+func TestMain(m *testing.M) {
+	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	os.Exit(m.Run())
+}
+
 // repo is a git repo on main with one commit holding a.txt, then on a
 // feature branch.
 func repo(t *testing.T) string {

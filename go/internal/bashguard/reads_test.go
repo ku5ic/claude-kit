@@ -3,6 +3,7 @@ package bashguard
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -318,10 +319,17 @@ func TestRoundaboutCredentialReads(t *testing.T) {
 	if err := os.Symlink(filepath.Join(k.home, ".dotfiles/nvim"), filepath.Join(k.home, ".config/nvim")); err != nil {
 		t.Fatal(err)
 	}
+	// Only macOS reads a name in another letter case.
+	otherCase := "pass"
+	if runtime.GOOS == "darwin" {
+		otherCase = "block"
+	}
+	if got := k.hook("", t.TempDir(), `cat ~/.A*/CREDENTIALS`).verdict(); got != otherCase {
+		t.Errorf("got %s want %s in another letter case", got, otherCase)
+	}
 	for want, cmds := range map[string][]string{
 		"block": {
 			`cat ~/.a*/credentials`,
-			`cat ~/.A*/CREDENTIALS`,
 			`cat ~/.a?s/cred*`,
 			`cat ~/.[a]ws/credentials`,
 			`cat ~/.aws/[c]redentials`,
