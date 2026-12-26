@@ -8,7 +8,7 @@ Accepted
 
 Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' holes closed](0013-release-0-13-kit-rules-outrank-harness-defaults-and-the-guards-holes-closed.md)
 
-Amended by [19. Release 0.14.4: commits scanned after they land, and a security audit before every PR](0019-release-0-14-4-commits-scanned-after-they-land-and-a-security-audit-before-every-pr.md)
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
 
 ## Context
 

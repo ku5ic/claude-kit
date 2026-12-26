@@ -26,8 +26,12 @@ var (
 	propDef = regexp.MustCompile(`(--[\w-]+)['"]?\s*:|setProperty\(\s*['"](--[\w-]+)`)
 	// shadedColor is a Tailwind color utility with a palette shade; its
 	// group is the color and shade, brand-500.
-	// Longer prefixes come first: RE2 takes the first alternative that matches.
-	shadedColor    = regexp.MustCompile(`(?:^|[\s"'\x60:{(!])(?:text-shadow|inset-shadow|inset-ring|drop-shadow|ring-offset|border(?:-[xytrblse])?|bg|text|ring|outline|fill|stroke|from|via|to|decoration|accent|caret|divide|placeholder|shadow)-([a-z]+(?:-[a-z]+)*-(?:50|[1-9]00|950))(?:/\d+)?\b`)
+	shadedColor = regexp.MustCompile(`(?:^|[\s"'\x60:{(!])(?:` + strings.Join(colorUtilities, "|") + `)-([a-z]+(?:-[a-z]+)*-(?:50|[1-9]00|950))(?:/\d+)?\b`)
+	// colorUtilities are the utilities that take a color. Longer ones come
+	// first: RE2 takes the first alternative that matches.
+	colorUtilities = []string{"text-shadow", "inset-shadow", "inset-ring", "drop-shadow", "ring-offset", "border-x", "border-y",
+		"border-t", "border-r", "border-b", "border-l", "border-s", "border-e", "border", "bg", "text", "ring", "outline", "fill",
+		"stroke", "from", "via", "to", "decoration", "accent", "caret", "divide", "placeholder", "shadow"}
 	tailwindImport = regexp.MustCompile(`@import\s+['"]tailwindcss['"]`)
 	// palette is Tailwind v4's default colors (tailwindcss.com/docs/colors).
 	palette = []string{"red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo",
@@ -77,11 +81,16 @@ func UndefinedTokens(cacheDir, path, before, after string) []string {
 func addedColors(before, after string) []string {
 	var colors []string
 	for _, c := range added(shadedColor, before, after) {
-		if !slices.Contains(palette, c[:strings.LastIndex(c, "-")]) {
+		if !inPalette(c) {
 			colors = append(colors, c)
 		}
 	}
 	return colors
+}
+
+// inPalette is whether shade, such as brand-500, is a default palette color.
+func inPalette(shade string) bool {
+	return slices.Contains(palette, shade[:strings.LastIndex(shade, "-")])
 }
 
 // undefined is each of vars and colors that neither p nor after defines,

@@ -352,7 +352,7 @@ func TestKitRepo(t *testing.T) {
 			"audit-a11y", "audit-debt", "audit-infra", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
 			// Procedure skills that run only the kit's own steps, with no
 			// outside practice to cite.
-			"audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
+			"audit-all", "audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
 			"write-devnote", "write-explainer",
 		}
 		url := regexp.MustCompile(`https?://`)
@@ -648,6 +648,21 @@ func TestKitRepo(t *testing.T) {
 			unset := efforts[i] == "unset" && models[i] == "haiku"
 			if !unset && !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, efforts[i]) {
 				t.Errorf("%s: effort %q isn't a level, or unset with haiku", task, efforts[i])
+			}
+		}
+	})
+
+	// An audit audit-all doesn't name is one its question never offers.
+	t.Run("audit-all names every audit", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "skills", "audit-all", "SKILL.md"))
+		offered := tableColumn(text, "## Pick the audits", "Audit")
+		_, onlyNamed, _ := strings.Cut(text, "\nReadiness")
+		onlyNamed, _, _ = strings.Cut("readiness"+onlyNamed, " take their own input")
+		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "audit-*"))
+		for _, dir := range dirs {
+			name := strings.TrimPrefix(filepath.Base(dir), "audit-")
+			if name != "all" && !slices.Contains(offered, name) && !slices.Contains(regexp.MustCompile(`[a-z-]+`).FindAllString(onlyNamed, -1), name) {
+				t.Errorf("skills/audit-all/SKILL.md doesn't name audit-%s", name)
 			}
 		}
 	})

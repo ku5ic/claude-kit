@@ -44,8 +44,8 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
    - A finding names `/deps` as the step that fixes it.
 6. Read the code that takes outside input: routes, handlers, views, serializers, CLI arguments, uploads, files, queue messages, and model output, and anything that builds SQL, a shell command, HTML, a URL, a path, or a regex from it. Find them with `ast-grep` for the framework's route and handler shapes, and with `rg` where `ast-grep` can't parse the language.
 7. Check each one against every Trap and Practice the loaded skills hold that applies to it. The LLM and agent entries apply wherever the target calls a model or runs an agent.
-8. Authorization: for each route or handler, name the check that limits who can call it and whose data it returns, per [reference/authorization.md](reference/authorization.md). A mutating or per-user endpoint with no such check is a finding.
-9. Infra and CI: when the target holds files `/audit-infra`'s table names, or workflows under `.github/workflows`, run `/audit-infra`'s and `/audit-ci`'s procedures on them as parts, and merge their findings into this report.
+8. Authorization: write `<raw>/endpoints.tsv`, one row per endpoint with the lines that limit who can call it and whose data it touches, per [reference/authorization.md](reference/authorization.md). `<raw>` is the report's path without `.md`. A mutating or per-user endpoint with `none` in either column is a finding. For any other `none`, the row's `reason` says why it's fine.
+9. Infra and CI: when the target holds files `/audit-infra`'s table names, or CI files `/audit-ci` covers, run `/audit-infra`'s and `/audit-ci`'s procedures on them as parts, and merge their findings into this report.
 
 ## Not a finding
 
@@ -64,6 +64,6 @@ A gitleaks or trufflehog hit is reported redacted, never with the secret.
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir security <target-slug>` prints. The Scope line names the target and, for `branch`, its base.
+Load the report-format skill and use its format. Write to the path `kit scratch-dir security <target-slug>` prints. The Scope line names the target, for `branch` its base, and how many endpoints `endpoints.tsv` holds and how many have a `none`.
 
 Arguments: `$ARGUMENTS`

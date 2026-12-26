@@ -652,7 +652,7 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 	tpl := filepath.Join(scratch, "tpl")
 	testutil.Write(t, filepath.Join(tpl, "hooks", "pre-commit"), "#!/bin/sh\n")
 	testutil.Git(t, scratch, "init", "-q", "--template="+tpl, "templated")
-	for name, key := range map[string]string{"hookspath": "core.hooksPath", "filtered": "filter.x.clean", "included": "include.path", "edited": "core.editor", "trailered": "trailer.x.cmd"} {
+	for name, key := range map[string]string{"hookspath": "core.hooksPath", "filtered": "filter.x.clean", "included": "include.path", "edited": "core.editor", "trailered": "trailer.x.cmd", "monitored": "core.fsmonitor"} {
 		testutil.Mkdir(t, filepath.Join(scratch, name))
 		testutil.Git(t, filepath.Join(scratch, name), "init", "-q")
 		testutil.Git(t, filepath.Join(scratch, name), "config", key, filepath.Join(scratch, "x"))
@@ -734,6 +734,7 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 		`git -C ~/.claude/scratch/included commit -m "fix: add sums"`,
 		`git -C ~/.claude/scratch/edited commit -m "fix: add sums"`,
 		`git -C ~/.claude/scratch/trailered commit -m "fix: add sums"`,
+		`git -C ~/.claude/scratch/monitored commit -m "fix: add sums"`,
 		`git -C ~/.claude/scratch/worktreed commit -m "fix: add sums"`,
 		// set +o errexit turns set -e off, so a failed init lets the commit run.
 		`set -e; set +o errexit; git -C ~/.claude/scratch/plain init -q; git -C ~/.claude/scratch/plain commit -m "fix: add sums"`,

@@ -27,6 +27,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Resolving a linked ticket or doc before work starts | `skills/investigate` step 0 |
 | Report shape and severity | `skills/report-format` |
 | An audit's runtime checks: which are offered, the ask, and running them | `skills/report-format`, Runtime checks |
+| How an audit's findings are disproved before its report, and what `rejected.md` holds | `skills/report-format`, Refute |
 | Test design | `skills/test-patterns` |
 | A reference skill's shape: sources in `sources.md`, description and size budget | `go/e2e/kit_repo_test.go`; keeping `sources.md` current is `skills/meta-refresh/SKILL.md` |
 | Red-green-refactor cycle | `skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug |
@@ -47,6 +48,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | What edit weakens a check: a skipped or focused test, a silenced linter, lost assertions | `go/internal/weaken`, its patterns in `kit.d/guards.yml` `weakened_checks:` |
 | A package an add verb or a new import names that may not exist | `go/internal/pkgcheck`, its registry lookups in `kit.d/guards.yml` `package_lookups:` |
 | A design token a UI edit uses that the project never defines, and contrast ratios | `go/internal/design` |
+| A repo's design tokens, with their uses, duplicates, undefined names, and the values written out that a token holds | `go/internal/design/report.go`; what each row means for an audit, `skills/audit-tokens/reference/audit-checks.md` |
 | Telling an MCP tool that writes from one that only reads | `go/internal/connector`, its verbs in `kit.d/guards.yml` `connectors:` |
 | Checking a plan's, subagent report's, or post's claims against the session's evidence and tools before they're presented, and the note a main-session scratch report gets instead | When: `go/internal/hooks/claims.go`. How: `agents/claim-checker.md`. The hook's own run, and its no-model reference pass: `go/internal/claims` |
 | Which skill references get read before work: each skill's "Before \| Read" table | The table and its preamble; for a required or suggested skill, also `ReadReferences` in `go/internal/stackctx` |
@@ -74,6 +76,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | zsh quoting traps in a one-off command | `skills/bash-patterns/reference/quoting.md` |
 | A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |
 | Where the architecture model lives, and its fingerprint | `go/internal/codegraph`, `kit.yml` `architecture_dir:`; its layout, `skills/code-visual/SKILL.md` |
+| What kind a file is, and its lines, complexity, commits, and fix commits | `go/internal/codegraph/files.go`; the ranking's limits, `skills/code-visual/reference/hotspots.md` |
 | Which files import or use a given file, in every language | `go/internal/codegraph` `Importers`; `kit blast-radius` only prints it |
 | Personal register and typography | the user's own `~/.claude/CLAUDE.md`, never the kit |
 

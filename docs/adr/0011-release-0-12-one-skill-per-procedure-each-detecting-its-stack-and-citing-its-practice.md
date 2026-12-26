@@ -6,6 +6,8 @@ Date: 2026-11-16
 
 Accepted
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 Sources are the commits on `feat/kit-0-12-0`, each named where it's used.

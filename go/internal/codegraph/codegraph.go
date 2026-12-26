@@ -13,6 +13,7 @@ import (
 const usage = `usage: kit code-graph imports <root> > imports.tsv
        kit code-graph deps <root> <imports.tsv> <out dir> [split dir]
        kit code-graph coupling <git log> <imports-resolved.tsv> <root> > coupling.tsv
+       kit code-graph files <root> [since] > files.tsv (since: a git date or all; default 12.months)
        kit code-graph model-dir <repo or subdir>
        kit code-graph fingerprint <deps out dir> > fingerprint.txt
        kit code-graph c4 <deps out dir> <system name> > c4-containers.mmd

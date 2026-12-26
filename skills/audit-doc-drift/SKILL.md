@@ -31,7 +31,7 @@ $ARGUMENTS should point to the code surface to check. Required.
 2. Read the code at $ARGUMENTS.
 3. Find relevant docs. Prefer targeted over exhaustive:
    - `README.md` at the project root if $ARGUMENTS is in `src/` or equivalent
-   - `docs/` folder, but only files whose name or first heading mentions the target area
+   - Any markdown file in the repo that names the target's path, or a command, flag, setting, or exported name the target defines, found with `rg -lF -g '*.md'`
    - JSDoc, docstrings, and inline comments in the target files
    - `CHANGELOG.md` only if the task involves a version boundary
 4. If `<root>/.claude/rules/conventions/*.md` exists, check every `path:line` citation in it, whatever $ARGUMENTS names. Read the cited line with a few lines of context and confirm it still shows the convention its bullet states. Moved within the file: `warning`, with the new line. Gone, or now showing the opposite: `failure` against the rule file's line, since the rule now misleads.

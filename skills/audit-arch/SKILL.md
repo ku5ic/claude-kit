@@ -32,13 +32,13 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then wo
 1. Raw folder: the path `kit scratch-dir arch <target-slug>` prints, without `.md`.
 2. `kit code-graph imports <root> > <raw>/imports.tsv` (without ast-grep, `skills/code-visual/SKILL.md` Collect step 4's fallback, said in the report), then `kit code-graph deps <root> <raw>/imports.tsv <raw> [split dir]`, the split dir from the model dir's `split.txt` as `skills/code-visual/SKILL.md` Collect step 4 says, then `git -C <root> -c core.quotePath=false log --since=12.months --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt` and `kit code-graph coupling <raw>/gitlog.txt <raw>/imports-resolved.tsv <root> > <raw>/coupling.tsv`.
 3. Fan-out per module: `cut -f2 <raw>/deps.tsv | sort | uniq -c`. Fan-in: the same on `-f3`.
-4. Read the code behind every candidate before calling it a finding: the import lines of an upward edge, both files of a coupled pair, the call site of an integration.
+4. Read the code behind every candidate before calling it a finding: the import lines of an upward or cycle edge, both files of a coupled pair, the call site of an integration.
 
 ## Categories
 
 Skip a category with no findings. Each names what proves a finding.
 
-- **Dependency direction and layering.** Proof: a row in `upward.tsv` with production imports, or an import a layering test or ADR forbids. A cycle shows as edges both ways in `deps.tsv`.
+- **Dependency direction and layering.** Proof: a row in `upward.tsv` with production imports, or an import a layering test or ADR forbids. Or a cycle in `cycles.tsv`, of any length, one finding per cycle number, naming the edge that's cheapest to cut.
 - **Module boundaries and cohesion.** Proof: a module whose fan-out reaches most others, or whose files share no imports with each other; a module reaching into another's internals (an import past its public entry).
 - **Change coupling.** Proof: a `no-import` pair in `coupling.tsv` breaching the co-change threshold in `skills/engineering-fundamentals/reference/metric-thresholds.md`, and the shared commits that show why.
 - **ADR drift.** Proof: an accepted ADR's decision quoted next to code that does otherwise. A superseded ADR is history, not drift.

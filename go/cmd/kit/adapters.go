@@ -37,18 +37,23 @@ func cmdVersion(e *env, _ *config.Config, _ []string) int {
 	return 0
 }
 
-// cmdCodeGraph reads kit.yml for skip_dirs, which imports and deps leave
-// out, and for model-dir's architecture folder.
+// cmdCodeGraph reads kit.yml for skip_dirs, which imports, deps, and files
+// leave out, files' lockfile names, and model-dir's architecture folder.
 func cmdCodeGraph(e *env, args []string) int {
 	cfg, err := e.config()
 	if err != nil {
 		fmt.Fprintln(e.stderr, "kit:", err)
 		return 1
 	}
-	if len(args) == 0 || args[0] != "model-dir" {
-		return codegraph.Run(args, cfg.SkipDirs, e.stdout, e.stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "model-dir":
+			return codegraph.RunModelDir(cfg.ArchitectureDir, e.home, args[1:], e.stdout, e.stderr)
+		case "files":
+			return codegraph.RunFiles(args[1:], cfg.SkipDirs, cfg.LockfileGlobs, e.stdout, e.stderr)
+		}
 	}
-	return codegraph.RunModelDir(cfg.ArchitectureDir, e.home, args[1:], e.stdout, e.stderr)
+	return codegraph.Run(args, cfg.SkipDirs, e.stdout, e.stderr)
 }
 
 // cmdBundle reads the checkout holding this binary, and kit.yml alone: an

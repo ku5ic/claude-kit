@@ -55,6 +55,28 @@ func TestStatusLeavesTheIndexAlone(t *testing.T) {
 	}
 }
 
+// core.fsmonitor in a repo's own config names a program git runs to list
+// changed files, so reading an untrusted repo would run its code.
+func TestCommandNeverRunsARepoFSMonitor(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	testutil.Git(t, dir, "config", "core.fsmonitor", "touch '"+ran+"'; false")
+	for _, args := range [][]string{
+		{"ls-files", "--cached", "--others", "--exclude-standard"},
+		{"status", "--porcelain"},
+		{"diff", "HEAD"},
+		{"diff-files"},
+	} {
+		if _, err := git.Output(dir, args...); err != nil {
+			t.Errorf("git %v: %v", args, err)
+		}
+		if err := os.Remove(ran); err == nil {
+			t.Errorf("git %v ran the repo's core.fsmonitor", args)
+		}
+	}
+}
+
 func TestBaseFallsBackToMain(t *testing.T) {
 	t.Parallel()
 	if base, ok := git.Base(repo(t), ""); !ok || base != "main" {

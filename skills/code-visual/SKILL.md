@@ -38,17 +38,9 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Collect
 
-1. Size: `tokei <root>` for the language mix; `scc --by-file --format json --no-cocomo <root> > <raw>/scc.json` for per-file code lines and complexity. Without `scc`, skip the hotspot quadrant and say so.
-2. History, walked once for churn, activity and coupling: `git -C <root> -c core.quotePath=false log --since=<since> --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt`. On a subdirectory run, `<root>` is that subdirectory: `--relative -- .` keeps the history to it, with paths relative to it like scc, ast-grep and `git ls-files` print them. Churn over the window: `rg -v '^(--|$)' <raw>/gitlog.txt | sort | uniq -c | sed -E 's/^ *([0-9]+) (.*)$/\2\t\1/' > <raw>/churn.tsv`.
-3. Hotspots: join the two and score complexity x churn, top 10:
-
-```bash
-jq -r --arg root "<root>/" --rawfile churn <raw>/churn.tsv '
-  ($churn | split("\n") | map(select(length > 0) | split("\t") | {(.[0]): (.[1] | tonumber)}) | add) as $c
-  | [.[].Files[] | (.Location | ltrimstr($root)) as $f | {file: $f, complexity: .Complexity, churn: ($c[$f] // 0)}]
-  | map(. + {score: (.complexity * .churn)}) | sort_by(-.score) | .[:10][]
-  | [.score, .complexity, .churn, .file] | @tsv' <raw>/scc.json
-```
+1. Size: `tokei <root>` for the language mix, and `kit code-graph files <root> <since> > <raw>/files.tsv` for each file's kind, lines, complexity, and commits in the window. For all history, `<since>` is `all`. Without `scc`, its complexity and score columns are empty, so skip the hotspot quadrant and say so.
+2. History, for activity and coupling: `git -C <root> -c core.quotePath=false log --since=<since> --format='--%H %ad' --date=format:%Y-%m --name-only --relative -- . > <raw>/gitlog.txt`. On a subdirectory run, `<root>` is that subdirectory: `--relative -- .` keeps the history to it, with paths relative to it like `files.tsv`, ast-grep and `git ls-files` print them.
+3. Hotspots: the top 10 code and ui rows of `files.tsv`, which is sorted by score, complexity times commits.
 
 4. Dependencies:
 

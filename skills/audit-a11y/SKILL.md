@@ -17,7 +17,7 @@ With no target in the arguments, ask for one first, since the auditor can't ask.
 ## Prerequisites
 
 - $ARGUMENTS should specify the target (file, directory, or component name).
-- Frontend surface must exist. If `<repo-context>` reports no `js` and `fd -e html -e erb -e jinja -e jinja2 -e j2 -e vue -e svelte -e astro` finds nothing: stop and say so.
+- Frontend surface must exist. It does when `kit code-graph files <project root>` has a `ui`, `template`, or `style` row, or a manifest names a UI framework. Neither: stop and say so.
 
 ## Procedure
 

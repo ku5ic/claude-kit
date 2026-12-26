@@ -21,6 +21,7 @@ Every command hook runs through one `kit` binary, and the same binary answers th
 | See what my project's configs say to run, and when               | `kit enforce --list`                                  |
 | Let a gate that changed files run again                          | `kit gates reset`                                     |
 | Find the files that import a file before I change it             | `kit blast-radius <file>`                             |
+| Rank a repo's files by complexity and how often they change      | `kit code-graph files <dir> [since]`                  |
 | See which base branch a diff or the full gate is scoped to       | `kit git-base`                                        |
 | Run a git, `gh`, or `glab` read that can't turn into a write     | `kit read git log ...`, `kit read gh pr view ...`     |
 | See which accepted ADRs a file falls under                       | `kit adrs [path]`                                     |
@@ -28,6 +29,7 @@ Every command hook runs through one `kit` binary, and the same binary answers th
 | Check what's wrong with the kit's setup on this machine          | `kit doctor`                                          |
 | Scan a text for AI tells                                         | `kit slop <file>`                                     |
 | Check two colours' contrast against WCAG                         | `kit contrast <fg> <bg>`                              |
+| List design tokens, their uses, and values that should be one    | `kit tokens [dir]`                                    |
 | Prune scratch files past `scratch_days` now, not next session    | `kit scratch-rotate`                                  |
 | Empty every scratch folder, whatever the files' age              | `kit scratch-rotate 0`                                |
 | Remove the kit's logs, caches, and scratch before uninstalling   | `kit clean`, then `kit clean --yes`                   |

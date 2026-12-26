@@ -57,6 +57,9 @@ var commands = map[string]command{
 	"blast-radius": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
 		return blast.Run(cfg, args, e.stdout, e.stderr)
 	}},
+	"tokens": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
+		return design.Tokens(args, e.cwd, cfg.SkipDirs, cfg.LockfileGlobs, e.stdout, e.stderr)
+	}},
 	"slop": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
 		return slop.Run(cfg, args, os.Stdin, e.stdout, e.stderr)
 	}},

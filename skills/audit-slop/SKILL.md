@@ -20,7 +20,7 @@ Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then wo
 2. A file target is the one file to scan. Otherwise list the prose files in the directory or repo: `fd -e md -e mdx -e markdown -e txt . <target>`. Skip generated files and changelogs.
 3. Scan them: `kit slop <files>`. Each output line is `path:line: T<tier> rule "text" -> fix`.
 4. Rank the files by tier 1 and 2 hits, with `rg ': T[12] ' | cut -d: -f1 | sort | uniq -c | sort -rn` on the scan output.
-5. Read the top 5 files, and every file whose hits are mostly tier 3 density, for what no scan sees:
+5. Read every file with a tier 1 or 2 hit, in rank order, and every file whose hits are mostly tier 3 density, for what no scan sees:
    - a sentence that carries no fact, per `principles.md`
    - a section that restates another file. When the project's CLAUDE.md names an owner file per topic, a restatement outside its owner is a `warning`.
    - every row `content-and-grammar.md` marks "none, judgment"

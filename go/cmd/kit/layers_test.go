@@ -33,7 +33,7 @@ var layers = map[string]int{
 	"internal/connector":       2,
 	"internal/attribution":     2,
 	"internal/pkgcheck":        4,
-	"internal/design":          2,
+	"internal/design":          4,
 	"internal/stats":           2,
 	"internal/hook":            3,
 	"internal/resolve":         3,

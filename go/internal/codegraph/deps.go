@@ -16,8 +16,8 @@ import (
 )
 
 // Deps reads imports (path<TAB>import text, as Imports writes) under root
-// and writes deps.tsv, externals.tsv, upward.tsv, imports-resolved.tsv,
-// and modules.txt to outDir. split overrides the found split directory.
+// and writes deps.tsv, externals.tsv, upward.tsv, cycles.tsv,
+// imports-resolved.tsv, and modules.txt to outDir. split overrides the found split directory.
 // It prints the split and the main source root to w. A path under any of
 // skipDirs is no module.
 func Deps(root, imports, outDir, split string, skipDirs []string, w io.Writer) error {
@@ -167,7 +167,7 @@ func (r depsResult) addModule(m string) {
 	}
 }
 
-// write writes r's four TSVs and modules.txt to outDir.
+// write writes r's TSVs and modules.txt to outDir.
 func (r depsResult) write(outDir string) error {
 	ordered := byCount(r.edges, pair.compare)
 	err := writeTSV(filepath.Join(outDir, "deps.tsv"), func(out io.Writer) {
@@ -198,6 +198,7 @@ func (r depsResult) write(outDir string) error {
 			fmt.Fprintf(out, "%d\t%d\t%d\t%s\t%s\t%s\n", r.edges[e], prod, len(files), e.a, e.b, strings.Join(top[:min(5, len(top))], ","))
 		}
 	}))
+	err = cmp.Or(err, writeTSV(filepath.Join(outDir, "cycles.tsv"), r.writeCycles))
 	err = cmp.Or(err, writeTSV(filepath.Join(outDir, "imports-resolved.tsv"), func(out io.Writer) {
 		for _, p := range r.resolved {
 			fmt.Fprintf(out, "%s\t%s\n", p.a, p.b)

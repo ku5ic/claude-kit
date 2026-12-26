@@ -4,6 +4,7 @@
 package fsx
 
 import (
+	"bytes"
 	"errors"
 	"iter"
 	"os"
@@ -130,6 +131,15 @@ func Rel(root, path string) string {
 		return "."
 	}
 	return strings.TrimPrefix(path, root+"/")
+}
+
+// LineCount is how many lines data has, a last one with no newline included.
+func LineCount(data []byte) int {
+	n := bytes.Count(data, []byte("\n"))
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
 }
 
 // Within reports whether path is dir or below it. Both must be clean.

@@ -122,7 +122,7 @@ func TestDepsGolden(t *testing.T) {
 	if want := "split dir: (repo root); main source root: none; other candidates: 0\n"; stdout.String() != want {
 		t.Errorf("summary: %q", stdout.String())
 	}
-	for _, name := range []string{"deps.tsv", "externals.tsv", "upward.tsv", "imports-resolved.tsv", "modules.txt"} {
+	for _, name := range []string{"deps.tsv", "externals.tsv", "upward.tsv", "cycles.tsv", "imports-resolved.tsv", "modules.txt"} {
 		got := testutil.Read(t, filepath.Join(out, name))
 		if want := testutil.Read(t, filepath.Join("testdata/deps", strings.TrimSuffix(name, filepath.Ext(name))+".golden")); got != want {
 			t.Errorf("%s: got:\n%s\nwant:\n%s", name, got, want)

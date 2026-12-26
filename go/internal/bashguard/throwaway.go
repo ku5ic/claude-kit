@@ -387,7 +387,9 @@ func runsNothing(repo string) bool {
 	lines, err := git.Lines(repo, "config", "--includes", "--list", "--name-only", "--show-scope")
 	return err == nil && !slices.ContainsFunc(lines, func(line string) bool {
 		scope, key, _ := strings.Cut(line, "\t")
-		return scope != "system" && scope != "global" && !plainRepoKeys.MatchString(key)
+		// git.Command sets this one on its own command line.
+		ours := scope == "command" && key == "core.fsmonitor"
+		return scope != "system" && scope != "global" && !ours && !plainRepoKeys.MatchString(key)
 	})
 }
 

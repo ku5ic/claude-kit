@@ -18,6 +18,9 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 | Secrets, deep history | `trufflehog git file://.` | gitleaks |
 | Security flaws in code, by rule | `semgrep` | reading every file for sinks |
 | Known CVEs in lockfiles | `osv-scanner` | the code host's alerts alone |
+| Security flaws in a GitHub workflow | `zizmor --offline` | reading YAML by eye |
+| Misconfigured infra files | `trivy config` | reading each file for a missing setting |
+| Copied blocks of code | `jscpd` | noticing them while reading |
 | Timing a perf claim | `hyperfine` | opinion |
 | JSON | `jq`, or `gron` to grep flat paths | substring matching |
 | YAML/TOML | `yq` | manual parsing |

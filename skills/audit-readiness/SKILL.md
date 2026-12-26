@@ -21,7 +21,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 | Checking the rollback path and flags | [reference/rollback.md](reference/rollback.md) |
 | Checking dependencies | [reference/dependencies.md](reference/dependencies.md) |
 
-Timeouts, retries, and breakers are `/audit-arch`'s Failure isolation check, and log and metric code the stack's pattern skill's. This audit links their findings and doesn't repeat them.
+Timeouts, retries, and breakers are `/audit-arch`'s Failure isolation check, and log and metric code the stack's pattern skill's. This audit links their findings and doesn't repeat them. When `/audit-all` or an earlier step of this session wrote the `/audit-arch` report for this scope, link that one and don't run it again.
 
 ## Procedure
 
