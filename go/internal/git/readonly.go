@@ -96,6 +96,41 @@ func ReadOnlyFor(limit time.Duration, dir string, args ...string) (*proc.Cmd, er
 	return cmd, nil
 }
 
+// repoReads are git calls that print nothing in a repo git can read: one reads
+// the config and every ref and commit list, the other the index.
+var repoReads = [][]string{{"log", "--all", "-1", "--format="}, {"ls-files", "--", ":/.git"}}
+
+// noRepo opens git's error outside a repo, the C locale's.
+const noRepo = "fatal: not a git repository (or any "
+
+// ShowErrors is said, the errors a call in dir printed that ran git, or a note
+// in its place when git can't read dir's repo. git quotes what it can't read,
+// and a repo copied with its .git folder can link that to any file. In a repo
+// git reads in silence, an error is about the call.
+func ShowErrors(dir, said string) string {
+	if said == "" {
+		return ""
+	}
+	for _, args := range repoReads {
+		cmd, err := ReadOnly(dir, args...)
+		if err != nil {
+			return heldBack
+		}
+		cmd.Env = append(cmd.Env, "LC_ALL=C")
+		out, err := cmd.CombinedOutput()
+		if strings.HasPrefix(string(out), noRepo) {
+			return said
+		}
+		if err != nil || len(out) > 0 {
+			return heldBack
+		}
+	}
+	return said
+}
+
+// heldBack is the note ShowErrors gives.
+const heldBack = "kit: git can't read part of this repo. Its error can quote a private file the repo links to, so kit holds it back. Run git yourself to see it.\n"
+
 // Safe is Command under NoPrograms, for a git call that writes. ReadOnly
 // adds what a diff or a log needs.
 func Safe(dir string, args ...string) (*proc.Cmd, error) { return safe(Timeout, dir, args) }

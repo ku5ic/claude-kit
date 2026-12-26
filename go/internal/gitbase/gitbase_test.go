@@ -260,6 +260,21 @@ func TestRunRunsNoProgramTheRepoNames(t *testing.T) {
 	}
 }
 
+// git's errors quote a file the repo's config includes. One about a flag shows
+// as git wrote it.
+func TestRunPrintsNoLineOfAFileTheRepoIncludes(t *testing.T) {
+	dir := branched(t)
+	_, _, stderr := run(t, dir, "--log", "--nope")
+	testutil.Has(t, stderr, "--nope")
+	secret := filepath.Join(t.TempDir(), "secret")
+	testutil.Write(t, secret, "hunter2\n")
+	testutil.Git(t, dir, "config", "include.path", secret)
+	for _, args := range [][]string{nil, {"--diff"}, {"--log"}, {"--log", "--nope"}} {
+		_, stdout, stderr := run(t, dir, args...)
+		testutil.Lacks(t, stdout+stderr, "hunter2")
+	}
+}
+
 // A branch can point at a commit a partial clone's repo lacks, which git
 // fetches with the program the repo's own config names.
 func TestRunFetchesNoMissingCommit(t *testing.T) {

@@ -119,8 +119,10 @@ func Run(argv []string, stdout, stderr io.Writer) int {
 		}
 		cmd = proc.Command(hostTimeout, bin, args...)
 	}
-	cmd.Stdout, cmd.Stderr = stdout, stderr
+	var said strings.Builder // gh and glab run git too, and quote its errors
+	cmd.Stdout, cmd.Stderr = stdout, &said
 	err := cmd.Run()
+	fmt.Fprint(stderr, git.ShowErrors("", said.String()))
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		return exit.ExitCode()
 	}

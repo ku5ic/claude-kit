@@ -140,8 +140,10 @@ func Run(argv []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	var said strings.Builder
-	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, io.MultiWriter(stderr, &said), os.Stdin
-	if err := cmd.Run(); err != nil {
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, &said, os.Stdin
+	err = cmd.Run()
+	fmt.Fprint(stderr, git.ShowErrors("", said.String()))
+	if err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			if advice, ok := fetchFor(said.String()); ok {
 				fmt.Fprintf(stderr, "kit git-base: this partial clone lacks an object, and kit fetches none. %s\n", advice)
