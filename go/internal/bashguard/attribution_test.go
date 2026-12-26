@@ -40,6 +40,14 @@ func TestGuardAttribution(t *testing.T) {
 		{"block: git -C dir commit -F a signed file", `git -C ` + cwd + ` commit -F signed.txt`, 2},
 		{"block: commit -F a signed file", `git commit -F signed.txt`, 2},
 		{"block: tag --file a signed file", `git tag -a v1 --file=signed.txt`, 2},
+		{"block: -F after another flag in its group", `git commit -aF signed.txt`, 2},
+		{"block: -F after -s in its group", `git commit -sF signed.txt`, 2},
+		{"block: --file cut short", `git commit --fil=signed.txt`, 2},
+		{"block: tag -aF a signed file", `git tag -aF signed.txt v1`, 2},
+		{"block: notes add -fF a signed file", `git notes add -fF signed.txt HEAD`, 2},
+		{"block: merge --fi a signed file", `git merge --no-ff topic --fi signed.txt`, 2},
+		{"allow: an F that is -m's value", `git commit -mF signed.txt`, 0},
+		{"allow: an F that is tag -u's value", `git tag -uF signed.txt`, 0},
 		{"block: a signature in a heredoc writing the -F file", "cat > /tmp/msg <<'EOF'\nfeat: x\n\nCo-Authored-By: Claude <c@a.com>\nEOF\ngit commit -F /tmp/msg", 2},
 		{"block: a signature in an unterminated commit heredoc", "git commit -m \"$(cat <<EOF\nfeat: x\nGenerated with Claude\n)\"", 2},
 		{"block: a signature in a -m variable set earlier", "MSG=\"Generated with Claude\"\ngit commit -m \"$MSG\"", 2},
@@ -61,6 +69,10 @@ func TestGuardAttribution(t *testing.T) {
 		{"block: release notes from a file", `gh release edit v1 -F signed.txt`, 2},
 		{"block: a gh api field", `gh api repos/o/r/issues/3/comments -f body="Co-Authored-By: Claude"`, 2},
 		{"block: a gh api --input body", `gh api repos/o/r/pulls -X POST --input signed.json`, 2},
+		{"block: a PR body file after -d in its group", `gh pr create -t x -dF signed.txt`, 2},
+		{"block: a PR body file with -R before pr", `gh -R o/r pr create -t x -F signed.txt`, 2},
+		{"block: a gh api --input body with a flag before api", `gh --hostname h api repos/o/r/pulls --input signed.json`, 2},
+		{"allow: gh pr list with -R before pr", `gh -R o/r pr list --search "Co-Authored-By: Claude"`, 0},
 		{"allow: a clean PR", `gh pr create -t "fix: x" -b "Reads the body from disk."`, 0},
 		// glab: merge request, note, and api text
 		{"block: an MR description file with a trailer", `glab mr create -t "fix: x" --description-file signed.txt`, 2},
@@ -84,4 +96,17 @@ func TestGuardAttributionReadsTheFFileUnderHome(t *testing.T) {
 	elsewhere := t.TempDir()
 	k.attribution(elsewhere, "git commit -F ~/signed.txt").Want(t, 2)
 	k.attribution(elsewhere, `git commit -F "$HOME/signed.txt"`).Want(t, 2)
+}
+
+// git -C to the repo's top reads the -F file there.
+func TestGuardAttributionReadsTheFFileAtTheTop(t *testing.T) {
+	t.Parallel()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Write(t, filepath.Join(repo, "signed.txt"), "fix: x\n\nCo-Authored-By: Claude <c@a.com>\n")
+	sub := filepath.Join(repo, "sub")
+	testutil.Mkdir(t, sub)
+	k := newSandbox(t)
+	for _, cmd := range []string{`git -C "$(git rev-parse --show-toplevel)" commit -F signed.txt`, `cd "$(git rev-parse --show-toplevel)" && git commit -F signed.txt`} {
+		k.attribution(sub, cmd).Want(t, 2)
+	}
 }

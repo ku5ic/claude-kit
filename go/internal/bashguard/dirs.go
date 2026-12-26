@@ -2,9 +2,11 @@ package bashguard
 
 import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"iter"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -52,7 +54,7 @@ func (d *dirs) loseIn(seg Segment) {
 // movesShell is whether a cd at call ci of seg can move the shell that runs
 // the rest of seg's subshell, or the command line: alone, or last in a
 // pipeline, which zsh runs in the current shell (bash too, with lastpipe).
-func movesShell(seg Segment, ci int) bool { return ci == len(seg.Calls)-1 }
+func movesShell(seg Segment, ci int) bool { return ci == len(seg.Calls)-1 && !seg.endsNested }
 
 // moveAt moves d as name, a cd, pushd, or popd standing alone in segment k
 // of segs, with args, would. A cd surely moves the shell when it surely
@@ -64,12 +66,13 @@ func (d *dirs) moveAt(segs []Segment, k int, name string, args []Word) {
 		d.maybe, d.lost = nil, true
 		return
 	}
+	absolute := len(args) == 0 || filepath.IsAbs(guard.ExpandHome(d.home, d.repoTop(args[0].Value)))
 	d.cd(args)
 	seg := segs[k]
 	switch {
 	case seg.conditional || !fsx.IsDir(d.cwd) && (!standalone(seg) || !errexit(segs[:k])):
 		d.maybe = append(d.maybe, k)
-	case len(args) == 0 || filepath.IsAbs(guard.ExpandHome(d.home, args[0].Value)):
+	case absolute:
 		d.maybe, d.lost = nil, false
 	}
 }
@@ -102,9 +105,28 @@ func (d *dirs) cd(args []Word) {
 	case args[0].Value == "-":
 		d.cwd = d.prev
 	default:
-		d.cwd = resolveDir(d.home, d.cwd, args[0].Value)
+		d.cwd = resolveDir(d.home, d.cwd, d.repoTop(args[0].Value))
 	}
 	d.prev = prev
+}
+
+// topCommand is a path that opens with git's own answer for the top of the
+// work tree, in $( ) or backticks, and what follows it.
+var topCommand = regexp.MustCompile("^(?:\\$\\(\\s*" + topArgs + "\\s*\\)|`\\s*" + topArgs + "\\s*`)(/[^$`]*)?$")
+
+const topArgs = `git\s+rev-parse\s+--show-toplevel(?:\s+2>\s*/dev/null)?`
+
+// repoTop is path with a topCommand it opens with read as the work tree's
+// top, or path as written where the shell may be elsewhere.
+func (d *dirs) repoTop(path string) string {
+	m := topCommand.FindStringSubmatch(path)
+	if m == nil || d.lost || d.cwd == "" {
+		return path
+	}
+	if top := git.Toplevel(d.cwd); top != "" {
+		return top + m[1]
+	}
+	return path
 }
 
 // walked is one parsed call as walk yields it: its segment, the call, the
@@ -117,6 +139,12 @@ type walked struct {
 	name string
 	cwd  string
 	sure bool
+}
+
+// gitDir is the directory a git -C dir of w runs in, w's own for no dir.
+func (w walked) gitDir(home, dir string) string {
+	d := dirs{cwd: w.cwd, lost: !w.sure}
+	return resolveDir(home, w.cwd, d.repoTop(dir))
 }
 
 // walk yields each call of segs with a command word, run from cwd, a cd
@@ -143,13 +171,13 @@ func walkPinned(segs []Segment, home, cwd string, pin pinFunc) iter.Seq[walked] 
 				if i >= len(call.Words) {
 					continue
 				}
-				name := baseName(call.Words[i].Value)
+				name := commandName(call.Words[i].Value)
 				// A cd before the last command of a pipeline moves nothing; one
 				// that ends a pipeline, or sits in a subshell, moves a shell
 				// the walk doesn't follow, so the cwd is lost.
 				switch {
 				case !movesDir(name) || !movesShell(seg, ci):
-				case len(seg.Calls) == 1 && !seg.subshell:
+				case !seg.piped() && !seg.subshell:
 					d.moveAt(segs, at, name, call.Words[i+1:])
 				default:
 					d.loseIn(seg)

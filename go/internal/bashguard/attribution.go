@@ -6,19 +6,25 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/attribution"
 	"github.com/ku5ic/claude-kit/go/internal/classify"
-	"github.com/ku5ic/claude-kit/go/internal/fsx"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 )
 
 var (
-	// gitMessageFiles are the git subcommands that write a message, each
-	// with the flags that name a file it reads the message from.
-	gitMessageFiles = map[string]map[string]string{
-		"commit":      {"-F": "file", "--file": "file", "-t": "file", "--template": "file"},
-		"commit-tree": {"-F": "file"}, "merge": {"-F": "file", "--file": "file"}, "tag": {"-F": "file", "--file": "file"},
-		"notes": {"-F": "file", "--file": "file"}, "pull": nil, "revert": nil, "cherry-pick": nil, "rebase": nil, "am": nil,
+	// messageLongs are the long options every git subcommand that reads a
+	// message from a file shares.
+	messageLongs = []string{"--message", "--file"}
+	// gitMessages are the git subcommands that write a message, each with
+	// its options, none for one that reads no message from a file.
+	gitMessages = map[string]gitFlags{
+		"commit":      commitOpts,
+		"commit-tree": {valued: "mFp", attached: "S"},
+		"merge":       {valued: "mFsX", attached: "S", longValued: messageLongs},
+		"tag":         {valued: "mFu", attached: "n", longValued: messageLongs},
+		"notes":       {valued: "mFCc", longValued: messageLongs},
+		"pull":        {}, "revert": {}, "cherry-pick": {}, "rebase": {}, "am": {},
 	}
+	// messageFiles are the options of those that name a file holding the message.
+	messageFiles = nameSet("-F", "--file", "-t", "--template")
 	// ghReads are the gh and glab commands that only read: a top-level
 	// command, or any group's subcommand. Every other call may post text.
 	ghReads = []string{"search", "browse", "auth", "status", "help", "version", "completion",
@@ -61,29 +67,31 @@ func CheckAttribution(h *hook.Hook) error {
 // message or post from, and writes whether any call writes one.
 func postedTexts(segs []Segment, home, cwd string) (texts []prText, writes bool) {
 	for w := range walk(segs, home, cwd) {
-		args := values(w.call.Words[w.i+1:])
 		src := newHostCall(w, home)
 		switch w.name {
 		case "git":
-			sub, rest, dir := classify.GitSubcommand(args)
-			flags, ok := gitMessageFiles[sub]
+			sub, rest, dir := classify.GitSubcommand(src.args)
+			flags, ok := gitMessages[sub]
 			if !ok {
 				continue
 			}
 			writes = true
-			if dir != "" {
-				src.cwd = fsx.Abs(w.cwd, guard.ExpandHome(home, dir))
-			}
-			walkFlags(rest, flags, func(_, file string) { texts = append(texts, src.read("git "+sub+" -F", file)) })
+			src.dir = w.gitDir(home, dir)
+			flags.walk(rest, func(opt, file string) {
+				if messageFiles[opt] && file != "" {
+					texts = append(texts, src.read("git "+sub+" -F", file))
+				}
+			})
 		case "gh", "glab":
-			if len(args) == 0 || slices.Contains(ghReads, args[0]) || len(args) > 1 && slices.Contains(ghReads, args[1]) {
+			group, sub, args := src.subcommand()
+			if group == "" || slices.Contains(ghReads, group) || slices.Contains(ghReads, sub) {
 				continue
 			}
 			writes = true
-			texts = append(texts, src.texts(w.i+1)...)
-			if args[0] == "api" {
+			texts = append(texts, src.texts()...)
+			if group == "api" {
 				// The whole request body, not only its PR text fields.
-				walkFlags(args[1:], map[string]string{"--input": "input"}, func(_, file string) { texts = append(texts, src.read(w.name+" api --input", file)) })
+				walkFlags(args, map[string]string{"--input": "input"}, "", func(_, file string) { texts = append(texts, src.read(w.name+" api --input", file)) })
 			}
 		}
 	}

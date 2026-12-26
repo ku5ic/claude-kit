@@ -84,7 +84,7 @@ func changesDir(segs []Segment) bool {
 	return slices.ContainsFunc(segs, func(seg Segment) bool {
 		return slices.ContainsFunc(seg.Calls, func(call Call) bool {
 			i := lead(call.Words)
-			return i < len(call.Words) && movesDir(baseName(call.Words[i].Value))
+			return i < len(call.Words) && movesDir(commandName(call.Words[i].Value))
 		})
 	})
 }
@@ -115,6 +115,7 @@ type collector struct {
 	// substEnd is where the innermost substitution the walk is inside ends,
 	// 0 for none.
 	substEnd int
+	adrift   bool // inside a heredoc source runs, see Segment
 	unparsed bool
 	unplaced bool   // a trap set whose action can't be placed
 	runsCode bool   // a zsh expansion that may run a command
@@ -241,8 +242,9 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 	if s == nil {
 		return
 	}
-	if s.Background {
-		// bash runs a statement ending in & in a subshell of its own.
+	if s.Background || startsCoproc(s) {
+		// The shell runs a statement ending in &, or a coproc, in a subshell
+		// of its own.
 		c.openSubshell()
 		defer c.closeSubshell()
 	}
@@ -255,13 +257,13 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 	if parts == nil {
 		// A compound command: its own statements, and any substitution in
 		// its words (for items, case subjects, [[ ]] operands).
-		c.mayNotRun(branches(s.Cmd), func() { c.inner(src, s.Cmd) })
-		c.compoundRedirs(src, s)
+		c.flows(c.compound(src, s, 0))
 		return
 	}
 
-	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, loop: c.loop, loopWords: c.loopWords}
-	for _, p := range parts {
+	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), sides: len(parts), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, loop: c.loop, loopWords: c.loopWords}
+	var flow []staged
+	for side, p := range parts {
 		call, ok := p.Cmd.(*syntax.CallExpr)
 		if p.Cmd == nil {
 			// A redirect alone (> f, true | > f) is a call with no words,
@@ -269,26 +271,27 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 			call, ok = &syntax.CallExpr{}, true
 		}
 		var exports []string
-		keyword, opaque := "", false
+		opaque := false
 		if decl, isDecl := p.Cmd.(*syntax.DeclClause); isDecl {
 			call, ok = c.declCall(src, decl), true
-			exports, keyword, opaque = exportNames(decl), decl.Variant.Value, declOpaque(decl)
+			exports, opaque = exportNames(decl), declOpaque(decl)
 		}
 		if !ok {
 			// ( ... ) or { ... } inside a pipeline: its statements and its
 			// redirects are segments of their own.
-			c.mayNotRun(branches(p.Cmd), func() { c.inner(src, p.Cmd) })
-			c.compoundRedirs(src, p)
+			flow = append(flow, c.compound(src, p, side)...)
+			seg.endsNested = side == len(parts)-1
 			continue
 		}
 		cl := c.call(src, p, call)
-		cl.Exports, cl.decl, cl.declOpaque, cl.end = exports, keyword, opaque, segmentEnd(p)
+		cl.Exports, cl.declOpaque, cl.end = exports, opaque, segmentEnd(p)
 		seg.Calls = append(seg.Calls, cl)
+		flow = append(flow, staged{cl, side*stagesPerSide + 1, false})
 	}
 	if len(seg.Calls) > 0 {
 		c.segs = append(c.segs, seg)
 	}
-	c.shellHeredocs(seg)
+	c.flows(flow)
 }
 
 // mayNotRun collects a part that may not run, and with skips, one that may
@@ -320,7 +323,7 @@ func (c *collector) compoundRedirs(src string, s *syntax.Stmt) {
 	if len(s.Redirs) == 0 {
 		return
 	}
-	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), loop: c.loop, loopWords: c.loopWords,
+	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), loop: c.loop, loopWords: c.loopWords,
 		Calls: []Call{c.call(src, s, &syntax.CallExpr{})}})
 }
 
@@ -456,26 +459,11 @@ func (c *collector) embedded(cl *Call) {
 
 // redirect records r on cl: a heredoc's body, a < input, or a > target.
 func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
+	if strings.HasPrefix(r.Op.String(), "<") {
+		cl.otherFD = cl.otherFD || r.Op == syntax.DplIn || r.N != nil && r.N.Value != "0"
+	}
 	if r.Hdoc != nil {
-		body := src[r.Hdoc.Pos().Offset():r.Hdoc.End().Offset()]
-		// The slice ends with the terminator line; it isn't body.
-		if nl := strings.LastIndexByte(body, '\n'); nl >= 0 && r.Word != nil &&
-			strings.TrimLeft(body[nl+1:], "\t") == wordValue(src, r.Word) {
-			body = body[:nl]
-		}
-		cl.Heredocs = append(cl.Heredocs, body)
-		// zsh and bash 3.2 end a heredoc where the substitution that opened it
-		// ends, and run the lines after; bash 5 reads them as its body.
-		outlived := c.substEnd > 0 && int(r.Hdoc.Pos().Offset()) >= c.substEnd
-		c.unparsed = c.unparsed || outlived
-		if outlived || !r.ClosePos.IsValid() {
-			// Fail closed on it or an unterminated one: check the body as
-			// commands, in a subshell, since a cd in it may move nothing.
-			c.openSubshell()
-			c.parse(body, c.depth)
-			c.closeSubshell()
-		}
-		c.inner(src, r.Hdoc)
+		c.heredoc(src, r, cl)
 		return
 	}
 	if r.Word == nil {
@@ -485,6 +473,7 @@ func (c *collector) redirect(src string, r *syntax.Redirect, cl *Call) {
 	switch op := r.Op.String(); {
 	case r.Op == syntax.WordHdoc: // bash <<< "rm -rf ~" runs its word
 		cl.Heredocs = append(cl.Heredocs, target.Value)
+		cl.builtHere = cl.builtHere || !target.literal && expansion.MatchString(target.Value)
 	case r.Op == syntax.RdrIn:
 		cl.Inputs = append(cl.Inputs, target)
 	case strings.Contains(op, ">"):

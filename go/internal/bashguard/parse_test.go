@@ -15,7 +15,7 @@ func names(src string) []string {
 		var calls []string
 		for _, c := range seg.Calls {
 			if i := lead(c.Words); i < len(c.Words) {
-				calls = append(calls, baseName(c.Words[i].Value))
+				calls = append(calls, commandName(c.Words[i].Value))
 			}
 		}
 		// A segment of redirects alone ({ cat; } < f) names no command.

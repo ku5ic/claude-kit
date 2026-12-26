@@ -425,6 +425,11 @@ func TestGuardBash(t *testing.T) {
 		repo := guardBashRepo(k, base, "main")
 		guardIn(k, base, "git -C "+filepath.Base(repo)+" push").Want(t, 2)
 	})
+	t.Run("block: git -C to the top of a repo on main, then push", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		guardIn(k, guardBashRepo(k, t.TempDir(), "main"), `git -C "$(git rev-parse --show-toplevel)" push`).Want(t, 2)
+	})
 	t.Run("block: cd into a repo on main, then a bare git push", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
@@ -1221,8 +1226,31 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{proj, "bash <<'EOF'\ncd SCR\nEOF\nrm -rf rc", "ask"},
 		{proj, "bash <<'EOF'\ncd SCR\nrm -rf rc\nEOF", "ask"},
 		{proj, "cat <<'EOF'; rm -rf rc\ncd SCR", "ask"},
+		// source runs the body here, unless it's in a subshell of its own.
+		{scratch, ". /dev/stdin <<X\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{scratch, "{ . /dev/stdin; } <<X\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{scratch, "cat <<X | . /dev/stdin\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{proj, "(. /dev/stdin) <<X\ncd SCR\nX\nrm -rf rc", "ask"},
+		{proj, "cat <<X | . /dev/stdin\ncd SCR\nX\nrm -rf rc", "ask"},
+		{proj, "cat <<X | . /dev/stdin\nS=SCR/x\nX\nrm -rf \"$S\"", "ask"},
+		{scratch, "{ . /dev/stdin; } <<X\nls\nX\nrm -rf rc", "pass"},
 		{proj, `S=SCR/x export S; rm -rf "$S"`, "ask"},
 		{proj, `cd SCR && echo hi & rm -rf rc`, "ask"},
+		{proj, `coproc cd SCR; rm -rf rc`, "ask"},
+		// Each side of a pipe is a subshell, but zsh runs the last one in the
+		// shell itself.
+		{proj, `cd SCR | { cat; }; rm -rf rc`, "ask"},
+		{proj, `{ echo; } | cd SCR; rm -rf rc`, "ask"},
+		{proj, `echo | { cd SCR; }; rm -rf rc`, "ask"},
+		{proj, `{ cd SCR; } | cat; rm -rf rc`, "ask"},
+		{proj, `echo | { { cd SCR; }; echo; }; rm -rf rc`, "ask"},
+		{scratch, `echo | { cd /tmp; }; rm -rf rc`, "ask"},
+		{scratch, `{ cd /tmp; } | cat; rm -rf rc`, "ask"},
+		{scratch, `cd /tmp | { cat; }; rm -rf rc`, "pass"},
+		{scratch, `echo | { ls; }; rm -rf rc`, "pass"},
+		{proj, `{ S=SCR/x; } | cat; rm -rf "$S"`, "ask"},
+		{proj, `echo | { cd SCR && rm -rf rc; }`, "pass"},
+		{proj, `cd SCR; coproc rm -rf rc`, "pass"},
 		{scratch, `pushd /tmp; rm -rf rc`, "ask"},
 		{scratch, `popd; rm -rf rc`, "ask"},
 		{scratch, `cd -P /tmp; rm -rf rc`, "ask"},

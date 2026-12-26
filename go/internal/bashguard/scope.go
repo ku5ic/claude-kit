@@ -160,3 +160,17 @@ func pipeline(s *syntax.Stmt) []*syntax.Stmt {
 	}
 	return nil
 }
+
+// startsCoproc is whether s is a coproc: a clause in bash, and in zsh, whose
+// parser has none, a word in front of a pipeline.
+func startsCoproc(s *syntax.Stmt) bool {
+	switch cmd := s.Cmd.(type) {
+	case *syntax.CoprocClause:
+		return true
+	case *syntax.CallExpr:
+		return len(cmd.Args) > 0 && cmd.Args[0].Lit() == "coproc"
+	case *syntax.BinaryCmd:
+		return (cmd.Op == syntax.Pipe || cmd.Op == syntax.PipeAll) && startsCoproc(cmd.X)
+	}
+	return false
+}

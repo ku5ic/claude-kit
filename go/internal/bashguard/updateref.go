@@ -10,7 +10,7 @@ import (
 // or reads updates from stdin the guard can't see, "" for any other.
 func updateRefLoss(args []string) string {
 	switch {
-	case slices.ContainsFunc(args, func(a string) bool { return a == "--delete" || shortBefore(a, 'd', 'm') }):
+	case slices.ContainsFunc(args, func(a string) bool { return abbrevOf(a, "--delete") || shortBefore(a, 'd', 'm') }):
 		return "git update-ref -d deletes the ref and its reflog, which recovers the commits only it named; confirm"
 	case slices.ContainsFunc(args, func(a string) bool { return len(a) >= len("--s") && abbrevOf(a, "--stdin") }):
 		return "git update-ref --stdin reads updates the guard can't see, deletes among them; confirm"

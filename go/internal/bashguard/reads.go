@@ -179,7 +179,7 @@ func ReadTargets(cmd, home, cwd, shell string) []string {
 				out = append(out, path)
 			}
 		}
-		walkFlags(args, globFlags, func(_, glob string) {
+		walkFlags(args, globFlags, "", func(_, glob string) {
 			if strings.HasPrefix(glob, "!") {
 				return
 			}

@@ -39,12 +39,12 @@ func (c *command) gitAdd(args []string, dir string) error {
 // top, that git add with args, run in dir, would sweep in; "" for none, or
 // where the guard can't tell. With -f, one git ignores counts too.
 func (c *command) looseCredential(args []Word, dir string) string {
-	dir = c.st.repoTop([]Word{{Value: c.st.expandPwd(dir)}})[0].Value
+	dir = c.st.repoTop(c.st.expandPwd(dir))
 	if !c.st.placed(dir) {
 		return ""
 	}
 	dir = fsx.PhysicalPath(filepath.Clean(c.st.abs(dir)))
-	has := optionTest(args)
+	has := optionTest(values(args))
 	// -u and -p take only files git tracks, and -n stages nothing.
 	if has("unp", "--update", "--dry-run", "--patch") {
 		return ""
@@ -80,13 +80,12 @@ func (c *command) looseCredential(args []Word, dir string) string {
 
 // optionTest reports whether args, up to a "--", hold one of the long
 // options, cut short or not, or a short cluster with one of the letters.
-func optionTest(args []Word) func(letters string, long ...string) bool {
-	options := values(args)
-	if i := slices.Index(options, "--"); i >= 0 {
-		options = options[:i]
+func optionTest(args []string) func(letters string, long ...string) bool {
+	if i := slices.Index(args, "--"); i >= 0 {
+		args = args[:i]
 	}
 	return func(letters string, long ...string) bool {
-		return slices.ContainsFunc(options, func(a string) bool {
+		return slices.ContainsFunc(args, func(a string) bool {
 			return shortCluster(a, letters) || slices.ContainsFunc(long, func(l string) bool { return abbrevOf(a, l) })
 		})
 	}
@@ -189,7 +188,7 @@ func printed(call Call) (text string, known bool) {
 	}
 	args := values(call.Words[i+1:])
 	lines := call.Heredocs
-	switch baseName(call.Words[i].Value) {
+	switch commandName(call.Words[i].Value) {
 	case "echo":
 		for len(args) > 0 && shortCluster(args[0], "neE") {
 			args = args[1:]
@@ -220,7 +219,7 @@ func (st *state) madeRepo(dir string) string {
 	for i, seg := range st.segs[:st.at] {
 		for _, call := range seg.Calls {
 			at := lead(call.Words)
-			if at >= len(call.Words) || baseName(call.Words[at].Value) != "git" {
+			if at >= len(call.Words) || commandName(call.Words[at].Value) != "git" {
 				continue
 			}
 			sub, args, in := classify.GitSubcommand(values(call.Words[at+1:]))

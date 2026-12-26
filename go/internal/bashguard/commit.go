@@ -72,7 +72,7 @@ func commitTexts(h *hook.Hook, cmd string, commits []commit, pin pinnedGit) []co
 		if p := slices.IndexFunc(pin.calls, func(p commit) bool { return p.start == c.start }); pin.homeKnown && p >= 0 && pin.calls[p].repo != "" {
 			t.repo = pin.calls[p].repo
 		}
-		t.msg, t.unread = message(cmd, c, t.repo, h.Home)
+		t.msg, t.unread = message(cmd, c, t.repo)
 		t.subject = subject(t.msg)
 	}
 	return texts
@@ -190,6 +190,8 @@ type commit struct {
 	repo            string
 	found, unparsed bool
 	start           int // source offset of the git call
+	// src reads the text the call names.
+	src hostCall
 	// words are args with their quoting.
 	words []Word
 	// dir is its one git -C word, nil for none; otherRepo is true when
@@ -237,11 +239,11 @@ func gitCalls(segs []Segment, home, cwd string, unparsed bool, pin pinFunc) []co
 			continue
 		}
 		if sub, args, dir := classify.GitSubcommand(values(w.call.Words[w.i+1:])); sub != "" {
-			repo := resolveDir(home, w.cwd, dir)
+			repo := w.gitDir(home, dir)
 			if strings.ContainsAny(repo, "$`") {
 				repo = ""
 			}
-			c := commit{sub: sub, args: args, words: w.call.Words[len(w.call.Words)-len(args):], repo: repo, found: true, unparsed: unparsed, start: w.call.start, cwd: w.cwd, sure: w.sure}
+			c := commit{sub: sub, args: args, words: w.call.Words[len(w.call.Words)-len(args):], repo: repo, found: true, unparsed: unparsed, start: w.call.start, src: newHostCall(w, home), cwd: w.cwd, sure: w.sure}
 			// Read before the subcommand, since git commit -C reuses a message.
 			words := w.call.Words[w.i+1:]
 			for i := 0; i < len(words) && words[i].Value != sub; i++ {

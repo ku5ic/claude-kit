@@ -5,8 +5,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"mvdan.cc/sh/v3/syntax"
 )
 
 // shellCString returns the string a POSIX shell's -c runs, past any
@@ -16,7 +14,7 @@ import (
 // alone doesn't show. fish's strings aren't POSIX, and stay blocked.
 func shellCString(words []Word) (string, bool) {
 	i := lead(words)
-	if i >= len(words) || !words[i].literal || !shells[baseName(words[i].Value)] {
+	if i >= len(words) || !words[i].literal || !shells[commandName(words[i].Value)] {
 		return "", false
 	}
 	args := words[i+1:]
@@ -35,7 +33,7 @@ func shellCString(words []Word) (string, bool) {
 // or --exec=cmd.
 func rebaseExecs(words []Word) []string {
 	i := lead(words)
-	if i >= len(words) || baseName(words[i].Value) != "git" {
+	if i >= len(words) || commandName(words[i].Value) != "git" {
 		return nil
 	}
 	sub, args, _ := classify.GitSubcommand(values(words[i+1:]))
@@ -262,7 +260,7 @@ func longValue(words []Word, j int) (value Word, at int, ok bool) {
 // whether a termination signal fires it.
 func trapAction(words []Word) (action string, readable, midway, ok bool) {
 	i := lead(words)
-	if i >= len(words) || baseName(words[i].Value) != "trap" {
+	if i >= len(words) || commandName(words[i].Value) != "trap" {
 		return "", false, false, false
 	}
 	args := words[i+1:]
@@ -362,31 +360,4 @@ func envCluster(words []Word, j int) (cmd string, at int, verdict envVerdict) {
 		return "", j, envStop
 	}
 	return words[j+1].Value, j + 1, envFound
-}
-
-// shellHeredocs parses seg's heredocs as commands when a shell in it reads
-// them (bash <<EOF, cat <<EOF | sh), past any wrapper (sudo bash <<EOF),
-// or a root shell does (sudo -s <<EOF).
-// A body parses in the language of the first shell named, bash for a root
-// shell.
-func (c *collector) shellHeredocs(seg Segment) {
-	lang, found := syntax.LangBash, false
-	for _, cl := range seg.Calls {
-		if i := lead(cl.Words); i < len(cl.Words) && shells[baseName(cl.Words[i].Value)] {
-			lang, found = shellLang(cl.Words[i].Value), true
-			break
-		}
-		found = found || startsRootShell(cl.Words)
-	}
-	if !found {
-		return
-	}
-	// A child shell: a cd in the body moves nothing after the call.
-	c.openSubshell()
-	for _, cl := range seg.Calls {
-		for _, body := range cl.Heredocs {
-			c.parseAs(body, c.depth+1, lang)
-		}
-	}
-	c.closeSubshell()
 }

@@ -101,6 +101,9 @@ func curlOption(w string) curlWord {
 	return curlWord{}
 }
 
+// curlValued are curl's short options that take a value, -o apart.
+const curlValued = "AbcCdDeEFHKmPQrtTuUwxXyYz"
+
 // curlCluster reads a short cluster: O and J are flags, o takes the rest of
 // the word or the next one, and any other value-taking option (-XPOST,
 // -Hx) ends the scan: the rest of the word is its value.
@@ -116,7 +119,7 @@ func curlCluster(w string) curlWord {
 		case f == 'o':
 			o.target = w[j+1:]
 			return o
-		case strings.IndexByte("AbcCdDeEFHKmPQrtTuUwxXyYz", f) >= 0:
+		case strings.IndexByte(curlValued, f) >= 0:
 			return o
 		}
 	}

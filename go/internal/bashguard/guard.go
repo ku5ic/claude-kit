@@ -181,10 +181,11 @@ func xargsRemoves(script string) bool {
 // the guard can't follow, so its body isn't parsed as commands.
 var remoteShells = nameSet("ssh", "docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl", "vagrant", "su")
 
-// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in seg
+// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in flow
 // reads; wholeString drops quoted bodies as text.
-func (st *state) remoteRemoval(seg Segment) error {
-	if runsAny(seg.Calls, remoteShells) && slices.ContainsFunc(seg.Calls, func(c Call) bool { return slices.ContainsFunc(c.Heredocs, xargsRemoves) }) {
+func (st *state) remoteRemoval(flow []staged) error {
+	if slices.ContainsFunc(flow, func(s staged) bool { return remoteShells[s.command().name] }) &&
+		slices.ContainsFunc(flow, func(s staged) bool { return slices.ContainsFunc(s.Heredocs, xargsRemoves) }) {
 		return st.h.Block(xargsRmBlock, "xargs-rm")
 	}
 	return nil
@@ -258,15 +259,13 @@ const fetchedCode = "piping network content into an interpreter"
 // download in a process substitution, bash <(curl x), or, with no script,
 // whose input is one, bash < <(curl x).
 func (c *command) runsDownload() error {
-	if !interprets(c.name) && c.name != "source" && c.name != "." {
+	if !interprets(c.name) && !isSource(c.name) {
 		return nil
 	}
 	files := c.startFiles()
-	switch script, inline := c.script(); {
-	case inline:
-	case script == "" || stdinFiles[unquote(script)]:
+	if c.readsStdin() {
 		files = append(files, values(c.inputs)...)
-	default:
+	} else if script, _ := c.script(); script != "" {
 		files = append(files, script)
 	}
 	if slices.ContainsFunc(files, c.st.fetches) {
@@ -282,77 +281,26 @@ func processSubstitution(word string) bool {
 
 // fetches is whether word is a process substitution that runs a fetcher.
 func (st *state) fetches(word string) bool {
-	return processSubstitution(word) && slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
-		return runsAny(seg.Calls, fetchers)
-	})
+	return processSubstitution(word) && st.runsFetcher(strings.TrimSuffix(word[2:], ")"))
 }
 
-// pipeToShell blocks a download piped into an interpreter later in the
-// same pipeline (curl x | sh, wget -O- x | tee log | sudo bash), and any
-// other output piped into a shell reading stdin (echo ls | bash), a -c by
-// another name. A heredoc cat passes on unchanged isn't: the parse checks
-// it as commands, but only for shells, so any heredoc reaching fish is.
-// Parsed calls, not the raw string: "curl x | sh" as quoted text is data.
-func (st *state) pipeToShell(seg Segment) error {
-	fetched, fed, heredoc := false, false, false
-	for _, call := range seg.Calls {
-		start := lead(call.Words)
-		words := call.Words[start:]
-		if len(words) == 0 {
-			continue
-		}
-		name := baseName(words[0].Value)
-		heredoc = heredoc || len(call.Heredocs) > 0
-		if err := st.pipedInto(call, start, fetched, fed, heredoc); err != nil {
-			return err
-		}
-		fetched = fetched || fetchers[name]
-		fed = fed || !catsHeredoc(name, words[1:], call.Heredocs)
-	}
-	return nil
-}
-
-// pipedInto blocks call, its command at start, when what the pipeline
-// before it feeds it runs as code: fetched content into an interpreter,
-// any output into a root shell or a shell reading stdin, or a heredoc into
-// fish.
-func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) error {
-	words := call.Words[start:]
-	name := baseName(words[0].Value)
-	if fetched && (interprets(name) || rootShell(call.Words[:start+1])) {
-		return st.h.Block(fetchedCode, "pipe-to-shell")
-	}
-	if fed && startsRootShell(call.Words) {
-		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
-	}
-	if !runsC(name) || !fed && (name != "fish" || !heredoc) {
-		return nil
-	}
-	shell := command{args: words[1:]}
-	if wrap, script := shellMode(shell.values()); !wrap && script < 0 {
-		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
-	}
-	return nil
-}
-
-// catsHeredoc is true for a cat whose only input is its heredoc: no file
-// operand (cat x <<EOF prints x), and no other command, which could rewrite
-// the body (base64 -d <<EOF).
-func catsHeredoc(name string, args []Word, heredocs []string) bool {
-	if name != "cat" || len(heredocs) == 0 {
-		return false
-	}
-	cat := command{args: args}
-	return !slices.ContainsFunc(cat.operands(), func(op string) bool { return op != "-" })
+// runsFetcher is whether src, shell source, runs a fetcher.
+func (st *state) runsFetcher(src string) bool {
+	return slices.ContainsFunc(parseSource(src, st.h.Shell).segs, func(seg Segment) bool { return runsAny(seg.Calls, fetchers) })
 }
 
 // segment runs the per-command checks on every command of a pipeline.
 func (st *state) segment(seg Segment) error {
-	if err := st.pipeToShell(seg); err != nil {
-		return err
-	}
-	if err := st.remoteRemoval(seg); err != nil {
-		return err
+	for _, flow := range seg.flows {
+		if err := st.pipeToShell(flow); err != nil {
+			return err
+		}
+		if err := st.remoteRemoval(flow); err != nil {
+			return err
+		}
+		if err := st.pipedToRedis(flow); err != nil {
+			return err
+		}
 	}
 	st.dirToNetwork(seg)
 	for ci, call := range seg.Calls {
@@ -382,13 +330,16 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	if raw := call.Words[start].Raw; strings.Contains(raw, "$(") || strings.Contains(raw, "`") {
 		st.ask("the command name comes from a substitution, so guard-bash can't check it; confirm it", "computed-command")
 	}
+	if st.runsDownloaded(call.Words[start]) {
+		st.ask("the command name comes from a download, so guard-bash can't check it; confirm it", "computed-command")
+	}
 	expansions := st.varFields(seg, call.Words[start])
 	if len(expansions) == 0 {
 		expansions = [][]string{nil}
 	}
 	plain := command{
-		st: st, name: baseName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs,
-		rest: seg.Rest(ci, start), alone: len(seg.Calls) == 1 && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
+		st: st, name: commandName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs, heredocs: call.Heredocs,
+		rest: seg.Rest(ci, start), alone: !seg.piped() && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
 		assigns: append(slices.Clone(call.Assigns), slices.DeleteFunc(values(call.Words[:start]), func(w string) bool { return !assignment.MatchString(w) })...),
 	}
 	for _, fields := range expansions {
@@ -413,7 +364,7 @@ func (c command) as(fields []string) command {
 		if len(lifted) > 0 {
 			c.rest = " " + strings.Join(fields[1:], " ") + c.rest
 		}
-		c.name, c.args, c.shellString = baseName(fields[0]), append(lifted, c.args...), false
+		c.name, c.args, c.shellString = commandName(fields[0]), append(lifted, c.args...), false
 	}
 	c.text = c.name + c.rest
 	return c

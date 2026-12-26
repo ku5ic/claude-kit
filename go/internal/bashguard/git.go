@@ -103,26 +103,29 @@ func historyLoss(sub string, args []string) string {
 	if ops := nonOptions(args); len(ops) > 0 {
 		first = ops[0]
 	}
-	has := func(prefixes ...string) bool {
-		return slices.ContainsFunc(args, func(a string) bool {
-			return slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(a, p) })
-		})
-	}
 	switch {
 	case sub == "stash" && first == "clear":
 		return "git stash clear deletes every stash, and git keeps nothing to bring them back; confirm"
 	case sub == "filter-branch":
 		return "git filter-branch rewrites every commit it touches; confirm"
-	case sub == "reflog" && (first == "delete" || first == "expire" && has("--expire=now", "--expire=all", "--expire-unreachable=now", "--expire-unreachable=all")):
+	case sub == "reflog" && (first == "delete" || first == "expire" && expiresAtOnce(args, "--expire", "--expire-unreachable")):
 		return "git reflog " + first + " drops the entries that recover lost commits; confirm"
-	case sub == "gc" && has("--prune=now", "--prune=all"):
+	case sub == "gc" && expiresAtOnce(args, "--prune"):
 		return "git gc --prune=now deletes unreachable commits at once, with no grace period; confirm"
 	case sub == "update-ref":
 		return updateRefLoss(args)
-	case sub == "checkout" && has("-f", "--force"):
+	case sub == "checkout" && (optionTest(args)("", "--force") || slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "-f") })):
 		return "git checkout --force discards uncommitted changes in the files it switches; confirm"
 	}
 	return ""
+}
+
+// expiresAtOnce is whether args give one of options the value now or all.
+func expiresAtOnce(args []string, options ...string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		_, when, _ := strings.Cut(a, "=")
+		return (when == "now" || when == "all") && optionTest([]string{a})("", options...)
+	})
 }
 
 // treeDiscard is true for a git restore or checkout of a pathspec naming
@@ -142,11 +145,11 @@ func treeDiscard(sub string, args []string) bool {
 			wide = wide || treeWide(a)
 		case a == "--":
 			operands = true
-		case a == "--staged" || a == "-S":
+		case abbrevOf(a, "--staged") || a == "-S":
 			staged = true
-		case a == "--worktree" || a == "-W":
+		case abbrevOf(a, "--worktree") || a == "-W":
 			worktree = true
-		case slices.Contains([]string{"-s", "--source", "-b", "-B", "--orphan", "--pathspec-from-file"}, a):
+		case takesNext(a, "-s", "-b", "-B", "--source", "--orphan", "--pathspec-from-file"):
 			i++ // the option's value
 		case strings.HasPrefix(a, "-"):
 		case treeWide(a):
@@ -154,6 +157,12 @@ func treeDiscard(sub string, args []string) bool {
 		}
 	}
 	return wide && (!staged || worktree)
+}
+
+// takesNext is whether a is one of options, each of which takes a value,
+// with the value in the next word.
+func takesNext(a string, options ...string) bool {
+	return !strings.Contains(a, "=") && slices.ContainsFunc(options, func(o string) bool { return a == o || strings.HasPrefix(o, "--") && abbrevOf(a, o) })
 }
 
 // treeWide is true for a pathspec naming the whole tree: ., ./, *, :/, :/:,
@@ -197,21 +206,15 @@ var gitChecks = map[string]func(c *command, args []string, dir string) error{
 // gitRm blocks git rm -f of the whole tree, which takes uncommitted edits
 // with it; --cached keeps the files, and a dry run removes nothing.
 func (c *command) gitRm(args []string, _ string) error {
-	options := args
-	if i := slices.Index(args, "--"); i >= 0 {
-		options = args[:i]
-	}
-	has := func(long, short string) bool {
-		return slices.ContainsFunc(options, func(a string) bool { return abbrevOf(a, long) || short != "" && shortCluster(a, short) })
-	}
-	if has("--force", "f") && !has("--cached", "") && !has("--dry-run", "n") && slices.ContainsFunc(nonOptions(args), treeWide) {
+	has := optionTest(args)
+	if has("f", "--force") && !has("", "--cached") && !has("n", "--dry-run") && slices.ContainsFunc(nonOptions(args), treeWide) {
 		return c.block("git rm -f of the whole tree deletes every tracked file, uncommitted edits included\n"+layout.KV("do", "name the files, or pass --cached to keep them on disk"), "git-tree-discard")
 	}
 	return nil
 }
 
 func (c *command) gitReset(args []string, _ string) error {
-	if !slices.Contains(args, "--hard") {
+	if !optionTest(args)("", "--hard") {
 		return nil
 	}
 	for _, ref := range nonOptions(args) {
@@ -226,7 +229,14 @@ func (c *command) gitReset(args []string, _ string) error {
 }
 
 func (c *command) gitClean(args []string, _ string) error {
-	dryRun := slices.Contains(args, "--dry-run") || slices.ContainsFunc(args, func(a string) bool { return shortCluster(a, "n") })
+	dryRun := false
+	for i := 0; i < len(args) && args[i] != "--"; i++ {
+		a := args[i]
+		dryRun = dryRun || abbrevOf(a, "--dry-run") || shortBefore(a, 'n', 'e')
+		if takesNext(a, "--exclude") || !strings.HasPrefix(a, "--") && strings.HasPrefix(a, "-") && strings.IndexByte(a, 'e') == len(a)-1 {
+			i++ // the pattern
+		}
+	}
 	if !dryRun {
 		c.st.ask("git clean deletes untracked files; confirm, or run it with -n first", "git-clean")
 	}
@@ -235,14 +245,14 @@ func (c *command) gitClean(args []string, _ string) error {
 
 // gitDelete asks before git branch or git tag deletes one.
 func (c *command) gitDelete(sub string, args []string) error {
-	if slices.ContainsFunc(args, func(a string) bool { return a == "--delete" || shortCluster(a, "dD") }) {
+	if optionTest(args)("dD", "--delete") {
 		c.st.ask("git "+sub+" deletion; confirm the name", "git-ref-delete")
 	}
 	return nil
 }
 
 func (c *command) gitConfig(args []string, _ string) error {
-	if slices.Contains(args, "--global") && !configReads(args) {
+	if optionTest(args)("", "--global") && !configReads(args) {
 		return c.block("git config --global from a project session", "git-config-global")
 	}
 	return nil
@@ -253,16 +263,12 @@ func (c *command) gitConfig(args []string, _ string) error {
 // `git config --global key` reads too, but a stray value makes it a write,
 // so only the explicit forms count.
 func configReads(args []string) bool {
-	reads := len(args) > 0 && (args[0] == "get" || args[0] == "list")
-	for _, a := range args {
-		switch a {
-		case "--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list", "-l":
-			reads = true
-		case "--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section", "--edit", "-e":
-			return false
-		}
+	has := optionTest(args)
+	if has("e", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section", "--edit") {
+		return false
 	}
-	return reads
+	return len(args) > 0 && (args[0] == "get" || args[0] == "list") ||
+		has("l", "--get-all", "--get-regexp", "--get-urlmatch", "--get-colorbool", "--list")
 }
 
 // push is git push's arguments as the guard reads them.
@@ -288,11 +294,11 @@ func parsePush(args []string) push {
 			optsDone = true
 		case abbrevOf(a, "--force"):
 			p.forced = append(p.forced, "git push --force"+leaseInstead)
-		case a == "--mirror":
+		case abbrevOf(a, "--mirror"):
 			p.forced = append(p.forced, "git push --mirror overwrites every remote ref, protected branches included")
-		case a == "--tags":
+		case abbrevOf(a, "--tags"):
 			p.tagsOnly = true
-		case slices.Contains([]string{"--repo", "--push-option", "--receive-pack", "--exec"}, a):
+		case takesNext(a, "--repo", "--push-option", "--receive-pack", "--exec"):
 			wantValue = true
 		case strings.HasPrefix(a, "--"):
 		default:
@@ -349,27 +355,36 @@ func (c *command) gitPush(args []string, dir string) error {
 // gitCommit treats -n as --no-verify.
 func (c *command) gitCommit(args []string, _ string) error {
 	noVerify := false
-	commitOptions(args, func(opt, _ string) { noVerify = noVerify || opt == "-n" })
+	commitOpts.walk(args, func(opt, _ string) { noVerify = noVerify || opt == "-n" })
 	if noVerify {
 		return c.block("git commit -n bypasses pre-commit hooks, same as --no-verify", "git-no-verify")
 	}
 	return nil
 }
 
-// commitValued are git commit's long options that take a value, and
-// commitFlags the ones without that a rule reads.
-var (
-	commitValued = []string{"--message", "--file", "--author", "--date", "--template", "--trailer", "--cleanup",
-		"--reuse-message", "--reedit-message", "--fixup", "--squash", "--pathspec-from-file"}
-	commitFlags = []string{"--all", "--patch", "--interactive", "--dry-run"}
-)
+// gitFlags are a git subcommand's options: the short ones that take a value
+// (valued) or only an attached one (attached, as in -uno), and the long ones
+// that take a value (longValued) or don't but a rule reads (long).
+type gitFlags struct {
+	valued, attached string
+	longValued, long []string
+}
 
-// commitOptions walks git commit's args as git reads them, calling fn with
-// each option and its value ("" for none): a long one by its full name
-// (commitLong), a short cluster's letters one by one, up to the first that
+// commitOpts are git commit's options.
+var commitOpts = gitFlags{
+	valued:   "mFCct",
+	attached: "uS",
+	longValued: []string{"--message", "--file", "--author", "--date", "--template", "--trailer", "--cleanup",
+		"--reuse-message", "--reedit-message", "--fixup", "--squash", "--pathspec-from-file"},
+	long: []string{"--all", "--patch", "--interactive", "--dry-run"},
+}
+
+// walk walks a subcommand's args as git reads them, calling fn with each
+// option and its value ("" for none): a long one by its full name
+// (fullName), a short cluster's letters one by one, up to the first that
 // takes a value (in -mn the n is the message). A path comes as the value of
 // option "".
-func commitOptions(args []string, fn func(opt, value string)) {
+func (f gitFlags) walk(args []string, fn func(opt, value string)) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		next := func() string {
@@ -387,47 +402,46 @@ func commitOptions(args []string, fn func(opt, value string)) {
 			return
 		case strings.HasPrefix(a, "--"):
 			name, value, given := strings.Cut(a, "=")
-			name, valued := commitLong(name)
+			name, valued := f.fullName(name)
 			if valued && !given {
 				value = next()
 			}
 			fn(name, value)
 		case strings.HasPrefix(a, "-"):
-			commitCluster(a, next, fn)
+			f.cluster(a, next, fn)
 		default:
 			fn("", a)
 		}
 	}
 }
 
-// commitLong is the full name of name, a long option of git commit's that
-// may be cut short, and whether it takes a value; name itself when neither
-// commitValued nor commitFlags has it.
-func commitLong(name string) (full string, valued bool) {
+// fullName is the full name of name, a long option that may be cut short,
+// and whether it takes a value; name itself when f has no such option.
+func (f gitFlags) fullName(name string) (full string, valued bool) {
 	is := func(long string) bool { return abbrevOf(name, long) }
-	if i := slices.IndexFunc(commitValued, is); i >= 0 {
-		return commitValued[i], true
+	if i := slices.IndexFunc(f.longValued, is); i >= 0 {
+		return f.longValued[i], true
 	}
-	if i := slices.IndexFunc(commitFlags, is); i >= 0 {
-		return commitFlags[i], false
+	if i := slices.IndexFunc(f.long, is); i >= 0 {
+		return f.long[i], false
 	}
 	return name, false
 }
 
-// commitCluster calls fn with each letter of a short cluster, up to the
+// cluster calls fn with each letter of a short cluster, up to the
 // first that takes a value: the rest of the word, or next's word when
-// nothing follows. -u and -S take only an attached value (-uno, -S<keyid>).
-func commitCluster(a string, next func() string, fn func(opt, value string)) {
+// nothing follows. An attached letter takes only the rest of the word.
+func (f gitFlags) cluster(a string, next func() string, fn func(opt, value string)) {
 	for j := 1; j < len(a); j++ {
 		opt, rest := "-"+a[j:j+1], a[j+1:]
-		switch a[j] {
-		case 'm', 'F', 'C', 'c', 't':
+		switch {
+		case strings.IndexByte(f.valued, a[j]) >= 0:
 			if rest == "" {
 				rest = next()
 			}
 			fn(opt, rest)
 			return
-		case 'u', 'S':
+		case strings.IndexByte(f.attached, a[j]) >= 0:
 			fn(opt, rest)
 			return
 		}
@@ -436,10 +450,10 @@ func commitCluster(a string, next func() string, fn func(opt, value string)) {
 }
 
 // isProtected is true when ref names a protected branch, ignoring
-// refs/heads/, refs/remotes/<remote>/, and origin/ prefixes.
+// refs/heads/, heads/, refs/remotes/<remote>/, and origin/ prefixes.
 func (st *state) isProtected(ref string) bool {
-	ref = strings.TrimPrefix(ref, "refs/heads/")
-	if rest, ok := strings.CutPrefix(ref, "refs/remotes/"); ok {
+	ref = strings.TrimPrefix(strings.TrimPrefix(ref, "refs/"), "heads/")
+	if rest, ok := strings.CutPrefix(ref, "remotes/"); ok {
 		if _, branch, found := strings.Cut(rest, "/"); found {
 			ref = branch
 		}
@@ -453,7 +467,7 @@ func (st *state) isProtected(ref string) bool {
 func (st *state) currentBranch(gitDir string) string {
 	dir := st.cwd
 	if gitDir != "" {
-		dir = st.abs(gitDir)
+		dir = st.abs(st.repoTop(gitDir))
 	}
 	branch, _ := git.Branch(dir)
 	return branch

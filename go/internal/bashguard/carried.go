@@ -174,7 +174,7 @@ const (
 // undoes is what c takes back. A checkout or switch to a new branch keeps
 // both the index and the files.
 func (c commit) undoes() undoing {
-	has := optionTest(c.words)
+	has := optionTest(values(c.words))
 	keeps := false
 	switch c.sub {
 	case "rm", "mv", "apply", "clean":
@@ -211,7 +211,7 @@ func (c commit) undoes() undoing {
 // path the shell still has to expand, gives nil args: the scan keeps what's
 // staged, since staging more is safe.
 func (c commit) unstages() (args []string, ok bool) {
-	has := optionTest(c.words)
+	has := optionTest(values(c.words))
 	switch {
 	case c.sub == "reset" && !has("", "--soft", "--hard", "--merge", "--keep"):
 		if has("pN", "--patch", "--intent-to-add", "--pathspec-from-file") {
@@ -265,7 +265,7 @@ func (c commit) stages() []string {
 }
 
 func (c commit) addStages() []string {
-	has := optionTest(c.words)
+	has := optionTest(values(c.words))
 	if has("pienN", "--patch", "--interactive", "--edit", "--dry-run", "--intent-to-add", "--refresh", "--pathspec-from-file") {
 		return nil
 	}
@@ -293,7 +293,7 @@ func (c commit) addStages() []string {
 func (c commit) commitStages() []string {
 	all, skip := false, false
 	var paths []Word
-	commitOptions(c.args, func(opt, value string) {
+	commitOpts.walk(c.args, func(opt, value string) {
 		switch opt {
 		case "-a", "--all":
 			all = true
@@ -377,7 +377,7 @@ func operandsChanged(h *hook.Hook, segs []Segment) []fileChange {
 	var out []fileChange
 	for w := range walk(segs, h.Home, resolveDir(h.Home, "/", h.Payload.Cwd())) {
 		args := w.call.Words[w.i+1:]
-		script := (w.name == "perl" || w.name == "ruby") && inPlace(values(args))
+		script := (w.name == "perl" || w.name == "ruby") && inPlace(w.name, values(args))
 		if !fileChangers[w.name] && !script {
 			continue
 		}

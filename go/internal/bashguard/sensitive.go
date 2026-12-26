@@ -272,7 +272,7 @@ func (c *command) treeOperands() []string {
 // archived are the paths a tar that creates an archive reads: each operand,
 // from the -C before it, and each -C directory itself.
 func (c *command) archived() []string {
-	if c.name != "tar" && c.name != "gtar" || !creates(c.values()) {
+	if c.name != "tar" || !creates(c.values()) {
 		return nil
 	}
 	var out []string
@@ -339,8 +339,8 @@ func readOperands(name string, values []string) []string {
 	if metadataOnly[name] {
 		return nil
 	}
-	if name == "curl" {
-		return append(ops, curlFiles(values)...)
+	if sent := attachedFiles[name]; sent != nil {
+		return append(ops, sent(values)...)
 	}
 	// ln and mv read their sources: the key reached by a new name is read
 	// under it later. Their target is only written.
@@ -353,23 +353,64 @@ func readOperands(name string, values []string) []string {
 	return ops[min(patternFirst[name], len(ops)):]
 }
 
-// curlFiles are the files curl sends: what follows the first @ in a word
-// (-d @f, -d@f, --data-binary=@f, -F name=@f;type=x). A URL's user@host
-// yields its host, which names no credential file.
+// attachedFiles are the files a command reads that aren't words of their own,
+// by its name.
+var attachedFiles = map[string]func(values []string) []string{"curl": curlFiles, "wget": wgetFiles}
+
+// curlSent and wgetSent are the short flags whose value names a file curl or
+// wget sends or reads its URLs and options from.
+var (
+	curlSent = patternFlag{file: "KT", valued: "o" + curlValued}
+	wgetSent = patternFlag{file: "i", valued: "aABDeIloOPQRtTUwX"}
+)
+
+// curlFiles are the files curl sends, past those that are words of their
+// own: one attached to -T or -K, each {a,b} of it, which curl expands too,
+// and what follows the first @ or =< in a word (-d @f, -d@f, -F name=@f,g,
+// -F name=<f;headers=@g). A URL's user@host yields its host, which names no
+// credential file.
 func curlFiles(values []string) []string {
 	var files []string
 	for _, v := range values {
-		if _, file, ok := strings.Cut(v, "@"); ok && file != "" {
-			file, _, _ = strings.Cut(file, ";")
+		if file, _, ok := curlSent.inCluster(v); ok {
+			alts, _ := guard.Braces(file)
+			files = append(files, alts...)
+			continue
+		}
+		at := strings.IndexByte(v, '@')
+		if from := strings.Index(v, "=<"); from >= 0 && (at < 0 || from < at) {
+			at = from + 1
+		}
+		if at < 0 {
+			continue
+		}
+		for part := range strings.FieldsFuncSeq(v[at+1:], func(r rune) bool { return r == ';' || r == ',' }) {
+			_, file, named := strings.Cut(part, "=@")
+			if !named {
+				file = part
+			}
 			files = append(files, file)
 		}
 	}
 	return files
 }
 
-// sources are the operands ln or mv reads: all but the target, which is
-// the last one unless -t or --target-directory names it. -S and --suffix
-// take a value too.
+// wgetFiles are the files wget sends or takes its URLs from, attached to
+// their flag.
+func wgetFiles(values []string) []string {
+	var files []string
+	for _, v := range values {
+		if file, _, ok := wgetSent.inCluster(v); ok {
+			files = append(files, file)
+		}
+		_, file, attached := strings.Cut(v, "=")
+		if attached && slices.ContainsFunc([]string{"--post-file", "--body-file", "--input-file"}, func(long string) bool { return abbrevOf(v, long) }) {
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
 // sourceOption is how many words after option v its value takes, and
 // whether v names the target directory. GNU takes any unambiguous long
 // prefix (--target, --suf). In a short cluster, the first value-taking
@@ -396,6 +437,9 @@ func boolInt(b bool) int {
 	return 0
 }
 
+// sources are the operands ln or mv reads: all but the target, which is
+// the last one unless -t or --target-directory names it. -S and --suffix
+// take a value too.
 func sources(values []string) []string {
 	var ops []string
 	targeted := false

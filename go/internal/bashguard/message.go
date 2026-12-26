@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	heredocOpen  = regexp.MustCompile(`<<(-?)[[:space:]]*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?`)
+	heredocOpen  = regexp.MustCompile(`<<(-?)[[:space:]]*['"\\]?([A-Za-z_][\w-]*)['"]?`)
 	nonProseLine = regexp.MustCompile(`^[[:space:]]*([0-9]+[.)]|[-*+][[:space:]]|#{1,6}[[:space:]]|>|\|)`)
 )
 
@@ -39,7 +39,12 @@ func readNamed(file, dir, home, before string) (text, unread string) {
 	case writtenBefore(before, file):
 		return "", "the command writes the file first"
 	}
-	data, err := os.ReadFile(fsx.Abs(dir, file))
+	path := fsx.Abs(dir, file)
+	// The hook's /dev/stdin and /dev/fd/3 aren't the call's.
+	if path != os.DevNull && (strings.HasPrefix(path, "/dev/") || strings.HasPrefix(path, "/proc/") || !fsx.IsFile(path)) {
+		return "", "the file isn't a regular one"
+	}
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return "", "the file isn't readable"
 	}
@@ -49,11 +54,12 @@ func readNamed(file, dir, home, before string) (text, unread string) {
 // message is the message cmd's git commit c gives, as the commit-msg hook
 // would read it: its -m messages as paragraphs, a $(cat <<EOF) one read as
 // its body, else the file -F names, from repo or under home, unless the command names it
-// before the commit, or the commit line's heredoc
-// for -F - or a command that didn't parse. unread says why a message given
+// before the commit, or its stdin for -F -, a heredoc piped to it on the
+// commit line included. A command that didn't parse gives the commit line's
+// heredoc. unread says why a message given
 // can't be told exactly; one an expansion builds is still msg, as written,
 // for the subject checks. A commit giving none (--no-edit) has neither.
-func message(cmd string, c commit, repo, home string) (msg, unread string) {
+func message(cmd string, c commit, repo string) (msg, unread string) {
 	if !c.found {
 		if body := heredocBody(cmd); body != "" {
 			return body + "\n", ""
@@ -66,13 +72,17 @@ func message(cmd string, c commit, repo, home string) (msg, unread string) {
 		return strings.Join(paragraphs, "\n\n") + "\n", "an expansion builds the message"
 	case len(paragraphs) > 0:
 		return strings.Join(paragraphs, "\n\n") + "\n", ""
-	case file == "-":
-		if body := heredocBody(cmd); body != "" {
-			return body + "\n", ""
-		}
-		return "", unreadStdin
 	case file != "":
-		return readNamed(file, repo, home, cmd[:c.start])
+		src := c.src
+		src.dir = repo
+		t := src.read("", file)
+		if body := heredocBody(cmd); t.unread == unreadStdin && body != "" {
+			t = prText{text: body}
+		}
+		if t.text != "" && !strings.HasSuffix(t.text, "\n") {
+			t.text += "\n"
+		}
+		return t.text, t.unread
 	}
 	return "", ""
 }
@@ -81,7 +91,7 @@ func message(cmd string, c commit, repo, home string) (msg, unread string) {
 // body, the file its last -F names, and whether an expansion builds a -m
 // message.
 func messageArgs(args []string) (paragraphs []string, file string, expanded bool) {
-	commitOptions(args, func(opt, value string) {
+	commitOpts.walk(args, func(opt, value string) {
 		switch opt {
 		case "-m", "--message":
 			if body, ok := catHeredoc(value); ok {

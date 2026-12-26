@@ -25,7 +25,7 @@ func (st *state) dirToNetwork(seg Segment) {
 		if i >= len(call.Words) {
 			continue
 		}
-		name, args := baseName(call.Words[i].Value), values(call.Words[i+1:])
+		name, args := commandName(call.Words[i].Value), values(call.Words[i+1:])
 		var dir string
 		switch {
 		case name == "rsync" || name == "scp":
@@ -35,7 +35,7 @@ func (st *state) dirToNetwork(seg Segment) {
 			}
 			dir = st.firstWholeDir(ops[:len(ops)-1])
 		case name == "tar" && creates(args) || name == "zip":
-			if !runsAny(seg.Calls[ci+1:], networkSinks) {
+			if !runsAny(seg.Calls[ci+1:], networkSinks) && !st.sentOn(call) {
 				continue
 			}
 			dir = st.firstWholeDir(nonOptions(args))
@@ -46,11 +46,22 @@ func (st *state) dirToNetwork(seg Segment) {
 	}
 }
 
+// sentOn is whether a pipeline with a compound side takes what call prints
+// to a network sink: (tar c .) | nc h 1.
+func (st *state) sentOn(call Call) bool {
+	return slices.ContainsFunc(st.segs, func(seg Segment) bool {
+		return slices.ContainsFunc(seg.flows, func(flow []staged) bool {
+			at := slices.IndexFunc(flow, func(s staged) bool { return s.start == call.start && s.end == call.end })
+			return at >= 0 && slices.ContainsFunc(flow[at:], func(s staged) bool { return s.stage > flow[at].stage && networkSinks[s.command().name] })
+		})
+	})
+}
+
 // runsAny is whether one of calls runs a command in names.
 func runsAny(calls []Call, names map[string]bool) bool {
 	return slices.ContainsFunc(calls, func(c Call) bool {
 		i := lead(c.Words)
-		return i < len(c.Words) && names[baseName(c.Words[i].Value)]
+		return i < len(c.Words) && names[commandName(c.Words[i].Value)]
 	})
 }
 

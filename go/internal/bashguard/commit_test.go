@@ -40,6 +40,16 @@ func TestMessageIsWhatTheCommitMsgHookWouldRead(t *testing.T) {
 	for cmd, want := range map[string]string{
 		"git commit -m \"$(cat <<'EOF'\nfeat: x\n\nbody\nEOF\n)\"":     "feat: x\n\nbody\n",
 		"git commit -F - <<'EOF'\nfix: y\nEOF":                         "fix: y\n",
+		"git commit -F - <<\\EOF\nfix: y\nEOF":                         "fix: y\n",
+		"git commit -F - <<'END-MSG'\nfix: y\nEND-MSG":                 "fix: y\n",
+		"git commit \\\n  -F - <<'EOF'\nfix: y\nEOF":                   "fix: y\n",
+		"git commit -F /dev/stdin <<'EOF'\nfix: y\nEOF":                "fix: y\n",
+		"cat > f <<'A' && git commit -F - <<'B'\nfile\nA\nfix: y\nB":   "fix: y\n",
+		"cat <<'EOF' | git commit -F -\nfix: y\nEOF":                   "fix: y\n",
+		`git commit -F - <<< "fix: y"`:                                 "fix: y\n",
+		`git -C sub commit -F - < sub/msg.txt`:                         "fix: from a file\n",
+		"git commit -m \"$(cat <<\\EOF\nfix: y\nEOF\n)\"":              "fix: y\n",
+		"git commit -m \"$(cat <<'END-MSG'\nfix: y\nEND-MSG\n)\"":      "fix: y\n",
 		`git commit -m "feat: a" -m "body"`:                            "feat: a\n\nbody\n",
 		`git commit -am "feat: cluster"`:                               "feat: cluster\n",
 		"git commit -m \"feat: a\" -m \"$(cat <<'EOF'\nbody\nEOF\n)\"": "feat: a\n\nbody\n",
@@ -52,14 +62,14 @@ func TestMessageIsWhatTheCommitMsgHookWouldRead(t *testing.T) {
 		`git commit --amend --no-edit`:                   "",
 	} {
 		c := commitCalls(cmd, dir, "")[0]
-		if got, _ := message(cmd, c, c.repo, ""); got != want {
+		if got, _ := message(cmd, c, c.repo); got != want {
 			t.Errorf("message(%q) = %q, want %q", cmd, got, want)
 		}
 	}
 	// An expansion: the text as written, but not the message git gets.
 	cmd := `git commit -m "fix: $MSG"`
 	c := commitCalls(cmd, dir, "")[0]
-	if got, unread := message(cmd, c, c.repo, ""); got != "fix: $MSG\n" || unread == "" {
+	if got, unread := message(cmd, c, c.repo); got != "fix: $MSG\n" || unread == "" {
 		t.Errorf("message(%q) = %q, %q, want the text as written and unread", cmd, got, unread)
 	}
 }
@@ -75,6 +85,13 @@ func TestGuardCommitBlocksAnUnreadMessage(t *testing.T) {
 		`git commit -m "$msg"`: 2,
 		"git commit -m \"fix: x\" -m \"$(git log -1 --format=%b)\"": 2,
 		`printf 'fix: x' | git commit -F -`:                         2,
+		`git commit -F - <<< "$MSG"`:                                2,
+		`printf 'fix: x' | git commit -F /dev/stdin`:                2,
+		`printf 'fix: x' | git commit -F - < /dev/stdin`:            2,
+		`git commit -F /dev/fd/3 3< msg.txt`:                        2,
+		`git commit -F - <<< "fix: y" < msg.txt`:                    2,
+		"git commit -F - <<\\EOF\nfix: y\nEOF":                      0,
+		`git commit -F - < msg.txt`:                                 0,
 		`echo "fix: new" > msg.txt && git commit -F msg.txt`:        2,
 		`S=/tmp && git commit -F $S/msg.txt`:                        2,
 		`git commit -F missing.txt`:                                 2,
@@ -166,7 +183,7 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		"asked not to, plainly":        {testutil.UserPrompt("Do not commit this.")},
 		"not ready yet":                {testutil.UserPrompt("I'm not ready to commit.")},
 		"a contracted refusal":         {testutil.UserPrompt("We aren't going to commit this")},
-		"a curly-quoted refusal":       {testutil.UserPrompt("We aren't going to commit this")},
+		"a curly-quoted refusal":       {testutil.UserPrompt("We aren\u2019t going to commit this")},
 		"asks whether to":              {testutil.UserPrompt("Is it ok to commit?")},
 		"asks what's left":             {testutil.UserPrompt("what's left to commit?")},
 		"the user's own plan":          {testutil.UserPrompt("let me review the diff first, then commit")},
@@ -312,6 +329,7 @@ func TestGuardCommit(t *testing.T) {
 		// wall of text: only the heredoc opened on the git commit line is the message
 		{"block: wall of text in a -m heredoc", "git commit -m \"$(cat <<'EOF'\nfeat: x\n\n" + prose(5) + "EOF\n)\"", 2},
 		{"block: wall of text in a -F - heredoc", "git commit -F - <<'EOF'\nfeat: x\n\n" + prose(5) + "EOF", 2},
+		{"block: wall of text in a heredoc with a backslashed delimiter", "git commit -F - <<\\EOF\nfeat: x\n\n" + prose(5) + "EOF", 2},
 		{"block: wall of text in a heredoc with another delimiter", "git commit -m \"$(cat <<'MSG'\nfeat: x\n\n" + prose(5) + "MSG\n)\"", 2},
 		{"block: wall of text in a <<- heredoc closed by a tab-indented delimiter", "git commit -F - <<-MSG\n\tfeat: x\n\n" + prose(5) + "\tMSG", 2},
 		{"allow: wall of text in a heredoc writing a file", "cat > notes.md <<'EOF'\n" + prose(20) + "EOF\ngit add -A && git commit -qm init", 0},
@@ -393,6 +411,8 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 			r.Want(t, c.status)
 			if c.has != "" {
 				r.Has(t, c.has)
+			} else if strings.Contains(r.Output, "skipping scan") {
+				t.Errorf("the scan failed:\n%s", r.Output)
 			}
 		})
 	}
@@ -544,6 +564,12 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"git stage", `git stage config.js` + msg, "config.js", true},
 		{"-A", `git add -A` + msg, "config.js", true},
 		{"-A from a subdirectory", `cd sub && git add -A` + msg, "config.js", true},
+		{"-A after a cd to the top", `cd sub && cd "$(git rev-parse --show-toplevel)" && git add -A` + msg, "config.js", true},
+		{"-A after a cd to where it is, the top", `cd "$(git rev-parse --show-toplevel)" && git add -A` + msg, "config.js", true},
+		{"a dot after an unquoted cd to the top", `cd sub; cd $(git rev-parse --show-toplevel 2>/dev/null); git add .` + msg, "config.js", true},
+		{"a dot after a cd to the top in backticks", "cd sub && cd `git rev-parse --show-toplevel` && git add ." + msg, "config.js", true},
+		{"a dot after a cd to a folder from the top", `cd "$(git rev-parse --show-toplevel)/sub" && git add .` + msg, "sub/config.js", true},
+		{"-C to the top on both calls", `git -C "$(git rev-parse --show-toplevel)" add -A && git -C "$(git rev-parse --show-toplevel)" commit -m "feat: add foo"`, "config.js", true},
 		{"a dot", `git add .` + msg, "config.js", true},
 		{"a dot in a subdirectory", `cd sub && git add .` + msg, "sub/config.js", true},
 		{"a path out of a subdirectory", `cd sub && git add ../config.js` + msg, "config.js", true},
@@ -612,6 +638,8 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"edited by perl first", `perl -i -pe 's/s3cret/x/' config.js && git add config.js` + msg, "config.js", false},
 		{"rewritten first", `echo clean > config.js && git add config.js` + msg, "config.js", false},
 		{"edited first by a name the guard can't expand", `for f in *.js; do sed -i '' 's/s3cret/x/' "$f"; done; git add -A` + msg, "config.js", false},
+		{"rewritten after a cd to the top", `cd sub && cd "$(git rev-parse --show-toplevel)" && echo clean > config.js && git add config.js` + msg, "config.js", false},
+		{"the leak outside the folder a cd from the top names", `cd "$(git rev-parse --show-toplevel)/sub" && git add .` + msg, "config.js", false},
 		{"removed first", `rm config.js && git add -A` + msg, "config.js", false},
 		{"removed first by a glob", `rm *.js && git add -A` + msg, "config.js", false},
 		{"its directory removed first", `rm -r sub && git add -A` + msg, "sub/config.js", false},
@@ -869,7 +897,6 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 		`printf 'x\n'; git -C SCR/r commit -qm "fix: sub"`:                                  false,
 		`PATH=SCR/bin; cd SCR/r && git add . && git commit -qm "fix: sub"`:                  true,
 		`export PATH=SCR/bin:$PATH; git -C SCR/r commit -qm "fix: sub"`:                     true,
-		`CDPATH=SCR; cd r && git commit -qm "fix: sub"`:                                     true,
 		`export LD_PRELOAD=SCR/x.so; git -C SCR/r commit -qm "fix: sub"`:                    true,
 		`export "GIT_DIR=/x/.git"; git -C SCR/r commit -qm "fix: sub"`:                      true,
 		`printf -vX x; git -C SCR/r commit -qm "fix: sub"`:                                  true,
@@ -898,6 +925,22 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 		cmd = strings.ReplaceAll(strings.ReplaceAll(cmd, "SCR", scratch), "OTHER", other)
 		if r := k.commit("", cmd); strings.Contains(r.Output, `"permissionDecision":"ask"`) != wantAsk {
 			t.Errorf("ask %v, want %v: %s\n%s", !wantAsk, wantAsk, cmd, r.Output)
+		}
+	}
+}
+
+// CDPATH sends cd r to another folder's r, though r is here.
+func TestGuardCommitAsksWhereCDPATHMovesTheCD(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
+	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
+	scratch := filepath.Join(k.claude, "scratch")
+	gitRepo(t, filepath.Join(scratch, "r"), "main")
+	for prefix, wantAsk := range map[string]bool{"": false, "CDPATH=" + t.TempDir() + "; ": true} {
+		r := k.commit(scratch, prefix+`cd r && git commit -qm "fix: sub"`)
+		if got := strings.Contains(r.Output, `"permissionDecision":"ask"`); got != wantAsk {
+			t.Errorf("after %q: ask %v, want %v\n%s", prefix, got, wantAsk, r.Output)
 		}
 	}
 }

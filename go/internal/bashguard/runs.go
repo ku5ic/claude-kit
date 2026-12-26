@@ -85,7 +85,7 @@ func (c *command) run(words []Word, partial bool) error {
 	if i >= len(words) {
 		return nil
 	}
-	name, args := baseName(words[i].Value), values(words[i+1:])
+	name, args := commandName(words[i].Value), values(words[i+1:])
 	switch {
 	case name == "rm" && c.name == "find":
 		return c.block("find -exec rm", "find-exec-rm")

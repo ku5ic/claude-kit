@@ -13,16 +13,7 @@ import (
 // inPlaceEdit guards sed -i and sd, which is always in place when given a
 // file: blocked on a shell rc file, asked on the overlay.
 func (c *command) inPlaceEdit() error {
-	inPlace := c.name == "sd"
-	for _, v := range c.values() {
-		if v == "--" {
-			break
-		}
-		if strings.HasPrefix(v, "-") && strings.Contains(v, "i") {
-			inPlace = true
-		}
-	}
-	if !inPlace {
+	if c.name != "sd" && !inPlace(c.name, c.values()) {
 		return nil
 	}
 	for _, p := range c.operands() {
@@ -170,8 +161,8 @@ func (c *command) inPlaceScript() bool {
 	values := c.values()
 	switch c.name {
 	case "perl", "ruby":
-		return inPlace(values)
-	case "awk", "gawk":
+		return inPlace(c.name, values)
+	case "awk":
 		for i, v := range values {
 			if v == "-iinplace" || v == "--include=inplace" || (v == "-i" || v == "--include") && i+1 < len(values) && values[i+1] == "inplace" {
 				return true
@@ -365,7 +356,7 @@ func (w *dirSet) call(seg Segment, ci int, call Call) {
 	if i >= len(call.Words) {
 		return
 	}
-	name, args := baseName(call.Words[i].Value), values(call.Words[i+1:])
+	name, args := commandName(call.Words[i].Value), values(call.Words[i+1:])
 	ops := nonOptions(args)
 	switch {
 	case name == "tee":
@@ -379,7 +370,7 @@ func (w *dirSet) call(seg Segment, ci int, call Call) {
 		}
 	case name == "sd" && len(ops) > 2:
 		w.add(ops[2:]...)
-	case name == "sed" && inPlace(args):
+	case name == "sed" && inPlace(name, args):
 		w.add(sedFiles(args)...)
 	case name == "cd" && movesShell(seg, ci):
 		w.cd(seg, w.st.pinWords(call.Words[i+1:]))
@@ -408,7 +399,7 @@ func (w *dirSet) cd(seg Segment, args []Word) {
 	for j := range moved {
 		moved[j].cd(args)
 	}
-	if len(seg.Calls) > 1 {
+	if seg.piped() {
 		moved = append(slices.Clone(w.ds), moved...)
 	}
 	w.ds = moved

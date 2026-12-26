@@ -71,7 +71,7 @@ func (st *shellVars) track(i int, seg Segment) {
 	chained := seg.conditional && st.chainedFromHead(i)
 	for name, value := range vars {
 		switch {
-		case seg.subshell || len(seg.Calls) > 1 || seg.conditional && !chained:
+		case seg.subshell || seg.piped() || seg.conditional && !chained:
 			delete(st.sure, name)
 		default:
 			st.sure[name], st.sureAt[name], st.chained[name] = value, i, chained
@@ -253,7 +253,7 @@ func (st *shellVars) setOnly(name string) bool {
 				}
 				continue
 			}
-			name := baseName(call.Words[i].Value)
+			name := commandName(call.Words[i].Value)
 			// A trap's action is checked as commands of its own (trapAction).
 			if name != "trap" && bashBuiltins[name] && !inertBuiltins[name] && !plainPrintf(name, call.Words[i+1:]) {
 				return false
@@ -288,7 +288,7 @@ func (st *shellVars) fixedProgram(w Word) bool {
 		}
 	}
 	count := len(regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`=`).FindAllStringIndex(st.cmd, -1))
-	return len(values) == 1 && count == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[baseName(values[0])])
+	return len(values) == 1 && count == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[commandName(values[0])])
 }
 
 // arithAssign is an assignment operator in an arithmetic expression: =

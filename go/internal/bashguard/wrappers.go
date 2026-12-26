@@ -29,11 +29,13 @@ func numeric(word string) bool {
 func always(string) bool { return true }
 
 // wrappers are the wrappers lead sees through. busybox and toybox run their
-// first word as the applet; flock's first operand is its lock file,
+// first word as the applet; noglob, nocorrect, -, and coproc are zsh's own
+// words, and bash's coproc parses as a clause; flock's first operand is its lock file,
 // taskset's its CPU mask or list, script's (macOS) its log file.
 var (
 	wrappers = map[string]wrapperSpec{
 		"command": {}, "builtin": {}, "nohup": {}, "unbuffer": {}, "busybox": {}, "toybox": {},
+		"noglob": {}, "nocorrect": {}, "-": {}, "coproc": {},
 		"stdbuf":  {values: []string{"-i", "-o", "-e", "--input", "--output", "--error"}},
 		"env":     {values: []string{"-u", "-C", "--unset", "--chdir"}},
 		"exec":    {values: []string{"-a"}},
@@ -82,7 +84,7 @@ func wrappedBy(words []Word) ([]wrapped, int) {
 		i++
 	}
 	for i+1 < len(words) {
-		name := baseName(words[i].Value)
+		name := commandName(words[i].Value)
 		spec, ok := wrappers[name]
 		if !ok {
 			break
@@ -181,8 +183,8 @@ func rootShell(wrapperWords []Word) bool {
 	elevator := ""
 	for _, w := range wrapperWords {
 		switch v := w.Value; {
-		case baseName(v) == "sudo", baseName(v) == "doas":
-			elevator = baseName(v)
+		case commandName(v) == "sudo", commandName(v) == "doas":
+			elevator = commandName(v)
 		case elevator == "":
 		case v == "--shell", v == "--login":
 			return true

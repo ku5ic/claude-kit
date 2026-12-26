@@ -52,12 +52,13 @@ const leakToken = "s3cret-token"
 // gitleaksStub is the gitleaks every case runs. It reads the diff gitleaks
 // 8.30 itself reads: what the index holds under the directory it's given,
 // or, whole, the commits --log-opts names. It exits 1 when a line that diff
-// adds has leakToken, and 126, as on an error of its own, when one says
+// adds has leakToken or the directory is missing, and 126, as on an error of its own, when one says
 // unscannable. stubGitleaks replaces it for one directory, since PATH is the
 // process's and a case that set it couldn't run in parallel.
 const gitleaksStub = `#!/bin/sh
 read="diff -U0 --no-ext-diff --staged ."
 for repo; do case $repo in --log-opts=*) read="log -p -U0 ${repo#--log-opts=}" ;; esac; done
+[ -d "$repo" ] || exit 1
 [ -f "$repo.gitleaks" ] && . "$repo.gitleaks"
 git -C "$repo" $read | awk '/^\+.*unscannable/ { bad = 1 } /^\+.*` + leakToken + `/ { leak = 1 } END { exit bad ? 126 : leak }'
 `

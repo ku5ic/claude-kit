@@ -401,7 +401,7 @@ func initFirst(segs []Segment, calls []commit, c commit) (int, bool) {
 		// A pipeline exits with its last call's status: "git init | true"
 		// hides a failed init.
 		// ! makes a failed init succeed, so the commit runs anyway.
-		if init.sub != "init" || init.seg < 0 || init.seg >= c.seg || init.elsewhere || !init.placed() || !sameDir(init, c) || len(segs[init.seg].Calls) != 1 || inverted(segs[init.seg]) {
+		if init.sub != "init" || init.seg < 0 || init.seg >= c.seg || init.elsewhere || !init.placed() || !sameDir(init, c) || segs[init.seg].piped() || inverted(segs[init.seg]) {
 			continue
 		}
 		if andChain(segs, init.seg, c.seg) || standalone(segs[init.seg]) && errexit(segs[:init.seg]) {

@@ -43,11 +43,11 @@ type Call struct {
 	// Heredocs are the raw bodies of this command's here-documents and
 	// here-strings.
 	Heredocs []string
+	// builtHere is true when an expansion builds one of those here-strings,
+	// and otherFD when a redirect reads into or from another descriptor.
+	builtHere, otherFD bool
 	// Exports are the names an export declares, with a value or without.
 	Exports []string
-	// decl is the declaration keyword (export, declare, local, readonly,
-	// typeset) this call came from, "" for a plain command.
-	decl string
 	// declOpaque is true for a declaration that can set a name its words
 	// don't spell: a nameref (-n), an integer (-i), whose value is
 	// arithmetic, or a word that isn't a plain flag, name, or NAME=value.
@@ -62,6 +62,16 @@ type Call struct {
 // Segment is one pipeline: the commands between &&, ||, ;, &, or a newline.
 type Segment struct {
 	Calls []Call
+	// sides is how many commands the pipeline joins, a compound one, which
+	// isn't in Calls, included. endsNested is one that ends in a compound.
+	sides      int
+	endsNested bool
+	// adrift is one that source runs from a heredoc, where the guard can't
+	// tell this shell from a child of it.
+	adrift bool
+	// flows are the pipelines that end with this segment, each with the
+	// calls inside its compound sides.
+	flows [][]staged
 	end   int // source offset where the pipeline ends
 	src   string
 	// subshell is a pipeline inside ( ), $( ), backticks, <( ), a
@@ -84,6 +94,10 @@ type Segment struct {
 	// and the literal words it takes.
 	loopWords map[string][]string
 }
+
+// piped is whether a cd or assignment in s may move this shell or a child of
+// it: s joins more than one command, or is adrift.
+func (s Segment) piped() bool { return s.sides > 1 || s.adrift }
 
 // scope is the id of the innermost subshell holding s, 0 for none.
 func (s Segment) scope() int {
@@ -124,13 +138,7 @@ func normalize(s string) string {
 
 // shells are the POSIX-family shells: a heredoc body fed to one is a
 // script, and -c runs its string.
-var shells = func() map[string]bool {
-	m := map[string]bool{}
-	for name := range strings.FieldsSeq("sh bash rbash zsh dash ash hush ksh mksh yash") {
-		m[name] = true
-	}
-	return m
-}()
+var shells = nameSet("sh", "bash", "rbash", "zsh", "dash", "ash", "hush", "ksh", "mksh", "yash")
 
 // runsC is true when name's -c runs a string: every shell, and fish, which
 // isn't in shells because its heredoc bodies don't parse as POSIX.

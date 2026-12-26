@@ -62,7 +62,7 @@ func (st *state) afterScratchCd(target string) bool {
 func mvMakes(seg Segment, target string) bool {
 	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
 		words := values(call.Words)
-		at := slices.IndexFunc(words, func(w string) bool { return baseName(w) == "mv" })
+		at := slices.IndexFunc(words, func(w string) bool { return commandName(w) == "mv" })
 		if at < 0 {
 			return false
 		}
@@ -111,8 +111,8 @@ func (st *state) moved(name string, args []Word) {
 func (st *state) leads(name string, args []Word) string {
 	seg := st.segs[st.at]
 	d := dirs{home: st.home, cwd: st.here()}
-	args = st.repoTop(st.pinWords(args))
-	if name != "cd" || seg.skippable || len(seg.Calls) > 1 || !d.tracks(args) {
+	args = st.pinWords(args)
+	if name != "cd" || seg.skippable || seg.piped() || !d.tracks(args) {
 		return ""
 	}
 	d.cd(args)
