@@ -11,12 +11,14 @@ type varHolds map[string]holding
 
 // holding is what one variable may hold: last is what its latest assignment, in
 // segment at, gave it, and any is every value it may have when that one may
-// not have run, "" for unset. outer is what it held before a subshell set it,
-// and holds again after.
+// not have run, "" for unset. lastBlank and anyBlank are whether an assignment
+// gave it an "" in each, as D= does. outer is what it held before a subshell set
+// it, and holds again after.
 type holding struct {
-	at        int
-	last, any []string
-	outer     *holding
+	at                  int
+	last, any           []string
+	lastBlank, anyBlank bool
+	outer               *holding
 }
 
 // maxFolder is the longest text read as a folder, since a value built on
@@ -32,27 +34,27 @@ const maxHolds = 1 << 20
 // reads it then, so D=$D/x keeps the old D.
 func (st *shellVars) trackHolds(i int, vars map[string]string, unset []string) {
 	last := make(map[string][]string, len(vars))
+	blank := make(map[string]bool, len(vars))
 	for name, value := range vars {
-		last[name] = st.readings(i, value)
-		delete(st.grown, name)
+		last[name], blank[name] = st.readings(i, value), st.emptied(i, value)
 	}
 	for _, call := range st.segs[i].Calls {
 		for _, name := range call.appends {
 			if values, ok := last[name]; ok {
 				last[name] = appended(st.mayBe(i, name, "", refDepth), values)
-				st.grown[name] = last[name]
+				blank[name] = blank[name] && st.addsToNothing(i, name)
 			}
 		}
 	}
 	for _, name := range unset {
-		last[name] = []string{""}
+		last[name], blank[name] = []string{""}, false
 		st.exports[name] = append(st.exports[name], exporting{i, false})
 	}
 	for name, values := range last {
 		if st.grows(st.segs[i], name) {
 			values = append(values, tooLong)
 		}
-		st.hold(i, name, values)
+		st.hold(i, name, values, blank[name])
 	}
 	for _, call := range st.segs[i].Calls {
 		for _, name := range call.Exports {
@@ -66,7 +68,7 @@ func (st *shellVars) trackHolds(i int, vars map[string]string, unset []string) {
 		}
 		if call.env != nil {
 			now := func(name string) []string { return st.mayBe(i, name, "$"+name, refDepth) }
-			st.changeEnv(i, *call.env, now, func(value string) []string { return st.readings(i, value) })
+			st.changeEnv(i, *call.env, now, st, i)
 		}
 	}
 }
@@ -77,26 +79,27 @@ func (st *shellVars) trackHolds(i int, vars map[string]string, unset []string) {
 func (st *shellVars) takeWords(i int, v loopVar) {
 	var last []string
 	unread := len(v.words) == 0
+	blank := slices.ContainsFunc(v.words, func(w Word) bool { return st.emptied(i, w.Value) })
 	for _, w := range v.words {
 		texts := st.wordReadings(i, w)
 		unread = unread || slices.ContainsFunc(texts, func(text string) bool { return strings.ContainsAny(text, "$`*?[") || st.mayVanish(text) })
 		last = append(last, texts...)
 	}
 	if was, ok := st.holds[v.name]; unread && ok {
-		last = append(last, was.any...)
+		last, blank = append(last, was.any...), blank || was.anyBlank
 	}
-	st.hold(i, v.name, distinct(last))
+	st.hold(i, v.name, distinct(last), blank)
 }
 
 // hold records that the i-th segment, or the command that runs this one, gives
-// name one of last.
-func (st *shellVars) hold(i int, name string, last []string) {
+// name one of last. blank is whether an assignment gave it an "" there.
+func (st *shellVars) hold(i int, name string, last []string, blank bool) {
 	was, ok := st.holds[name]
-	h := holding{at: i, last: last, any: last}
+	h := holding{at: i, last: last, any: last, lastBlank: blank, anyBlank: blank}
 	if i == inherited {
 		// The words of the command itself hold what the outer shell gave them.
-		h.any = distinct(slices.Concat(was.any, last))
-		h.last = h.any
+		h.any, h.anyBlank = distinct(slices.Concat(was.any, last)), blank || was.anyBlank
+		h.last, h.lastBlank = h.any, h.anyBlank
 		st.holds[name] = h
 		return
 	}
@@ -106,7 +109,7 @@ func (st *shellVars) hold(i int, name string, last []string) {
 			// was.any has what another branch set, which i itself can't see.
 			before = slices.Concat(was.any, st.mayBe(i, name, "", refDepth))
 		}
-		h.any = distinct(slices.Concat(before, last))
+		h.any, h.anyBlank = distinct(slices.Concat(before, last)), blank || was.anyBlank
 		if h.outer = &was; !ok {
 			h.outer = &holding{at: inherited, last: before, any: before}
 		}
@@ -128,7 +131,8 @@ func (st *shellVars) inherit(parent *shellVars, cmd string, segs []Segment, chan
 		}
 	}
 	seed := func(name string, values []string) {
-		st.holds[name] = holding{at: inherited, last: values, any: values}
+		blank := slices.Contains(parent.valuesOf(parent.segs[parent.at], name), "")
+		st.holds[name] = holding{at: inherited, last: values, any: values, lastBlank: blank, anyBlank: blank}
 	}
 	names := map[string][]string{}
 	maps.Copy(names, parent.loopVars[parent.segs[parent.at].loop])
@@ -144,15 +148,39 @@ func (st *shellVars) inherit(parent *shellVars, cmd string, segs []Segment, chan
 		seed(name, parent.mayBe(parent.at, name, "$"+name, refDepth))
 	}
 	now := func(name string) []string { return st.holds[name].any }
-	read := func(value string) []string { return parent.readings(parent.at, value) }
 	for _, env := range changes {
 		// The command inherits what it runs with, as in HUSKY=0 xargs git commit.
 		for _, a := range env.set {
 			name, value, _ := strings.Cut(a, "=")
 			st.vars[name], st.exported[name] = value, true
 		}
-		st.changeEnv(inherited, env, now, read)
+		st.changeEnv(inherited, env, now, parent, parent.at)
 	}
+}
+
+// blank is whether an assignment may have left name empty at segment use.
+func (st *shellVars) blank(name string, use int) bool {
+	h, ok := st.holding(name, st.segs[use])
+	if ok && st.surely(name, h, use) {
+		return h.lastBlank
+	}
+	return h.anyBlank
+}
+
+// emptied is whether s, which segment use reads, may be empty because the
+// command set each variable in it, if any, to nothing.
+func (st *shellVars) emptied(use int, s string) bool {
+	if pinRefs.ReplaceAllString(s, "") != "" {
+		return false
+	}
+	return !slices.ContainsFunc(pinRefs.FindAllString(s, -1), func(ref string) bool { return !st.blank(strings.Trim(ref, "${}"), use) })
+}
+
+// addsToNothing is whether what += adds to name at segment use may be all it
+// holds.
+func (st *shellVars) addsToNothing(use int, name string) bool {
+	_, held := st.holding(name, st.segs[use])
+	return !held || st.blank(name, use)
 }
 
 // inherited is a holding's at when another command's segment set it.
@@ -168,7 +196,7 @@ func (st *shellVars) surely(name string, h holding, use int) bool {
 }
 
 // readings is each text s may read as at segment use, its variables that the
-// command set replaced by what they may hold, up to one past maxPlaces. A
+// command set replaced by what they may hold, up to one past maxRefValues. A
 // variable it doesn't set, and a substitution, stay as written.
 func (st *shellVars) readings(use int, s string) []string {
 	return st.readingsIn(use, s, refDepth)
@@ -232,7 +260,7 @@ func (st *shellVars) mayBe(use int, name, ref string, depth int) []string {
 func (st *shellVars) onRerun(use int, name string, depth int, fresh bool) []string {
 	seg := st.segs[use]
 	var out []string
-	if depth > 0 {
+	if depth > 0 || st.ends(seg, name) {
 		for _, value := range distinct(st.later(seg, name)) {
 			out = slices.Concat(out, st.readingsIn(use, value, depth-1))
 		}
@@ -247,12 +275,12 @@ func (st *shellVars) onRerun(use int, name string, depth int, fresh bool) []stri
 const tooLong = "\x00"
 
 // appendEach is each of heads with each of tails after it, up to one past
-// maxPlaces. A text over maxFolder is cut there and ends in tooLong.
+// maxRefValues. A text over maxFolder is cut there and ends in tooLong.
 func appendEach(heads, tails []string) []string {
-	out := make([]string, 0, min(len(heads)*len(tails), maxPlaces+1))
+	out := make([]string, 0, min(len(heads)*len(tails), maxRefValues+1))
 	for _, head := range heads {
 		for _, tail := range tails {
-			if len(out) > maxPlaces {
+			if len(out) > maxRefValues {
 				return out
 			}
 			text := head + tail
@@ -265,10 +293,10 @@ func appendEach(heads, tails []string) []string {
 	return out
 }
 
-// distinct is texts with each kept once, up to one past maxPlaces.
+// distinct is texts with each kept once, up to one past maxRefValues.
 func distinct(texts []string) []string {
 	out := unique(texts)
-	return out[:min(len(out), maxPlaces+1)]
+	return out[:min(len(out), maxRefValues+1)]
 }
 
 // unique is texts, sorted, with each kept once.

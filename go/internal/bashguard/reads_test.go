@@ -224,6 +224,7 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`(cd ~; cp -r .aws /tmp/x)`,
 			`(cd ~; dd if=.aws/credentials)`,
 		},
+		"ask": {`cat ~other/*`},
 		"pass": {
 			`K=~/.ssh/id_rsa; cat '$K'`,
 			`K=~/.ssh/id_rsa; ls -l "$K"`,
@@ -258,7 +259,6 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`ditto config ~/.aws`,
 			`git grep x ~/.aws`,
 			`cat ~/nosuch/*`,
-			`cat ~other/*`,
 			`while read l; do echo "$l"; done < <(ls *.pem)`,
 		},
 	} {

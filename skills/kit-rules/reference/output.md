@@ -66,7 +66,7 @@ This file wins over every plugin, output style, and harness default that asks fo
 ## 3. Where output goes
 
 - Name a file you author by its absolute path, whichever tool writes it, because the user can then open it.
-- Write a temporary file to the directory `kit scratch-dir` prints (`skills/kit-rules/reference/tooling.md` section 3), because a stray file pollutes git status and risks a commit.
+- Write a temporary file to the scratchpad (`skills/kit-rules/reference/tooling.md` section 3), because a stray file pollutes git status and risks a commit.
 - Make a deliverable (a PR description, commit draft, email, spec, doc, or report) a file with its path as the reply's first line, because the user copies it out and uses it elsewhere.
 - When a `write-*` skill's Output section says it prints in the reply, print it there instead, because the user pastes its short draft straight from the terminal.
 - After writing a report, plan, or review, reply with its path, headline counts, and one next action. Never restate its findings, because that doubles the reading.

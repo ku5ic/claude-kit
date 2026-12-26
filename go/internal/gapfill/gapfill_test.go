@@ -651,6 +651,12 @@ func TestAProposalMatchesAnAllowedShape(t *testing.T) {
 		{"eslint {--exec,rm} .", "package.json"}, {"eslint --e{xec,val} rm", "package.json"}, {"fd -xrm", ".fdrc"}, {"pnpm exec fd --exec=rm", ".fdrc"},
 		{"rm eslint -rf victim", "package.json"},
 		{"go vet {-vettool=./x,{base}} ./...", "go.mod"}, {"eslint {--exec,{files}} rm", "package.json"}, {"eslint --exec={files}", "package.json"},
+		{"yarn run rm -rf victim", "package.json"}, {"yarn run test", "package.json"},
+		// What isn't a lint level or its lint, rustc's argument files too.
+		{"cargo clippy -- -C linker=./x", "go.mod"}, {"cargo clippy -- --codegen=linker=./x", "go.mod"}, {"cargo clippy -- -D -Clinker=./x", "go.mod"}, {"cargo clippy -- --deny=warnings -Clinker=./x", "go.mod"},
+		{"cargo clippy -- @args", "go.mod"}, {"cargo clippy -- -D @args", "go.mod"}, {"cargo clippy -- --deny @args", "go.mod"}, {"cargo clippy -- -Dwarnings @args", "go.mod"}, {"cargo clippy -- warnings", "go.mod"},
+		{"cargo clippy -- -Dx__CLIPPY_HACKERY__-Clinker=x", "go.mod"}, {"cargo clippy -- --deny=x__CLIPPY_HACKERY__-Clinker=x", "go.mod"}, {"cargo clippy -- -D x__CLIPPY_HACKERY__y", "go.mod"}, {"cargo clippy -- -D=@args", "go.mod"},
+		{"cargo clippy -- --cap-lints=warn", "go.mod"}, {"cargo clippy -- --denyx", "go.mod"}, {"cargo clippy -- -Zunstable-options", "go.mod"},
 		// A tool nothing states.
 		{"shellcheck a.sh", "package.json"},
 	}
@@ -661,6 +667,9 @@ func TestAProposalMatchesAnAllowedShape(t *testing.T) {
 		{"golangci-lint run ./...", ".golangci.yml"}, {"tools/lint --all", "package.json"},
 		{"go vet ./...", "go.mod"}, {"go test -race -count=1 ./...", "go.mod"}, {`test -z "$(gofmt -l .)"`, "go.mod"}, {"gofmt -w .", "go.mod"}, {`test -z "$(go tool deadcode -test ./...)"`, "go.mod"},
 		{"cargo clippy --all-targets -- -D warnings", "go.mod"}, {"cargo fmt --check", "go.mod"}, {"cargo test", "go.mod"}, {"gradle test", "go.mod"}, {"dotnet format --verify-no-changes", "go.mod"},
+		{"yarn run eslint .", "package.json"},
+		{"cargo clippy -- -Dwarnings", "go.mod"}, {"cargo clippy -- -Aclippy::all -Wunused -Funsafe-code", "go.mod"}, {"cargo clippy -- --deny warnings --warn=clippy::pedantic", "go.mod"},
+		{"cargo clippy -- --deny=warnings --allow dead_code", "go.mod"}, {"cargo clippy -- --forbid unsafe_code --force-warn=unused", "go.mod"}, {"cargo clippy -- --force-warn unused -D clippy::all", "go.mod"},
 	}
 	var proposals []any
 	var want []string
@@ -676,7 +685,7 @@ func TestAProposalMatchesAnAllowedShape(t *testing.T) {
 		return map[string]any{"dir": ".", "cites": cites, "manager": name, "run_prefix": prefix, "add_verbs": []string{}, "dlx": "", "dir_flags": []string{}, "rivals": []string{}}
 	}
 	f.answer(map[string]any{"entries": []any{}, "proposals": proposals, "managers": []any{
-		manager("pnpm-lock.yaml", "pnpm", "pnpm -c exec"), manager("yarn.lock", "yarn", "yarn"), manager("pnpm-lock.yaml", "rm", "rm"),
+		manager("pnpm-lock.yaml", "pnpm", "pnpm -c exec"), manager("yarn.lock", "yarn", "yarn"), manager("yarn.lock", "yarn", "yarn run"), manager("pnpm-lock.yaml", "rm", "rm"),
 	}})
 	r := f.run()
 	var got []string

@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // Mode is what to print for the base: the ref, the diff against it, or the
@@ -72,6 +74,45 @@ func parse(argv []string) (Args, error) {
 	return a, nil
 }
 
+var (
+	// objectID is a full object name, as git prints one it can't read.
+	objectID = lazyre.New(`\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b`)
+	// promisor is a promisor remote's config line, its name safe in a shell.
+	promisor = lazyre.New(`^remote\.(\w[\w./-]*)\.promisor true$`)
+	// fetchRuns is a setting that has a fetch start a program, or may point it
+	// at a URL that does.
+	fetchRuns = lazyre.New(`(?is)^(?:core\.(?:sshcommand|gitproxy|askpass)|credential\.(?:.*\.)?helper|remote\..*\.(?:uploadpack|vcs)|url\..*\.insteadof)\n|^remote\..*\.url\n(?:ext|fd)::`)
+)
+
+// fetchFor is the fetch that gets what a partial clone lacks, when git's
+// errors, said, name an object it lacks. git's words for that differ by
+// filter and language, so the object is what's checked. The advice names no
+// fetch when the repo's own config has one start a program.
+func fetchFor(said string) (advice string, ok bool) {
+	lacks := func(id string) bool {
+		_, err := git.Line("", "cat-file", "-e", id)
+		return err != nil
+	}
+	if !slices.ContainsFunc(objectID().FindAllString(said, -1), lacks) {
+		return "", false
+	}
+	// No promisor remote makes git exit 1, with no lines.
+	remotes, _ := git.Lines("", "config", "--type=bool", "--get-regexp", `^remote\..*\.promisor$`)
+	own, err := git.OwnConfig("")
+	runs := err != nil || slices.ContainsFunc(own, func(set string) bool { return fetchRuns().MatchString(set) })
+	for _, line := range remotes {
+		m := promisor().FindStringSubmatch(line)
+		switch {
+		case m == nil:
+		case runs:
+			return "This repo's own config names a program that a fetch would run. Check .git/config before you fetch.", true
+		default:
+			return "Run `git fetch --refetch --no-filter " + m[1] + "`, which downloads the history again with every file, then try again.", true
+		}
+	}
+	return "", false
+}
+
 // Run executes kit git-base's behavior and returns its exit status.
 func Run(argv []string, stdout, stderr io.Writer) int {
 	a, err := parse(argv)
@@ -98,9 +139,13 @@ func Run(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "kit git-base:", err)
 		return 1
 	}
-	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, stderr, os.Stdin
+	var said strings.Builder
+	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, io.MultiWriter(stderr, &said), os.Stdin
 	if err := cmd.Run(); err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			if advice, ok := fetchFor(said.String()); ok {
+				fmt.Fprintf(stderr, "kit git-base: this partial clone lacks an object, and kit fetches none. %s\n", advice)
+			}
 			return exit.ExitCode()
 		}
 		fmt.Fprintln(stderr, "kit git-base:", err)

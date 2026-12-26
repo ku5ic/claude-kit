@@ -75,13 +75,14 @@ func copyIndex(from, to string) error {
 // the commit it's on: two snapshots are equal only when no such file's
 // content changed. It stages into a copy of the repo's index, or of the one
 // SetIndexDir kept, so only changed files are rehashed. A file whose filter
-// NoPrograms turns off is held as it is on disk once it changed, and until
-// then as the index has it, so a snapshot compares with a commit's tree.
+// NoPrograms turns off is held as a keyed hash once it changed, since its text
+// may be a secret, and until then as the index has it, so a snapshot compares
+// with a commit's tree.
 func Snapshot(dir string) (string, error) { return snapshot(dir, false) }
 
 // RawSnapshot is Snapshot for a restore, or to compare with another
-// RawSnapshot: it holds each file whose filter is off as it is on disk,
-// changed or not.
+// RawSnapshot: it holds each file whose filter is off as a keyed hash, changed
+// or not.
 func RawSnapshot(dir string) (string, error) { return snapshot(dir, true) }
 
 func snapshot(dir string, raw bool) (string, error) {
@@ -120,6 +121,10 @@ func snapshot(dir string, raw bool) (string, error) {
 	return s.take(index, kept, nil)
 }
 
+// errKeptGone is a kept index another session's snapshot deleted. git would read
+// it as empty, and lose each tracked file that's also ignored.
+var errKeptGone = errors.New("the kept index is gone")
+
 // snapshotter takes one snapshot of the work tree at top.
 type snapshotter struct {
 	top      string
@@ -140,6 +145,9 @@ func (s snapshotter) take(from, kept string, drop []string) (string, error) {
 		return "", err
 	}
 	defer remove()
+	if from == kept && kept != "" && !fsx.IsFile(index) {
+		return "", errKeptGone
+	}
 	if s.raw && slices.ContainsFunc(s.programs, func(set [2]string) bool { return strings.HasPrefix(set[0], "filter.") }) {
 		// git rehashes an entry no older than the index, here all of them.
 		oldest := time.Unix(1, 0)
@@ -173,9 +181,13 @@ func (s snapshotter) stage(index string, drop []string) (string, error) {
 			return "", err
 		}
 	}
+	filtered, err := s.filtered()
+	if err != nil {
+		return "", err
+	}
 	// git add runs git status in each submodule, by the submodule's own
 	// config. update-index only reads the commit it's on.
-	add := []string{"add", "-A", "--", ":/"}
+	add := []string{":/"}
 	var submodules []string
 	for path, submodule := range s.staged {
 		if submodule {
@@ -183,13 +195,22 @@ func (s snapshotter) stage(index string, drop []string) (string, error) {
 			submodules = append(submodules, path)
 		}
 	}
-	if _, err := run(nil, add...); err != nil {
+	if key := keyWithin(s.top); key != "" {
+		add = append(add, ":(top,exclude,literal)"+key)
+	}
+	for _, path := range filtered {
+		add = append(add, ":(top,exclude,literal)"+path)
+	}
+	if _, err := run(add, "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 		return "", err
 	}
 	if len(submodules) > 0 {
 		if _, err := run(submodules, "update-index", "--remove", "-z", "--stdin"); err != nil {
 			return "", err
 		}
+	}
+	if err := s.withhold(filtered, run); err != nil {
+		return "", err
 	}
 	tree, err := run(nil, "write-tree")
 	return strings.TrimSpace(tree), err

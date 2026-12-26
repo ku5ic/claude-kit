@@ -97,8 +97,8 @@ func Check(h *hook.Hook) error {
 	if err := st.checkSegments(); err != nil {
 		return err
 	}
-	if runsOthers(p.segs) && nestedWrites(cmd, home, h.Payload.Cwd(), h.Shell).full {
-		st.ask("a find, xargs, or fd here may write in too many places for guard-bash to check each; confirm it", "oversized-command")
+	if (runsOthers(p.segs) || patches(p.segs)) && nestedWrites(cmd, home, h.Payload.Cwd(), h.Shell).full {
+		st.ask("a find, xargs, fd, or patch here may write in too many places for guard-bash to check each; confirm it", "oversized-command")
 	}
 	st.decide(p, cmd)
 	return nil
@@ -127,8 +127,8 @@ func (st *state) checkSegments() error {
 }
 
 // askUnchecked asks when part of the command went unchecked: a line that
-// didn't parse, a trap the guard can't place, or a zsh expansion that runs
-// code.
+// didn't parse, a trap the guard can't place, a zsh expansion that runs
+// code, or a ~ that names a folder the guard can't read.
 func (st *state) askUnchecked(p parsed) {
 	switch {
 	case p.unparsed:
@@ -139,6 +139,8 @@ func (st *state) askUnchecked(p parsed) {
 		st.ask("this command holds a {a,b} list too long for guard-bash to check every name; confirm it", "oversized-command")
 	case p.runsCode:
 		st.ask("a zsh glob qualifier or expansion flag here can run a command as it expands (e:, +, ${(e)...}, ${~...}), which guard-bash can't check; confirm it", "zsh-expansion")
+	case p.otherHome:
+		st.ask("a ~ here names a folder guard-bash can't read (another user's home, ~+, ~-, a zsh named folder, a {~,b} list, or your own ~name once HOME is set), so what's in it went unchecked; confirm it", "other-home")
 	}
 }
 
@@ -397,25 +399,6 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 		}
 	}
 	return nil
-}
-
-// as is c with its name expanded to fields, one value of a variable: the
-// shell splits an unquoted $R into the name and leading args. The parser
-// never saw that name, so it read no -c string. With no fields c keeps its
-// name.
-func (c command) as(fields []string) command {
-	if len(fields) > 0 {
-		lifted := make([]Word, 0, len(fields)-1+len(c.args))
-		for _, f := range fields[1:] {
-			lifted = append(lifted, Word{Value: f, Raw: f, literal: true})
-		}
-		if len(lifted) > 0 {
-			c.rest = " " + strings.Join(fields[1:], " ") + c.rest
-		}
-		c.name, c.args, c.shellString = commandName(fields[0]), append(lifted, c.args...), false
-	}
-	c.text = c.name + c.rest
-	return c
 }
 
 // redirects blocks a write to a shell rc file, and asks before a write to

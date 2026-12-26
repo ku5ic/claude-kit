@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -300,5 +301,106 @@ func TestRunRefusesAFlagThatWritesOrRunsAProgram(t *testing.T) {
 	// After --, the same word is a path.
 	if code, _, stderr := run(t, dir, "--diff", "--", "--output="+out); code != 0 {
 		t.Errorf("a path named like a flag: exit %d, stderr %q", code, stderr)
+	}
+}
+
+// lazy runs git in dir as a person does, so git fetches what a clone lacks.
+func lazy(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := git.Command(dir, args...)
+	cmd.Env = append(cmd.Env, git.LazyFetch)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+// partialClone is a clone made with filter, feat checked out, of an origin
+// whose main moved past feat's fork, so the fork's d/a.txt never arrived.
+func partialClone(t *testing.T, filter string) string {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	seed := local(t, "main")
+	commit := func(body string) {
+		testutil.Put(t, seed, "d/a.txt", body+"\n")
+		gitID(t, seed, "add", "d/a.txt")
+		gitID(t, seed, "commit", "-q", "-m", body)
+	}
+	commit("one")
+	gitID(t, seed, "switch", "-q", "-c", "feat")
+	commit("two")
+	gitID(t, seed, "switch", "-q", "main")
+	commit("three")
+	tmp := t.TempDir()
+	origin, work := filepath.Join(tmp, "origin.git"), filepath.Join(tmp, "work")
+	gitID(t, tmp, "clone", "-q", "--bare", seed, origin)
+	gitID(t, origin, "config", "uploadpack.allowFilter", "true")
+	lazy(t, tmp, "clone", "-q", "--filter="+filter, "file://"+origin, work)
+	lazy(t, work, "switch", "-q", "feat")
+	return work
+}
+
+func TestRunNamesTheFetchAPartialCloneNeeds(t *testing.T) {
+	const fetch = "git fetch --refetch --no-filter origin"
+	for _, filter := range []string{"blob:none", "tree:0"} {
+		for _, args := range [][]string{{"--diff"}, {"--log", "-p"}} {
+			t.Run(filter+" "+args[0], func(t *testing.T) {
+				dir := partialClone(t, filter)
+				code, _, stderr := run(t, dir, args...)
+				if code == 0 || !strings.Contains(stderr, "`"+fetch+"`") {
+					t.Fatalf("exit %d, stderr %q, want it to name %q", code, stderr, fetch)
+				}
+				lazy(t, dir, strings.Fields(fetch)[1:]...)
+				code, stdout, stderr := run(t, dir, args...)
+				if code != 0 || !strings.Contains(stdout, "+two") {
+					t.Errorf("after %q: exit %d, stdout %q, stderr %q", fetch, code, stdout, stderr)
+				}
+			})
+		}
+	}
+}
+
+// The name comes from the repo's own config, and the line is to be run.
+func TestRunNamesNoFetchItCannotStandBehind(t *testing.T) {
+	tests := []struct {
+		name   string
+		config [][]string
+		args   []string
+	}{
+		{name: "a failure with no missing object", args: []string{"--diff", "--no-such-flag"}},
+		{
+			name:   "a remote whose name a shell would run",
+			config: [][]string{{"remote.origin.promisor", "false"}, {"remote.a;touch x.promisor", "true"}},
+			args:   []string{"--diff"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := partialClone(t, "blob:none")
+			for _, set := range tt.config {
+				gitID(t, dir, append([]string{"config"}, set...)...)
+			}
+			code, _, stderr := run(t, dir, tt.args...)
+			if code == 0 || strings.Contains(stderr, "kit git-base:") {
+				t.Errorf("exit %d, stderr %q, want git's error alone", code, stderr)
+			}
+		})
+	}
+}
+
+func TestRunNamesNoFetchThatWouldRunTheReposProgram(t *testing.T) {
+	for key, value := range map[string]string{
+		"remote.origin.uploadpack": "touch ran; git-upload-pack",
+		"core.sshCommand":          "touch ran",
+		"credential.helper":        "!touch ran",
+		"url.ext::x.insteadOf":     "file://",
+	} {
+		t.Run(key, func(t *testing.T) {
+			dir := partialClone(t, "blob:none")
+			gitID(t, dir, "config", key, value)
+			code, _, stderr := run(t, dir, "--diff")
+			if code == 0 || strings.Contains(stderr, "git fetch") || !strings.Contains(stderr, "names a program that a fetch would run") {
+				t.Errorf("exit %d, stderr %q", code, stderr)
+			}
+		})
 	}
 }

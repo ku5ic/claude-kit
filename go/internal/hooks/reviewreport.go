@@ -59,8 +59,8 @@ func ReviewReport(h *hook.Hook) error {
 }
 
 // reportedSince is whether a review scratch report changed after at, when a
-// review's notification landed: the walk sees only the edit tools, and Bash
-// can write a report too.
+// review's notification landed: the walk misses a report whose Bash command
+// neither names it nor asks kit scratch-dir for its path.
 func reportedSince(h *hook.Hook, at string) bool {
 	arrived, err := time.Parse(time.RFC3339Nano, at)
 	if err != nil {
@@ -68,8 +68,7 @@ func reportedSince(h *hook.Hook, at string) bool {
 	}
 	reports, _ := filepath.Glob(filepath.Join(project.ScratchDir(h.Paths, h.Payload.Cwd()), "*.md"))
 	return slices.ContainsFunc(reports, func(path string) bool {
-		info, err := os.Stat(path)
-		return err == nil && info.ModTime().After(arrived) && scratchReport(h, path, "review")
+		return changedAfter(path, arrived) && scratchReport(h, path, "review")
 	})
 }
 

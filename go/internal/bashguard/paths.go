@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// scratchpadIs says where the scratchpad a message names is.
+const scratchpadIs = "the scratchpad is the session folder your system prompt names"
+
 // looseWrite asks before a write (op is > or tee) that lands loose in the
 // current directory, unless git tracks the target: that file is the
 // project's already. Where the shell may be elsewhere, it asks unless the
@@ -27,7 +30,7 @@ func (st *state) looseWrite(op, target string) {
 		loose = st.inWorktree() && !st.tracked(target)
 	}
 	if loose {
-		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
+		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" <scratchpad>/"+baseName(target)+". "+scratchpadIs+", else $(mktemp -d). Confirm only if this file belongs in the project tree.", "loose-write")
 	}
 }
 

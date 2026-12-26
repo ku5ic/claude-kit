@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -171,5 +173,33 @@ func TestTheProjectLedgerDropsOldCommits(t *testing.T) {
 	write("The loader in `x.go` closes the file when it ends.")
 	if got := lines(); got != 1 {
 		t.Errorf("%d lines after a commit, want the new one alone", got)
+	}
+}
+
+// Hooks that finish together each keep their lines in the project's ledger.
+func TestConcurrentRecordsKeepEveryLine(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testutil.Put(t, root, "x.go", "package x\n")
+	l := ledgers{session: filepath.Join(root, "s.ledger"), project: filepath.Join(root, "p.ledger"), root: root, head: "abc"}
+	// Enough lines that the writers overlap while each rewrites them.
+	testutil.Write(t, l.project, strings.Repeat("old\tconfirmed\tabc\tx.go=0\n", 5000))
+	const writers = 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			<-start
+			key := fmt.Sprintf("k%d", i)
+			l.record(&hook.Hook{}, map[string]string{key: statementConfirmed}, map[string]string{key: "The loader in `x.go` returns early."})
+		})
+	}
+	close(start)
+	wg.Wait()
+	data := testutil.Read(t, l.project)
+	for i := range writers {
+		if !strings.Contains(data, fmt.Sprintf("k%d\t", i)) {
+			t.Errorf("writer %d's line is lost", i)
+		}
 	}
 }

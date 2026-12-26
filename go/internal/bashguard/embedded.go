@@ -57,8 +57,7 @@ func (c *collector) ownShell() func() {
 
 // imply adds call, which the source only implies, as a segment of its own here.
 func (c *collector) imply(call Call) {
-	c.segs = append(c.segs, Segment{Calls: []Call{call}, sides: 1, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0,
-		gated: c.gated > c.gatedAt, fn: c.fn, blocks: c.blocks, loop: c.loop, loopWords: c.loopWords, forVars: c.forVars, shell: c.shell})
+	c.segs = append(c.segs, c.segment(Segment{Calls: []Call{call}, sides: 1}))
 }
 
 // enterChild adds what comes before a child of cl runs anything: a cd to each
@@ -412,11 +411,11 @@ func envOption(words []Word, j int) (cmd string, at int, verdict envVerdict) {
 }
 
 // envCluster reads a short cluster (-iS, -C/tmp) as envOption does: its
-// first S, u, or C takes the rest of the word, or the next word when it's
-// last. Skipping a u or C value lets the scan reach a later -S.
+// first S, or letter that takes a value, takes the rest of the word, or the next
+// word when it's last. Skipping such a value lets the scan reach a later -S.
 func envCluster(words []Word, j int) (cmd string, at int, verdict envVerdict) {
 	opt := words[j].Value
-	k := strings.IndexAny(opt[1:], "SuC") + 1
+	k := strings.IndexFunc(opt[1:], func(r rune) bool { return r == 'S' || wrappers["env"].takes("-"+string(r)) }) + 1
 	switch {
 	case k == 0:
 		return "", j, envNext

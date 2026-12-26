@@ -73,7 +73,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | How a skill, command, or agent is audited as text | `skills/audit-skills/SKILL.md`; its criteria, `skills/meta-skill/reference/skill-authoring.md`, `skills/meta-skill/reference/pattern-skill-content.md`, and `skills/meta-prompt/reference/prompt-practice.md` |
 | The steps to add a language to the kit | `.claude/skills/add-language/SKILL.md`; whether each language `kit code-graph` scans is in the slop guard and the skill map, `go/e2e/kit_repo_test.go`; a framework's, `skills/meta-skill/SKILL.md` |
 | What a compaction keeps | `go/internal/hooks/compactnote.go` |
-| Release and version-bump policy | `CONTRIBUTING.md`, Pull requests and releases |
+| Release and version-bump policy, and a release split into a stack | `CONTRIBUTING.md`, Pull requests and releases |
 | Mermaid syntax, config, and files whose charts a viewer renders at once | `skills/mermaid-patterns` |
 | zsh quoting traps in a one-off command | `skills/bash-patterns/reference/quoting.md` |
 | A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |

@@ -103,8 +103,8 @@ func unsets(seg Segment) []string {
 
 // changeEnv records env, a change the i-th segment makes for a child, or for
 // inherited, one the command that runs this one made. now is what a variable
-// may hold before it, and read is each text a value may read as.
-func (st *shellVars) changeEnv(i int, env envChange, now, read func(string) []string) {
+// may hold before it, and by reads each value, at its own segment use.
+func (st *shellVars) changeEnv(i int, env envChange, now func(string) []string, by *shellVars, use int) {
 	drop := slices.Clone(env.unset)
 	if env.clear {
 		drop = slices.AppendSeq(drop, maps.Keys(st.holds))
@@ -112,20 +112,20 @@ func (st *shellVars) changeEnv(i int, env envChange, now, read func(string) []st
 	if env.maybe {
 		for name := range st.holds {
 			if !slices.Contains(env.keep, name) {
-				st.hold(i, name, append(now(name), ""))
+				st.hold(i, name, append(now(name), ""), st.holds[name].anyBlank)
 			}
 		}
 	}
 	for _, name := range drop {
-		st.hold(i, name, []string{""})
+		st.hold(i, name, []string{""}, false)
 	}
 	for _, a := range env.set {
 		name, value, _ := strings.Cut(a, "=")
-		values := read(value)
+		values, blank := by.readings(use, value), by.emptied(use, value)
 		if slices.Contains(env.appends, name) {
-			values = appended(now(name), values)
+			values, blank = appended(now(name), values), blank && by.addsToNothing(use, name)
 		}
-		st.hold(i, name, values)
+		st.hold(i, name, values, blank)
 		st.exports[name] = append(st.exports[name], exporting{i, true})
 	}
 }
@@ -183,4 +183,38 @@ func (st *shellVars) ran(at, use int) bool {
 		use++
 	}
 	return use < len(st.segs) && andChain(st.segs, at, use)
+}
+
+// assigned is the value each bare assignment in seg sets (R=rm; $R -rf ~),
+// for the segments after it. A prefix assignment (R=rm $R) is left out:
+// the shell expands $R before it applies.
+func assigned(seg Segment) map[string]string {
+	vars := map[string]string{}
+	for _, call := range seg.Calls {
+		assigns := call.Assigns
+		switch {
+		case len(call.Words) > 0 && call.Words[0].Value == "export":
+			// export NAME=value sets NAME as a bare assignment does.
+			assigns = slices.DeleteFunc(values(call.Words[1:]), func(w string) bool { return !assignment.MatchString(w) })
+		case len(call.Words) > 0:
+			continue
+		}
+		set := map[string]string{} // by the words before, which A=x B=$A reads
+		for _, a := range assigns {
+			name, value, _ := strings.Cut(a, "=")
+			if !call.decl {
+				value = pinRefs.ReplaceAllStringFunc(value, func(ref string) string {
+					if now, ok := set[strings.Trim(ref, "${}")]; ok {
+						return now
+					}
+					return ref
+				})
+				if !slices.Contains(call.appends, name) {
+					set[name] = value
+				}
+			}
+			vars[name] = value
+		}
+	}
+	return vars
 }

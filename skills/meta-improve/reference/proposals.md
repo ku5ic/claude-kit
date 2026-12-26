@@ -13,7 +13,7 @@ A change rejected in an earlier round needs a quote newer than that round.
 
 ## Word cost
 
-- Run `wc -w` on the file as it is, and on a copy in scratch with the change made. Report both, and the difference.
+- Run `wc -w` on the file as it is, and on a copy in the scratchpad with the change made. Report both, and the difference.
 - A skill's `description` and an always-loaded file cost every session; a reference file costs the sessions that read it. Say which.
 - A remove or refine that costs words is reported as costing them.
 

@@ -311,7 +311,7 @@ func TestACheckThatChangesFilesBlocksAndIsMarked(t *testing.T) {
 		if m.Label != "lint" || !strings.HasPrefix(m.Ref, refPrefix) {
 			t.Errorf("mark = %+v", m)
 		}
-		if _, err := Restore(r.root, m); err != nil {
+		if _, _, err := Restore(r.root, m); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -320,10 +320,11 @@ func TestACheckThatChangesFilesBlocksAndIsMarked(t *testing.T) {
 	}
 }
 
-// A repo's own filter is off in a snapshot and in a restore alike, so a file
-// comes back as it was on disk, whatever its filter would drop. a.nb is
-// staged, so the index holds it filtered; b.nb was never added.
-func TestARestoreKeepsWhatAFilterDrops(t *testing.T) {
+// What a repo's own filter covers may be a secret, so a restore point holds no
+// copy of it: a check that changes one is still named, and a restore says it
+// can't put it back. a.nb is staged, so the index holds it filtered; b.nb was
+// never added.
+func TestARestoreLeavesWhatAFilterCovers(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t, "repo")
 	testutil.Git(t, r.root, "config", "filter.strip.clean", "sed /output/d")
@@ -342,14 +343,22 @@ func TestARestoreKeepsWhatAFilterDrops(t *testing.T) {
 	testutil.Git(t, r.root, "update-index", "-q", "--refresh")
 	out := r.stop(r.check("lint", "lint", "echo fixed | tee a.nb > b.nb", "a.nb", "b.nb"))
 	has(t, out.Detail, "changed: a.nb, b.nb;")
-	for _, m := range enforce.Marks(r.cache, r.root) {
-		if _, err := Restore(r.root, m); err != nil {
-			t.Fatal(err)
-		}
+	marks := enforce.Marks(r.cache, r.root)
+	if len(marks) == 0 {
+		t.Fatal("no mark")
 	}
-	for _, name := range []string{"a.nb", "b.nb"} {
-		if got := testutil.Read(t, filepath.Join(r.root, name)); got != body {
-			t.Errorf("%s = %q after restore, want %q", name, got, body)
+	for _, m := range marks {
+		restored, withheld, err := Restore(r.root, m)
+		if err != nil || len(restored) != 0 || !slices.Equal(withheld, []string{"a.nb", "b.nb"}) {
+			t.Errorf("restored %q, withheld %q, %v", restored, withheld, err)
+		}
+		for _, name := range withheld {
+			if got := testutil.Read(t, filepath.Join(r.root, name)); got != "fixed\n" {
+				t.Errorf("%s = %q after restore, want it left as it is", name, got)
+			}
+			if held, _ := git.Line(r.root, "cat-file", "blob", m.Ref+":"+name); strings.Contains(held, "code") {
+				t.Errorf("the restore point holds %s", name)
+			}
 		}
 	}
 }
@@ -357,20 +366,22 @@ func TestARestoreKeepsWhatAFilterDrops(t *testing.T) {
 func TestRestorePointsRunNoProgramTheRepoNames(t *testing.T) {
 	dir, ran := testutil.HostileRepo(t)
 	now := time.Now()
+	testutil.Put(t, dir, "plain.md", "dirty\n")
 	tree, err := git.RawSnapshot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := enforce.Mark{Paths: []string{"a.txt"}, Ref: keep(dir, tree, now)}
+	m := enforce.Mark{Paths: []string{"a.txt", "plain.md"}, Ref: keep(dir, tree, now)}
 	if m.Ref == "" || keep(dir, tree, now.Add(-31*24*time.Hour)) == "" {
 		t.Fatal("no restore point")
 	}
 	testutil.Put(t, dir, "a.txt", "fixed\n")
-	if _, err := Restore(dir, m); err != nil {
+	testutil.Put(t, dir, "plain.md", "fixed\n")
+	if _, _, err := Restore(dir, m); err != nil {
 		t.Fatal(err)
 	}
-	if got := testutil.Read(t, filepath.Join(dir, "a.txt")); got != "dirty\n" {
-		t.Errorf("a.txt = %q after restore", got)
+	if got := testutil.Read(t, filepath.Join(dir, "plain.md")); got != "dirty\n" {
+		t.Errorf("plain.md = %q after restore", got)
 	}
 	PruneRestorePoints(dir, now)
 	if got := ran(); got != "" {
@@ -382,7 +393,7 @@ func TestRestoreSaysWhenThePointIsGone(t *testing.T) {
 	t.Parallel()
 	r := newRepo(t, "repo")
 	for _, ref := range []string{"", refPrefix + "1"} {
-		if _, err := Restore(r.root, enforce.Mark{Paths: []string{"a.ts"}, Ref: ref}); !errors.Is(err, ErrNoRestorePoint) {
+		if _, _, err := Restore(r.root, enforce.Mark{Paths: []string{"a.ts"}, Ref: ref}); !errors.Is(err, ErrNoRestorePoint) {
 			t.Errorf("ref %q: %v, want ErrNoRestorePoint", ref, err)
 		}
 	}

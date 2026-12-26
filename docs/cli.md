@@ -36,6 +36,8 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 
 On a stacked branch, name its parent once, with the setting `gh pr create` reads: `git config branch.<child>.gh-merge-base <parent>`. `kit git-base` and the checks then count only the child's changes. Once the parent lands, merged into the default branch or squash-merged with the child rebased onto it, the setting is skipped and the base falls back to the default branch.
 
+In a partial clone, `kit git-base` fetches nothing, so when `--diff` or `--log` stops on a missing object, the error names the `git fetch` to run first, unless the repo's own config has a fetch run a program.
+
 ## In your own terminal
 
 Claude Code puts `kit` on PATH only inside its sessions. To use it in your terminal, add to `~/.zshrc` (after `compinit`) or `~/.bashrc`:

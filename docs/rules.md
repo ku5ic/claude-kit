@@ -142,7 +142,7 @@ A pattern skill's first row links every file an ordinary edit needs. From 2026-1
 
 **Bare `kit`.** Permission allows are written against the bare command, so a pathful or wrapped call misses them and prompts.
 
-**Never the project root.** A stray file pollutes `git status`, risks being committed, and lands in every clone. The bash guard asks before a write into the current directory, and the download guard keeps `curl` and `wget` output in scratch.
+**Never the project root.** A stray file pollutes `git status`, risks being committed, and lands in every clone. The bash guard asks before a write into the current directory, and the download guard keeps `curl` and `wget` output out of the project tree. Throwaway files go to the session's scratchpad, so scratch holds only the reports and drafts a person reads.
 
 ## Slop
 

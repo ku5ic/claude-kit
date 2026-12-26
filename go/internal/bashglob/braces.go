@@ -2,8 +2,8 @@ package bashglob
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
-	"strings"
 )
 
 // maxBraces caps how many {a,b} alternatives Braces expands: each group
@@ -13,82 +13,105 @@ const maxBraces = 1024
 // Braces is every name glob's {a,b} and {a..e} groups stand for, as a shell
 // or rg reads them: a group with one alternative is taken both without its
 // braces, as rg does, and with them. Past maxBraces it stops, with ok false
-// and the names so far.
+// and that many of the names.
 func Braces(glob string) (alts []string, ok bool) {
-	alts = expandBraces(glob)
+	alts = readBraces(glob).expand(0, len(glob), maxBraces)
 	if len(alts) > maxBraces {
 		return alts[:maxBraces], false
 	}
 	return alts, true
 }
 
-// expandBraces is Braces before the cap, stopping one or more past it.
-func expandBraces(glob string) []string {
-	open := strings.IndexByte(glob, '{')
-	if open < 0 {
-		return []string{glob}
-	}
-	items, end := braceGroup(glob[open+1:])
-	if items == nil {
-		return prefixed([]string{glob[:open+1]}, expandBraces(glob[open+1:]))
-	}
-	var heads []string
-	for _, item := range items {
-		heads = append(heads, prefixed([]string{glob[:open]}, expandBraces(item))...)
-		if len(items) == 1 {
-			heads = append(heads, prefixed([]string{glob[:open] + "{"}, prefixed(expandBraces(item), []string{"}"}))...)
-		}
-		if len(heads) > maxBraces {
-			return heads
-		}
-	}
-	return prefixed(heads, expandBraces(glob[open+1+end+1:]))
+// braced is a glob with, for each index, the first } and the first comma from
+// there that no { after it takes, -1 for none. They're read once, so a { that
+// closes no group costs no scan of the rest.
+type braced struct {
+	glob         string
+	close, comma []int
 }
 
-// prefixed is each of heads before each of tails, up to one past maxBraces.
-func prefixed(heads, tails []string) []string {
+func readBraces(glob string) braced {
+	n := len(glob)
+	b := braced{glob: glob, close: make([]int, n+1), comma: make([]int, n+1)}
+	b.close[n], b.comma[n] = -1, -1
+	for i := n - 1; i >= 0; i-- {
+		b.close[i], b.comma[i] = b.close[i+1], b.comma[i+1]
+		switch glob[i] {
+		case '}':
+			b.close[i] = i
+		case ',':
+			b.comma[i] = i
+		case '{':
+			if end := b.close[i+1]; end >= 0 {
+				b.close[i], b.comma[i] = b.close[end+1], b.comma[end+1]
+			}
+		}
+	}
+	return b
+}
+
+// within is whether i, an index close or comma holds, is before to.
+func within(i, to int) bool { return i >= 0 && i < to }
+
+// expand is every name glob[from:to] stands for, or limit+1 of them when there
+// are more. Each group inside gets only its share of limit, so the work stays
+// near the names returned, never the names there are.
+func (b braced) expand(from, to, limit int) []string {
+	open := from
+	for open < to && (b.glob[open] != '{' || !within(b.close[open+1], to)) {
+		open++
+	}
+	if open == to {
+		return []string{b.glob[from:to]}
+	}
+	names, end := b.group(open, to, limit)
+	heads := prefixed([]string{b.glob[from:open]}, names, limit)
+	return prefixed(heads, b.expand(end+1, to, limit/len(heads)), limit)
+}
+
+// group is what the group at open stands for, in a text ending at to, and
+// where its } is. A } that closes no list and no range is text, as in {a},b},
+// whose items are a} and b. With no list and no range, the one item is the
+// text to the first }.
+func (b braced) group(open, to, limit int) (names []string, end int) {
+	from, end := open+1, b.close[open+1]
+	comma := b.comma[from]
+	list := within(comma, end)
+	ranged := !list && braceRange.MatchString(b.glob[from:end])
+	if !list && !ranged && within(comma, to) && within(b.close[comma+1], to) {
+		list, end = true, b.close[comma+1]
+	}
+	if list {
+		for ; within(comma, end); comma = b.comma[comma+1] {
+			if names = append(names, b.expand(from, comma, limit-len(names))...); len(names) > limit {
+				return names, end
+			}
+			from = comma + 1
+		}
+		return append(names, b.expand(from, end, limit-len(names))...), end
+	}
+	var inner []string
+	if ranged {
+		if inner = alternatives(b.glob[from:end]); len(inner) > 1 {
+			return inner, end
+		}
+	} else {
+		inner = b.expand(from, end, limit/2)
+	}
+	return append(slices.Clone(inner), prefixed([]string{"{"}, prefixed(inner, []string{"}"}, limit), limit)...), end
+}
+
+// prefixed is each of heads before each of tails, up to limit+1 of them.
+func prefixed(heads, tails []string, limit int) []string {
 	var out []string
 	for _, head := range heads {
 		for _, tail := range tails {
-			if out = append(out, head+tail); len(out) > maxBraces {
+			if out = append(out, head+tail); len(out) > limit {
 				return out
 			}
 		}
 	}
 	return out
-}
-
-// braceGroup is the items of the group whose text after its { is s, and where
-// its } is. A } that closes no list and no range is text, as in {a},b}, whose
-// items are a} and b. With no list and no range, the one item is the text to
-// the first }. Nil when no } closes it.
-func braceGroup(s string) (items []string, end int) {
-	depth, from, first := 0, 0, -1
-	for i := range len(s) {
-		switch s[i] {
-		case '{':
-			depth++
-		case ',':
-			if depth == 0 {
-				items, from = append(items, s[from:i]), i+1
-			}
-		case '}':
-			switch {
-			case depth > 0:
-				depth--
-			case items != nil:
-				return append(items, s[from:i]), i
-			case braceRange.MatchString(s[:i]):
-				return alternatives(s[:i]), i
-			case first < 0:
-				first = i
-			}
-		}
-	}
-	if first < 0 {
-		return nil, 0
-	}
-	return []string{s[:first]}, first
 }
 
 // braceRange is what {a..e} or {1..5} holds, a step after it included.

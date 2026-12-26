@@ -33,10 +33,12 @@ type search struct {
 // A test the guard reads has the texts its pattern may be, and globs, those
 // with the home folder in place. One it doesn't read has none. base is whether
 // it reads the file's name alone, fold whether in any letter case, and loose
-// whether its globs only come near what it means.
+// whether its globs only come near what it means. regexes are a -regex pattern
+// as written.
 type findTest struct {
 	op                string
 	texts, globs      []string
+	regexes           []string
 	base, fold, loose bool
 }
 
@@ -83,7 +85,7 @@ func (w *writeWalk) searchOf(args []Word, r execRun) search {
 	for _, root := range roots {
 		for _, text := range w.texts(root) {
 			s.unread = s.unread || strings.HasPrefix(text, "-") || findOperators[text] != ""
-			s.roots = append(s.roots, text)
+			s.roots = append(s.roots, guard.ExpandHome(w.st.writeHome(), text))
 		}
 	}
 	s.read(w, words, run)
@@ -173,6 +175,7 @@ func (w *writeWalk) patternTest(op string, word Word) findTest {
 	}
 	for i, text := range t.texts {
 		if strings.HasSuffix(op, "regex") {
+			t.regexes = append(t.regexes, text)
 			t.loose = t.loose || !exactRegex.MatchString(text)
 			text = regexGlob.Replace(text)
 			t.texts[i] = text
@@ -223,12 +226,34 @@ scan:
 	return roots, options[min(i, len(options)):]
 }
 
+// under is each path below root that glob, a pattern of the whole path, may
+// match: what's left of it once some first part has matched root.
+func under(root, glob string) []string {
+	root = strings.TrimSuffix(root, "/")
+	var out []string
+	for _, i := range bashglob.Prefixes(glob, root) {
+		rest := glob[i:]
+		if strings.HasSuffix(glob[:i], "*") {
+			// The * may end with root, or go on below it.
+			out = append(out, root+"/"+strings.TrimPrefix(rest, "/"), root+"/*"+rest)
+		} else if strings.HasPrefix(rest, "/") {
+			out = append(out, root+rest)
+		}
+	}
+	return out
+}
+
 // files is each file s may find, as its command gets it: each folder it starts
-// in, a file there, one by each name it tests, and each path it tests, less
-// what its tests surely leave out.
-func (s search) files() []Word {
+// in, a file there, one by each name it tests, and each path it tests, there
+// and as written, less what its tests surely leave out. Past the walk's limit of
+// tests it marks the walk full.
+func (w *writeWalk) files(s search) []Word {
 	var texts, names, out []string
 	add := func(text string, as fileKind) {
+		if w.limits.tests -= len(s.tests); w.limits.tests < 0 {
+			w.full = true
+			return
+		}
 		if reached, _ := s.reaches(text, as); reached != no {
 			out = append(out, text)
 		}
@@ -239,8 +264,16 @@ func (s search) files() []Word {
 	for _, t := range s.tests {
 		if t.base {
 			names = append(names, t.texts...)
-		} else {
-			texts = append(texts, t.texts...)
+			continue
+		}
+		texts = append(texts, t.texts...)
+		for _, root := range s.roots {
+			if t.fold {
+				root = strings.ToLower(root)
+			}
+			for _, glob := range t.globs {
+				texts = append(texts, under(root, glob)...)
+			}
 		}
 	}
 	for _, root := range s.roots {
@@ -295,7 +328,7 @@ func (w *writeWalk) searched(s search, ds []dirs) []dirs {
 			add(d, folder)
 		}
 		for _, root := range s.roots {
-			for _, folder := range w.holding(s, d.cwd, guard.ExpandHome(w.st.writeHome(), root)) {
+			for _, folder := range w.holding(s, d.cwd, root) {
 				add(d, folder)
 			}
 		}

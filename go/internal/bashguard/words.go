@@ -40,12 +40,24 @@ func wordOf(src string, w *syntax.Word) Word {
 	return Word{wordValue(src, w), src[w.Pos().Offset():end], end, literal(w.Parts)}
 }
 
+// wordsOf is each of words, parsed from src, as a Word.
+func wordsOf(src string, words []*syntax.Word) []Word {
+	out := make([]Word, 0, len(words))
+	for _, w := range words {
+		out = append(out, wordOf(src, w))
+	}
+	return out
+}
+
 // wordValue removes quotes and resolves escapes, leaving every expansion as
-// its source text.
+// its source text, but for the session user's own ~name, which is ~.
 func wordValue(src string, w *syntax.Word) string {
 	var b strings.Builder
 	for _, part := range w.Parts {
 		b.WriteString(partValue(src, part, false))
+	}
+	if own, _ := tilde(w); own {
+		return strings.Replace(b.String(), "~"+username(), "~", 1)
 	}
 	return b.String()
 }

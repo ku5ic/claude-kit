@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 )
 
 // MatchAny is true when s matches any of patterns.
@@ -29,6 +30,49 @@ func Match(pattern, s string) bool {
 	return re.MatchString(s)
 }
 
+// Prefixes is where pattern can be cut so that what's before the cut matches s,
+// as Match does, after the last of a run of *. It reads pattern once, so a long one costs no more than its
+// length times that of s.
+func Prefixes(pattern, s string) []int {
+	var cuts []int
+	chars := []rune(s)
+	at := make([]bool, len(chars)+1) // how much of s pattern so far may match
+	at[0] = true
+	for i := 0; ; {
+		if at[len(chars)] {
+			cuts = append(cuts, i)
+		}
+		if i == len(pattern) || !slices.Contains(at, true) {
+			return cuts
+		}
+		if pattern[i] == '*' {
+			for j := slices.Index(at, true); j < len(at); j++ {
+				at[j] = true
+			}
+			for i < len(pattern) && pattern[i] == '*' {
+				i++ // a run of them is one, and has one cut
+			}
+			continue
+		}
+		_, width := utf8.DecodeRuneInString(pattern[i:])
+		switch pattern[i] {
+		case '\\':
+			_, next := utf8.DecodeRuneInString(pattern[i+1:])
+			width += next
+		case '[':
+			if _, end := bracketClass(pattern[i:]); end >= 0 {
+				width = end + 1
+			}
+		}
+		token := pattern[i : i+width]
+		for j := len(chars); j > 0; j-- {
+			at[j] = at[j-1] && Match(token, string(chars[j-1]))
+		}
+		at[0] = false
+		i += width
+	}
+}
+
 var compiled sync.Map // pattern -> *regexp.Regexp
 
 func toRegexp(pattern string) (*regexp.Regexp, error) {
@@ -37,15 +81,21 @@ func toRegexp(pattern string) (*regexp.Regexp, error) {
 	}
 	var b strings.Builder
 	b.WriteString(`\A(?s:`)
+	escaped := false // whether the character before is one a backslash escapes
 	for i := 0; i < len(pattern); i++ {
+		was := escaped
+		escaped = false
 		switch c := pattern[i]; c {
 		case '*':
-			b.WriteString(".*")
+			if i == 0 || pattern[i-1] != '*' || was {
+				b.WriteString(".*")
+			}
 		case '?':
 			b.WriteString(".")
 		case '\\':
 			if i+1 < len(pattern) {
 				i++
+				escaped = true
 				b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
 			} else {
 				b.WriteString(`\\`)

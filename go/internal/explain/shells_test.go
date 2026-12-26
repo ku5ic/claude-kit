@@ -16,7 +16,8 @@ import (
 
 // scriptRules is what each name in a random script may stand for. A repeated
 // row comes up more often. The scripts only set variables, change folder, and
-// do @, what the test puts there.
+// do @, %, or ^, what the test puts there: a write in the folder the script is in,
+// one in the folder $D names, and one in the folder $D ends the home's name with.
 var scriptRules = map[string][]string{
 	"<script>": {"D=<place>; E=<place>; <list>; <use>"},
 	"<list>":   {"<step>", "<step>; <step>", "<step>; <step>; <step>"},
@@ -49,7 +50,7 @@ var scriptRules = map[string][]string{
 		"sh -c '<go>'", "env -u D sh -c '<go>'", "env -i sh -c '<go>'",
 		"D=<value> sh -c '<go>'", "env D=<value> sh -c '<go>'",
 	},
-	"<go>": {"cd $D; @", "cd $D && @", `cd "$D"; @`, "cd $D/. && @", "cd ${D}; @"},
+	"<go>": {"cd $D; @", "cd $D && @", `cd "$D"; @`, "cd $D/. && @", "cd ${D}; @", "%", "%", "%", "^"},
 }
 
 var scriptRule = regexp.MustCompile(`<[a-z]+>`)
@@ -98,7 +99,7 @@ func TestTheGuardFollowsAScriptWhereTheShellGoes(t *testing.T) {
 						continue
 					}
 					reached++
-					if command := strings.ReplaceAll(scripts[i], "@", "cp a "+file); strongest(explain("bash", command)) == "pass" {
+					if command := strings.NewReplacer("@", "cp a "+file, "%", "cp a $D/"+file, "^", `cp a "$HOME$D/`+file+`"`).Replace(scripts[i]); strongest(explain("bash", command)) == "pass" {
 						t.Errorf("writes %s in %s, and passes: %s", file, folder, command)
 					}
 				}
@@ -110,14 +111,15 @@ func TestTheGuardFollowsAScriptWhereTheShellGoes(t *testing.T) {
 	}
 }
 
-// foldersOf is, for each script, the folders it's in at each @, when shell
-// starts it in dir. One shell runs them all, each in a subshell of its own.
+// foldersOf is, for each script, the folders it's in at each @, and those a
+// write names at each % and ^, when shell starts it in dir. One shell runs them
+// all, each in a subshell of its own.
 func foldersOf(t *testing.T, shell, dir, home string, scripts []string) [][]string {
 	t.Helper()
 	const end = "end of script"
 	var all strings.Builder
 	for _, script := range scripts {
-		all.WriteString("(" + strings.ReplaceAll(script, "@", "pwd -P") + ")\necho '" + end + "'\n")
+		all.WriteString("(" + strings.NewReplacer("@", "pwd -P", "%", "(cd $D/ && pwd -P)", "^", `(cd "$HOME$D/" && pwd -P)`).Replace(script) + ")\necho '" + end + "'\n")
 	}
 	file := filepath.Join(t.TempDir(), "scripts")
 	testutil.Write(t, file, all.String())

@@ -47,41 +47,36 @@ type setAt struct {
 // anything that follows it: starts is the first segment of each function's
 // body, by its id, times how often it may run, and sets each value the command
 // gives a name, in order.
+// ids are the functions each name may call, by their ids, and bodies the
+// segments of each that run in the shell that calls it.
 type calls struct {
 	starts, times map[int]int
 	sets          map[string][]setAt
+	ids           map[string][]int
+	bodies        map[int][]int
 }
 
 // callsIn reads segs for calls; none when they hold no function. A variable set
 // for a single command counts, since that may be a call. A local ends with its
 // function, so its unset doesn't.
 func callsIn(segs []Segment) calls {
-	c := calls{map[int]int{}, callTimes(segs), map[string][]setAt{}}
+	c := calls{map[int]int{}, callTimes(segs), map[string][]setAt{}, map[string][]int{}, map[int][]int{}}
 	for i, seg := range segs {
 		if _, ok := c.starts[seg.fn]; !ok && seg.fn != 0 {
 			c.starts[seg.fn] = i
 		}
+		if seg.fn != 0 && len(seg.scopes) == len(segs[c.starts[seg.fn]].scopes) {
+			c.bodies[seg.fn] = append(c.bodies[seg.fn], i)
+		}
+		for _, call := range seg.Calls {
+			for _, name := range call.defines {
+				c.ids[name] = append(c.ids[name], seg.fn)
+			}
+		}
 		if len(c.starts) == 0 {
 			continue
 		}
-		vars := map[string][]string{}
-		addAssigned(vars, seg)
-		for _, call := range seg.Calls {
-			for _, a := range call.Assigns {
-				name, value, _ := strings.Cut(a, "=")
-				if len(call.Words) == 0 {
-					continue
-				}
-				vars[name] = append(vars[name], value)
-				if slices.Contains(call.appends, name) {
-					vars[name] = append(vars[name], "${"+name+"}"+value)
-				}
-			}
-			if call.takes != nil {
-				vars[call.takes.name] = append(vars[call.takes.name], values(call.takes.words)...)
-			}
-		}
-		for name, set := range vars {
+		for name, set := range setIn(seg) {
 			for _, value := range set {
 				c.sets[name] = append(c.sets[name], setAt{at: i, value: value})
 			}
@@ -92,6 +87,118 @@ func callsIn(segs []Segment) calls {
 		}
 	}
 	return c
+}
+
+// setIn is each value seg gives a variable, for a single command or as a loop's
+// word included.
+func setIn(seg Segment) map[string][]string {
+	vars := map[string][]string{}
+	addAssigned(vars, seg)
+	for _, call := range seg.Calls {
+		for _, a := range call.Assigns {
+			name, value, _ := strings.Cut(a, "=")
+			if len(call.Words) == 0 {
+				continue
+			}
+			vars[name] = append(vars[name], value)
+			if slices.Contains(call.appends, name) {
+				vars[name] = append(vars[name], "${"+name+"}"+value)
+			}
+		}
+		if call.takes != nil {
+			vars[call.takes.name] = append(vars[call.takes.name], values(call.takes.words)...)
+		}
+	}
+	return vars
+}
+
+// calledBy is each segment, in order, of the functions that segment i of segs
+// calls, and of those they call.
+func (c calls) calledBy(segs []Segment, i int) []int {
+	if len(c.ids) == 0 {
+		return nil
+	}
+	var out []int
+	seen := map[int]bool{segs[i].fn: segs[i].fn != 0}
+	var add func(seg Segment)
+	add = func(seg Segment) {
+		for _, call := range seg.Calls {
+			at := lead(call.Words)
+			if at >= len(call.Words) {
+				continue
+			}
+			for _, id := range c.ids[call.Words[at].Value] {
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				for _, j := range c.bodies[id] {
+					add(segs[j])
+					out = append(out, j)
+				}
+			}
+		}
+	}
+	add(segs[i])
+	return out
+}
+
+// trackCalled records what each variable may hold once the functions that the
+// i-th segment calls have run: what it held, and what they set it to.
+func (st *shellVars) trackCalled(i int) {
+	names, sets := st.setByCall(i)
+	for _, name := range names {
+		held, blank := st.mayBe(i, name, "", refDepth), st.blank(name, i)
+		for _, set := range sets[name] {
+			if set.unset {
+				held = append(held, "")
+				continue
+			}
+			held = append(held, st.readings(i, set.value)...)
+			blank = blank || st.emptied(i, set.value)
+		}
+		st.hold(i, name, distinct(held), blank)
+		delete(st.sure, name)
+	}
+}
+
+// setByCall is what the functions that the i-th segment calls set, less what
+// each makes its own, and the names in the order they're set.
+func (st *shellVars) setByCall(i int) (names []string, sets map[string][]setAt) {
+	type local struct {
+		fn   int
+		name string
+	}
+	own := map[local]bool{}
+	sets = map[string][]setAt{}
+	add := func(fn int, name string, set setAt) {
+		if own[local{fn, name}] {
+			return
+		}
+		if sets[name] == nil {
+			names = append(names, name)
+		}
+		sets[name] = append(sets[name], set)
+	}
+	for _, j := range st.calls.calledBy(st.segs, i) {
+		seg := st.segs[j]
+		for _, call := range seg.Calls {
+			for _, name := range call.owns {
+				own[local{seg.fn, name}] = true
+			}
+		}
+		for name, values := range setIn(seg) {
+			for _, value := range values {
+				add(seg.fn, name, setAt{at: j, value: value})
+			}
+		}
+		outside := seg
+		outside.fn = 0 // a local ends with its function
+		for _, name := range unsets(outside) {
+			add(seg.fn, name, setAt{at: j, unset: true})
+		}
+	}
+	return names, sets
 }
 
 // callTimes is how often each function in segs may run, by its id: once for each
@@ -189,6 +296,12 @@ func (st *shellVars) growsByCall(seg Segment, name string) bool {
 	})
 }
 
+// ends is whether reading name's values from code after seg, and theirs in
+// turn, never leads back to name.
+func (st *shellVars) ends(seg Segment, name string) bool {
+	return !st.once(rerunName{loop: seg.loop, fn: seg.fn, name: name}, func(from string) []string { return st.later(seg, from) })
+}
+
 // once is buildsOn, kept by key.
 func (st *shellVars) once(key rerunName, sets func(string) []string) bool {
 	found, ok := st.growing[key]
@@ -199,9 +312,11 @@ func (st *shellVars) once(key rerunName, sets func(string) []string) bool {
 	return found
 }
 
-// rerunName is a variable in a loop, by its id, or in code calls may run again.
+// rerunName is a variable in a loop or a function, by its id, or in code calls
+// may run again.
 type rerunName struct {
 	loop int
+	fn   int
 	call bool
 	name string
 }

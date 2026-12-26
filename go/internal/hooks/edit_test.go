@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
@@ -196,7 +197,7 @@ func TestGuardEdit(t *testing.T) {
 		testutil.Touch(t, filepath.Join(root, "existing.md"))
 		r := k.run("guard-edit", editPayload("Write", filepath.Join(root, "report.md"), "", root))
 		r.Want(t, 0)
-		r.Has(t, `"permissionDecision":"ask"`, "kit scratch-dir")
+		r.Has(t, `"permissionDecision":"ask"`, "kit scratch-dir <kind> <slug>", "the session's scratchpad")
 		for _, path := range []string{"existing.md", "docs/guide.md", "main.go"} {
 			k.run("guard-edit", editPayload("Write", filepath.Join(root, path), "", root)).Empty(t)
 		}
@@ -403,6 +404,30 @@ skill_file_map:
 				r.Has(t, "searching a credential or key file")
 			}
 		})
+	}
+}
+
+// A hook that outruns its timeout lets the search through, so a long glob
+// blocks without being expanded.
+func TestGuardSearchBlocksALongGlobAtOnce(t *testing.T) {
+	t.Parallel()
+	k := newPlugin(t)
+	k.kitYML(`sensitive_paths: ["*.pem"]` + "\n")
+	root := t.TempDir()
+	for _, unit := range []string{"{", "{a,", "{a}"} {
+		for _, tail := range []string{"", ".pem"} {
+			glob := strings.Repeat(unit, 10_000/len(unit)) + tail
+			start := time.Now()
+			r := k.run("guard-dispatch", map[string]any{
+				"tool_input": map[string]any{"pattern": "secret", "path": root, "glob": glob},
+				"session_id": "s1", "tool_name": "Grep", "cwd": root,
+			})
+			if took := time.Since(start); took > time.Second {
+				t.Errorf("%q%s took %s", unit, tail, took)
+			}
+			r.Want(t, 2)
+			r.Has(t, "searching a credential or key file")
+		}
 	}
 }
 

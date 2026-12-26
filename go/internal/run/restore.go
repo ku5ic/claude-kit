@@ -54,20 +54,36 @@ var ErrNoRestorePoint = errors.New("its restore point is gone")
 
 // Restore puts m's paths back in root's work tree as its restore point
 // holds them, the index untouched; a path it doesn't hold (a file the gate
-// created) is left. It returns the paths it restored. Git LFS may download one
+// created) is left. It returns the paths it restored, and those it can't, whose
+// filter is off, so the restore point has only their hash. Git LFS may download one
 // here with a program the repo names, since a restore point exists only once
 // a check of the repo's own ran.
-func Restore(root string, m enforce.Mark) ([]string, error) {
+func Restore(root string, m enforce.Mark) (restored, withheld []string, err error) {
 	if m.Ref == "" || !git.Verify(root, m.Ref) {
-		return nil, ErrNoRestorePoint
+		return nil, nil, ErrNoRestorePoint
 	}
 	held, err := git.Paths(root, append([]string{"--literal-pathspecs", "ls-tree", "-r", "-z", "--name-only", m.Ref, "--"}, m.Paths...)...)
-	if err != nil || len(held) == 0 {
-		return nil, err
-	}
-	cmd, err := git.Safe(root, append([]string{"--literal-pathspecs", "restore", "--source=" + m.Ref, "--worktree", "--overlay", "--"}, held...)...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return held, cmd.Run()
+	specs := make([]string, len(held))
+	for i, path := range held {
+		specs[i] = m.Ref + ":" + path
+	}
+	blobs := git.Blobs(root, specs)
+	for i, path := range held {
+		if git.Withheld(blobs[specs[i]]) {
+			withheld = append(withheld, path)
+		} else {
+			restored = append(restored, path)
+		}
+	}
+	if len(restored) == 0 {
+		return nil, withheld, nil
+	}
+	cmd, err := git.Safe(root, append([]string{"--literal-pathspecs", "restore", "--source=" + m.Ref, "--worktree", "--overlay", "--"}, restored...)...)
+	if err != nil {
+		return nil, withheld, err
+	}
+	return restored, withheld, cmd.Run()
 }

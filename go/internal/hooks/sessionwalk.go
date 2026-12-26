@@ -13,6 +13,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cite"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
@@ -89,10 +90,9 @@ type sessionWalk struct {
 	// written before its result, so it's there by the time the walk reads it.
 	bashed map[string][]string
 	root   string // the repo the walk reads cites under, set like bashed
-	// plans is the plans dir's files, each with the pattern that finds its
-	// name in a command, listed at the walk's first Bash call.
-	plans  []listedPlan
-	listed bool
+	// listed is a dir's *.md files, read at the walk's first Bash call that
+	// needs them.
+	listed map[string][]listedFile
 }
 
 func newSessionWalk() *sessionWalk {
@@ -228,6 +228,7 @@ func (w *sessionWalk) toolUse(h *hook.Hook, e transcript.Entry, b transcript.Blo
 	case slices.Contains(transcript.EditTools, b.Name):
 		w.editCall(e.Line, b, plansDir, isCode)
 	case b.Name == "Bash":
+		w.bashReported(h, e, b.Input.Command)
 		if code := slices.DeleteFunc(slices.Clone(w.bashed[b.ID]), func(p string) bool { return !isCode(p) }); len(code) > 0 && !w.fixes(code...) {
 			w.LastEdit, w.CodeEdits[b.ID] = e.Line, true
 		}
@@ -261,36 +262,62 @@ func (w *sessionWalk) fixes(paths ...string) bool {
 	})
 }
 
-// bashTicked is each plan in plansDir that command names by its file name,
-// a whole word of a path, and that changed after at, the call's timestamp:
-// the bash-edits record holds only code files, so it can't show a plan a
-// Bash call ticked.
+// bashReported takes in each review report a Bash call wrote after a
+// review: one command names, or any when it asks kit scratch-dir for the path.
+func (w *sessionWalk) bashReported(h *hook.Hook, e transcript.Entry, command string) {
+	if w.LastReview < 0 {
+		return
+	}
+	asked := strings.Contains(command, "scratch-dir review")
+	for _, p := range w.changed(project.ScratchDir(h.Paths, h.Payload.Cwd()), e.Timestamp, func(f listedFile) bool {
+		return (asked || f.named.MatchString(command)) && scratchReport(h, f.path, "review")
+	}) {
+		w.reported(reportWrite{e.Line, p})
+	}
+}
+
+// bashTicked is each plan in plansDir that command names and that changed
+// after at: the bash-edits record holds only code files, so it can't show a
+// plan a Bash call ticked.
 func (w *sessionWalk) bashTicked(command, at, plansDir string) []string {
+	return w.changed(plansDir, at, func(f listedFile) bool { return f.named.MatchString(command) })
+}
+
+// changed is each *.md file in dir that wanted accepts and that changed
+// after at, a Bash call's timestamp.
+func (w *sessionWalk) changed(dir, at string, wanted func(listedFile) bool) []string {
 	start, err := time.Parse(time.RFC3339Nano, at)
 	if err != nil {
 		return nil
 	}
-	if !w.listed {
-		paths, _ := filepath.Glob(filepath.Join(plansDir, "*.md"))
+	files, ok := w.listed[dir]
+	if !ok {
+		paths, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 		for _, p := range paths {
-			w.plans = append(w.plans, listedPlan{p, namesFile(filepath.Base(p))})
+			files = append(files, listedFile{p, namesFile(filepath.Base(p))})
 		}
-		w.listed = true
+		if w.listed == nil {
+			w.listed = map[string][]listedFile{}
+		}
+		w.listed[dir] = files
 	}
-	var ticked []string
-	for _, p := range w.plans {
-		if !p.named.MatchString(command) {
-			continue
-		}
-		if info, err := os.Stat(p.path); err == nil && info.ModTime().After(start) {
-			ticked = append(ticked, p.path)
+	var out []string
+	for _, f := range files {
+		if wanted(f) && changedAfter(f.path, start) {
+			out = append(out, f.path)
 		}
 	}
-	return ticked
+	return out
 }
 
-// listedPlan is a plan's path, and named, which matches a command naming it.
-type listedPlan struct {
+// changedAfter is whether the file at path was modified after t.
+func changedAfter(path string, t time.Time) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.ModTime().After(t)
+}
+
+// listedFile is a file's path, and named, which matches a command naming it.
+type listedFile struct {
 	path  string
 	named *regexp.Regexp
 }

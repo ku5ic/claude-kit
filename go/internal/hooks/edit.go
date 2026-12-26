@@ -119,7 +119,7 @@ func askWrite(h *hook.Hook, cfg *config.Config, tool, path string, names []strin
 		h.Ask(guard.KitSwitchAsk(what), "kit-switch")
 	}
 	if tool == "Write" && newRootArtifact(cfg, path) {
-		h.Ask("a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/output.md section 3 puts reports and logs in `kit scratch-dir`. Confirm only if it belongs in the repo", "root-artifact")
+		h.Ask("a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/tooling.md section 3 puts a report at the path `kit scratch-dir <kind> <slug>` prints, and a log in the session's scratchpad. Confirm only if it belongs in the repo", "root-artifact")
 	}
 }
 

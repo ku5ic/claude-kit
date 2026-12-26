@@ -150,20 +150,30 @@ func configEnv(programs [][2]string) []string {
 	return append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", n))
 }
 
+// OwnConfig is each setting of dir's repo itself, its key, a newline, and its
+// value: none of the user's own or the system's.
+func OwnConfig(dir string) ([]string, error) {
+	fields, err := Paths(dir, "config", "-z", "--show-scope", "--list")
+	if err != nil {
+		return nil, fmt.Errorf("list the repo's config: %w", err)
+	}
+	var own []string
+	for pair := range slices.Chunk(fields, 2) {
+		if !slices.Contains([]string{"system", "global", "command"}, pair[0]) {
+			own = append(own, pair[len(pair)-1])
+		}
+	}
+	return own, nil
+}
+
 // repoPrograms is the config that turns off each program dir's repo names
 // under a name of its own. One the user's own config names stays on, as Git
 // LFS's filter usually is, unless the repo names an extension for Git LFS to
 // run. git's own --get-regexp could miss a name that isn't valid UTF-8.
 func repoPrograms(dir string) ([][2]string, error) {
-	fields, err := Paths(dir, "config", "-z", "--show-scope", "--list")
+	own, err := OwnConfig(dir)
 	if err != nil {
-		return nil, fmt.Errorf("list the repo's config: %w", err)
-	}
-	var own []string // the repo's own settings, each its key, a newline, and its value
-	for pair := range slices.Chunk(fields, 2) {
-		if !slices.Contains([]string{"system", "global", "command"}, pair[0]) {
-			own = append(own, pair[len(pair)-1])
-		}
+		return nil, err
 	}
 	// An extension runs in any filter that runs Git LFS.
 	extended := slices.ContainsFunc(own, func(set string) bool { return strings.HasPrefix(set, "lfs.extension.") })

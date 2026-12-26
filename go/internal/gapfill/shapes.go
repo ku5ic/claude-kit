@@ -218,14 +218,39 @@ func (f forms) module(name, evidence string) error {
 	return fmt.Errorf("nothing in the project states %s", name)
 }
 
+// lintLevels are rustc's flags that set a lint's level.
+var lintLevels = []string{"-A", "-W", "-D", "-F", "--allow", "--warn", "--deny", "--forbid", "--force-warn"}
+
+// lintName is a lint or a group of them, never a flag or an @file of them.
+var lintName = regexp.MustCompile(`^\w[\w:-]*$`)
+
+// clippyJoin is what cargo clippy joins its arguments with, so one that holds
+// it is read as two.
+const clippyJoin = "__CLIPPY_HACKERY__"
+
 // clippyArgs is an error when args, after cargo verb --, give clippy more
 // than lint levels, since rustc's -C can name a linker to run. A test binary
 // and rustfmt take any.
 func clippyArgs(verb string, args []string) error {
+	if verb != "clippy" {
+		return nil
+	}
+	level := false // the word before is a flag that takes a lint
 	for _, a := range args {
-		if verb == "clippy" && strings.HasPrefix(a, "-") && !slices.Contains([]string{"-D", "-W", "-A", "-F"}, a) {
+		name, value, joined := strings.Cut(a, "=")
+		switch {
+		case strings.Contains(a, clippyJoin):
+			return fmt.Errorf("clippy reads %s as more than one argument", a)
+		case slices.Contains(lintLevels, a):
+			level = true
+			continue
+		case level && lintName.MatchString(a):
+		case joined && slices.Contains(lintLevels, name) && lintName.MatchString(value):
+		case len(a) > 2 && slices.Contains(lintLevels, a[:2]) && lintName.MatchString(a[2:]): // -Dwarnings
+		default:
 			return fmt.Errorf("clippy takes %s, which isn't a lint level", a)
 		}
+		level = false
 	}
 	return nil
 }

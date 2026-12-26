@@ -185,6 +185,21 @@ func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
 	}
 }
 
+// A find's pattern costs a bounded amount of work too, whatever wildcards it
+// repeats.
+func TestLongFindPatternsStayFast(t *testing.T) {
+	k := newSandbox(t)
+	for _, part := range []string{"*", "*?", "*a", "[a]"} {
+		start := cpuTime(t)
+		if got := k.hook("", t.TempDir(), "find . -path '"+strings.Repeat(part, 1000)+"' -exec tee {} +; rm -rf ~").verdict(); got != "block" {
+			t.Errorf("%s: got %s want block", part, got)
+		}
+		if took := cpuTime(t) - start; took > 5*time.Second {
+			t.Errorf("%s took %v", part, took)
+		}
+	}
+}
+
 // So does a command that sets a thousand variables: the guard counts each
 // name's uses once, not once per variable.
 func TestAThousandVariablesStayFast(t *testing.T) {

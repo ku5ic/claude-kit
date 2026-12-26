@@ -16,12 +16,12 @@ Git, side effects, plans, and when to ask.
 
 - Before `/code-review`, `/verify`, or a skill checks one out, ask with AskUserQuestion, local checkout first and preselected, worktree second, because a checkout changes the user's working tree. Pass the answer as `here` or `worktree` in the skill's args. Whoever finds neither takes `here`.
 - `here` on a dirty tree stops with one line saying so. Otherwise it runs the host's checkout (`gh pr checkout <n>`, `glab mr checkout <n>`) or `git switch <branch>`, and the report's first line names the branch you left, because the user then knows what to switch back to.
-- `worktree` runs `git worktree add --detach "$(kit scratch-dir)/review-<target>"`, then the host's checkout or `git switch --detach <branch>` inside it, because the user's own checkout stays as it was. Afterwards, `git worktree remove --force` it.
+- `worktree` runs `git worktree add --detach <scratchpad>/review-<target>`, then the host's checkout or `git switch --detach <branch>` inside it, because the user's own checkout stays as it was. Afterwards, `git worktree remove --force` it.
 
 ## 2. Side effects
 
 - Confirm before a destructive operation (`rm`, `git reset --hard`, `git clean`, a force push, deleting a branch or tag, a migration, dropping a table, truncating a file), because it can't always be undone.
-- Confirm before a broad recursive command (`rm -rf`, `find ... -delete`, `chmod -R`), because it can't always be undone. An `rm -r` whose every path is in scratch, or a dir `mktemp -d` made earlier in the same command, needs no confirm, because both are throwaway.
+- Confirm before a broad recursive command (`rm -rf`, `find ... -delete`, `chmod -R`), because it can't always be undone. An `rm -r` whose every path is in scratch or the scratchpad, or a dir `mktemp -d` made earlier in the same command, needs no confirm, because both are throwaway.
 - Ask before installing, upgrading, or removing a dependency, with the reason and the command, because a mistake there is hard to undo.
 - Ask before changing project config (`.env*`, `tsconfig*.json`, linter, formatter, or framework config, `package.json` scripts, CI workflows) or adding a top-level directory, because it changes how every later run behaves.
 - Try a change across the tree on one file or directory first, because a mistake in one file is cheap to fix.

@@ -224,7 +224,7 @@ func managers(cfg *config.Config, root string, ms []Manager) (kept []Manager, dr
 
 // runPrefixes are the ways a package manager runs a tool of the project
 // besides classify's tool runners.
-var runPrefixes = []string{"yarn", "bun run", "pdm run", "hatch run", "rye run", "pixi run", "pipenv run", "composer exec"}
+var runPrefixes = []string{"yarn", "yarn run", "bun run", "pdm run", "hatch run", "rye run", "pixi run", "pipenv run", "composer exec"}
 
 // runPrefix is m's run prefix without a closing "--", "" for one the kit
 // doesn't know: the manager's name and its prefix are both model output.

@@ -20,8 +20,6 @@ type shellVars struct {
 	vars map[string]string
 	// holds is what each may hold there, however the parts before it ran.
 	holds varHolds
-	// grown is what each variable the latest += added to may hold.
-	grown map[string][]string
 	// exports are the segments that export each name, inherited for one the
 	// command that runs this one passes, and loopUnsets what each loop unsets.
 	exports    map[string][]exporting
@@ -66,7 +64,7 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.cmd = cmd
 	st.vars, st.holds, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, varHolds{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
-	st.grown, st.growing = map[string][]string{}, map[rerunName]bool{}
+	st.growing = map[rerunName]bool{}
 	st.calls = callsIn(segs)
 	st.exports, st.loopUnsets = map[string][]exporting{}, loopUnsets(segs)
 	st.reached, st.index = 0, nil
@@ -80,6 +78,7 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 // one before it assigned.
 func (st *shellVars) reach(at int) {
 	for ; st.reached < at; st.reached++ {
+		st.at = st.reached
 		st.track(st.reached, st.segs[st.reached])
 	}
 	st.at = at
@@ -97,6 +96,7 @@ func (st *shellVars) track(i int, seg Segment) {
 	for _, name := range unset {
 		delete(st.sure, name)
 	}
+	st.trackCalled(i)
 	chained := seg.conditional && st.chainedFromHead(i)
 	for name, value := range vars {
 		switch {
@@ -343,28 +343,6 @@ func plainPrintf(name string, args []Word) bool {
 		!slices.ContainsFunc(args, func(w Word) bool { return strings.HasPrefix(w.Value, "-v") })
 }
 
-// assigned is the value each bare assignment in seg sets (R=rm; $R -rf ~),
-// for the segments after it. A prefix assignment (R=rm $R) is left out:
-// the shell expands $R before it applies.
-func assigned(seg Segment) map[string]string {
-	vars := map[string]string{}
-	for _, call := range seg.Calls {
-		assigns := call.Assigns
-		switch {
-		case len(call.Words) > 0 && call.Words[0].Value == "export":
-			// export NAME=value sets NAME as a bare assignment does.
-			assigns = slices.DeleteFunc(values(call.Words[1:]), func(w string) bool { return !assignment.MatchString(w) })
-		case len(call.Words) > 0:
-			continue
-		}
-		for _, a := range assigns {
-			name, value, _ := strings.Cut(a, "=")
-			vars[name] = value
-		}
-	}
-	return vars
-}
-
 // exportedNames is every name an export in segs declares, with a value or
 // without (export NAME exports an earlier bare assignment).
 func exportedNames(segs []Segment) map[string]bool {
@@ -377,6 +355,37 @@ func exportedNames(segs []Segment) map[string]bool {
 		}
 	}
 	return names
+}
+
+// declCall is export R=rm (or declare, local, readonly, typeset) as the bare
+// assignment R=rm it makes, so $R resolves the same. A flag, a name with no
+// =, or an assignment before the keyword that doesn't outlive it
+// (keepsPrefix) assigns nothing; its substitutions are still collected.
+func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallExpr {
+	call := &syntax.CallExpr{}
+	for _, a := range decl.Assigns {
+		if keepsPrefix(decl, a) {
+			call.Assigns = append(call.Assigns, a)
+		} else {
+			c.inner(src, a)
+		}
+	}
+	for _, a := range decl.Args {
+		if a.Naked {
+			c.inner(src, a)
+			continue
+		}
+		call.Assigns = append(call.Assigns, a)
+	}
+	return call
+}
+
+// keepsPrefix is whether the shell may keep a, an assignment before decl's
+// keyword, past it: R=rm export R does in bash, and doesn't in zsh.
+func keepsPrefix(decl *syntax.DeclClause, a *syntax.Assign) bool {
+	return slices.ContainsFunc(decl.Args, func(arg *syntax.Assign) bool {
+		return arg.Naked && arg.Name != nil && a.Name != nil && arg.Name.Value == a.Name.Value
+	})
 }
 
 // declOpaque is Call.declOpaque for decl.
@@ -418,22 +427,25 @@ func exportNames(decl *syntax.DeclClause) []string {
 	return names
 }
 
-// localNames is the names decl, a local, declare, or typeset, gives no value;
-// none with a flag that prints them, or that means the global one.
-func localNames(decl *syntax.DeclClause) []string {
+// localNames is the names decl, a local, declare, or typeset, makes a function's
+// own, and bare those it gives no value; none with a flag that prints them, or
+// that means the global one.
+func localNames(decl *syntax.DeclClause) (owns, bare []string) {
 	if !slices.Contains([]string{"local", "declare", "typeset"}, decl.Variant.Value) {
-		return nil
+		return nil, nil
 	}
-	var names []string
 	for _, a := range decl.Args {
 		switch {
-		case a.Name != nil && a.Naked:
-			names = append(names, a.Name.Value)
-		case a.Name == nil && a.Value != nil && strings.HasPrefix(a.Value.Lit(), "-") && strings.ContainsAny(a.Value.Lit(), "gpfF"):
-			return nil
+		case a.Name != nil:
+			owns = append(owns, a.Name.Value)
+			if a.Naked {
+				bare = append(bare, a.Name.Value)
+			}
+		case a.Value != nil && strings.HasPrefix(a.Value.Lit(), "-") && strings.ContainsAny(a.Value.Lit(), "gpfF"):
+			return nil, nil
 		}
 	}
-	return names
+	return owns, bare
 }
 
 // unexportNames is the names decl takes back from the environment: export -n,

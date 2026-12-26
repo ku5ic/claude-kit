@@ -49,8 +49,9 @@ The `release` workflow builds the claude.ai chat zip. `kit bundle chat --check` 
 
 ## Pull requests and releases
 
-- Work on a feature branch off `main`. PRs are squash-merged.
-- A PR that changes `go/`, `hooks/hooks.json`, or `mods/`, tests aside, bumps `.claude-plugin/plugin.json` `version`, and CI fails it otherwise. A fresh install pairs `main`'s hooks with the released binary for the current version, so a change without a bump would run new hooks on an old binary.
+- Work on a feature branch off `main`. PRs into `main` are squash-merged.
+- A release too large for one review is a stack instead. Cut `release/<version>` from `main`, and open one PR per layer, the first into that branch and each next one into the layer below it. Once every layer is approved, merge them together with `gh stack merge --squash`, because a layer squashed alone forces a rebase of every layer above it. One PR then takes the release branch to `main`, so installs get the release whole.
+- A PR into `main` that changes `go/`, `hooks/hooks.json`, or `mods/`, tests aside, bumps `.claude-plugin/plugin.json` `version`, and CI fails it otherwise. A fresh install pairs `main`'s hooks with the released binary for the current version, so a change without a bump would run new hooks on an old binary.
 - Merging a version bump releases `v<version>`. The `release` workflow publishes it with the binaries and the chat zip, and installs take hooks, binaries, and rules only from a version bump.
 - A release that breaks the hooks or the binary gets its squash commit reverted, never fixed forward. The revert puts `version` back on the previous release, whose tag already exists, so installs return to that binary with no new release. The fix ships later in its own version bump.
 - A failed `release` run leaves `main` on a version with no tag and no binaries. Until a run publishes them, a freshly updated install runs with every guard off, and its SessionStart message says so. Once CI on that commit passes, rerun the failed `release` workflow in the Actions tab. If CI stays red, revert the squash commit as above.

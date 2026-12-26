@@ -44,7 +44,7 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 
 #### A folder the guard can't read
 
-- **Gets through:** a write or a read in a folder that `cd` takes from a command's output, as in `cd $(echo ~); cp a .zshrc`, from `read` or `printf -v`, from a variable the command never sets, from the `$1` of a function or of `set --`, or from a default, as in `D=${X:-~}; cd $D; cp a .zshrc`.
+- **Gets through:** a write or a read in a folder that `cd` takes from a command's output, as in `cd $(echo ~); cp a .zshrc`, from `read` or `printf -v`, from a variable the command never sets, from the `$1` of a function or of `set --`, from a `cd` in a function the command calls, as in `f() { cd ~; }; cd /tmp; f; cp a .zshrc`, from a variable set by a function that another variable names, as in `f() { D=~; }; D=/tmp; F=f; $F; cp a $D/.zshrc`, or by one with a `local` of that name that may not have run, or from a default, as in `D=${X:-~}; cd $D; cp a .zshrc`.
 - **Scenario:** Claude asks a tool for a folder and changes into it. The answer is your home folder, so a copy there replaces your shell startup file with no prompt.
 - **Why it's open:** not built yet.
 
@@ -57,13 +57,13 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 
 #### A command that another command runs
 
-- **Gets through:** `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string there that isn't literal. So does a write to a protected file that only the search itself turns up, as in `find . -name config -exec sed -i s/a/b/ {} +` or `fd -H go.sum -x cp a {}`, one named by `set --` in a `sh -c` string, and one that a `find` reaches because a variable the command never sets, in its folder's place, holds a `!`. What `find -exec`, `xargs`, or `fd -x` runs can be blocked but is never asked about, so `xargs git push` passes.
+- **Gets through:** `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string there that isn't literal. So does a write to a protected file that only the search itself turns up, as in `find . -name config -exec sed -i s/a/b/ {} +` or `fd -H go.sum -x cp a {}`, one a `-regex` names through a `.` for any character, as in `find ~ -regex '.*/.zsh.c' -exec sed -i s/a/b/ {} +`, one named by `set --` in a `sh -c` string, and one that a `find` reaches because a variable the command never sets, in its folder's place, holds a `!`. What `find -exec`, `xargs`, or `fd -x` runs can be blocked but is never asked about, so `xargs git push` passes.
 - **Scenario:** Claude pipes a list of branches into `xargs git push origin`, and they reach the remote without the question a typed `git push` gets.
 - **Why it's open:** asking here needs new prompts, and the author chose not to add them ([ADR 18](docs/adr/0018-release-0-14-3-a-reason-in-every-kit-rule.md)). `parallel` has its own quoting, and the only past uses found in the author's sessions were tests of the guard.
 
 #### Reading credentials in a roundabout way
 
-- **Gets through:** a loop over `~/.aws/*`, a wildcard before the last `/`, as in `cat ~/.a*/credentials`, a variable set in only one branch of an `if`, `cd ~/.aws && rg x`, a search of `~` or `~/.config`, and `mv ~/.aws <dir>`.
+- **Gets through:** a wildcard before the last `/`, as in `cat ~/.a*/credentials`, `cd ~/.aws && rg x`, a search of `~` or `~/.config`, and `mv ~/.aws <dir>`.
 - **Scenario:** Claude looks for a setting with `rg region ~/.config`. If a credential file there has a matching line, the line lands in the conversation.
 - **Why it's open:** blocking a search of every folder above a credential file would stop ordinary searches, such as one of a dotfiles repo that `~/.config` links into. The other forms are not built yet.
 

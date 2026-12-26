@@ -28,10 +28,11 @@ func Segments(src, shell string) []Segment {
 // of the end of input. mvdan rejects a few constructs bash runs ($((cmd) ),
 // an unquoted associative index), and every statement on that line goes
 // unchecked, so the caller fails closed. A trap whose action can't be
-// placed counts too, and so does a zsh expansion that runs a command.
+// placed counts too, and so do a zsh expansion that runs a command and a ~
+// that names a folder the guard can't read.
 func parseAll(src, shell string) ([]Segment, bool) {
 	p := parseFull(src, shell)
-	return p.segs, p.unparsed || p.unplaced || p.runsCode
+	return p.segs, p.unparsed || p.unplaced || p.runsCode || p.otherHome
 }
 
 // parsed is parseAll's result with its causes apart.
@@ -40,6 +41,8 @@ type parsed struct {
 	unparsed bool // a line failed to parse
 	unplaced bool // a trap whose action the guard can't place in the command
 	runsCode bool // a zsh expansion that runs a command, see zshRunsCode
+	// otherHome is a ~ that names a folder the guard can't read (tilde).
+	otherHome bool
 }
 
 // lastParse is the latest parseFull: bash-dispatch's steps each parse the
@@ -63,7 +66,18 @@ func parseFull(src, shell string) parsed {
 
 // parseSource parses src, as shell reads it.
 func parseSource(src, shell string) parsed {
-	c := &collector{lang: shellLang(shell)}
+	c := readEmptied(func(names emptied) *collector { return collect(src, shell, names) }, func(segs []Segment) *shellVars {
+		st := &shellVars{}
+		st.begin(src, segs)
+		return st
+	})
+	// The user's own ~name stays put where a new HOME moves ~.
+	return parsed{c.segs, c.unparsed, c.unplaced, c.runsCode, c.otherHome || c.ownHome && setsHome(c.segs)}
+}
+
+// collect is src, as shell reads it, parsed once.
+func collect(src, shell string, names emptied) *collector {
+	c := &collector{lang: shellLang(shell), names: names}
 	c.parse(src, 0)
 	// A trap's action runs when the trap fires, after the command at the
 	// latest, so its segments come last, and may not run. Another trap may
@@ -79,7 +93,7 @@ func parseSource(src, shell string) parsed {
 		// no directory change in either, that's where it's checked.
 		c.unplaced = c.unplaced || t.midway && changesDir(c.segs)
 	}
-	return parsed{c.segs, c.unparsed, c.unplaced, c.runsCode}
+	return c
 }
 
 // changesDir is whether any call in segs moves the shell's directory.
@@ -93,6 +107,10 @@ func changesDir(segs []Segment) bool {
 }
 
 type collector struct {
+	// names are the command names that may be empty, and leftOut how many
+	// readings without one the parse has added.
+	names    emptied
+	leftOut  int
 	lang     syntax.LangVariant // of the parse in progress
 	segs     []Segment
 	depth    int // of the parse in progress: nested heredocs and env -S strings
@@ -134,9 +152,11 @@ type collector struct {
 	substEnd int
 	adrift   bool // inside a heredoc source runs, see Segment
 	unparsed bool
-	unplaced bool   // a trap set whose action can't be placed
-	runsCode bool   // a zsh expansion that may run a command
-	traps    []trap // the actions trap commands set, parsed last
+	unplaced bool // a trap set whose action can't be placed
+	runsCode bool // a zsh expansion that may run a command
+	// ownHome and otherHome are whether some ~ is own or other, as tilde has it.
+	ownHome, otherHome bool
+	traps              []trap // the actions trap commands set, parsed last
 	// exitTraps are, per open subshell, the EXIT trap actions set in it,
 	// parsed as it closes, where they fire.
 	exitTraps [][]string
@@ -172,6 +192,9 @@ func (c *collector) parse(src string, depth int) {
 	file, err := syntax.NewParser(syntax.Variant(c.lang)).Parse(strings.NewReader(src), "")
 	if file != nil && c.lang == syntax.LangZsh && zshRunsCode(file) {
 		c.runsCode = true
+	}
+	if file != nil {
+		c.tildes(file)
 	}
 	if err == nil {
 		c.stmts(src, file.Stmts)
@@ -278,7 +301,15 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		return
 	}
 
-	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), sides: len(parts), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, gated: c.gated > c.gatedAt, fn: c.fn, blocks: c.blocks, loop: c.loop, loopWords: c.loopWords, forVars: c.forVars, shell: c.shell}
+	c.pastEmpty(src, parts)
+	c.pipeline(src, parts, 0)
+}
+
+// pipeline collects parts, a pipeline's, less the first leave command names of
+// each that may be empty. With any left out, only the calls that lost one are
+// kept: the rest are collected without.
+func (c *collector) pipeline(src string, parts []*syntax.Stmt, leave int) {
+	seg := c.segment(Segment{src: src, end: segmentEnd(parts[len(parts)-1]), sides: len(parts)})
 	var flow []staged
 	for side, p := range parts {
 		call, ok := p.Cmd.(*syntax.CallExpr)
@@ -287,22 +318,30 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 			// as x=1 > f is, so its target gets every redirect check.
 			call, ok = &syntax.CallExpr{}, true
 		}
-		var exports, unexports, locals []string
-		opaque := false
+		var exports, unexports, owns, locals []string
+		opaque, declares := false, false
 		if decl, isDecl := p.Cmd.(*syntax.DeclClause); isDecl {
 			call, ok = c.declCall(src, decl), true
-			exports, unexports, locals, opaque = exportNames(decl), unexportNames(decl), localNames(decl), declOpaque(decl)
+			exports, unexports, opaque = exportNames(decl), unexportNames(decl), declOpaque(decl)
+			owns, locals = localNames(decl)
+			declares = true
 		}
 		if !ok {
 			// ( ... ) or { ... } inside a pipeline: its statements and its
 			// redirects are segments of their own.
+			before := len(c.segs)
 			flow = append(flow, c.compound(src, p, side)...)
+			if leave > 0 {
+				c.segs = c.segs[:before]
+			}
 			seg.endsNested = side == len(parts)-1
 			continue
 		}
-		cl := c.call(src, p, call)
-		cl.Exports, cl.unexports, cl.locals, cl.declOpaque, cl.end = exports, unexports, locals, opaque, segmentEnd(p)
-		seg.Calls = append(seg.Calls, cl)
+		cl, left := c.call(src, p, call, leave)
+		cl.Exports, cl.unexports, cl.owns, cl.locals, cl.decl, cl.declOpaque, cl.end = exports, unexports, owns, locals, declares, opaque, segmentEnd(p)
+		if leave == 0 || left > 0 {
+			seg.Calls = append(seg.Calls, cl)
+		}
 		flow = append(flow, staged{cl, side*stagesPerSide + 1, false})
 	}
 	if len(seg.Calls) > 0 {
@@ -340,6 +379,15 @@ func branches(cmd syntax.Command) bool {
 	return true
 }
 
+// segment is seg with where the collector is in the command: what holds seg,
+// and what decides whether it runs.
+func (c *collector) segment(seg Segment) Segment {
+	seg.adrift, seg.subshell, seg.scopes, seg.shell = c.adrift, c.subshell > 0, slices.Clone(c.scopes), c.shell
+	seg.conditional, seg.skippable, seg.gated = c.conditional > 0, c.skippable > 0, c.gated > c.gatedAt
+	seg.fn, seg.blocks, seg.loop, seg.loopWords, seg.forVars = c.fn, c.blocks, c.loop, c.loopWords, c.forVars
+	return seg
+}
+
 // compoundRedirs is a compound command's own redirects ({ cat; } < .env,
 // done > f) as a call with no words in a segment of its own, the shape a
 // redirect alone has, so each gets the same read and write checks.
@@ -347,8 +395,8 @@ func (c *collector) compoundRedirs(src string, s *syntax.Stmt) {
 	if len(s.Redirs) == 0 {
 		return
 	}
-	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), blocks: c.blocks, loop: c.loop, loopWords: c.loopWords, forVars: c.forVars, shell: c.shell,
-		Calls: []Call{c.call(src, s, &syntax.CallExpr{})}})
+	redirs, _ := c.call(src, s, &syntax.CallExpr{}, 0)
+	c.segs = append(c.segs, c.segment(Segment{src: src, end: segmentEnd(s), Calls: []Call{redirs}}))
 }
 
 // segmentEnd is where a pipeline ends: its last command's last word or
@@ -367,50 +415,22 @@ func segmentEnd(last *syntax.Stmt) int {
 	return end
 }
 
-// declCall is export R=rm (or declare, local, readonly, typeset) as the bare
-// assignment R=rm it makes, so $R resolves the same. A flag, a name with no
-// =, or an assignment before the keyword that doesn't outlive it
-// (keepsPrefix) assigns nothing; its substitutions are still collected.
-func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallExpr {
-	call := &syntax.CallExpr{}
-	for _, a := range decl.Assigns {
-		if keepsPrefix(decl, a) {
-			call.Assigns = append(call.Assigns, a)
-		} else {
-			c.inner(src, a)
-		}
-	}
-	for _, a := range decl.Args {
-		if a.Naked {
-			c.inner(src, a)
-			continue
-		}
-		call.Assigns = append(call.Assigns, a)
-	}
-	return call
-}
-
-// keepsPrefix is whether the shell may keep a, an assignment before decl's
-// keyword, past it: R=rm export R does in bash, and doesn't in zsh.
-func keepsPrefix(decl *syntax.DeclClause, a *syntax.Assign) bool {
-	return slices.ContainsFunc(decl.Args, func(arg *syntax.Assign) bool {
-		return arg.Naked && arg.Name != nil && a.Name != nil && arg.Name.Value == a.Name.Value
-	})
-}
-
 // call reads one simple command of a pipeline: its words, assignments, and
-// redirects, parsing any string env -S runs and any substitution in them.
-func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr) Call {
-	for _, a := range call.Assigns {
-		c.inner(src, a)
+// redirects, parsing any string env -S runs and any substitution in them. It
+// leaves out up to leave command names that may be empty, and gives how many it
+// did; the reading that leaves none out has the substitutions.
+func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr, leave int) (cl Call, left int) {
+	if leave == 0 {
+		for _, a := range call.Assigns {
+			c.inner(src, a)
+		}
+		for _, w := range call.Args {
+			c.inner(src, w)
+		}
+		for _, r := range p.Redirs {
+			c.inner(src, r.Word)
+		}
 	}
-	for _, w := range call.Args {
-		c.inner(src, w)
-	}
-	for _, r := range p.Redirs {
-		c.inner(src, r.Word)
-	}
-	var cl Call
 	cl.Assigns, cl.plainValues = assignsOf(src, call.Assigns)
 	for _, a := range call.Assigns {
 		if a.Append && a.Name != nil {
@@ -422,15 +442,13 @@ func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr) Call
 	} else {
 		cl.start = int(p.Pos().Offset())
 	}
-	for _, w := range call.Args {
-		cl.Words = append(cl.Words, wordOf(src, w))
-	}
+	cl.Words, left = c.names.without(src, wordsOf(src, call.Args), leave)
 	c.embedded(&cl)
 	cl.Redirs = append(cl.Redirs, timeOutputs(cl.Words)...)
 	for _, r := range p.Redirs {
 		c.redirect(src, r, &cl)
 	}
-	return cl
+	return cl, left
 }
 
 // assignsOf is assigns as NAME=value, and the offsets of each literal value.

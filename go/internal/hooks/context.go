@@ -145,8 +145,8 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 	out.WriteString(tooling(cfg, enforce.Options{Root: root, CacheDir: h.Paths.CacheDir(), Home: h.Home}))
 }
 
-// agentContext is the subagent counterpart: the resolved scratch path (which
-// overrides the harness's /tmp scratchpad line), then the same repo context
+// agentContext is the subagent counterpart: the resolved scratch path, and what
+// goes there and in the harness's scratchpad, then the same repo context
 // and suggested skills, unlogged. rule is what bashguard lets pass in
 // scratch. InjectSubagentRules gives the required skills.
 func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
@@ -154,9 +154,9 @@ func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 	var b strings.Builder
 	if scratch, err := scratchdir.Make(paths, cwd); err == nil {
 		fmt.Fprintf(&b, "<scratch>\npath: %s\n", scratch)
-		b.WriteString("Write every file you produce here - reports, previews, logs, downloads, test artifacts, POC scripts.\n" +
-			`This overrides the "Scratchpad directory" line in your system prompt: use this path, never the /private/tmp session scratchpad.` + "\n" +
-			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path, numbered when one is taken.\n")
+		b.WriteString("Write your report, its raw folder, and any draft here, and nothing else.\n" +
+			`Previews, logs, downloads, test artifacts, probes, builds, and worktrees go to the "Scratchpad directory" your system prompt names, else to $(mktemp -d).` + "\n" +
+			"Name a report with `kit scratch-dir <kind> <scope-slug>`, which prints the full path, numbered when one is taken.\n")
 		if cfg != nil && cfg.SizeBudgets.Report > 0 {
 			budget := cfg.SizeBudgets.Report
 			if limit := cfg.ReplyLimits.Allowance(budget); limit > budget {

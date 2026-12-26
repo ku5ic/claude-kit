@@ -141,6 +141,15 @@ func (e *stopEnv) review() {
 	}}})
 }
 
+// writeBy is Bash call id running cmd, which writes text to path.
+func (e *stopEnv) writeBy(id, cmd, path, text string) {
+	e.line(map[string]any{"type": "assistant", "timestamp": time.Now().Add(-time.Minute).UTC().Format(time.RFC3339Nano), "message": map[string]any{"content": []any{
+		map[string]any{"type": "tool_use", "id": id, "name": "Bash", "input": map[string]any{"command": cmd}},
+	}}})
+	testutil.Write(e.t, path, text)
+	e.line(testutil.ToolResult(id, ""))
+}
+
 // finish is the task-notification for a review, as a queued command.
 func (e *stopEnv) finish(id, status string) {
 	e.line(map[string]any{"type": "attachment", "attachment": map[string]any{"type": "queued_command",
@@ -357,6 +366,29 @@ func TestStopPlanDone(t *testing.T) {
 		e.stop(false).Want(t, 0)
 		e.turn("Edit", e.path("b.ts"), e.plan(done))
 		e.stop(false).Want(t, 2)
+	})
+	t.Run("a report Bash wrote makes edits to the files it cites its fixes", func(t *testing.T) {
+		t.Parallel()
+		for name, cmd := range map[string]string{
+			"named":            "cat >.claude/scratch/review-x.md",
+			"from scratch-dir": `f=$(kit scratch-dir review x); cat >"$f"`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				e := stopSetup(t)
+				old := e.path(".claude/scratch/review-z-old.md")
+				testutil.Write(t, old, "1. `b.ts:1` drops the error.\n")
+				testutil.Age(t, time.Hour, old)
+				e.turn("Edit", e.path("a.ts"))
+				e.review()
+				e.finish("<tool-use-id>toolu_r1</tool-use-id>", "completed")
+				e.writeBy("toolu_w", cmd+"; cat .claude/scratch/review-z-old.md", e.path(".claude/scratch/review-x.md"), "1. `a.ts:1` drops the error.\n")
+				e.turn("Edit", e.path("a.ts"), e.plan(done))
+				e.stop(false).Want(t, 0)
+				e.turn("Edit", e.path("b.ts"), e.plan(done))
+				e.stop(false).Want(t, 2)
+			})
+		}
 	})
 	t.Run("an edit made while the review ran needs a new one", func(t *testing.T) {
 		t.Parallel()

@@ -314,6 +314,8 @@ func checkChange(h *hook.Hook, c bashChange, olds map[string]string) ([]string, 
 			return nil, false
 		}
 		old = c.old
+	} else if git.Withheld(old) {
+		return nil, true // its text before isn't known, so no line counts as new
 	}
 	return editChecks(h, c.path, old, string(c.after)), true
 }

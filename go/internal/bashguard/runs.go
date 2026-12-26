@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
-
 	"github.com/ku5ic/claude-kit/go/internal/classify"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
 
 // runs blocks what a find -exec, xargs, or fd -x runs where the rules block
@@ -15,8 +15,39 @@ import (
 // unread.
 func (c *command) runs() error {
 	for _, r := range runsOf(c.name, c.args) {
-		if err := c.run(r.words, c.appends(values(r.options), values(r.words))); err != nil {
+		partial := c.appends(values(r.options), values(r.words))
+		if err := c.run(r.words, partial); err != nil {
 			return err
+		}
+		if c.name != "find" {
+			continue
+		}
+		if err := c.runsOnListed(r, partial); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// runsOnListed checks r, a command this find runs, on each protected file the
+// find surely names or may: one it reads, and a startup file it writes.
+func (c *command) runsOnListed(r execRun, partial bool) error {
+	w := &writeWalk{places: places{ds: c.st.may.ds}, st: c.st, seen: map[string]bool{}, shell: c.st.h.Shell, nested: true, limits: newWalkLimits()}
+	for _, file := range w.listed(w.searchOf(c.args, r)) {
+		for _, words := range w.bound(filled(r.words, file)) {
+			if err := c.run(words, partial); err != nil {
+				return err
+			}
+			w.run(words, w.ds, c.env)
+		}
+	}
+	c.st.may.full = c.st.may.full || w.full
+	for _, f := range w.out {
+		if guard.IsRCFile(c.st.cfg, c.st.home, f.written) {
+			return c.block(guard.RCWriteBlock, "rc-redirect")
+		}
+		if guard.InGitDir(fsx.Names(f.written)) {
+			return c.block(guard.GitDirBlock, "git-dir-edit")
 		}
 	}
 	return nil
@@ -52,8 +83,9 @@ func runsOthers(segs []Segment) bool {
 }
 
 // reparse is words, a command another one runs, as its source and that parsed.
-// ok is false for a shell's -c string that isn't literal.
-func reparse(words []Word, shell string) (cmd string, p *collector, ok bool) {
+// readies gives st what the command that runs it passes on, for that source and
+// its segments. ok is false for a shell's -c string that isn't literal.
+func reparse(words []Word, shell string, readies func(st *shellVars, cmd string, segs []Segment)) (cmd string, p *collector, ok bool) {
 	i := lead(words)
 	if i >= len(words) {
 		return "", nil, false
@@ -74,8 +106,15 @@ func reparse(words []Word, shell string) (cmd string, p *collector, ok bool) {
 	}
 	cmd = strings.Join(raw, " ")
 	// The outer command's parse already listed what the words substitute.
-	p = &collector{lang: shellLang(shell), skipSubst: true}
-	p.parse(cmd, 0)
+	p = readEmptied(func(names emptied) *collector {
+		c := &collector{lang: shellLang(shell), skipSubst: true, names: names}
+		c.parse(cmd, 0)
+		return c
+	}, func(segs []Segment) *shellVars {
+		st := &shellVars{}
+		readies(st, cmd, segs)
+		return st
+	})
 	return cmd, p, true
 }
 
@@ -95,11 +134,11 @@ func execSplit(args []Word) []Word {
 			continue
 		}
 		opt, cmd := m[1]+m[2], m[3]
-		raw := cmd
-		if quoted, err := syntax.Quote(cmd, syntax.LangBash); err == nil && w.literal {
-			raw = quoted
+		command := Word{Value: cmd, Raw: cmd}
+		if w.literal {
+			command = quotedWord(cmd)
 		}
-		out = append(out, Word{Value: opt, Raw: opt, literal: true}, Word{Value: cmd, Raw: raw, literal: w.literal})
+		out = append(out, Word{Value: opt, Raw: opt, literal: true}, command)
 	}
 	return out
 }
@@ -142,12 +181,13 @@ func (c *command) run(words []Word, partial bool) error {
 	case name == "rm" && c.name == "xargs" && slices.ContainsFunc(args, func(v string) bool { return rmFlag(v, "rRfF") }):
 		return c.block(xargsRmBlock, "xargs-rm")
 	}
-	cmd, p, ok := reparse(words, c.st.h.Shell)
+	inherit := func(st *shellVars, cmd string, segs []Segment) { st.inherit(&c.st.shellVars, cmd, segs, c.env) }
+	cmd, p, ok := reparse(words, c.st.h.Shell, inherit)
 	if !ok {
 		return nil
 	}
 	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, roots: c.st.roots, shadowed: true, partial: partial, may: places{ds: slices.Clone(c.st.may.ds)}}
-	child.inherit(&c.st.shellVars, cmd, p.segs, c.env)
+	inherit(&child.shellVars, cmd, p.segs)
 	err := child.checkSegments()
 	c.st.may.full = c.st.may.full || child.may.full
 	return err

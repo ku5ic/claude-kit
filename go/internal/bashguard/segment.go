@@ -56,8 +56,12 @@ type Call struct {
 	Exports []string
 	// unexports are the names an export -n or a declare +x takes back.
 	unexports []string
-	// locals are the names a local, declare, or typeset gives no value.
-	locals []string
+	// owns are the names a local, declare, or typeset makes a function's own,
+	// and locals those of them it gives no value.
+	owns, locals []string
+	// decl is true for an export, declare, local, typeset, or readonly, which
+	// expands every value before it sets one.
+	decl bool
 	// declOpaque is true for a declaration that can set a name its words
 	// don't spell: a nameref (-n), an integer (-i), whose value is
 	// arithmetic, or a word that isn't a plain flag, name, or NAME=value.

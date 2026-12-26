@@ -52,19 +52,20 @@ A reference a loaded skill's "Before | Read" table links is outside this budget.
 
 ## 3. Scratch
 
-Scratch is whatever `kit scratch-dir` prints, the `scratch:` line of `<repo-context>`. Temporary files go there because a stray file pollutes git status and risks a commit.
+Two folders keep the project tree clean, because a stray file pollutes git status and risks a commit. Scratch is what `kit scratch-dir` prints, the `scratch:` line of `<repo-context>`, and it holds what a skill or agent writes for the user. The scratchpad is the session folder the system prompt names, else one `mktemp -d` makes, and it holds everything else.
 
 | Directory | Holds | Tracked? |
 | --- | --- | --- |
-| `.claude/scratch/` | Throwaway work: POCs, one-off scripts, logs, downloads, screenshots | No, gitignored |
+| The scratchpad | Throwaway work: POCs, probes, one-off scripts, builds, logs, downloads, screenshots, worktrees | Outside the repo |
+| `.claude/scratch/` | A skill's or agent's report, its raw folder, and a draft | No, gitignored |
 | `.claude/plans/` | Plan files, when the `plansDirectory` setting points here | No, gitignored |
 | `.claude/tasks/` | Handover plans a person is meant to read, written by hand | Yes |
 
-- Write a temporary file (a report, preview, test artifact, POC, debug file, download, screenshot, log) to scratch, over the harness's `/tmp` scratchpad and any ad hoc path under `~/.claude/`.
-- Pass the scratch path explicitly to a command that writes a file (`curl -o "$(kit scratch-dir)/<name>"`, a tool's `out_dir`, `> "$(kit scratch-dir)/<name>.log"`).
+- Write a temporary file (a preview, test artifact, POC, debug file, download, screenshot, log) to the scratchpad, never to scratch or an ad hoc path under `~/.claude/`, because scratch is for what a person reads.
+- Pass the scratchpad's absolute path to a command that writes a file (`curl -o <scratchpad>/<name>`, a tool's `out_dir`, `> <scratchpad>/<name>.log`), because its default is the current folder.
 - Read a web page or doc with WebFetch, or search it with `curl ... | rg`. Never save it to disk to read.
-- After a download, or after a subagent with Bash returns, run `git status --short`. Move a file you didn't mean to create to scratch, or flag it first.
-- Name `$(kit scratch-dir)` as the only place to write in a subagent prompt that may write files.
+- After a download, or after a subagent with Bash returns, run `git status --short`. Move a file you didn't mean to create to the scratchpad, or flag it first.
+- In a subagent prompt that may write files, name the scratchpad for temporary files and the path `kit scratch-dir <kind> <slug>` prints for its report, because the scratchpad can be cleared, and the user needs the report after that.
 - In plan mode, put a report where the harness allows, because Claude Code lets an agent write only the plan file. The reply names that path.
 - Write a structured artifact (a report, review, or audit) to the path `kit scratch-dir <kind> <slug>` prints. Name a plan `plan-<task-slug>.md` in the folder `plansDirectory` points to, else Claude Code's default `~/.claude/plans/`, slug capped at four words, because people browse that folder by eye.
 

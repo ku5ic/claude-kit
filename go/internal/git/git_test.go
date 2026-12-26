@@ -497,12 +497,8 @@ func TestSnapshotKeepsOnlyTheFiltersGitLFSAndGitCryptWrite(t *testing.T) {
 			t.Errorf("%q: %v", command, err)
 			continue
 		}
-		want := "raw"
-		if kept {
-			want = "filtered"
-		}
-		if got, _ := git.Line(dir, "cat-file", "blob", tree+":a.bin"); got != want {
-			t.Errorf("%q: the snapshot holds %q, want %q", command, got, want)
+		if got, _ := git.Line(dir, "cat-file", "blob", tree+":a.bin"); kept && got != "filtered" || !kept && !git.Withheld(got) {
+			t.Errorf("%q: the snapshot holds %q, filter kept %v", command, got, kept)
 		}
 	}
 }
@@ -518,8 +514,8 @@ func TestSnapshotRunsNoLFSExtensionUnderAnotherFilterName(t *testing.T) {
 	testutil.Git(t, dir, "config", "lfs.extension.x.clean", "touch ran")
 	testutil.Put(t, dir, ".gitattributes", "*.bin filter=other\n")
 	testutil.Put(t, dir, "a.bin", "raw\n")
-	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); got != "raw" {
-		t.Errorf("the snapshot holds %q, want raw", got)
+	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); !git.Withheld(got) {
+		t.Errorf("the snapshot holds %q, want it withheld", got)
 	}
 }
 
@@ -557,8 +553,8 @@ func TestSnapshotTurnsOffAFilterHalfOfWhichItKnows(t *testing.T) {
 	testutil.Git(t, dir, "config", "filter.lfs.clean", "git-lfs clean -- %f")
 	testutil.Put(t, dir, ".gitattributes", "*.bin filter=lfs\n")
 	testutil.Put(t, dir, "a.bin", "raw\n")
-	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); got != "raw" {
-		t.Errorf("the snapshot holds %q, want raw", got)
+	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); !git.Withheld(got) {
+		t.Errorf("the snapshot holds %q, want it withheld", got)
 	}
 }
 

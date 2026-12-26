@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestMatchReadsAPatternAsBashDoes(t *testing.T) {
@@ -29,10 +30,41 @@ func TestMatchReadsAPatternAsBashDoes(t *testing.T) {
 		{`\*.go`, "a.go", false},
 		{"a.(b)", "a.(b)", true},
 		{"id_*", "id_ed25519", true},
+		{"a***c", "abc", true},
+		{`\**`, "*a", true},
+		{`\**`, "a", false},
 	}
 	for _, c := range cases {
 		if got := Match(c.pattern, c.s); got != c.want {
 			t.Errorf("Match(%q, %q) = %v, want %v", c.pattern, c.s, got, c.want)
+		}
+	}
+}
+
+// A cut is where the pattern before it matches the whole text, and a pattern of
+// many characters is read once.
+func TestPrefixesCutsAPatternWhereItsStartMatches(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		pattern, s string
+		want       []int
+	}{
+		{"./src/*", ".", []int{1}},
+		{"*/.zshrc", "/home/me", []int{1}},
+		{"/*/.zshrc", "/home/me", []int{2}},
+		{"*me*/x", "/home/me", []int{1, 3, 4}},
+		{"?/a", ".", []int{1}},
+		{"***/a", ".", []int{3}},
+		{"[.x]/a", ".", []int{4}},
+		{"[/a", "[", []int{1}},
+		{`\./a`, ".", []int{2}},
+		{"/h?/a", "/h\u00e9", []int{3}},
+		{"/a", "", []int{0}},
+		{"src/*", ".", nil},
+		{"", "a", nil},
+	} {
+		if got := Prefixes(c.pattern, c.s); !slices.Equal(got, c.want) {
+			t.Errorf("Prefixes(%q, %q) = %v, want %v", c.pattern, c.s, got, c.want)
 		}
 	}
 }
@@ -60,6 +92,7 @@ func TestBracesExpandsAsAShellOrRgDoes(t *testing.T) {
 		"{a..c}":     {"a", "b", "c"},
 		"{3..1}":     {"1", "2", "3"},
 		"{a}":        {"a", "{a}"},
+		"{{a}}":      {"a", "{a}", "{a}", "{{a}}"},
 		"{a},b}":     {"a}", "b"},
 		"{a,b":       {"{a,b"},
 	}
@@ -77,5 +110,28 @@ func TestBracesStopsAtItsCap(t *testing.T) {
 		if ok != wantOK || len(got) != maxBraces {
 			t.Errorf("%d groups: %d names, %v; want %d, %v", groups, len(got), ok, maxBraces, wantOK)
 		}
+	}
+}
+
+// The Grep hook has 5 seconds, and one its timeout ends lets the search
+// through, so no glob may take the time its names would.
+func TestBracesTakesNoLongerForDeepOrManyGroups(t *testing.T) {
+	t.Parallel()
+	for name, glob := range map[string]string{
+		"nested":       strings.Repeat("{", 5000) + ".pem" + strings.Repeat("}", 5000),
+		"side by side": strings.Repeat("{a}", 10_000),
+		"nested lists": strings.Repeat("{a,", 5000) + "b" + strings.Repeat("}", 5000),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			start := time.Now()
+			got, ok := Braces(glob)
+			if ok || len(got) != maxBraces {
+				t.Errorf("%d names, %v; want %d, false", len(got), ok, maxBraces)
+			}
+			if took := time.Since(start); took > 2*time.Second {
+				t.Errorf("took %s", took)
+			}
+		})
 	}
 }

@@ -191,10 +191,7 @@ func (c *collector) forWords(src string, f *syntax.ForClause) (vars []string) {
 	if iter.Name != nil {
 		names = []*syntax.Lit{iter.Name}
 	}
-	words := make([]Word, 0, len(iter.Items))
-	for _, w := range iter.Items {
-		words = append(words, wordOf(src, w))
-	}
+	words := wordsOf(src, iter.Items)
 	for _, name := range names {
 		vars = append(vars, name.Value)
 		c.imply(Call{takes: &loopVar{name.Value, words}})

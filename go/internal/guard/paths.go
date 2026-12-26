@@ -111,11 +111,81 @@ func HoldsCredential(cfg *config.Config, home, path string) bool {
 	})
 }
 
+// Listed is each file under root, an absolute folder, that cfg protects by its
+// path from home, a startup file or a credential, as its path from root. whole
+// is false when root is in a folder of credentials with more than listedLimit
+// files, so some are missing.
+func Listed(cfg *config.Config, home, root string) (files []string, whole bool) {
+	roots := []string{filepath.Clean(root), fsx.PhysicalPath(filepath.Clean(root))}
+	below := func(folders []string, file string) (string, bool) {
+		for _, folder := range folders {
+			if fsx.Within(FoldCase(folder), FoldCase(file)) && len(file) > len(folder) {
+				return strings.TrimPrefix(file[len(folder):], "/"), true
+			}
+		}
+		return "", false
+	}
+	add := func(file string) {
+		for _, name := range []string{file, targetParent(file)} {
+			if rest, ok := below(roots, name); ok {
+				files = append(files, rest)
+			}
+		}
+	}
+	whole = true
+	for _, entry := range slices.Concat(cfg.RCFiles, cfg.SensitivePaths) {
+		rest, ok := strings.CutPrefix(entry, "~/")
+		if !ok {
+			continue
+		}
+		file := filepath.Join(home, rest)
+		if !strings.HasSuffix(rest, "/") {
+			add(file)
+			continue
+		}
+		from := physicalTarget(file)
+		_, inside := below([]string{file, from}, roots[1])
+		_, holds := below(roots, file)
+		_, leads := below(roots, from)
+		switch {
+		case inside:
+			file, from = roots[0], roots[1]
+		case !holds && !leads:
+			continue // root is elsewhere, so nothing there is under it
+		}
+		held, all := filesIn(from)
+		whole = whole && (all || !inside)
+		for _, name := range held {
+			add(filepath.Join(file, name))
+		}
+	}
+	return files, whole
+}
+
+// listedLimit caps the entries Listed reads in one folder.
+const listedLimit = 5000
+
+// filesIn is each file in folder and the folders in it, by its path from
+// there, and whether that's all of them.
+func filesIn(folder string) (files []string, all bool) {
+	seen := 0
+	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if seen++; seen > listedLimit {
+			return errWalkLimit
+		}
+		if err == nil && !d.IsDir() {
+			files = append(files, strings.TrimPrefix(path[len(folder):], "/"))
+		}
+		return nil
+	})
+	return files, err == nil
+}
+
 // SearchFindsSensitive is SearchesSensitive, but a glob that names a
 // credential file counts only when a file under root it picks out is one:
 // a Grep for *12* over docs/ reads no *.p12 when docs/ holds none. A glob
-// holding a "/", which rg matches against the whole path, or a walk past
-// walkLimit entries keeps the name test. A file under scratch counts as
+// holding a "/", which rg matches against the whole path, one past maxGlob,
+// or a walk past walkLimit entries keeps the name test. A file under scratch counts as
 // SensitiveOutsideScratch says.
 func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, glob string, holds bool) bool {
 	if root != "" && matchSensitive(cfg, home, root, holds) {
@@ -124,8 +194,11 @@ func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, gl
 	if !namesSensitive(cfg, glob) {
 		return false
 	}
+	if len(glob) > maxGlob || root == "" || strings.Contains(glob, "/") {
+		return true
+	}
 	alts, ok := bashglob.Braces(glob)
-	if !ok || root == "" || strings.Contains(glob, "/") {
+	if !ok {
 		return true
 	}
 	found, seen := false, 0
@@ -212,12 +285,15 @@ func FoldCase(path string) string {
 // whatever its case: a
 // basename entry matches its last element taken literally (*.pem), or that
 // element, unless it's only wildcards, matches an entry (*.env -> .env).
-// Each {a,b} alternative is checked on its own; a glob with more of them than
-// bashglob.Braces expands counts as naming one, since expanding them all would
-// outrun the hook's timeout, which fails open.
+// Each {a,b} alternative is checked on its own. A glob past maxGlob, or with
+// more of them than bashglob.Braces expands, counts as naming one, since
+// reading it all could outrun the hook's timeout, which fails open.
 func namesSensitive(cfg *config.Config, glob string) bool {
 	if glob == "" {
 		return false
+	}
+	if len(glob) > maxGlob {
+		return true
 	}
 	alts, ok := bashglob.Braces(glob)
 	if !ok {
@@ -234,25 +310,36 @@ func namesSensitive(cfg *config.Config, glob string) bool {
 	})
 }
 
-var physicalTargets sync.Map // sensitive_paths target -> its physical path
+// maxGlob is the longest glob, in bytes, namesSensitive reads.
+const maxGlob = 4096
 
-// physicalTarget is fsx.PhysicalPath of a sensitive_paths target, resolved
-// once per process: every operand of every command is checked against all
-// of them.
-func physicalTarget(target string) string {
-	if p, ok := physicalTargets.Load(target); ok {
-		return p.(string)
+// oncePer is find, run once per process for each path: every operand of every
+// command is checked against all the protected ones.
+func oncePer[T any](find func(string) T) func(string) T {
+	var found sync.Map
+	return func(path string) T {
+		if v, ok := found.Load(path); ok {
+			return v.(T)
+		}
+		v := find(path)
+		found.Store(path, v)
+		return v
 	}
-	p := fsx.PhysicalPath(target)
-	physicalTargets.Store(target, p)
-	return p
 }
+
+// physicalTarget, targetNames, and targetParent are fsx.PhysicalPath, Names, and
+// ResolvedParent of a path the config protects.
+var (
+	physicalTarget = oncePer(fsx.PhysicalPath)
+	targetNames    = oncePer(fsx.Names)
+	targetParent   = oncePer(fsx.ResolvedParent)
+)
 
 // IsRCFile is true when path, by any of its names, is a shell startup file
 // under home per rc_files, or in a folder entry of it. The file one links
 // to, in a dotfiles repo, is none: that's where the edit belongs.
 func IsRCFile(cfg *config.Config, home, path string) bool {
-	names, homes := fsx.Names(ExpandHome(home, path)), fsx.Names(home)
+	names, homes := fsx.Names(ExpandHome(home, path)), targetNames(home)
 	return slices.ContainsFunc(cfg.RCFiles, func(entry string) bool {
 		return slices.ContainsFunc(homes, func(home string) bool {
 			rc := FoldCase(filepath.Join(home, strings.TrimPrefix(entry, "~/")))
@@ -296,7 +383,7 @@ func IsGuardedLockfile(cfg *config.Config, path string) bool {
 func KitSwitch(paths config.Paths, cwd, path string) string {
 	names := fsx.Names(path)
 	for _, name := range slices.Backward(names) {
-		if what := kitSwitch(paths, cwd, name, fsx.PhysicalPath); what != "" {
+		if what := kitSwitch(paths, cwd, name, physicalTarget); what != "" {
 			return what
 		}
 	}

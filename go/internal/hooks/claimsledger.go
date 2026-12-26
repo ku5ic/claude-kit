@@ -2,12 +2,14 @@ package hooks
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
@@ -24,6 +26,9 @@ const (
 	statementConfirmed = "confirmed"
 	statementFlagged   = "flagged"
 )
+
+// ledgerLockWait bounds how long record waits for another hook's write.
+const ledgerLockWait = 2 * time.Second
 
 // ledgers are where statement verdicts live: the session's, a statementKey
 // and a verdict per line, and the project's, which keeps a confirmed
@@ -128,8 +133,22 @@ func (l ledgers) record(h *hook.Hook, verdicts, statements map[string]string) {
 		_ = fsx.Append(l.session, []byte(session.String()))
 	}
 	if project.Len() > 0 {
-		_ = fsx.WriteAtomic(l.project, []byte(l.current()+project.String()), 0o600)
+		l.addProject(project.String())
 	}
+}
+
+// addProject rewrites the project ledger with lines added, under a lock so
+// hooks finishing together keep each other's. Without the lock it writes
+// nothing, and those statements are checked again.
+func (l ledgers) addProject(lines string) {
+	ctx, cancel := context.WithTimeout(context.Background(), ledgerLockWait)
+	defer cancel()
+	unlock, err := cache.Lock(ctx, strings.TrimSuffix(l.project, ".ledger")+".lock")
+	if err != nil {
+		return
+	}
+	defer unlock()
+	_ = fsx.WriteAtomic(l.project, []byte(l.current()+lines), 0o600)
 }
 
 // current is the project ledger's lines for this HEAD.

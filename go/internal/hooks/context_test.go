@@ -367,7 +367,7 @@ dependency_skills:
 		e := contextSetup(t)
 		scratch := filepath.Join(e.root, ".claude", "scratch")
 		out := e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root})
-		out.Has(t, `<scratch>\npath: `+scratch+`\n`, `SCRATCH-RULE\n</scratch>`)
+		out.Has(t, `<scratch>\npath: `+scratch+`\n`, `Write your report`, `\"Scratchpad directory\" your system prompt names`, `SCRATCH-RULE\n</scratch>`)
 		if !exists(scratch) {
 			t.Errorf("%s not created", scratch)
 		}

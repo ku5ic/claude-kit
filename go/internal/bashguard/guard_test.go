@@ -744,7 +744,7 @@ func TestGuardBash(t *testing.T) {
 		testutil.Git(t, repo, "add", "main_test.go")
 		guardIn(k, repo, "cat >> main_test.go <<'EOF'\nfunc x() {}\nEOF").Empty(t)
 		guardIn(k, repo, `echo x | tee ./main_test.go`).Empty(t)
-		guardIn(k, repo, `echo x > notes.md`).Has(t, "writes into the current directory")
+		guardIn(k, repo, `echo x > notes.md`).Has(t, "writes into the current directory", "<scratchpad>/notes.md", "the scratchpad is the session folder your system prompt names")
 		// A glob in the target is a file name, not a pathspec matching main_test.go.
 		guardIn(k, repo, `echo x > 'main*'`).Has(t, "writes into the current directory")
 	})
@@ -932,7 +932,7 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`S=$(mktemp -d); N=$'\x53'; C=declare; $C "$N=/"; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; (( $N = 0 )); rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; : $(( $N = 0 )); rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); for S in /; do :; done; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); for S in /; do :; done; rm -rf "$S"`, "block"},
 		{`S=$(mktemp -d); cd /tmp && rm -rf "$S"`, "pass"},
 		{`S=$(mktemp -d); C=$'\x53=/'; trap "$C" DEBUG; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; sleep 1 & wait -p "$N"; rm -rf "$S"`, "ask"},

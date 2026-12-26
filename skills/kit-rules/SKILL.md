@@ -16,7 +16,7 @@ The hard rules, each owned by the section it names:
 - Wait for the user's picks after a finished review, because they should judge findings before the code changes: `skills/kit-rules/reference/workflow.md` section 4.
 - Stop a plan where `step_pause` says, because what needs judgment is the engineer's call: `skills/kit-rules/reference/workflow.md` section 3.
 - Done means the checks ran after the last edit, because an earlier run says nothing about it: `skills/kit-rules/reference/verify.md` section 4.
-- Write temporary files to `kit scratch-dir`, because a stray file risks a commit: `skills/kit-rules/reference/output.md` section 3.
+- Write temporary files to the scratchpad, never the project tree, because a stray file risks a commit: `skills/kit-rules/reference/tooling.md` section 3.
 - Loading a skill isn't enough, because its rules are in the reference files its table names: `skills/kit-rules/reference/tooling.md` section 1.
 
 Read every file in this table as soon as this skill loads. The rules live in those files, and this one only points at them.

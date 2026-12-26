@@ -20,7 +20,7 @@ What must happen before a change is called done. This file is the one definition
 - Review a PR or another branch checked out, per `skills/kit-rules/reference/workflow.md` section 1, because a diff hides the code around it. In a worktree, its gate is the PR's CI (`gh pr checks`, `glab ci status`). This applies to `/verify` too.
 - Never list the checks or their counts in the report, because the hook already showed the user every line. A worktree review opens with the PR's CI state, below only the branch-left line.
 - Make a FAIL a finding once its cause is verified in the code at 90% or more, and only once, because false positives train the reader to skip findings. A FAIL left out gets one line, pre-existing, flaky, or unrelated.
-- Before the report is written, the main session proves each finding, because an unproved finding can't be told from a filled quota. Wrong behavior gets a command, a scratch caller, or a test in scratch that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
+- Before the report is written, the main session proves each finding, because an unproved finding can't be told from a filled quota. Wrong behavior gets a command, a throwaway caller, or a test in the scratchpad that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
 - Change nothing in the repo with the proof, and run it in the foreground, because a stop before the report is blocked.
 - Drop a finding its proof clears, in one line. One this setup can't run goes under Needs a runtime check. Any other stays, as `info`, and says what was tried, because the user can still judge what nothing proved.
 - Name the range and the head SHA reviewed in the report's Scope line, because a later review starts from that SHA.
@@ -38,7 +38,7 @@ Exercise the change through the interface its consumers use:
 | UI | driving the affected flow in the running app |
 | API | real HTTP calls against a running server |
 | CLI | invoking the built binary or script, checking output and exit code |
-| Library | a scratch caller importing the public API |
+| Library | a throwaway caller importing the public API |
 | Migration | running it on a copy of realistic data |
 | Infra | `plan` or a dry run against the real target |
 

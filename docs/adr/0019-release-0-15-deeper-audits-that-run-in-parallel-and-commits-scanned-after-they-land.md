@@ -18,7 +18,7 @@ Amends [12. Release 0.12.1: mods for what the kit draws](0012-release-0-12-1-mod
 
 ## Context
 
-Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tighter-commit-guards`, each named where it's used, and the author's decisions while planning the security audit and the parallel audits.
+Sources are the commits on `feat/release-0-15-0-bash-guard-holes-closed-and-parallel-audits`, each named where it's used, and the author's decisions while planning the security audit and the parallel audits.
 
 - The commit guard scanned for secrets before the command ran, so it had to predict what a commit would hold. `git add && git commit`, `commit -am`, a later `git add`, and a commit made below the repo's top each slipped past it (`c0d51cb4`, `0daee0f0`, `6b156b71`).
 - `SECURITY.md` listed tools that print a stored credential, deletes the code host can't undo, and uninstalling the plugin as open gaps (`8f4b2c76`). Package runners such as `npx` and `uvx` fetched and ran any package unchecked (`99a6ca01`).
@@ -55,6 +55,8 @@ Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tight
 - Every prompt repeats the rule to attack a security change before calling it done (`3ccfed68`), because the rule read once at session start didn't hold.
 - A rejected finding comes back when the file that disproved it changes (`874ff740`).
 - A later ADR that changes part of an earlier one amends it, with a link in both. One that replaces everything supersedes it. This amends ADR 1's "ADRs are never amended", and ADR 15 is accepted again, amended by ADR 16.
+- Throwaway files go to the session's scratchpad, outside the repo, and `.claude/scratch` holds only what a skill or agent writes for the user (`skills/kit-rules/reference/tooling.md`).
+- A `~` that names a folder the guard can't read asks first (`333d0002`), and a snapshot holds only a keyed hash of a file the repo's own filter covers, so `kit gates reset --restore` can't put that file back (`7a05cf84`).
 - The session mod has no `userConfig` switch, because it downloads the binary when an install left none, and hooks fail open without it (`mods/session/index.ts`). This amends ADR 12's switch for each mod.
 
 ## Consequences

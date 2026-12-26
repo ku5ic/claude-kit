@@ -35,8 +35,10 @@ var (
 	truncateOptions = wrapperSpec{values: []string{"-s", "-r", "--size", "--reference"}}
 	edOptions       = wrapperSpec{values: []string{"-p", "--prompt"}}
 	sortOptions     = wrapperSpec{values: []string{"-k", "-o", "-S", "-t", "-T", "--key", "--output", "--buffer-size", "--field-separator", "--temporary-directory"}}
-	patchOptions    = wrapperSpec{values: []string{"-B", "-d", "-D", "-F", "-g", "-i", "-o", "-p", "-r", "-V", "-x", "-Y", "-z", "--directory", "--fuzz", "--input", "--output", "--reject-file", "--strip"}}
-	vimOptions      = wrapperSpec{values: []string{"-c", "-S", "-u", "-U", "-i", "-T", "-t", "-W", "--cmd"}}
+	patchOptions    = wrapperSpec{values: []string{"-B", "-d", "-D", "-F", "-g", "-i", "-o", "-p", "-r", "-V", "-x", "-Y", "-z",
+		"--basename-prefix", "--debug", "--directory", "--fuzz", "--get", "--ifdef", "--input", "--output", "--prefix", "--quoting-style",
+		"--read-only", "--reject-file", "--reject-format", "--strip", "--suffix", "--version-control"}, flags: []string{"--version"}}
+	vimOptions = wrapperSpec{values: []string{"-c", "-S", "-u", "-U", "-i", "-T", "-t", "-W", "--cmd"}}
 )
 
 // gnuCopy is how GNU's cp, mv, and ln read their options. BSD's take no
@@ -193,11 +195,16 @@ func yqFiles(args []string) []string {
 	return past(ops, 1)
 }
 
-// patchFiles is the file patch changes, its first operand, and its -o file.
-// The files a diff names itself aren't in the command.
+// patchFiles is the file patch changes, its first operand, its -o file, and
+// its -r file of rejects. The files a diff names itself aren't in the command.
 func patchFiles(args []string) []string {
 	ops := operandsPast(args, patchOptions)
-	return append(optionValues(args, patchOptions, "-o", "--output"), ops[:min(1, len(ops))]...)
+	return slices.Concat(optionValues(args, patchOptions, "-o", "--output"), optionValues(args, patchOptions, "-r", "--reject-file"), ops[:min(1, len(ops))])
+}
+
+// patches is whether some call in segs is a patch.
+func patches(segs []Segment) bool {
+	return slices.ContainsFunc(segs, func(seg Segment) bool { return runsAny(seg.Calls, nameSet("patch")) })
 }
 
 // vimFiles is the files an ex or vim opens. A + word is a command.

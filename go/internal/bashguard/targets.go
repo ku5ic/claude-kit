@@ -46,7 +46,7 @@ func newWriteWalk(cmd, home, cwd, shell string) *writeWalk {
 	segs, _ := parseAll(cmd, shell)
 	st := &state{dirs: dirs{home: home, cwd: resolveDir(home, "/", cwd)}}
 	st.begin(cmd, segs)
-	return &writeWalk{places: places{ds: []dirs{st.dirs}}, st: st, seen: map[string]bool{}, shell: shell, limits: &walkLimits{runs: 10_000, files: 100_000}}
+	return &writeWalk{places: places{ds: []dirs{st.dirs}}, st: st, seen: map[string]bool{}, shell: shell, limits: newWalkLimits()}
 }
 
 // walk adds what each segment writes.
@@ -151,6 +151,14 @@ func (w *writeWalk) call(call Call) {
 	}
 	name, args := commandName(call.Words[i].Value), values(call.Words[i+1:])
 	ds, _, _ := runsFrom(w.ds, call.Words, w.st.folders)
+	if name == "patch" {
+		// Each -d moves patch before it opens a file.
+		for _, folder := range optionValues(args, patchOptions, "-d", "--directory") {
+			var full bool
+			ds, full = cdEach(ds, w.st.folders(Word{Value: folder, Raw: folder}))
+			w.full = w.full || full
+		}
+	}
 	if files := writers[name]; files != nil {
 		w.write(ds, files(args)...)
 	}
