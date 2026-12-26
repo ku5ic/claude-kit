@@ -72,6 +72,6 @@ Kind: <description|review|reply> PR: <repo>#<n> Head: <full head SHA the draft w
 
 ## Draft check
 
-The skill that writes a `pr-*` draft runs `kit draft post <draft path>` before it gives the user the path, and again after each edit. It rewrites what the hooks would send back until the draft passes, because they read the same text when it's posted, and by then the user has approved it.
+The skill that writes a `pr-*` draft runs `kit draft post <draft path>` before it gives the user the path, and again after each edit. A reply draft goes in as `kit draft post -`, one section at a time without its leading quote, because the reviewer's words aren't posted. It rewrites what the hooks would send back until the draft passes, because they read the same text when it's posted, and by then the user has approved it.
 
 Arguments: `$ARGUMENTS`
