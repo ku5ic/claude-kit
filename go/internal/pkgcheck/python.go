@@ -14,9 +14,11 @@ import (
 )
 
 var (
-	pyImport   = regexp.MustCompile(`(?m)^([ \t]*)(?:import[ \t]+([^#;\n]+)|from[ \t]+(\w[\w.]*)[ \t]+import\b)`)
-	pyModule   = regexp.MustCompile(`^(\w+)(?:\.\w+)*(?:\s+as\s+\w+)?$`)
-	pyFallback = regexp.MustCompile(`\bexcept\b[^\n]*\b(?:ImportError|ModuleNotFoundError)\b`)
+	pyImport = regexp.MustCompile(`(?m)^([ \t]*)(?:import[ \t]+([^#;\n]+)|from[ \t]+(\w[\w.]*)[ \t]+import\b)`)
+	pyModule = regexp.MustCompile(`^(\w+)(?:\.\w+)*(?:\s+as\s+\w+)?$`)
+	// tripleQuoted is a multi-line string, which may hold code of its own.
+	tripleQuoted = regexp.MustCompile(`(?s)'''.*?'''|""".*?"""`)
+	pyFallback   = regexp.MustCompile(`\bexcept\b[^\n]*\b(?:ImportError|ModuleNotFoundError)\b`)
 	// pyRemoved are the standard library's modules until 3.10 to 3.13, which
 	// code for an older Python still imports.
 	pyRemoved = []string{"aifc", "asynchat", "asyncore", "audioop", "binhex", "cgi", "cgitb", "chunk", "crypt", "distutils",

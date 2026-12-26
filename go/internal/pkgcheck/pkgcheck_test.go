@@ -49,10 +49,11 @@ func TestUndeclaredGo(t *testing.T) {
 	t.Run("a go.work module", func(t *testing.T) {
 		t.Parallel()
 		ws := t.TempDir()
-		testutil.Write(t, filepath.Join(ws, "go.work"), "go 1.26\n\nuse (\n\t./app\n\t./shared\n)\n")
+		testutil.Write(t, filepath.Join(ws, "go.work"), "go 1.26\n\nuse (\n\t./app\n\t./shared\n\t\"./with space\"\n)\n")
 		testutil.Write(t, filepath.Join(ws, "app", "go.mod"), "module example.com/app\n")
 		testutil.Write(t, filepath.Join(ws, "shared", "go.mod"), "module example.com/shared\n")
-		if got := Undeclared(nil, filepath.Join(ws, "app", "main.go"), src(), src("example.com/shared/x")); got != nil {
+		testutil.Write(t, filepath.Join(ws, "with space", "go.mod"), "module example.com/spaced\n")
+		if got := Undeclared(nil, filepath.Join(ws, "app", "main.go"), src(), src("example.com/shared/x", "example.com/spaced/x")); got != nil {
 			t.Errorf("Undeclared = %q, want none", got)
 		}
 	})
@@ -161,6 +162,13 @@ func TestUndeclaredDart(t *testing.T) {
 		{"undeclared packages", "import 'package:made_up/made_up.dart';\nexport \"package:another_one/a.dart\" show A;\nimport 'package:made_up/b.dart' as b;", []string{"made_up", "another_one"}},
 		{"declared, own, dart:, and relative", "import 'package:flutter/material.dart';\nimport 'package:http/http.dart' as http;\nimport 'package:shared/s.dart';\nimport 'package:test/test.dart';\nimport 'package:meta/meta.dart';\nimport 'package:my_app/a.dart';\nimport 'dart:io';\nimport 'src/a.dart';", nil},
 		{"in a comment or a multi-line string", "// import 'package:made_up/a.dart';\nconst s = '''\nimport 'package:made_up/a.dart';\n''';", nil},
+		{"in a block comment", "/*\nimport 'package:made_up/a.dart';\n*/\n/**\nimport 'package:made_up/b.dart';\n*/", nil},
+		{"in a nested block comment", "/* a /* b */\nimport 'package:made_up/a.dart';\n*/", nil},
+		{"in a comment that never closes", "/*\nimport 'package:made_up/a.dart';", nil},
+		{"after a comment", "/* a /* b */ c */\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a quote in a comment", "// it's\n/* don't */\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a string that holds a comment's start", "import 'a/*b.dart';\nimport \"c//d.dart\";\nconst s = 'it\\'s /*', r = r'\\';\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a string that holds three quotes", "const s = \"'''\";\nimport 'package:made_up/a.dart';", []string{"made_up"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

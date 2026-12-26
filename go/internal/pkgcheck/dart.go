@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -11,13 +12,8 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
-var (
-	// dartPackage is the package a Dart import or export names.
-	dartPackage = regexp.MustCompile(`(?m)^\s*(?:import|export)\s+['"]package:(\w+)/`)
-	// tripleQuoted is a multi-line string in Dart and Python, which may hold
-	// code of its own.
-	tripleQuoted = regexp.MustCompile(`(?s)'''.*?'''|""".*?"""`)
-)
+// dartPackage is the package a Dart import or export names.
+var dartPackage = regexp.MustCompile(`(?m)^\s*(?:import|export)\s+['"]package:(\w+)/`)
 
 // dartUndeclared is each package an edit of path adds an import or export
 // of that the nearest pubspec.yaml doesn't declare.
@@ -47,10 +43,57 @@ func dartUndeclared(path, before, after string) []string {
 }
 
 func dartPackages(src string) []string {
-	matches := dartPackage.FindAllStringSubmatch(tripleQuoted.ReplaceAllString(src, ""), -1)
+	matches := dartPackage.FindAllStringSubmatch(dartCode(src), -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
 		out = append(out, m[1])
 	}
 	return out
+}
+
+// dartText is where a comment or a string starts in Dart, or a whole string on
+// one line. A raw one's backslash escapes nothing.
+var dartText = regexp.MustCompile(`//[^\n]*|/\*|'''|"""|\br'[^'\n]*'|\br"[^"\n]*"|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"`)
+
+// dartCode is src without its comments and multi-line strings.
+func dartCode(src string) string {
+	var code strings.Builder
+	for {
+		at := dartText.FindStringIndex(src)
+		if at == nil {
+			code.WriteString(src)
+			return code.String()
+		}
+		code.WriteString(src[:at[0]])
+		text := src[at[0]:at[1]]
+		src = src[at[1]:]
+		switch {
+		case text == "/*":
+			src = afterComment(src)
+		case text == "'''" || text == `"""`:
+			_, src, _ = strings.Cut(src, text)
+		case !strings.HasPrefix(text, "//"):
+			code.WriteString(text)
+		}
+	}
+}
+
+// dartComment is where a block comment opens or closes. They nest in Dart.
+var dartComment = regexp.MustCompile(`/\*|\*/`)
+
+// afterComment is what follows the block comment src is in.
+func afterComment(src string) string {
+	for depth := 1; depth > 0; {
+		at := dartComment.FindStringIndex(src)
+		if at == nil {
+			return ""
+		}
+		if src[at[0]] == '/' {
+			depth++
+		} else {
+			depth--
+		}
+		src = src[at[1]:]
+	}
+	return src
 }
