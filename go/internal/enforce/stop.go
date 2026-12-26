@@ -3,6 +3,7 @@ package enforce
 import (
 	"cmp"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -39,6 +40,9 @@ func Stop(cfg *config.Config, o Options, files []string) Plan {
 	full := b.gates
 	b.gates, b.planned = nil, map[string]bool{}
 	checked := b.hookChecks(files)
+	for i := range full {
+		full[i].FileForm = quickTest(full[i].FileForm)
+	}
 	// The least filtered form first: a marker subset or a coverage run
 	// has more arguments than the plain run of its tool, and loses its
 	// files to it.
@@ -83,6 +87,7 @@ func (b *builder) hookChecks(files []string) map[string][]string {
 		if g.Body, g.Files = hookRun(e, g.Dir, files); len(g.Files) == 0 {
 			continue
 		}
+		g.Body = quickTest(g.Body)
 		b.add(g)
 		for _, f := range g.Files {
 			checked[f] = append(checked[f], kinds...)
@@ -144,9 +149,30 @@ func (b *builder) fileForm(g Gate, files []string, checked map[string][]string, 
 	}
 }
 
+var (
+	goTest   = regexp.MustCompile(`(?:^|[\s;&|(])go test\s`)
+	raceFlag = regexp.MustCompile(`\s-race(?:=true)?(\s|$)`)
+)
+
+// quickTest is body with go test's race detector off, which slows the tests
+// several times over, so Stop leaves it to the full gate and CI. It saves no
+// result either: go rereads each file the tests opened to save one, which took
+// minutes, and the edited packages' tests have to run again anyway.
+func quickTest(body string) string {
+	if !goTest.MatchString(body) {
+		return body
+	}
+	body = raceFlag.ReplaceAllString(body, "$1")
+	if strings.Contains(body, " -count") {
+		return body
+	}
+	return goTest.ReplaceAllString(body, "$0-count=1 ")
+}
+
 // selectors take a value and pick which tests a form runs (pytest -m unit,
-// -k name, --deselect id); --cov and its options add a coverage run.
-var selectors = []string{"-m", "-k", "--deselect"}
+// -k name, --deselect id, go test -run name); --cov and its options add a
+// coverage run.
+var selectors = []string{"-m", "-k", "--deselect", "-run"}
 
 // covers is true when earlier, a form of the same tool and kind, runs every
 // check form does: every word of earlier is in form, and form's words past

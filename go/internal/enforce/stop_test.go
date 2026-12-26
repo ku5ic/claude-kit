@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +144,60 @@ func TestStopRunsTheLeastFilteredFileFormOncePerFileAndKind(t *testing.T) {
 	e.check("test/2", map[string]any{"role": "check", "kind": "test", "file_form": "pytest {files}", "globs": []string{"test_*.py"}})
 	e.check("test/3", map[string]any{"role": "check", "kind": "test", "file_form": "pytest --cov --cov-fail-under=80 {files}", "globs": []string{"test_*.py"}})
 	if got, want := commands(e.stop("test_a.py")), "test (.github/workflows/ci.yml: test/2): pytest test_a.py"; got != want {
+		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// The race detector slows go test several times over, so Stop leaves it to the
+// full gate. The plain run left covers one that names tests in the folder.
+func TestStopRunsGoTestWithoutTheRaceDetector(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		forms []string
+		want  []string
+	}{
+		{"a race run", []string{"go test -race {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"its flag with a value, and a count", []string{"go test -v -race=true -count=2 {dirs}"}, []string{"go test -v -count=2 ./a"}},
+		{"after a variable", []string{"CGO_ENABLED=1 go test -race {dirs}"}, []string{"CGO_ENABLED=1 go test -count=1 ./a"}},
+		{"a race run and one that names tests", []string{"go test -race {dirs}", "go test -run 'Fast$' {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"a race run and a plain one", []string{"go test -race {dirs}", "go test {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"only one that names tests", []string{"go test -run 'Fast$' {dirs}"}, []string{"go test -count=1 -run 'Fast$' ./a"}},
+		{"two that name different tests", []string{"go test -race -run A {dirs}", "go test -run B {dirs}"}, []string{"go test -count=1 -run A ./a", "go test -count=1 -run B ./a"}},
+		{"a test named for the flag", []string{"go test -run X-race {dirs}"}, []string{"go test -count=1 -run X-race ./a"}},
+		{"another tool's flag", []string{"gotestsum -race {dirs}"}, []string{"gotestsum -race ./a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			e.tool("bin/go")
+			e.tool("bin/gotestsum")
+			steps := strings.ReplaceAll(strings.Join(tc.forms, "\n      - run: "), "{dirs}", "./...")
+			e.write(".github/workflows/ci.yml", "jobs:\n  test:\n    steps:\n      - run: "+steps+"\n")
+			e.write("a/a.go", "")
+			for i, form := range tc.forms {
+				e.check(fmt.Sprintf("test/%d", i+1), map[string]any{"role": "check", "kind": "test", "file_form": form, "globs": []string{"**/*.go"}})
+			}
+			var got []string
+			for _, g := range e.stop("a/a.go").Gates {
+				got = append(got, g.Command())
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Stop runs %q, want %q", got, tc.want)
+			}
+			for _, form := range tc.forms {
+				has(t, e.plan(), "cmd: "+strings.ReplaceAll(form, "{dirs}", "./...")+"\n") // the full gate runs it as stated
+			}
+		})
+	}
+}
+
+func TestStopRunsAHooksGoTestWithoutTheRaceDetector(t *testing.T) {
+	e := setup(t)
+	e.write("lefthook.yml", "pre-commit:\n  commands:\n    unit:\n      glob: \"*.go\"\n      run: go test -race ./...\n")
+	e.tool("bin/go")
+	e.write("a.go", "")
+	e.check("unit", check("test"))
+	if got, want := commands(e.stop("a.go")), "test (lefthook.yml: unit): go test -count=1 ./..."; got != want {
 		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
 	}
 }
