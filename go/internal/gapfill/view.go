@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
@@ -84,11 +85,15 @@ func viewCandidates(entries []sources.Entry, files []string, dirs []lockDir) []s
 }
 
 // readContents is each candidate's text, once, within the size caps; a
-// lockfile, a binary, or an unreadable file is left out.
+// lockfile, a binary, an unreadable file, or one the model may not see
+// (sendable) is left out.
 func readContents(cfg *config.Config, root string, candidates []string) map[string]string {
 	contents, total := map[string]string{}, 0
 	for _, f := range candidates {
 		if _, seen := contents[f]; seen || f == "" || guard.IsGuardedLockfile(cfg, f) {
+			continue
+		}
+		if !sendable(cfg, root, f) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, f))
@@ -99,6 +104,23 @@ func readContents(cfg *config.Config, root string, candidates []string) map[stri
 		total += len(data)
 	}
 	return contents
+}
+
+// sendable is true for a regular file of root, within the size cap, that
+// holds no credentials by its name or by its target's. Root stands in for
+// the home folder too, so a project's .npmrc counts as ~/.npmrc does.
+func sendable(cfg *config.Config, root, f string) bool {
+	physical, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	target, err := filepath.EvalSymlinks(filepath.Join(root, f))
+	if err != nil || !fsx.Within(physical, target) {
+		return false
+	}
+	info, err := os.Stat(target)
+	return err == nil && info.Mode().IsRegular() && info.Size() <= maxFileBytes &&
+		!guard.IsSensitive(cfg, root, filepath.Join(root, f)) && !guard.IsSensitive(cfg, physical, target)
 }
 
 // viewKey is the view's cache key: the prompt version, the entries, the

@@ -128,6 +128,20 @@ func (r *Resolver) Bin(dir, name string) Resolution {
 	return r.onPath(dir, name)
 }
 
+// States is whether the project itself states name for a command run in dir:
+// it holds the binary, or a manifest declares it, installed or not.
+func (r *Resolver) States(dir, name string) bool {
+	if slices.Contains([]string{Local, GoModTool, Environment}, r.Bin(dir, name).Source) {
+		return true
+	}
+	return !strings.Contains(name, "/") && declared(dir, r.root, name) != ""
+}
+
+// System is whether the operating system ships a program called name.
+func (r *Resolver) System(name string) bool {
+	return slices.ContainsFunc(systemDirs, func(d string) bool { return fsx.IsExecutable(filepath.Join(d, name)) })
+}
+
 // onPath is name from PATH, allowed only when a pin, a toolchain, the
 // manager list, or the system vouches for it.
 func (r *Resolver) onPath(dir, name string) Resolution {

@@ -26,6 +26,9 @@ func (b *builder) resolve() {
 			g.Skip = "can't read the command"
 			continue
 		}
+		if _, g.Skip = g.fill(); g.Skip != "" {
+			continue
+		}
 		for _, words := range calls {
 			if words[0] == "$" {
 				g.Skip = "a variable names the command it runs"

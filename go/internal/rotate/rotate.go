@@ -1,10 +1,10 @@
 // Package rotate is scratch-rotate: it prunes scratch artifacts past a
-// retention window and trims the kit's JSONL logs.
+// retention window.
 //
 // The project tier deletes files of any extension at any depth, so every
 // scratch-registry.txt line is validated before anything under it is
 // touched: absolute, under $HOME, a real directory named exactly scratch,
-// not a symlink, not a repo. A single bad line would otherwise mean
+// neither it nor its parent a symlink, not a repo. A single bad line would otherwise mean
 // unrecoverable mass deletion. Every deleted path goes to the rotate log.
 package rotate
 
@@ -104,9 +104,8 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 		dropping = "would drop"
 	}
 	var keep, stale []string
-	for dir := range strings.SplitSeq(string(data), "\n") {
+	for _, dir := range registered(data) {
 		switch {
-		case dir == "":
 		case !fsx.IsDir(dir):
 			stale = append(stale, dir)
 		case !validScratchDir(dir, home):
@@ -134,7 +133,7 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 	defer unlock()
 	now, err := os.ReadFile(registry)
 	if err == nil {
-		err = writeLines(registry, withAddedSince(string(data), string(now), keep))
+		err = writeLines(registry, withAddedSince(registered(data), registered(now), keep))
 	}
 	if err != nil {
 		fmt.Fprintf(r.stderr, "scratch-rotate: can't rewrite %s: %v\n", registry, err)
@@ -319,12 +318,13 @@ func isCheckout(dir string) bool {
 	return err == nil
 }
 
-// validScratchDir treats a registry line as untrusted: absolute, no "..",
-// under home, named exactly scratch, a real directory and not a symlink,
-// and not a repository. Under home is judged with links resolved, so a
-// link partway down can't lead out of it.
+// validScratchDir treats a registry line as untrusted: absolute, clean (a
+// ".." or a trailing slash would hide what a check below looks for),
+// under home, named exactly scratch, a real directory, and not a
+// repository, with no symlink there (config.ScratchLinked). Under home is
+// judged with links resolved, so one further up can't lead out of it.
 func validScratchDir(dir, home string) bool {
-	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
+	if !filepath.IsAbs(dir) || dir != filepath.Clean(dir) || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
 		return false
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
@@ -332,8 +332,7 @@ func validScratchDir(dir, home string) bool {
 	if err != nil || homeErr != nil || !strings.HasPrefix(resolved, realHome+"/") {
 		return false
 	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
+	if !fsx.IsDir(dir) || config.ScratchLinked(dir) {
 		return false
 	}
 	_, err = os.Lstat(filepath.Join(dir, ".git"))
@@ -348,6 +347,11 @@ func underHome(dir, home string) bool {
 	}
 	realHome, err := filepath.EvalSymlinks(home)
 	return err == nil && strings.HasPrefix(dir, realHome+"/")
+}
+
+// registered is the scratch dirs a registry's data lists, one per line.
+func registered(data []byte) []string {
+	return slices.DeleteFunc(strings.Split(string(data), "\n"), func(dir string) bool { return dir == "" })
 }
 
 // Register adds a project scratch dir to the registry, once, so the
@@ -368,7 +372,7 @@ func Register(ctx context.Context, paths config.Paths, dir string) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if slices.Contains(strings.Split(string(data), "\n"), dir) {
+	if slices.Contains(registered(data), dir) {
 		return nil
 	}
 	return fsx.Append(registry, []byte(dir+"\n"))
@@ -428,11 +432,10 @@ func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
 			fmt.Fprintln(stdout, "removed", p)
 		}
 	}
-	for line := range strings.Lines(string(projects)) {
-		if line = strings.TrimSpace(line); line == "" || !fsx.IsDir(line) {
-			continue
+	for _, dir := range registered(projects) {
+		if fsx.IsDir(dir) {
+			fmt.Fprintf(stdout, "left in its repo, delete it yourself: %s\n", dir)
 		}
-		fmt.Fprintf(stdout, "left in its repo, delete it yourself: %s\n", line)
 	}
 	if found == 0 {
 		fmt.Fprintln(stdout, "kit clean: nothing to remove")
@@ -444,11 +447,10 @@ func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
 
 // withAddedSince is keep plus the registry lines in after that before
 // lacked: a project registered while the walk ran.
-func withAddedSince(before, after string, keep []string) []string {
-	old := strings.Fields(before)
-	for line := range strings.Lines(after) {
-		if line = strings.TrimSpace(line); line != "" && !slices.Contains(old, line) && !slices.Contains(keep, line) {
-			keep = append(keep, line)
+func withAddedSince(before, after, keep []string) []string {
+	for _, dir := range after {
+		if !slices.Contains(before, dir) && !slices.Contains(keep, dir) {
+			keep = append(keep, dir)
 		}
 	}
 	return keep

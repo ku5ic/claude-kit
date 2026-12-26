@@ -231,6 +231,51 @@ func runLanded(t *testing.T, k *sandbox, repo, cmd string) result {
 	return k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", repo, cmd)
 }
 
+// The scan runs unasked after every command, in whatever repo it was in.
+func TestScanCommitsRunsNoProgramTheRepoNames(t *testing.T) {
+	repo, ran := testutil.HostileRepo(t)
+	k := newSandbox(t)
+	k.run(hook.NamedCheck{Name: "mark-commits", Check: MarkCommits}, "s1", repo, "true").Want(t, 0)
+	if got := ran(); got != "" {
+		t.Errorf("the mark ran %s", got)
+	}
+	// Both sides change a.txt, so showing the merge merges it again.
+	testutil.GitID(t, repo, "commit", "-qam", "ours")
+	testutil.Git(t, repo, "switch", "-q", "-c", "theirs", "main")
+	testutil.Put(t, repo, "a.txt", "theirs\n")
+	testutil.GitID(t, repo, "commit", "-qam", "theirs")
+	testutil.Git(t, repo, "switch", "-q", "feat")
+	testutil.GitID(t, repo, "merge", "-q", "-s", "ours", "-m", "merge", "theirs")
+	ran()
+	k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", repo, "true").Want(t, 0)
+	if got := ran(); got != "" {
+		t.Errorf("the scan ran %s", got)
+	}
+}
+
+// A blobless clone's pull leaves out the blobs of the commits between, and
+// gitleaks exits 0 when git can't read one.
+func TestScanCommitsReadsAPullIntoABloblessClone(t *testing.T) {
+	t.Parallel()
+	src := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Git(t, src, "config", "uploadpack.allowFilter", "true")
+	testutil.Git(t, src, "config", "uploadpack.allowAnySHA1InWant", "true")
+	commit := func(body string) {
+		testutil.Put(t, src, "config.js", body+"\n")
+		testutil.Git(t, src, "add", "-A")
+		testutil.GitID(t, src, "commit", "-qm", "config")
+	}
+	commit("base")
+	clone := filepath.Join(testutil.Physical(t, t.TempDir()), "clone")
+	// The kit's own git calls fetch no blob, so this isn't one.
+	if out, err := exec.Command("git", "clone", "-q", "--filter=blob:none", "file://"+src, clone).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	commit(leakToken)
+	commit("clean")
+	runLanded(t, newSandbox(t), clone, "git pull -q --ff-only").Want(t, 2)
+}
+
 // A pull's block names the commit holding the secret, not the clean ones
 // pulled beside it, and doesn't send Claude to amend someone else's work.
 func TestScanCommitsNamesOnlyTheLeakyPulledCommit(t *testing.T) {

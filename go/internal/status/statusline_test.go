@@ -179,6 +179,15 @@ func TestStatuslineGitSegment(t *testing.T) {
 	})
 }
 
+// The segment renders in any repo the user opens, an unpacked archive too.
+func TestStatuslineRunsNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	has(t, plain(newSandbox(t).render(payload(dir, 50))), "feat +1 ~1")
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
 // The default TTL of 1s is too narrow to assert cache reuse against: the
 // commits between two renders can outlast it. Expiry cases keep the
 // default and age the cache file instead of racing the clock; reuse cases,

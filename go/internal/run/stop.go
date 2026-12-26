@@ -41,7 +41,7 @@ func (c Checked) Report() string { return c.lines + c.summary + c.Detail }
 // the block names them, and the gates that checked them are marked so they
 // never run again.
 func Files(p enforce.Plan, base func() *Base, cacheDir string, timeout time.Duration, deadline time.Time) Checked {
-	before, _ := git.Snapshot(p.Root)
+	before, _ := git.RawSnapshot(p.Root)
 	results := make([]outcome, len(p.Gates))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, runtime.NumCPU())
@@ -65,7 +65,7 @@ func Files(p enforce.Plan, base func() *Base, cacheDir string, timeout time.Dura
 	var suspects map[int]error
 	var changed []string
 	if before != "" {
-		if after, err := git.Snapshot(p.Root); err == nil && after != before {
+		if after, err := git.RawSnapshot(p.Root); err == nil && after != before {
 			suspects, changed = mutators(p, before, after, cacheDir)
 		}
 	}

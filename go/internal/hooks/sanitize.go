@@ -62,7 +62,7 @@ func SanitizeOutput(h *hook.Hook) error {
 		out = typography.Replace(out)
 	}
 	if out != string(data) {
-		return os.WriteFile(path, []byte(out), info.Mode().Perm())
+		return rewrite(path, []byte(out))
 	}
 	return nil
 }

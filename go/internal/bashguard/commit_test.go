@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -414,6 +415,83 @@ func TestGuardCommitScansTheStagedDiff(t *testing.T) {
 			}
 		}
 	})
+}
+
+// gitleaks starts git itself, with flags the kit doesn't choose.
+func TestGuardCommitScanRunsNoProgramTheRepoNames(t *testing.T) {
+	repo, ran := testutil.HostileRepo(t)
+	testutil.Git(t, repo, "add", "a.txt")
+	ran()
+	newSandbox(t).commit(repo, "git commit -m test").Want(t, 0)
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
+// The scan runs before the user approves the commit.
+func TestGuardCommitScanFetchesNoMissingObject(t *testing.T) {
+	t.Parallel()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Put(t, repo, "a.txt", "one\n")
+	testutil.Git(t, repo, "add", "-A")
+	testutil.GitID(t, repo, "commit", "-qm", "a")
+	testutil.Put(t, repo, "a.txt", "two\n")
+	testutil.Git(t, repo, "add", "-A")
+	testutil.DropBlob(t, repo, "HEAD:a.txt")
+	ran := testutil.Promisor(t, repo)
+	newSandbox(t).commit(repo, "git commit -m test").Want(t, 0)
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("the scan ran the repo's remote.origin.uploadpack")
+	}
+}
+
+// gitleaks 8.30 exits 0 when its git fails, having read nothing or part.
+func TestGuardCommitSaysWhenGitFailsInTheScan(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, stderr string
+		status       int
+		notice       bool
+	}{
+		{"git died", "ERR [git] fatal: could not fetch 367101f9 from promisor remote", 0, true},
+		{"git only warned", "ERR [git] warning: in the working copy of 'a', LF will be replaced by CRLF", 0, false},
+		{"a leak found before git died", "ERR [git] fatal: could not fetch 367101f9 from promisor remote", 1, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			stubGitleaks(t, k.home, `echo "`+c.stderr+`" >&2; exit `+strconv.Itoa(c.status))
+			r := k.commit("", "git commit -m test")
+			r.Want(t, 2*c.status)
+			if got := strings.Contains(r.Output, "git failed in gitleaks (could not fetch 367101f9 from promisor remote); skipping"); got != c.notice {
+				t.Errorf("notice %v, want %v:\n%s", got, c.notice, r.Output)
+			}
+		})
+	}
+}
+
+// Git LFS smudges what a textconv shows, and downloads what's missing with
+// a program the repo's own config can name.
+func TestGuardCommitScanLetsGitLFSDownloadNothing(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	stubGitleaks(t, k.home, `[ "$GIT_LFS_SKIP_SMUDGE" = 1 ] || exit 1; exit 0`)
+	k.commit("", "git commit -m test").Want(t, 0)
+}
+
+// A textconv shows git's reader something other than what the commit holds.
+func TestGuardCommitScansPastARepoTextconv(t *testing.T) {
+	t.Parallel()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Git(t, repo, "config", "diff.hide.textconv", "true")
+	testutil.Git(t, repo, "config", "diff.hide.cachetextconv", "true")
+	testutil.Put(t, repo, ".gitattributes", "*.js diff=hide\n")
+	testutil.Put(t, repo, "config.js", leakToken+"\n")
+	testutil.Git(t, repo, "add", "-A")
+	newSandbox(t).commit(repo, "git commit -m test").Want(t, 2)
+	if refs, _ := git.Lines(repo, "for-each-ref"); len(refs) > 0 {
+		t.Errorf("the scan wrote %q", refs)
+	}
 }
 
 // Without gitleaks the scan is skipped silently. PATH is the process's, so

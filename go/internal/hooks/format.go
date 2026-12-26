@@ -1,7 +1,10 @@
 package hooks
 
 import (
+	"bytes"
 	"cmp"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -23,7 +26,8 @@ import (
 // MultiEdit): with the project's fixers (enforce.Edit), else with the
 // first on_edit formatter on PATH for it. Then each on_edit note for it
 // runs, its output on stderr. It never installs anything and prints
-// nothing else: what ran is kept for kit explain stop.
+// nothing else: what ran is kept for kit explain stop. A file outside the
+// session's repo is left alone, as formatting it runs that repo's own code.
 func FormatDispatch(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
@@ -37,6 +41,9 @@ func FormatDispatch(h *hook.Hook) error {
 	if err != nil || cfg == nil {
 		return nil
 	}
+	if !inSessionRepo(h, dir) {
+		return nil
+	}
 	path = filepath.Join(dir, filepath.Base(path))
 	root := cmp.Or(git.Toplevel(dir), dir)
 	p := enforce.Edit(cfg, enforce.Options{Root: root, CacheDir: h.Paths.CacheDir(), Home: h.Home}, path)
@@ -47,11 +54,7 @@ func FormatDispatch(h *hook.Hook) error {
 		report += onEdit(chain, path, dir, deadline)
 	}
 	for _, note := range notes {
-		if left := time.Until(deadline); left > 0 && onPath(note) {
-			cmd := proc.Command(left, "bash", "-c", fill(note, path))
-			cmd.Dir, cmd.Stdout, cmd.Stderr = dir, h.Stderr, h.Stderr
-			_ = cmd.Run() // a note only shows what it finds
-		}
+		showNote(h, note, path, dir, deadline)
 	}
 	if report != "" && !h.DryRun {
 		_ = fsx.WriteAtomic(cache.EditReport(h.Paths.CacheDir(), root), []byte(report), 0o600)
@@ -61,13 +64,31 @@ func FormatDispatch(h *hook.Hook) error {
 	return nil
 }
 
+// showNote runs note on path, its output on stderr, killed with its children
+// at deadline.
+func showNote(h *hook.Hook, note, path, dir string, deadline time.Time) {
+	left := time.Until(deadline)
+	if left <= 0 || !onPath(note) {
+		return
+	}
+	body, why := fill(note, path)
+	if why != "" {
+		fmt.Fprintf(h.Stderr, "SKIP note: %s (%s)\n", note, why)
+		return
+	}
+	cmd := proc.Command(left, "bash", "-c", body)
+	cmd.KillGroup()
+	cmd.Dir, cmd.Stdout, cmd.Stderr = dir, h.Stderr, h.Stderr
+	_ = cmd.Run() // a note only shows what it finds
+}
+
 // formatBudget bounds everything one edit runs, fixers, on_edit, and notes
 // together, inside post-edit-dispatch's timeout in hooks.json
 // (TestBudgetsFitTheirHooks).
 const formatBudget = 15 * time.Second
 
 // onEdit formats path with the first of chain whose binary is on PATH, by
-// deadline, and says which ran, or that none could.
+// deadline, and says which ran or failed, or that none could run.
 func onEdit(chain []config.EditCommand, path, dir string, deadline time.Time) string {
 	var tried []string
 	for _, c := range chain {
@@ -79,7 +100,13 @@ func onEdit(chain []config.EditCommand, path, dir string, deadline time.Time) st
 		if left <= 0 {
 			return "SKIP on_edit: " + c.Cmd + " (out of time)\n"
 		}
-		runFormatter(c, path, dir, left)
+		body, why := fill(c.Cmd, path)
+		if why != "" {
+			return "SKIP on_edit: " + c.Cmd + " (" + why + ")\n"
+		}
+		if err := runFormatter(c, body, path, dir, left); err != nil {
+			return fmt.Sprintf("FAIL on_edit: %s (%v)\n", c.Cmd, err)
+		}
 		return "RAN on_edit: " + c.Cmd + "\n"
 	}
 	return "SKIP on_edit (none on PATH: " + strings.Join(tried, ", ") + ")\n"
@@ -96,37 +123,49 @@ func onPath(cmd string) bool {
 	return err == nil && filepath.Base(path) == filepath.Base(words[0])
 }
 
-// fill is cmd with {file} as path, one shell word.
-func fill(cmd, path string) string { return strings.ReplaceAll(cmd, "{file}", enforce.Quote(path)) }
+// fill is cmd with {file} as path, one shell word, or why it can't be.
+func fill(cmd, path string) (body, why string) {
+	return enforce.Fill(cmd, map[string][]string{"{file}": {path}})
+}
 
-// runFormatter runs c on path, for at most timeout. A stdout formatter
-// reads the file on stdin; its output replaces the file only when it exits
-// 0 with output.
-func runFormatter(c config.EditCommand, path, dir string, timeout time.Duration) {
-	cmd := proc.Command(timeout, "bash", "-c", fill(c.Cmd, path))
+// runFormatter runs body, c filled in, on path, killed with its children
+// after timeout. A stdout formatter reads the file on stdin; its output
+// replaces the file only when it exits 0 with output.
+func runFormatter(c config.EditCommand, body, path, dir string, timeout time.Duration) error {
+	cmd := proc.Command(timeout, "bash", "-c", body)
+	cmd.KillGroup()
 	cmd.Dir, cmd.Stderr = dir, io.Discard
-	if !c.Stdout {
-		_ = cmd.Run() // a formatter that fails leaves the file as it was
-		return
+	var out bytes.Buffer
+	if c.Stdout {
+		in, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer in.Close()
+		cmd.Stdin, cmd.Stdout = in, &out
 	}
-	in, err := os.Open(path)
-	if err != nil {
-		return
+	err := cmd.Run()
+	switch {
+	case cmd.TimedOut():
+		return errors.New("out of time")
+	case err != nil || !c.Stdout:
+		return err
+	case out.Len() == 0:
+		return errors.New("no output")
 	}
-	defer in.Close()
-	cmd.Stdin = in
-	out, err := cmd.Output()
-	if err != nil || len(out) == 0 {
-		return
-	}
-	// Write through a symlink (CLAUDE.md -> AGENTS.md), never over it.
+	return rewrite(path, out.Bytes())
+}
+
+// rewrite replaces the file at path with data, keeping its mode, and through
+// a symlink (CLAUDE.md -> AGENTS.md), never over it.
+func rewrite(path string, data []byte) error {
 	target, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return
+		return err
 	}
 	info, err := os.Stat(target)
 	if err != nil {
-		return
+		return err
 	}
-	_ = fsx.WriteAtomic(target, out, info.Mode().Perm())
+	return fsx.WriteAtomic(target, data, info.Mode().Perm())
 }

@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,6 +62,31 @@ func TestSanitizeOutput(t *testing.T) {
 		sanitize(t, work, "src/q.md", true).Want(t, 0)
 		if got, want := read(t, filepath.Join(work, "src/q.md")), `"q" 's' ... -> <- => -`+"\n"; got != want {
 			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a symlink stays one, and its target keeps its mode", func(t *testing.T) {
+		work := t.TempDir()
+		target := filepath.Join(work, "AGENTS.md")
+		testutil.Write(t, target, "a "+emDash+" b\n")
+		if err := os.Chmod(target, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("AGENTS.md", filepath.Join(work, "CLAUDE.md")); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.Stat(target)
+		sanitize(t, work, "CLAUDE.md", true).Want(t, 0)
+		after, err := os.Stat(target)
+		if err != nil || read(t, target) != "a - b\n" || after.Mode() != before.Mode() {
+			t.Errorf("target: %q, mode %v, want mode %v", read(t, target), after.Mode(), before.Mode())
+		}
+		// Written in place, a reader could see half of it.
+		if os.SameFile(before, after) {
+			t.Error("the target was written in place")
+		}
+		if info, err := os.Lstat(filepath.Join(work, "CLAUDE.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Error("the symlink was replaced")
 		}
 	})
 

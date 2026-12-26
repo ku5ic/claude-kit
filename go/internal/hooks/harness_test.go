@@ -128,6 +128,9 @@ type sandbox struct {
 	home   string // $HOME
 	claude string // $HOME/.claude
 	paths  config.Paths
+	// failsOpen is whether the case's runs fail open. A check that crashes
+	// allows, so any other case would read the crash as its answer.
+	failsOpen bool
 }
 
 // newSandbox reads the real kit.yml and rules.
@@ -203,6 +206,9 @@ func (k *sandbox) run(name string, payload any, args ...string) result {
 		Home:    k.home,
 	}
 	status := entry(h)
+	if failed := strings.Contains(stderr.String(), "failing open"); failed != k.failsOpen {
+		k.t.Errorf("%s failed open: %t, want %t; output:\n%s", name, failed, k.failsOpen, merged.String())
+	}
 	return result{status, stdout.String(), stderr.String(), merged.String()}
 }
 

@@ -140,7 +140,7 @@ func scratchCheck(paths config.Paths, cwd string) check {
 	top := git.Toplevel(cwd)
 	file := filepath.Join(dir, "x")
 	switch {
-	case top == "":
+	case top == "" || !fsx.Within(top, dir):
 		return check{ok, "scratch", "outside a git repo: " + dir}
 	case git.Ignored(top, []string{file})[file]:
 		return check{ok, "scratch", "gitignored: " + dir}

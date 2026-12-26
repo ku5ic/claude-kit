@@ -36,7 +36,10 @@ func TestRunRunsEachAllowedVerb(t *testing.T) {
 	for _, argv := range [][]string{
 		{"git", "log", "-1", "--oneline"},
 		{"git", "show", "HEAD:a.txt"},
+		{"git", "log", "-Sone", "--format=%h %s"},
 		{"git", "blame", "a.txt"},
+		{"git", "blame", "-L/ONES\\|one/,+1", "a.txt"},
+		{"git", "blame", "--ignore-rev", "HEAD", "a.txt"},
 		{"git", "tag", "-l"},
 		{"git", "tag", "--list", "v*"},
 		{"git", "rev-parse", "HEAD"},
@@ -69,24 +72,51 @@ func TestRunRunsEachAllowedVerb(t *testing.T) {
 	}
 }
 
-// git log -p, git show, and git blame run a textconv filter by default, a program the
-// repo's config names, so kit read turns it off.
-func TestRunRunsNoTextconvFilter(t *testing.T) {
-	setup(t)
-	ran := filepath.Join(t.TempDir(), "ran")
-	testutil.Put(t, ".", ".gitattributes", "*.txt diff=probe\n")
-	testutil.GitID(t, ".", "config", "diff.probe.textconv", "sh -c 'touch "+ran+"; cat \"$0\"'")
-	testutil.Put(t, ".", "a.txt", "two\n")
-	testutil.GitID(t, ".", "commit", "-qam", "two")
-	for _, argv := range [][]string{{"git", "show", "HEAD"}, {"git", "log", "-p", "-1"}, {"git", "blame", "a.txt"}} {
+// A repo that arrives as an archive brings its own .git/config, and kit read
+// needs no permission prompt.
+func TestRunRunsNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	t.Chdir(dir)
+	for _, args := range [][]string{
+		{"log", "-1"},
+		{"log", "-p"},
+		{"log", "-m", "-p"},
+		{"log", "--alternate-refs", "-1"},
+		{"log", "--stat"},
+		{"log", "--pretty=sig"},
+		{"log", "-S", "feat", "--oneline"},
+		{"show", "HEAD"},
+		{"show", "HEAD~1"},
+		{"blame", "-L", "1,1", "a.txt"},
+		{"ls-files", "-m"},
+		{"tag", "-l"},
+		{"tag", "-l", "--format=%(signature)"},
+	} {
 		var stdout, stderr bytes.Buffer
-		if code := Run(argv, &stdout, &stderr); code != 0 {
-			t.Errorf("%q exited %d: %s", argv, code, stderr.String())
+		if code := Run(append([]string{"git"}, args...), &stdout, &stderr); code != 0 {
+			t.Errorf("%q exited %d: %s", args, code, stderr.String())
+		}
+		if args[0] != "tag" && stdout.Len() == 0 {
+			t.Errorf("%q printed nothing", args)
+		}
+		if got := ran(); got != "" {
+			t.Errorf("%q ran %s", args, got)
 		}
 	}
-	if _, err := os.Stat(ran); err == nil {
-		t.Error("kit read ran the repo's textconv filter")
+}
+
+// blame.ignoreRevsFile names a file whose lines git prints as it fails on
+// them.
+func TestRunBlameReadsNoFileTheRepoNames(t *testing.T) {
+	setup(t)
+	secret := filepath.Join(t.TempDir(), "secret")
+	testutil.Write(t, secret, "hunter2\n")
+	testutil.Git(t, ".", "config", "blame.ignoreRevsFile", secret)
+	var stdout, stderr bytes.Buffer
+	if code := Run([]string{"git", "blame", "a.txt"}, &stdout, &stderr); code != 0 {
+		t.Errorf("exited %d", code)
 	}
+	testutil.Lacks(t, stdout.String()+stderr.String(), "hunter2")
 }
 
 func TestRunRefusesAnyCallThatCouldWrite(t *testing.T) {
@@ -96,12 +126,29 @@ func TestRunRefusesAnyCallThatCouldWrite(t *testing.T) {
 		{"rm", "-rf", "x"},
 		{"git"},
 		{"git", "grep", "-O", "x"},
-		{"git", "diff", "--output=out"},
 		{"git", "log", "--output=out"},
 		{"git", "show", "-Ovim", "HEAD"},
 		{"git", "show", "--ext-diff", "HEAD"},
 		{"git", "log", "-p", "--textconv"},
 		{"git", "log", "--textconv=x"},
+		{"git", "log", "-1", "--show-signature"},
+		{"git", "log", "-p", "--remerge-diff"},
+		{"git", "log", "-p", "--diff-merges=remerge"},
+		{"git", "log", "-p", "--diff-merges", "r"},
+		{"git", "log", "-p", "--submodule=diff"},
+		{"git", "log", "-1", "--format=%h %G?"},
+		{"git", "show", "-s", "--pretty=format:%GS"},
+		{"git", "log", "-1", "--format=%h%+G?"},
+		{"git", "log", "-1", "--format=%h\n%G?"},
+		{"git", "rev-parse", "--help"},
+		{"git", "blame", "--contents=/etc/hosts", "a.txt"},
+		{"git", "blame", "--contents", "/etc/hosts", "a.txt"},
+		{"git", "blame", "--con=/etc/hosts", "a.txt"},
+		{"git", "blame", "--ignore-revs-file=/etc/hosts", "a.txt"},
+		{"git", "blame", "--ignore-revs", "/etc/hosts", "a.txt"},
+		{"git", "blame", "-S", "/etc/hosts", "a.txt"},
+		{"git", "blame", "-S/etc/hosts", "a.txt"},
+		{"git", "blame", "-wsS/etc/hosts", "a.txt"},
 		{"git", "commit", "-m", "x"},
 		{"git", "-c", "core.pager=sh", "log"},
 		{"git", "tag", "v2"},

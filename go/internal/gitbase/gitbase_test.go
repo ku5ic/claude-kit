@@ -1,6 +1,7 @@
 package gitbase
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -117,10 +118,11 @@ func TestRunPrintsTheBase(t *testing.T) {
 			name: "an upstream other than this branch's own name wins",
 			setup: func(t *testing.T) string {
 				dir := clone(t)
-				gitID(t, dir, "switch", "-q", "-c", "feat", "--track", "origin/main")
+				gitID(t, dir, "push", "-q", "origin", "main:release")
+				gitID(t, dir, "switch", "-q", "-c", "feat", "--track", "origin/release")
 				return dir
 			},
-			want: "origin/main\n",
+			want: "origin/release\n",
 		},
 		{
 			name: "with no upstream, origin/HEAD is used",
@@ -236,5 +238,67 @@ func TestRunABaseThatDoesNotResolveExits1InEveryMode(t *testing.T) {
 				t.Errorf("exit %d, stderr %q", code, stderr)
 			}
 		})
+	}
+}
+
+// kit git-base needs no permission prompt either.
+func TestRunRunsNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	for _, args := range [][]string{{"--diff"}, {"--diff", "--stat"}, {"--log"}, {"--log", "-p"}} {
+		code, stdout, stderr := run(t, dir, args...)
+		if code != 0 || stdout == "" {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
+		if got := ran(); got != "" {
+			t.Errorf("%q ran %s", args, got)
+		}
+		// log.showSignature prints a verdict no signature program gave.
+		if strings.Contains(stdout, "ignature") {
+			t.Errorf("%q printed a signature check:\n%s", args, stdout)
+		}
+	}
+}
+
+// A branch can point at a commit a partial clone's repo lacks, which git
+// fetches with the program the repo's own config names.
+func TestRunFetchesNoMissingCommit(t *testing.T) {
+	const missing = "1234567890123456789012345678901234567890"
+	for _, args := range [][]string{nil, {"--log"}, {"--diff"}, {"parent~1"}, {missing + "^{commit}"}} {
+		dir := branched(t)
+		testutil.Put(t, dir, ".git/refs/heads/parent", missing+"\n")
+		testutil.Git(t, dir, "config", "branch.feat.gh-merge-base", "parent")
+		ran := testutil.Promisor(t, dir)
+		run(t, dir, args...)
+		if _, err := os.Stat(ran); err == nil {
+			t.Errorf("%q ran the repo's remote.origin.uploadpack", args)
+		}
+	}
+}
+
+// The guard asks about such a flag only when it can read it: a shell
+// variable can hide one.
+func TestRunRefusesAFlagThatWritesOrRunsAProgram(t *testing.T) {
+	dir := branched(t)
+	out := filepath.Join(t.TempDir(), "out")
+	for _, args := range [][]string{
+		{"--diff", "--output=" + out},
+		{"--log", "-p", "--output", out},
+		{"--diff", "main", "--ext-diff"},
+		{"--log", "-p", "--textconv"},
+		{"--log", "--show-signature"},
+		{"--log", "--format=%G?"},
+		{"--diff", "-O" + out},
+	} {
+		code, stdout, stderr := run(t, dir, args...)
+		if code != 1 || stdout != "" || !strings.HasPrefix(stderr, "kit git-base: ") {
+			t.Errorf("%q: exit %d, stdout %q, stderr %q", args, code, stdout, stderr)
+		}
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("a refused call wrote its --output file")
+	}
+	// After --, the same word is a path.
+	if code, _, stderr := run(t, dir, "--diff", "--", "--output="+out); code != 0 {
+		t.Errorf("a path named like a flag: exit %d, stderr %q", code, stderr)
 	}
 }

@@ -235,9 +235,10 @@ const scanChunk = 50
 // scanSome is scan of commits: all in one run, then each alone when that run
 // finds a secret or fails, since it names no commit. When the run found one,
 // those left at deadline count as leaky, and so do all of them when none
-// leaks alone, so a known leak still blocks.
+// leaks alone, so a known leak still blocks. A partial clone may fetch here:
+// gitleaks exits 0 when a pulled blob is missing, which would hide its leak.
 func (l landed) scanSome(h *hook.Hook, gitleaks string, commits []string, deadline time.Time) (leaky, failed, skipped []string) {
-	leak, ran := leaks(h, gitleaks, "", l.logOpts(commits), l.top)
+	leak, ran := leaks(h, gitleaks, l.top, "", l.logOpts(commits))
 	switch {
 	case ran && !leak:
 		return nil, nil, nil
@@ -253,7 +254,7 @@ func (l landed) scanSome(h *hook.Hook, gitleaks string, commits []string, deadli
 			}
 			return leaky, failed, commits[i:]
 		}
-		if holds, ran := leaks(h, gitleaks, "", l.logOpts([]string{sha}), l.top); holds {
+		if holds, ran := leaks(h, gitleaks, l.top, "", l.logOpts([]string{sha})); holds {
 			leaky = append(leaky, sha)
 		} else if !ran {
 			failed = append(failed, sha)
@@ -390,6 +391,6 @@ func entriesSince(dir, newest string) (entries []string, whole bool) {
 // holding dir, each its commit, time, and action; none outside any or before
 // the first commit.
 func reflog(dir string, n int) []string {
-	entries, _ := git.Lines(dir, "log", "--walk-reflogs", "--date=unix", "--format=%H %gd %gs", "-n", strconv.Itoa(n), "HEAD")
+	entries, _ := git.ReadLines(dir, "log", "--walk-reflogs", "--date=unix", "--format=%H %gd %gs", "-n", strconv.Itoa(n), "HEAD")
 	return entries
 }

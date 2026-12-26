@@ -484,6 +484,19 @@ func TestPlanChanges(t *testing.T) {
 	})
 }
 
+// A hook starts in the session's repo, so git reads that repo's config.
+func TestPlanChangesDiffRunsNoProgramTheRepoNames(t *testing.T) {
+	e := planChangesSetup(t)
+	t.Chdir(e.proj)
+	ran := filepath.Join(t.TempDir(), "ran")
+	testutil.Git(t, e.proj, "config", "diff.external", "touch '"+ran+"'; true")
+	e.submit(planV1)
+	e.submit(planV2).Denied(t)
+	if exists(ran) {
+		t.Error("ran the repo's diff.external")
+	}
+}
+
 // A plan text the hook can't keep is logged with why, since the next
 // resubmit then shows no diff or a stale one.
 func TestPlanChangesLogsAFailedSave(t *testing.T) {

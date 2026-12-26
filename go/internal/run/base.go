@@ -2,6 +2,7 @@ package run
 
 import (
 	"archive/tar"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -105,11 +106,19 @@ func (b *Base) unpack() error {
 	if err := os.RemoveAll(b.dir()); err != nil {
 		return err
 	}
-	archive, err := git.Output(b.Root, "archive", "--format=tar", b.SHA)
+	env, err := git.NoPrograms(b.Root)
 	if err != nil {
 		return err
 	}
-	if err := untar(tar.NewReader(strings.NewReader(archive)), b.dir()); err != nil {
+	// A partial clone may fetch here: it lacks the base's files, and the
+	// repo's own checks run on them next.
+	cmd := git.Command(b.Root, "archive", "--format=tar", b.SHA)
+	cmd.Env = append(append(cmd.Env, env...), git.LazyFetch)
+	archive, err := cmd.Output()
+	if err != nil {
+		return err
+	}
+	if err := untar(tar.NewReader(bytes.NewReader(archive)), b.dir()); err != nil {
 		return err
 	}
 	return fsx.WriteAtomic(done, nil, 0o600)

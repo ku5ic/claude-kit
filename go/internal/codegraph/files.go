@@ -249,11 +249,12 @@ func churn(root, since string) (commits, fixes map[string]int, err error) {
 	if !git.Verify(root, "HEAD") {
 		return commits, fixes, nil
 	}
-	args := []string{"-c", "core.quotePath=false", "log", "--relative", "--name-only", "--format=%x00%s"}
+	// --no-renames: finding them reads blobs a partial clone may lack.
+	args := []string{"-c", "core.quotePath=false", "log", "--relative", "--name-only", "--no-renames", "--format=%x00%s"}
 	if since != "all" {
 		args = append(args, "--since="+since)
 	}
-	lines, err := git.Lines(root, append(args, "--", ".")...)
+	lines, err := git.ReadLines(root, append(args, "--", ".")...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("git log: %w", err)
 	}

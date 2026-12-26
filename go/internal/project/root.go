@@ -70,16 +70,20 @@ func Name(root, home string) string {
 }
 
 // ScratchDir resolves the scratch directory for cwd: <root>/.claude/scratch
-// when the project is anchored, else the global one under the kit home.
+// when the project is anchored, else the global one under the kit home. A
+// project where a symlink sits at either folder gets the global one too, since
+// rotate refuses to prune through a link.
+//
 // With create, it makes the directory, and registers a project scratch dir
 // in scratch-registry.txt so `kit scratch-rotate`'s cwd-less run can prune it.
 // A registry it can't write, as in a sandbox that keeps Bash out of the
 // config dir, leaves the dir unregistered and still returns it.
 func ScratchDir(paths config.Paths, cwd string, create bool) (string, error) {
-	dir := paths.ScratchHome()
 	root, anchored := Root(cwd)
-	if anchored {
-		dir = filepath.Join(root, ".claude", "scratch")
+	dir := filepath.Join(root, ".claude", "scratch")
+	own := anchored && !config.ScratchLinked(dir)
+	if !own {
+		dir = paths.ScratchHome()
 	}
 	if !create {
 		return dir, nil
@@ -87,7 +91,7 @@ func ScratchDir(paths config.Paths, cwd string, create bool) (string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
-	if anchored {
+	if own {
 		_ = rotate.Register(context.Background(), paths, dir)
 	}
 	return dir, nil

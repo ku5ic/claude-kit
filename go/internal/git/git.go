@@ -5,15 +5,13 @@ package git
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
@@ -25,14 +23,16 @@ const Timeout = 30 * time.Second
 // Optional locks are off: a status refreshing the index would hold
 // index.lock against the user's own git add or commit. A worktree git diff
 // refreshes it anyway; read that diff with diff-files. core.fsmonitor is
-// off: a repo's own config can set it to a program, which git would run.
+// off: a repo's own config can set it to a program, which git would run. It
+// also names the program that fetches what a partial clone lacks, so a
+// missing object fails the call.
 func Command(dir string, args ...string) *proc.Cmd {
 	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	if dir != "" {
 		args = append([]string{"-C", dir}, args...)
 	}
 	cmd := proc.Command(budget(), "git", args...)
-	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", NoLazyFetch)
 	return cmd
 }
 
@@ -51,13 +51,18 @@ func Line(dir string, args ...string) (string, error) {
 // Lines is git's stdout split into lines, empty ones dropped.
 func Lines(dir string, args ...string) ([]string, error) {
 	out, err := Output(dir, args...)
-	var lines []string
+	return lines(out), err
+}
+
+// lines is out split into lines, empty ones dropped.
+func lines(out string) []string {
+	var split []string
 	for line := range strings.Lines(out) {
 		if line = strings.TrimRight(line, "\r\n"); line != "" {
-			lines = append(lines, line)
+			split = append(split, line)
 		}
 	}
-	return lines, err
+	return split
 }
 
 // Paths is git's NUL-separated stdout (a -z listing), empty ones dropped.
@@ -185,6 +190,19 @@ func Toplevel(dir string) string {
 	return top
 }
 
+// Worktrees is the physical path of each work tree of dir's repo, as the repo
+// lists them: a folder whose .git file only points at the repo isn't one.
+func Worktrees(dir string) []string {
+	lines, _ := Lines(dir, "worktree", "list", "--porcelain")
+	var trees []string
+	for _, line := range lines {
+		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+			trees = append(trees, fsx.PhysicalPath(path))
+		}
+	}
+	return trees
+}
+
 // Branch is the branch checked out in dir's repo, "" on a detached HEAD; it
 // errors outside a repo.
 func Branch(dir string) (string, error) {
@@ -202,13 +220,13 @@ type Change struct{ XY, Path string }
 
 // Status is the working tree's changes in dir's repo, as git status
 // --porcelain lists them: an untracked directory is one entry unless
-// allUntracked lists its files.
+// allUntracked lists its files, and an edit inside a submodule is none.
 func Status(dir string, allUntracked bool) ([]Change, error) {
 	mode := "--untracked-files=normal"
 	if allUntracked {
 		mode = "--untracked-files=all"
 	}
-	out, err := Output(dir, "status", "--porcelain", "-z", mode)
+	out, err := Read(dir, "status", "--porcelain", "-z", mode)
 	if err != nil {
 		return nil, err
 	}
@@ -230,80 +248,6 @@ func Status(dir string, allUntracked bool) ([]Change, error) {
 // GitDir is the absolute git dir of the repo holding dir, as git finds it.
 func GitDir(dir string) (string, error) {
 	return Line(dir, "rev-parse", "--absolute-git-dir")
-}
-
-// TempIndex is a copy of the index of the repo holding dir, to stage into
-// without touching the real one; remove deletes it. With no index yet (a
-// repo with nothing staged) no file is at path: git reads a missing index
-// as empty, and an empty file as corrupt.
-func TempIndex(dir string) (path string, remove func(), err error) {
-	gitDir, err := GitDir(dir)
-	if err != nil {
-		return "", nil, err
-	}
-	tmpDir, err := os.MkdirTemp("", "kit-index-*")
-	if err != nil {
-		return "", nil, err
-	}
-	remove = func() { _ = os.RemoveAll(tmpDir) }
-	path = filepath.Join(tmpDir, "index")
-	if err := copyIndex(filepath.Join(gitDir, "index"), path); err != nil {
-		remove()
-		return "", nil, err
-	}
-	return path, remove, nil
-}
-
-// copyIndex copies the index at from to a new file at to, modification time
-// included: git rehashes an entry no older than the index file (a racy one),
-// and a copy dated now would make it trust a same-size rewrite's stat. A
-// missing from copies nothing.
-func copyIndex(from, to string) error {
-	index, err := os.ReadFile(from)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(to, index, 0o600); err != nil {
-		return err
-	}
-	info, err := os.Stat(from)
-	if err != nil {
-		return err
-	}
-	return os.Chtimes(to, info.ModTime(), info.ModTime())
-}
-
-// Snapshot is a tree object holding dir's working tree as it is now,
-// tracked and untracked files alike, ignored ones left out: two snapshots
-// are equal only when no such file's content changed. It stages into a
-// TempIndex, so only changed files are rehashed.
-func Snapshot(dir string) (string, error) {
-	index, remove, err := TempIndex(dir)
-	if err != nil {
-		return "", err
-	}
-	defer remove()
-	if err := OnIndex(Command(dir, "add", "-A", "--", ":/"), index).Run(); err != nil {
-		return "", err
-	}
-	tree, err := OnIndex(Command(dir, "write-tree"), index).Output()
-	return strings.TrimSpace(string(tree)), err
-}
-
-// OnIndex is cmd, git or a program that runs it, reading and writing the
-// index at path instead of the repo's own.
-func OnIndex(cmd *proc.Cmd, path string) *proc.Cmd {
-	cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+path)
-	return cmd
-}
-
-// TreeDiff is the paths, from the repo root, whose content differs between
-// trees from and to.
-func TreeDiff(dir, from, to string) ([]string, error) {
-	return Paths(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", from, to)
 }
 
 // Verify reports whether ref names a commit in dir's repo.

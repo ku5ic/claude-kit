@@ -3,11 +3,8 @@ package enforce
 import (
 	"cmp"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
-
-	"mvdan.cc/sh/v3/syntax"
 
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -261,95 +258,4 @@ func globDirs(pattern, rel string) bool {
 		}
 		i += 3
 	}
-}
-
-// placeholderWord is a word holding {files} or {dirs}.
-var placeholderWord = regexp.MustCompile(`\S*\{(?:files|dirs)\}\S*`)
-
-// Command is g's body with its files in place: a word holding {files}
-// repeated once per file, and one holding {dirs} once per file's directory,
-// each relative to where it runs and shell-quoted. Quotes around the bare
-// placeholder ("{files}") are dropped, and a placeholder inside $(...)
-// (`"$(gofmt -l {files})"`) takes the whole list once instead.
-func (g Gate) Command() string {
-	if len(g.Files) == 0 {
-		return g.Body
-	}
-	var files, dirs []string
-	for _, f := range g.Files {
-		rel := fsx.Rel(g.Dir, f)
-		// A file named like a flag would be read as one.
-		if strings.HasPrefix(rel, "-") {
-			rel = "./" + rel
-		}
-		files = append(files, rel)
-		if dir := filepath.Dir(rel); dir == "." {
-			dirs = append(dirs, ".")
-		} else {
-			dirs = append(dirs, "./"+dir)
-		}
-	}
-	slices.Sort(dirs)
-	dirs = slices.Compact(dirs)
-	var b strings.Builder
-	last := 0
-	inside := substitutions(g.Body)
-	for _, m := range placeholderWord.FindAllStringIndex(g.Body, -1) {
-		b.WriteString(g.Body[last:m[0]])
-		b.WriteString(expand(g.Body[m[0]:m[1]], files, dirs, inside(m[0])))
-		last = m[1]
-	}
-	return b.String() + g.Body[last:]
-}
-
-// expand is word with its placeholder replaced: the whole list once inside
-// a substitution, else word repeated once per value. Quotes around the
-// placeholder are the script's, and go: each value is quoted already.
-func expand(word string, files, dirs []string, substituted bool) string {
-	placeholder, values := "{files}", files
-	if strings.Contains(word, "{dirs}") {
-		placeholder, values = "{dirs}", dirs
-	}
-	word = strings.NewReplacer(`"`+placeholder+`"`, placeholder, "'"+placeholder+"'", placeholder).Replace(word)
-	out := make([]string, len(values))
-	for i, v := range values {
-		out[i] = Quote(v)
-	}
-	if substituted || word == placeholder {
-		return strings.ReplaceAll(word, placeholder, strings.Join(out, " "))
-	}
-	for i := range out {
-		out[i] = strings.ReplaceAll(word, placeholder, out[i])
-	}
-	return strings.Join(out, " ")
-}
-
-// substitutions is whether an offset of body falls inside a command
-// substitution, $(...) or backticks, as the shell parses it. A body that
-// doesn't parse falls back to counting an unclosed $( before the offset.
-func substitutions(body string) func(offset int) bool {
-	file, err := syntax.NewParser().Parse(strings.NewReader(body), "")
-	if err != nil {
-		return func(offset int) bool {
-			return strings.Count(body[:offset], "$(") > strings.Count(body[:offset], ")")
-		}
-	}
-	var spans [][2]int
-	syntax.Walk(file, func(node syntax.Node) bool {
-		if cs, ok := node.(*syntax.CmdSubst); ok {
-			spans = append(spans, [2]int{int(cs.Pos().Offset()), int(cs.End().Offset())})
-		}
-		return true
-	})
-	return func(offset int) bool {
-		return slices.ContainsFunc(spans, func(s [2]int) bool { return s[0] < offset && offset < s[1] })
-	}
-}
-
-// Quote is s as one shell word.
-func Quote(s string) string {
-	if q, err := syntax.Quote(s, syntax.LangBash); err == nil {
-		return q
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

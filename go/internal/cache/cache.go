@@ -43,6 +43,7 @@ const (
 	Enforce      = "enforce"
 	FailOpen     = "fail-open"
 	Cooldown     = "cooldown"
+	SessionStart = "session-start"
 )
 
 // Dir is one state dir: its name, what a file in it is, and the days one
@@ -81,6 +82,7 @@ var Dirs = []Dir{
 	{Enforce, "gap-fill verdict and gate mark file(s)", 30},
 	{FailOpen, "fail-open notice marker(s)", 1},
 	{Cooldown, "failed claude run cooldown file(s)", 1},
+	{SessionStart, "session start folder(s)", 30},
 }
 
 // RootKey names a project's files in a state dir: its root hashed, so

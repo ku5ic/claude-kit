@@ -35,7 +35,8 @@ type Args struct {
 // so a branch named diff or log still works as the base. The base is the
 // first word that resolves as a ref; a word right after a flag is that
 // flag's value (-n 5); any other word is an error, not a silent fallback
-// that would diff against the wrong branch.
+// that would diff against the wrong branch. So is a flag that isn't a read:
+// the command needs no permission prompt.
 func parse(argv []string) (Args, error) {
 	var a Args
 	if len(argv) > 0 {
@@ -55,6 +56,9 @@ func parse(argv []string) (Args, error) {
 		case arg == "--":
 			inPaths = true
 		case strings.HasPrefix(arg, "-"):
+			if err := git.CheckReadFlag(arg); err != nil {
+				return a, fmt.Errorf("kit git-base: %w", err)
+			}
 			a.Extra = append(a.Extra, arg)
 		case a.Explicit == "" && git.Verify("", arg):
 			a.Explicit = arg
@@ -89,7 +93,11 @@ func Run(argv []string, stdout, stderr io.Writer) int {
 	case Log:
 		args = append(append([]string{"log", "--oneline"}, a.Extra...), base+"..HEAD", "--")
 	}
-	cmd := git.Command("", append(args, a.Paths...)...)
+	cmd, err := git.ReadOnly("", append(args, a.Paths...)...)
+	if err != nil {
+		fmt.Fprintln(stderr, "kit git-base:", err)
+		return 1
+	}
 	cmd.Stdout, cmd.Stderr, cmd.Stdin = stdout, stderr, os.Stdin
 	if err := cmd.Run(); err != nil {
 		if exit, ok := errors.AsType[*exec.ExitError](err); ok {

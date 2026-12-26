@@ -108,6 +108,27 @@ func TestScratchDirWithAnUnwritableRegistry(t *testing.T) {
 	}
 }
 
+// A clone can carry a .claude or scratch that links out of the repo, so
+// neither holds the kit's files.
+func TestScratchDirThatLinksElsewhereFallsBackToTheKitHome(t *testing.T) {
+	t.Parallel()
+	for _, link := range []string{".claude", ".claude/scratch"} {
+		home, repo, outside := tmp(t), tmp(t), tmp(t)
+		testutil.Git(t, repo, "init", "-q", "-b", "main")
+		testutil.Mkdir(t, filepath.Dir(filepath.Join(repo, link)))
+		if err := os.Symlink(outside, filepath.Join(repo, link)); err != nil {
+			t.Fatal(err)
+		}
+		dir, err := ScratchDir(config.Paths{ClaudeDir: home}, repo, true)
+		if want := filepath.Join(home, "scratch"); err != nil || dir != want {
+			t.Errorf("%s: ScratchDir = %q, %v; want %q", link, dir, err, want)
+		}
+		if made, _ := os.ReadDir(outside); len(made) > 0 {
+			t.Errorf("%s: made %s outside the repo", link, made[0].Name())
+		}
+	}
+}
+
 // Only a project scratch dir is registered: the home fallback isn't one for
 // scratch-rotate to prune.
 func TestScratchDirOutsideAProjectFallsBackToTheKitHomeUnregistered(t *testing.T) {

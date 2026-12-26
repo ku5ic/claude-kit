@@ -298,6 +298,64 @@ func TestACheckThatChangesFilesBlocksAndIsMarked(t *testing.T) {
 	}
 }
 
+// A repo's own filter is off in a snapshot and in a restore alike, so a file
+// comes back as it was on disk, whatever its filter would drop. a.nb is
+// staged, so the index holds it filtered; b.nb was never added.
+func TestARestoreKeepsWhatAFilterDrops(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	testutil.Git(t, r.root, "config", "filter.strip.clean", "sed /output/d")
+	testutil.Git(t, r.root, "config", "filter.strip.smudge", "cat")
+	const body = "code\noutput\n"
+	r.write(".gitattributes", "*.nb filter=strip\n")
+	r.write("a.nb", body)
+	r.commit()
+	r.write("b.nb", body)
+	past := time.Now().Add(-time.Hour)
+	for _, name := range []string{"a.nb", "b.nb"} {
+		if err := os.Chtimes(filepath.Join(r.root, name), past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Git(t, r.root, "update-index", "-q", "--refresh")
+	out := r.stop(r.check("lint", "lint", "echo fixed | tee a.nb > b.nb", "a.nb", "b.nb"))
+	has(t, out.Detail, "changed: a.nb, b.nb;")
+	for _, m := range enforce.Marks(r.cache, r.root) {
+		if _, err := Restore(r.root, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"a.nb", "b.nb"} {
+		if got := testutil.Read(t, filepath.Join(r.root, name)); got != body {
+			t.Errorf("%s = %q after restore, want %q", name, got, body)
+		}
+	}
+}
+
+func TestRestorePointsRunNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	now := time.Now()
+	tree, err := git.RawSnapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := enforce.Mark{Paths: []string{"a.txt"}, Ref: keep(dir, tree, now)}
+	if m.Ref == "" || keep(dir, tree, now.Add(-31*24*time.Hour)) == "" {
+		t.Fatal("no restore point")
+	}
+	testutil.Put(t, dir, "a.txt", "fixed\n")
+	if _, err := Restore(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.Read(t, filepath.Join(dir, "a.txt")); got != "dirty\n" {
+		t.Errorf("a.txt = %q after restore", got)
+	}
+	PruneRestorePoints(dir, now)
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
 // As in the full gate, a Stop check whose mark can't be saved says so.
 func TestACheckWhoseMarkCantBeSavedSaysSo(t *testing.T) {
 	t.Parallel()

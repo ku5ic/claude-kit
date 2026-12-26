@@ -247,10 +247,7 @@ func (c *command) diskTool() error { return c.block("low level disk or filesyste
 
 // kit asks before git-base flags that can write or run programs.
 func (c *command) kit() error {
-	words := strings.Fields(c.rest)
-	switch {
-	case len(words) == 0:
-	case words[0] == "git-base" && !gitBaseFlagsSafe(words[1:]):
+	if len(c.args) > 0 && c.args[0].Value == "git-base" && !gitBaseFlagsSafe(c.args[1:]) {
 		// An explicit ask: with no decision, a Bash(kit git-base *) allow
 		// rule would approve --output=<file> silently.
 		c.st.ask("kit git-base passes this flag to git, which can write files or run programs; confirm it", "kit-git-base")

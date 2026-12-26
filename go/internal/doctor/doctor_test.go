@@ -155,6 +155,11 @@ func TestDoctorLines(t *testing.T) {
 		{"scratch not gitignored", func(t *testing.T, i *install) {
 			testutil.Put(t, i.repo, ".gitignore", "")
 		}, "scratch", []string{"problem", "not gitignored", "repo/.claude/scratch"}},
+		{"scratch of a repo whose .claude links elsewhere", func(t *testing.T, i *install) {
+			if err := os.Symlink(t.TempDir(), filepath.Join(i.repo, ".claude")); err != nil {
+				t.Fatal(err)
+			}
+		}, "scratch", []string{"ok", "outside a git repo", "claude/scratch"}},
 		{"outside a git repo", func(t *testing.T, i *install) {
 			i.repo = t.TempDir()
 		}, "scratch", []string{"ok", "outside a git repo"}},

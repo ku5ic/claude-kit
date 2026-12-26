@@ -394,6 +394,7 @@ dependency_skills:
 	t.Run("a kit.yml that fails to load is reported, since every guard then runs with no config", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
+		e.failsOpen = true
 		e.kitYML("protected_branches: main\n")
 		e.overlay("global_skills: [fix-sizing]\n")
 		r := e.inject("s1", "")

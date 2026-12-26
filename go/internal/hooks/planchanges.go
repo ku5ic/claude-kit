@@ -235,7 +235,7 @@ func planDiff(h *hook.Hook, was, now string) string {
 		return ""
 	}
 	// git diff --no-index exits 1 when the files differ; its output is the diff.
-	diff, _ := git.Output("", "diff", "--no-index", "--no-color", before, after)
+	diff, _ := git.Read("", "diff", "--no-index", "--no-color", before, after)
 	file := filepath.Join(dir, "kit-plan-changes.diff")
 	if diff == "" || fsx.WriteAtomic(file, []byte(diff), 0o600) != nil {
 		return ""

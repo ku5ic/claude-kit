@@ -194,6 +194,7 @@ func TestRulesGate(t *testing.T) {
 	t.Run("no session_id lets the call through, telling the user", func(t *testing.T) {
 		t.Parallel()
 		k := setup(t, "")
+		k.failsOpen = true
 		r := k.run("rules-gate", map[string]any{"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": bash})
 		r.Allowed(t)
 		r.Has(t, "kit rules-gate: FAILED OPEN")
@@ -210,6 +211,7 @@ func TestRulesGate(t *testing.T) {
 		t.Parallel()
 		k := newPlugin(t)
 		k.kitYML("")
+		k.failsOpen = true
 		main := filepath.Join(t.TempDir(), "s1.jsonl")
 		line, _ := json.Marshal(testutil.ToolUse("toolu_s1", "Skill", map[string]any{"skill": "kit:kit-rules"}))
 		testutil.Write(t, main, string(line)+"\n")
@@ -221,6 +223,7 @@ func TestRulesGate(t *testing.T) {
 		t.Parallel()
 		k := newPlugin(t)
 		k.kitYML("")
+		k.failsOpen = true
 		testutil.Mkdir(t, k.paths.LogFile(kitlog.Skills))
 		r := call(k, "Bash", "", bash)
 		r.Allowed(t)

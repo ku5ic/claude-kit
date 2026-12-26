@@ -44,7 +44,7 @@ echo '{"is_error":false,"subtype":"success","structured_output":{"entries":[],"m
 
 		file := filepath.Join(repo, "a.md")
 		Write(t, file, "content\n")
-		k.Hook("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": file}}).Want(t, 0)
+		k.Hook("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": file}, "cwd": repo}).Want(t, 0)
 		if got := strings.TrimRight(Read(t, calls), "\n"); got != "prettier --write "+file {
 			t.Errorf("calls %q, want %q", got, "prettier --write "+file)
 		}

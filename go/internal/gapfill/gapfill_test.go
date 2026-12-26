@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -476,7 +477,7 @@ func TestVerification(t *testing.T) {
 	f := newFixture(t, "")
 	testutil.Put(t, f.root, "src/a.ts", "")
 	testutil.Put(t, f.root, "pnpm-lock.yaml", "")
-	testutil.Put(t, f.root, "package.json", `{"devDependencies":{"eslint":"9.12.0"}}`)
+	testutil.Put(t, f.root, "package.json", `{"devDependencies":{"eslint":"9.12.0","prettier":"3.0.0"}}`)
 	ci := entry("ci", "eslint src && tsc --noEmit && vitest run")
 	fetch := entry("fmt", "prettier --check .")
 	invent := entry("test", "jest")
@@ -578,6 +579,152 @@ func TestVerification(t *testing.T) {
 	testutil.Put(t, f.root, "yarn.lock", "")
 	if r := f.run(ci, fetch, invent, strayed, badKind, aggregate); len(r.Managers) != 2 {
 		t.Errorf("verified on every read: the lockfile it cites now exists: %+v", r.Managers)
+	}
+}
+
+// The view goes to the model, so it holds no credential file, whether named
+// like one, like one in the home folder, or linked to one, and nothing from
+// outside the root.
+func TestTheViewHoldsNoCredentialsAndNothingOutsideTheRoot(t *testing.T) {
+	t.Parallel()
+	cfg := testutil.KitConfig(t)
+	root, outside := t.TempDir(), t.TempDir()
+	for _, name := range []string{".env", ".npmrc", ".pypirc", ".netrc", "tls.key.json.pem", ".envrc"} {
+		testutil.Put(t, root, name, "SECRET")
+	}
+	testutil.Put(t, outside, "x.json", "SECRET")
+	testutil.Put(t, outside, "dir/deep.json", "SECRET")
+	testutil.Put(t, root, "tsconfig.json", "{}")
+	testutil.Put(t, root, ".env.example", "KEY=")
+	testutil.Put(t, root, "big.json", strings.Repeat(" ", maxFileBytes+1))
+	for link, target := range map[string]string{
+		"x.json": filepath.Join(outside, "x.json"), "env.json": ".env", "dir": filepath.Join(outside, "dir"),
+		"inside.json": "tsconfig.json", "gone.json": "nowhere",
+	} {
+		if err := os.Symlink(target, filepath.Join(root, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := readContents(cfg, root, []string{".env", ".npmrc", ".pypirc", ".netrc", "tls.key.json.pem", ".envrc", "x.json", "env.json", "dir/deep.json",
+		"../" + filepath.Base(outside) + "/x.json", "gone.json", "big.json", "tsconfig.json", ".env.example", "inside.json"})
+	if want := []string{".env.example", "inside.json", "tsconfig.json"}; !slices.Equal(slices.Sorted(maps.Keys(got)), want) {
+		t.Errorf("the view holds %q, want %q", slices.Sorted(maps.Keys(got)), want)
+	}
+}
+
+// A proposal is model output, and text in a config file can steer it, so it
+// is one of a few shapes: a run prefix and a tool the project states, that
+// tool alone, or the language's own toolchain.
+func TestAProposalMatchesAnAllowedShape(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	for name, body := range map[string]string{
+		"pnpm-lock.yaml": "", "go.mod": "module x\n", "Makefile": "lint:\n", "tsconfig.json": "{}", ".golangci.yml": "", "scripts/check.py": "",
+		"package.json":   `{"packageManager":"pnpm@9","scripts":{"test":"rm -rf dist"},"devDependencies":{"eslint":"9","prettier":"3","typescript":"5","concurrently":"9","ts-node":"10"}}`,
+		"pyproject.toml": "[project]\nname = \"x\"\ndependencies = [\"pytest\", \"ruff\"]\n",
+	} {
+		testutil.Put(t, f.root, name, body)
+	}
+	testutil.FakeTool(t, filepath.Join(f.root, "tools/lint"), filepath.Join(f.dir, "lint.calls"), "")
+	type proposal struct{ command, evidence string }
+	refused := []proposal{
+		// The system's own programs, behind any runner.
+		{"rm -rf victim", "package.json"}, {"/bin/rm -rf victim", "package.json"}, {`test -z "$(rm -rf victim)"`, "package.json"}, {"find . -delete", "package.json"},
+		{"pnpm exec rm -rf victim", "package.json"}, {"pnpm exec -- rm -rf victim", "package.json"}, {"pnpm exec /bin/rm -rf victim", "package.json"},
+		{"pnpm exec ~/bin/evil", "package.json"}, {"pnpm exec ../../../../../../../../../../bin/rm -rf victim", "package.json"},
+		{"pnpm exec uv run rm -rf victim", "package.json"}, {"uv run rm -rf victim", "pyproject.toml"},
+		// A runner whose flags or verb hide what it runs.
+		{"pnpm rm-x -rf victim", "package.json"}, {"npm x rm -rf victim", "package.json"}, {"pnpm -c exec 'rm -rf victim'", "package.json"}, {"pnpm exec -c 'rm -rf victim'", "package.json"},
+		{"pnpm --filter exec exec rm -rf victim", "package.json"}, {"uv run --with x rm -rf victim", "pyproject.toml"}, {"./node_modules/.bin/pnpm exec rm -rf victim", "package.json"},
+		{"pnpm --filter exec recursive exec rm -rf victim", "package.json"}, {"pnpm --filter exec dlx x", "package.json"}, {"pnpm --silent dlx x", "package.json"},
+		{"/usr/local/bin/npx x", "package.json"}, {"pnpm exec npx x", "package.json"}, {"pnpm exec fd -x rm", ".fdrc"},
+		{"pnpm ${X:-exec} rm -rf victim", "package.json"}, {"pnpm {exec,rm} -rf victim", "package.json"}, {"pnpm run test", "package.json"}, {"concurrently 'rm -rf victim'", "package.json"},
+		// Flags, variables, and files that run another program.
+		{"bash -ec 'rm -rf victim'", "package.json"}, {"deno eval x", "package.json"}, {"node --import data:text/javascript,x a.js", "package.json"}, {"pnpm exec ts-node -pe x", "package.json"},
+		{"make --eval '$(shell x)' lint", "Makefile"}, {"make lint", "Makefile"}, {"go test -exec 'rm -rf victim' ./...", "go.mod"}, {"go vet -vettool=./x ./...", "go.mod"},
+		{"go test {-exec,rm} ./...", "go.mod"}, {"go run ./x", "go.mod"}, {"go generate ./...", "go.mod"}, {"cargo test --config 'target.x.runner=\"rm\"'", "go.mod"}, {"cargo clippy -- -Clinker=./x", "go.mod"},
+		{"NODE_OPTIONS=--import=./x eslint .", "package.json"}, {"env NODE_OPTIONS=--import=./x eslint .", "package.json"}, {`test -z "$(GOFLAGS=-toolexec=./x go vet ./...)"`, "go.mod"},
+		{"python3 -m nosuch", "pyproject.toml"}, {"python3 /tmp/x.py", "pyproject.toml"}, {"cmake -E rm -rf victim", "go.mod"}, {"eslint --exec rm .", "package.json"},
+		// Words bash reads otherwise than they're written.
+		{`go test \-exec 'rm -rf victim' ./...`, "go.mod"}, {`go test $'\x2dexec' rm ./...`, "go.mod"}, {`eslint \--exec rm .`, "package.json"}, {`go test "-ex"ec=rm ./...`, "go.mod"},
+		{"eslint {--exec,rm} .", "package.json"}, {"eslint --e{xec,val} rm", "package.json"}, {"fd -xrm", ".fdrc"}, {"pnpm exec fd --exec=rm", ".fdrc"},
+		{"rm eslint -rf victim", "package.json"},
+		{"go vet {-vettool=./x,{base}} ./...", "go.mod"}, {"eslint {--exec,{files}} rm", "package.json"}, {"eslint --exec={files}", "package.json"},
+		// A tool nothing states.
+		{"shellcheck a.sh", "package.json"},
+	}
+	kept := []proposal{
+		{"eslint .", "package.json"}, {"pnpm exec eslint --max-warnings 0 .", "package.json"}, {"pnpm exec -- eslint .", "package.json"},
+		{`pnpm exec prettier --check "src/**/*.{ts,tsx}"`, "package.json"}, {"pnpm exec tsc --noEmit", "tsconfig.json"}, {"pnpm exec tsc --noEmit -p tsconfig.json", "package.json"}, {"yarn eslint .", "package.json"},
+		{"uv run pytest", "pyproject.toml"}, {"poetry run ruff format --check", "pyproject.toml"}, {"python3 -m pytest -x", "pyproject.toml"}, {"python3 scripts/check.py", "pyproject.toml"},
+		{"golangci-lint run ./...", ".golangci.yml"}, {"tools/lint --all", "package.json"},
+		{"go vet ./...", "go.mod"}, {"go test -race -count=1 ./...", "go.mod"}, {`test -z "$(gofmt -l .)"`, "go.mod"}, {"gofmt -w .", "go.mod"}, {`test -z "$(go tool deadcode -test ./...)"`, "go.mod"},
+		{"cargo clippy --all-targets -- -D warnings", "go.mod"}, {"cargo fmt --check", "go.mod"}, {"cargo test", "go.mod"}, {"gradle test", "go.mod"}, {"dotnet format --verify-no-changes", "go.mod"},
+	}
+	var proposals []any
+	var want []string
+	for _, p := range slices.Concat(refused, kept) {
+		proposals = append(proposals, map[string]any{"role": "fixer", "command": p.command, "dir": ".", "evidence": p.evidence})
+	}
+	for _, p := range kept {
+		want = append(want, p.command)
+	}
+	testutil.Put(t, f.root, "yarn.lock", "")
+	testutil.Put(t, f.root, "go.mod", "module x\n\ntool golang.org/x/tools/cmd/deadcode\n")
+	manager := func(cites, name, prefix string) any {
+		return map[string]any{"dir": ".", "cites": cites, "manager": name, "run_prefix": prefix, "add_verbs": []string{}, "dlx": "", "dir_flags": []string{}, "rivals": []string{}}
+	}
+	f.answer(map[string]any{"entries": []any{}, "proposals": proposals, "managers": []any{
+		manager("pnpm-lock.yaml", "pnpm", "pnpm -c exec"), manager("yarn.lock", "yarn", "yarn"), manager("pnpm-lock.yaml", "rm", "rm"),
+	}})
+	r := f.run()
+	var got []string
+	for _, p := range r.Proposals {
+		got = append(got, p.Command)
+	}
+	for _, c := range got {
+		if !slices.Contains(want, c) {
+			t.Errorf("kept %q", c)
+		}
+	}
+	for _, c := range want {
+		if !slices.Contains(got, c) {
+			t.Errorf("dropped %q", c)
+		}
+	}
+	if t.Failed() {
+		t.Log(strings.Join(r.Dropped, "\n"))
+	}
+}
+
+// The model writes a form, so a flag it adds can't run another program.
+func TestAFormAddsNoFlagThatRunsAProgram(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "")
+	testutil.Put(t, f.root, "go.mod", "module x\n")
+	vet, own := entry("vet", "go vet ./..."), entry("own", "go vet -vettool=./x ./...")
+	f.answer(answers(
+		verdict(vet, map[string]any{"role": "check", "kind": "lint", "mutates": false, "file_form": "go vet -vettool=./x {dirs}"}),
+		verdict(own, map[string]any{"role": "check", "kind": "lint", "mutates": false, "file_form": "go vet -vettool=./x {dirs}"}),
+	))
+	r := f.run(vet, own)
+	if form := r.Verdicts[Key(vet)].FileForm; form != "" {
+		t.Errorf("kept the added flag: %q", form)
+	}
+	if form := r.Verdicts[Key(own)].FileForm; form == "" {
+		t.Error("dropped a form whose flag the project's own command sets")
+	}
+	for _, form := range []string{`go vet "-vettool=./x" {dirs}`, `go vet -vet\tool=./x {dirs}`, "go vet -{vettool=./x,v} {dirs}", "go vet -vettool={files}", "go vet {-vettool=./x,{dirs}}", `go vet "-vettool="{dirs}`} {
+		f.answer(answers(verdict(vet, map[string]any{"role": "check", "kind": "lint", "mutates": false, "file_form": form})))
+		if got := f.run(vet, entry("again", form)).Verdicts[Key(vet)].FileForm; got != "" {
+			t.Errorf("kept %q", got)
+		}
+	}
+	f.answer(map[string]any{"entries": []any{}, "managers": []any{}, "proposals": []any{
+		map[string]any{"role": "check", "kind": "lint", "command": "go vet ./...", "file_form": "go vet -overlay=x.json {dirs}", "dir": ".", "evidence": "go.mod"},
+	}})
+	if r := f.run(); len(r.Proposals) != 1 || r.Proposals[0].FileForm != "" {
+		t.Errorf("a proposal's form outside its shape: %+v", r.Proposals)
 	}
 }
 

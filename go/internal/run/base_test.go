@@ -87,6 +87,24 @@ func TestUntarKeepsTheBaseTreeInsideItsDir(t *testing.T) {
 	})
 }
 
+func TestUnpackRunsNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	sha, err := git.Line(dir, "rev-parse", "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &Base{Root: dir, SHA: sha, CacheDir: t.TempDir()}
+	if err := b.unpack(); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.Read(t, filepath.Join(b.dir(), "a.txt")); got != "one\n" {
+		t.Errorf("a.txt = %q", got)
+	}
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
 // Two runs on one base, a main-session Stop and a subagent's, share its
 // tree: the second waits for the first's unpack instead of deleting it.
 func TestUnpackWaitsForAnotherRunsUnpack(t *testing.T) {

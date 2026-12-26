@@ -284,6 +284,82 @@ func TestCommandPutsEachFileInItsWord(t *testing.T) {
 	}
 }
 
+// bash runs the command, so a file name in a longer quoted string, in an
+// eval, or in backticks can end the quoting and run as code.
+func TestCommandNeverRunsAFileName(t *testing.T) {
+	t.Parallel()
+	const root, evil = "/r", "a$(id).js"
+	for _, tt := range []struct {
+		body, name, want string // want "" is a skip naming name
+	}{
+		{"sh -c 'eslint {files}'", evil, ""},
+		{`sh -c "eslint {files}"`, evil, ""},
+		{`sh -c 'eslint "{files}"'`, evil, ""},
+		{"sh -c $'eslint {files}'", evil, ""},
+		{`lint "src/{files}"`, evil, ""},
+		{"eval lint {files}", evil, ""},
+		{"bash -ec {files}", evil, ""},
+		{"sh -c 'eslint \"$@\"' _ {files}", evil, "sh -c 'eslint \"$@\"' _ '" + evil + "' b.js"},
+		{"cat <<X\n{files}\nX", evil, ""},
+		{"lint ${X:-{files}}", evil, ""},
+		{"lint `ls {files}`", "a`id`.js", ""},
+		{"sh -c 'eslint {dirs}'", "$(id)/a.js", ""},
+		// The quotes beside it belong to its neighbors.
+		{`lint "--out="{files}".txt"`, evil, `lint "--out="'` + evil + `'".txt" "--out="b.js".txt"`},
+		{`lint '"'{files}'"'`, evil, `lint '"''` + evil + `''"' '"'b.js'"'`},
+		{"lint {files}", evil, "lint '" + evil + "' b.js"},
+		{`lint "{files}"`, evil, "lint '" + evil + "' b.js"},
+		{`test -z "$(gofmt -l {files})"`, evil, `test -z "$(gofmt -l '` + evil + `' b.js)"`},
+		{"(cd x && lint {files})", evil, "(cd x && lint '" + evil + "' b.js)"},
+		// A plain name is the same word in any quotes.
+		{"sh -c 'eslint {files}'", "src/a.js", "sh -c 'eslint src/a.js b.js'"},
+		{`sh -c "eslint {files} && echo ok"`, "src/a.js", `sh -c "eslint src/a.js b.js && echo ok"`},
+		{`lint "src/{files}"`, "a.js", `lint "src/a.js" "src/b.js"`},
+		// What follows the placeholder's word isn't part of it.
+		{"lint {files}; echo ok", "a.js", "lint a.js b.js; echo ok"},
+		{"(lint {files})", "a.js", "(lint a.js b.js)"},
+		{"A={files} lint", "a.js", "A=a.js A=b.js lint"},
+		{`A="$(ls {files})" lint`, "a.js", `A="$(ls a.js b.js)" lint`},
+	} {
+		g := Gate{Dir: root, Body: tt.body, Files: []string{root + "/" + tt.name, root + "/b.js"}}
+		_, why := g.fill()
+		if tt.want == "" {
+			if !strings.Contains(why, strings.TrimSuffix(tt.name, "/a.js")) || g.Command() != tt.body {
+				t.Errorf("%q takes %q: %s", tt.body, tt.name, g.Command())
+			}
+			continue
+		}
+		if got := g.Command(); why != "" || got != tt.want {
+			t.Errorf("%q: %s (%q), want %s", tt.body, got, why, tt.want)
+		}
+	}
+}
+
+// A second placeholder in a word may sit in other quotes than the first.
+func TestCommandRefusesTwoPlaceholdersInAWord(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`lint {files}"-{files}"`, `lint "{files}"'-{files}'`, "lint {files}:{dirs}"} {
+		g := Gate{Dir: "/r", Body: body, Files: []string{"/r/a$(id).js"}}
+		if _, why := g.fill(); why == "" {
+			t.Errorf("%q: %s", body, g.Command())
+		}
+	}
+}
+
+func TestStopSkipsACheckThatQuotesAnUnsafeName(t *testing.T) {
+	e := setup(t)
+	e.write("lefthook.yml", "pre-commit:\n  commands:\n    lint:\n      glob: \"*.js\"\n      run: sh -c 'true {staged_files}'\n")
+	e.write("a$(id).js", "")
+	e.write("b.js", "")
+	e.check("lint", check("lint"))
+	if got := commands(e.stop("a$(id).js", "b.js")); !strings.Contains(got, "SKIP") || !strings.Contains(got, "a$(id).js") {
+		t.Errorf("plan:\n%s", got)
+	}
+	if got := commands(e.stop("b.js")); !strings.Contains(got, "sh -c 'true b.js'") {
+		t.Errorf("a plain name's plan:\n%s", got)
+	}
+}
+
 func TestFormTool(t *testing.T) {
 	t.Parallel()
 	for form, want := range map[string]string{

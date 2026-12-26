@@ -82,7 +82,7 @@ func Check(h *hook.Hook) error {
 	if err := st.checkSegments(); err != nil {
 		return err
 	}
-	st.decide(p, cmd, norm)
+	st.decide(p, cmd)
 	return nil
 }
 
@@ -119,12 +119,12 @@ func (st *state) askUnchecked(p parsed) {
 // excludes credential files. bash-edits reads the marker of the command
 // that runs, the rewrite when there is one; a rewrite only reads, rg piped
 // into sort included.
-func (st *state) decide(p parsed, cmd, norm string) {
+func (st *state) decide(p parsed, cmd string) {
 	h, runs := st.h, cmd
 	switch {
 	case st.pending != "":
 		h.Ask(st.pending, st.pendingRule)
-	case readonlyCall(cmd, norm):
+	case readonlyCall(p.segs, cmd):
 		h.Allow("side-effect-free claude-kit script")
 	default:
 		if rewritten := st.excludeSensitive(p.segs, cmd); rewritten != "" {
@@ -446,17 +446,32 @@ func (st *state) redirects(call Call) error {
 // (kitcmd.ReadOnly). Plugins can't ship allow rules, so the hook allows
 // them itself; settings deny and ask rules still win over a hook allow. No
 // chaining, pipes, redirects, or substitutions that could smuggle in a
-// second command.
-func readonlyCall(cmd, norm string) bool {
-	if strings.ContainsAny(cmd, ";&|<>`\n") || strings.Contains(cmd, "$(") {
+// second command: segs, the parse, holds one call, and the text none of
+// their openers, since the parser keeps some as text (${x:-=(cmd)}). Every
+// expansion is a plain one, as bash runs what ${x:$'a[\x24(cmd)]'} hides.
+func readonlyCall(segs []Segment, cmd string) bool {
+	if strings.ContainsAny(cmd, ";&|<>`\n") || strings.Contains(cmd, "$(") || strings.Contains(cmd, "=(") {
 		return false
 	}
-	words := strings.Fields(norm)
-	if len(words) < 2 || words[0] != "kit" || !kitcmd.ReadOnly(words[1]) {
+	if len(segs) != 1 || len(segs[0].Calls) != 1 || segs[0].subshell {
 		return false
 	}
-	return words[1] != "git-base" || gitBaseFlagsSafe(words[2:])
+	call := segs[0].Calls[0]
+	if len(call.Assigns) > 0 || len(call.Words) < 2 || call.Words[0].Value != "kit" || !kitcmd.ReadOnly(call.Words[1].Value) {
+		return false
+	}
+	if slices.ContainsFunc(call.Words, func(w Word) bool { return !plainRefs.MatchString(w.Raw) || subscript.MatchString(w.Raw) }) {
+		return false
+	}
+	return call.Words[1].Value != "git-base" || gitBaseFlagsSafe(call.Words[2:])
 }
+
+// plainRefs is text whose every $ starts a $NAME or ${NAME}, and subscript
+// one an index follows, which zsh reads as arithmetic.
+var (
+	plainRefs = regexp.MustCompile(`^(?:[^$]|` + nameRef + `)*$`)
+	subscript = regexp.MustCompile(nameRef + `\[`)
+)
 
 // statWidths is --stat with its widths and count, which only shape the output.
 var statWidths = regexp.MustCompile(`^--stat=\d+(,\d+){0,2}$`)
@@ -465,19 +480,18 @@ var statWidths = regexp.MustCompile(`^--stat=\d+(,\d+){0,2}$`)
 // write files (--output) or run programs (--ext-diff): only the flags the
 // kit's own skills pass, and help, go through without a prompt. Words after
 // -- are pathspecs git gets after its own -- (gitbase.Run).
-func gitBaseFlagsSafe(words []string) bool {
-	// The shell drops quotes, backslashes, and $'': '--output=x' and
-	// \--output=x reach git as --output=x.
-	unquote := strings.NewReplacer(`'`, "", `"`, "", `\`, "", "$", "")
+func gitBaseFlagsSafe(words []Word) bool {
 	for _, w := range words {
-		w = unquote.Replace(w)
-		switch {
-		case w == "--":
+		switch v := w.Value; {
+		case v == "--":
 			return true
-		case !strings.HasPrefix(w, "-"):
-		case len(w) > 1 && w[1] >= '0' && w[1] <= '9':
-		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat", "--help", "-h"}, w),
-			statWidths.MatchString(w):
+		case !w.literal && !programRef.MatchString(v) && strings.ContainsAny(w.Raw, "*?[{$"):
+			// It may expand into a flag: {--output=x,--stat}, ${x:---output=x}.
+			return false
+		case !strings.HasPrefix(v, "-"):
+		case len(v) > 1 && v[1] >= '0' && v[1] <= '9':
+		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat", "--help", "-h"}, v),
+			statWidths.MatchString(v):
 		default:
 			return false
 		}

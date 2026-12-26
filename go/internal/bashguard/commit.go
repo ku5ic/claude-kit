@@ -331,24 +331,44 @@ func scanStaged(h *hook.Hook, top string, carries func(top string) []carry) erro
 }
 
 // scanIndex blocks a leak in the staged diff of the repo at top, of the
-// index at path when it's set.
+// index at path when it's set. It fetches nothing: the commit isn't approved
+// yet.
 func scanIndex(h *hook.Hook, gitleaks, top, path string) error {
-	if leak, _ := leaks(h, gitleaks, path, "--staged", top); leak {
+	if leak, _ := leaks(h, gitleaks, top, path, "--staged", git.NoLazyFetch); leak {
 		return h.Block("gitleaks flagged a secret in what this commit stages", "staged-secret")
 	}
 	return nil
 }
 
-// leaks is whether gitleaks git, given args, finds a secret, on the index
-// at path when it's set. Its exit codes: 0 clean, 1 a leak, anything else an
+// gitGaveUp is how gitleaks prints the last line of a git that died.
+const gitGaveUp = "[git] fatal: "
+
+// leaks is whether gitleaks git, given what to read, finds a secret in the
+// repo at top, on the index at path when it's set, with env added to its
+// environment. Its exit codes: 0 clean, 1 a leak, anything else an
 // operational error, for which ran is false, that fails open with a notice.
-func leaks(h *hook.Hook, gitleaks, path string, args ...string) (leak, ran bool) {
-	scan := proc.Command(proc.Quick, gitleaks, append([]string{"git", "--no-banner", "--redact", "--log-level", "error"}, args...)...)
+// So does a 0 when its git died, which it only prints.
+func leaks(h *hook.Hook, gitleaks, top, path, what string, env ...string) (leak, ran bool) {
+	safe, err := git.NoPrograms(top)
+	if err != nil {
+		fmt.Fprintf(h.Stderr, "%s: %v; skipping scan\n", h.Name, err)
+		return false, false
+	}
+	scan := proc.Command(proc.Quick, gitleaks, "git", "--no-banner", "--redact", "--log-level", "error", what, top)
+	// In C, git's own word for dying is the one gitGaveUp knows.
+	scan.Env = append(append(scan.Environ(), "LC_ALL=C", git.NoLFSDownload), append(safe, env...)...)
+	var stderr strings.Builder
+	scan.Stderr = &stderr
 	if path != "" {
 		scan = git.OnIndex(scan, path)
 	}
-	err := scan.Run()
+	err = scan.Run()
 	if err == nil {
+		if _, why, died := strings.Cut(stderr.String(), gitGaveUp); died {
+			why = why[:max(0, strings.IndexAny(why, "\x1b\n"))] // gitleaks colors the line
+			fmt.Fprintf(h.Stderr, "%s: git failed in gitleaks (%s); skipping scan\n", h.Name, why)
+			return false, false
+		}
 		return false, true
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {

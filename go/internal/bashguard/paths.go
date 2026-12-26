@@ -1,6 +1,7 @@
 package bashguard
 
 import (
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
@@ -242,10 +243,15 @@ func (st *state) expandPwd(p string) string {
 
 // onDisk is true when p, absolute, is in scratch as written and on disk:
 // resolving its symlinks keeps it under its scratch root, resolved too. A
-// trailing slash follows a final link, as rm -r link/ does.
+// trailing slash follows a final link, as rm -r link/ does. A project's
+// scratch that is itself behind a link is none; the home scratch may be
+// behind one, since that link is the user's own.
 func (st *state) onDisk(p string, followLast bool) bool {
 	root, ok := st.h.Paths.ScratchRoot(p)
 	if !ok {
+		return false
+	}
+	if root != st.h.Paths.ScratchHome() && config.ScratchLinked(root) {
 		return false
 	}
 	if root == filepath.Clean(p) && !followLast {

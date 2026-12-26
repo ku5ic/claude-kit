@@ -7,8 +7,10 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -54,7 +56,7 @@ func (e *formatEnv) stub(path, label string) {
 func (e *formatEnv) format(file string) result {
 	e.t.Helper()
 	testutil.Write(e.t, file, "content\n")
-	return e.k.run("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": file}})
+	return e.k.run("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": file}, "cwd": e.repo})
 }
 
 // callsWant checks the recorded calls, trailing newlines trimmed.
@@ -111,7 +113,7 @@ func TestFormatDispatch(t *testing.T) {
 		if err := os.Symlink("AGENTS.md", link); err != nil {
 			t.Fatal(err)
 		}
-		e.k.run("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": link}}).Want(t, 0)
+		e.k.run("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": link}, "cwd": e.repo}).Want(t, 0)
 		if got := read(t, filepath.Join(e.repo, "AGENTS.md")); got != "formatted\n" {
 			t.Errorf("AGENTS.md = %q", got)
 		}
@@ -144,6 +146,21 @@ func TestFormatDispatch(t *testing.T) {
 		e.format(filepath.Join(e.repo, "a.toml")).Want(t, 0)
 		e.callsWant("taplo fmt " + filepath.Join(e.repo, "a.toml"))
 	})
+	t.Run("a file name never runs as code in an on_edit cmd or note", func(t *testing.T) {
+		e := formatSetup(t)
+		e.stub(filepath.Join(e.stubs, "taplo"), "taplo")
+		e.k.classify(e.repo, envelope(t, nil, nil, nil))
+		e.k.overlay(read(t, e.k.paths.Overlay) + "on_edit:\n  - {globs: [\"*.toml\"], run: [{cmd: \"taplo '{file}'\"}], note: \"taplo -c 'x {file}'\"}\n")
+		name := "a$(touch ran).toml"
+		testutil.Touch(t, filepath.Join(e.repo, name))
+		r := e.format(filepath.Join(e.repo, name))
+		r.Want(t, 0)
+		r.Has(t, "SKIP note: taplo")
+		e.callsWant("taplo " + filepath.Join(e.repo, name))
+		if exists(filepath.Join(e.repo, "ran")) {
+			t.Error("the file name ran as code")
+		}
+	})
 	t.Run("a cmd whose tool is only on PATH under another name falls through to the next", func(t *testing.T) {
 		e := formatSetup(t)
 		e.stub(filepath.Join(e.stubs, "fdfind"), "fdfind")
@@ -168,9 +185,7 @@ func TestFormatDispatch(t *testing.T) {
 		e.stub(filepath.Join(e.stubs, "taplo"), "taplo")
 		e.k.classify(e.repo, envelope(t, nil, nil, nil))
 		e.k.overlay(read(t, e.k.paths.Overlay) + "on_edit:\n  - {globs: [\"*.toml\"], run: [{cmd: \"taplo fmt {file}\"}]}\n  - {globs: [\"*.toml\"], run: [{cmd: \"\"}]}\n")
-		r := e.format(filepath.Join(e.repo, "a.toml"))
-		r.Want(t, 0)
-		r.Lacks(t, "failing open")
+		e.format(filepath.Join(e.repo, "a.toml")).Want(t, 0)
 		e.callsWant("taplo fmt " + filepath.Join(e.repo, "a.toml"))
 	})
 	t.Run("a shell file's shellcheck note shows its output on stderr", func(t *testing.T) {
@@ -183,4 +198,119 @@ func TestFormatDispatch(t *testing.T) {
 			t.Errorf("stderr lacks %q:\n%s", want, r.Stderr)
 		}
 	})
+}
+
+// A repo the session didn't start in runs its own code as it formats: its
+// prettier.config.js, or its node_modules.
+// Not parallel: each case sets PATH.
+func TestFormatDispatchStaysInTheSessionsRepo(t *testing.T) {
+	// start is SessionStart in dir, and edit then an edit of file with the
+	// payload's cwd in cwd.
+	start := func(e *formatEnv, dir string) {
+		e.k.run("inject-context", map[string]any{"session_id": "s1", "cwd": dir, "source": "startup"})
+	}
+	edit := func(e *formatEnv, cwd, file string) {
+		testutil.Write(e.t, file, "content\n")
+		e.k.run("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": file}, "cwd": cwd, "session_id": "s1"}).Want(e.t, 0)
+	}
+	other := func(e *formatEnv) string {
+		dir := filepath.Join(e.tmp, "other")
+		testutil.Mkdir(e.t, dir)
+		testutil.Git(e.t, dir, "init", "-q")
+		return dir
+	}
+	formats := func(e *formatEnv, file string) { e.t.Helper(); e.callsWant("prettier --write " + file) }
+
+	t.Run("another repo's file isn't formatted, even from inside it", func(t *testing.T) {
+		e := formatSetup(t)
+		start(e, e.repo)
+		dir := other(e)
+		edit(e, dir, filepath.Join(dir, "a.md"))
+		e.callsWant("")
+		// A compaction reports the cwd the session moved to.
+		e.k.run("inject-context", map[string]any{"session_id": "s1", "cwd": dir, "source": "compact"})
+		edit(e, dir, filepath.Join(dir, "a.md"))
+		e.callsWant("")
+		file := filepath.Join(e.repo, "sub", "a.md")
+		edit(e, dir, file)
+		formats(e, file)
+	})
+	t.Run("a repo inside the session's isn't it", func(t *testing.T) {
+		e := formatSetup(t)
+		start(e, e.repo)
+		dir := filepath.Join(e.repo, "vendor", "x")
+		testutil.Mkdir(t, dir)
+		testutil.Git(t, dir, "init", "-q")
+		edit(e, e.repo, filepath.Join(dir, "a.md"))
+		e.callsWant("")
+	})
+	t.Run("a linked worktree is the session's repo, and one that only claims to be isn't", func(t *testing.T) {
+		e := formatSetup(t)
+		start(e, e.repo)
+		testutil.GitID(t, e.repo, "commit", "-q", "--allow-empty", "-m", "init")
+		wt := filepath.Join(e.tmp, "wt")
+		testutil.Git(t, e.repo, "worktree", "add", "-q", wt)
+		fake := filepath.Join(e.tmp, "fake")
+		testutil.Write(t, filepath.Join(fake, ".git"), read(t, filepath.Join(wt, ".git")))
+		edit(e, wt, filepath.Join(fake, "a.md"))
+		e.callsWant("")
+		edit(e, wt, filepath.Join(wt, "a.md"))
+		formats(e, filepath.Join(wt, "a.md"))
+	})
+	t.Run("a repo whose core.worktree names the session's isn't it", func(t *testing.T) {
+		e := formatSetup(t)
+		start(e, e.repo)
+		for _, dir := range []string{other(e), filepath.Join(e.repo, "nested")} {
+			testutil.Mkdir(t, dir)
+			testutil.Git(t, dir, "init", "-q")
+			testutil.Git(t, dir, "config", "core.worktree", e.repo)
+			edit(e, e.repo, filepath.Join(dir, "a.md"))
+		}
+		e.callsWant("")
+	})
+	t.Run("a session outside git formats only files outside git below it", func(t *testing.T) {
+		e := formatSetup(t)
+		plain := filepath.Join(e.tmp, "plain")
+		testutil.Mkdir(t, plain)
+		start(e, plain)
+		edit(e, plain, filepath.Join(e.repo, "a.md"))
+		edit(e, plain, filepath.Join(e.tmp, "elsewhere", "a.md"))
+		e.callsWant("")
+		edit(e, plain, filepath.Join(plain, "a.md"))
+		formats(e, filepath.Join(plain, "a.md"))
+	})
+	t.Run("with no SessionStart on record, the payload's cwd is the session's repo", func(t *testing.T) {
+		e := formatSetup(t)
+		dir := other(e)
+		edit(e, e.repo, filepath.Join(dir, "a.md"))
+		e.callsWant("")
+		edit(e, dir, filepath.Join(dir, "a.md"))
+		formats(e, filepath.Join(dir, "a.md"))
+	})
+}
+
+// A formatter that fails, or whose child outlives the limit, says so and
+// changes nothing later.
+func TestOnEditReportsAFailedFormatter(t *testing.T) {
+	path := filepath.Join(testutil.Physical(t, t.TempDir()), "a.md")
+	testutil.Write(t, path, "content\n")
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "bad"), "exit 3\n")
+	testutil.Stub(t, filepath.Join(bin, "slow"), `(sleep 2; echo late >"$1") & wait`+"\n")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	run := func(cmd string, stdout bool, limit time.Duration) string {
+		return onEdit([]config.EditCommand{{Cmd: cmd + " {file}", Stdout: stdout}}, path, filepath.Dir(path), time.Now().Add(limit))
+	}
+	for _, stdout := range []bool{false, true} {
+		if got := run("bad", stdout, time.Minute); got != "FAIL on_edit: bad {file} (exit status 3)\n" {
+			t.Errorf("stdout %v: %q", stdout, got)
+		}
+	}
+	if got := run("slow", false, 300*time.Millisecond); got != "FAIL on_edit: slow {file} (out of time)\n" {
+		t.Errorf("past the limit: %q", got)
+	}
+	time.Sleep(2500 * time.Millisecond)
+	if got := read(t, path); got != "content\n" {
+		t.Errorf("the formatter's child wrote %q after the limit", got)
+	}
 }

@@ -128,7 +128,7 @@ func TestAChangedCheckIsClassifiedOnceBetweenTheEditAndStop(t *testing.T) {
 	once := len(testutil.Calls(t, asked))
 
 	Write(t, path("package.json"), `{"lint-staged":{"*.ts":"fakelint --check --strict"}}`)
-	k.Hook("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": path("package.json")}}).Want(t, 0)
+	k.Hook("format-dispatch", map[string]any{"tool_input": map[string]any{"file_path": path("package.json")}, "cwd": repo}).Want(t, 0)
 	for deadline := time.Now().Add(20 * time.Second); len(testutil.Calls(t, asked)) < 2*once; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the edit started no classify run")

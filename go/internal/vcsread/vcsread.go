@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -20,12 +21,10 @@ import (
 // can't hold git to reading, since git grep -O runs a program.
 var gitSubs = []string{"log", "show", "blame", "tag", "rev-parse", "ls-files"}
 
-// gitRunFlags write a file or run a program the repo's config names.
-var gitRunFlags = []string{"--output", "--ext-diff", "--textconv"}
-
-// gitQuiet turns off the programs git log -p, show, and blame run by default:
-// a textconv filter, and an external diff driver.
-var gitQuiet = []string{"--no-ext-diff", "--no-textconv"}
+// blameFileFlag is a git blame flag that reads any file and prints its lines:
+// --contents, --ignore-revs-file, or -S, abbreviated or in a group as git
+// takes them. In a group, a letter that takes a value ends it.
+var blameFileFlag = regexp.MustCompile(`^(--con|--ignore-revs|-[^-LCMS]*S)`)
 
 // hostGroups are the gh and glab command groups kit read runs with view or
 // list. api runs too, with no hostWrites flag. A group outside these could
@@ -62,9 +61,11 @@ func checkGit(sub string, args []string) error {
 		return fmt.Errorf("git %s isn't one of git %s", sub, strings.Join(gitSubs, ", "))
 	}
 	for _, a := range args {
-		flag, _, _ := strings.Cut(a, "=")
-		if strings.HasPrefix(a, "-O") || slices.Contains(gitRunFlags, flag) {
-			return fmt.Errorf("git %s %s writes a file or runs a program", sub, a)
+		if err := git.CheckReadFlag(a); err != nil {
+			return fmt.Errorf("git %s %w", sub, err)
+		}
+		if sub == "blame" && blameFileFlag.MatchString(a) {
+			return fmt.Errorf("git blame %s prints a file outside the history", a)
 		}
 		// git takes an abbreviation, so --no-l is --no-list, which leaves
 		// list mode for a tag that's created.
@@ -105,10 +106,11 @@ func Run(argv []string, stdout, stderr io.Writer) int {
 	tool, args := argv[0], argv[1:]
 	var cmd *proc.Cmd
 	if tool == "git" {
-		if slices.Contains([]string{"log", "show", "blame"}, args[0]) {
-			args = slices.Concat(args[:1], gitQuiet, args[1:])
+		var err error
+		if cmd, err = git.ReadOnly("", args...); err != nil {
+			fmt.Fprintln(stderr, "kit read:", err)
+			return 1
 		}
-		cmd = git.Command("", args...)
 	} else {
 		bin, err := kittool.Path(tool)
 		if err != nil {

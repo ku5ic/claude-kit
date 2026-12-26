@@ -3,6 +3,7 @@ package codegraph
 import (
 	"bytes"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -110,6 +111,26 @@ func TestFilesWithoutSCCLeavesComplexityEmpty(t *testing.T) {
 	}
 	testutil.Has(t, stderr.String(), "scc isn't installed")
 	testutil.Has(t, out.String(), "code\t3\t\t2\t1\t\tapi/calc.go\n")
+}
+
+// kit code-graph needs no permission prompt.
+func TestFilesRunsNoProgramTheRepoNames(t *testing.T) {
+	stubSCC(t)
+	dir, ran := testutil.HostileRepo(t)
+	testutil.Has(t, strings.Join(files(t, dir, "all"), "\n"), "\t2\t0\t\ta.txt")
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
+// Finding the renames would read a blob a partial clone lacks.
+func TestFilesCountsCommitsInAPartialClone(t *testing.T) {
+	stubSCC(t)
+	dir, ran := testutil.PartialClone(t)
+	equalRows(t, files(t, dir), "doc\t3\t\t1\t0\t\tnew.txt")
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("git ran the repo's remote.origin.uploadpack")
+	}
 }
 
 func TestFilesOnARepoWithNoCommit(t *testing.T) {

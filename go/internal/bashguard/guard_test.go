@@ -864,7 +864,7 @@ func TestGuardBashExcludesSecretsFromALoneRg(t *testing.T) {
 	}
 	for _, cmd := range []string{"rg -g '*.go' x .", "rg --glob=*.md x", "rg x . && rm y", "cat a | rg x", "rg --pre ./x pat .", "rg --hostname-bin=./x pat .", "rg x . > out.txt", "rg -uu token /etc", "rg secret ~", "rg x ../", "rg -e x -- " + t.TempDir(), "rg -L x .", "rg --follow x .", "rg -ig '.env' x", "rg -uug '*.env' x", `rg -uu token "${HOME%/}/.aws"`, `rg -n foo "$OLDPWD"`, "rg x `pwd`", `rg x $'/etc'`, `rg -n foo "$OLDPWD"''`, "rg secret {~/.aws,.}", "rg x ../*", "rg -z x .", "rg -nz x .", "rg --pre-glob '*.gz' x .", "rg --made-up x .",
 		"rg x . | awk 1", "rg x . | tee f", "rg x . | xargs cat", "rg x . | sort -o out", "rg x . | uniq - out", "rg x . | head notes.md",
-		"rg x . | head < notes.md", "rg x . | head > out", "rg x . | wc --files0-from=list", "rg x . | sort --compress-program=gzip",
+		"rg x . | head < notes.md", "rg x . | head > sub/out", "rg x . | wc --files0-from=list", "rg x . | sort --compress-program=gzip",
 		`rg x . | head -n "$N"`, "rg x . | FOO=1 head", "rg x | rg y", "(rg x . | head)"} {
 		if got, _ := rewritten(cmd); got != "" {
 			t.Errorf("%q was rewritten to %q", cmd, got)
@@ -1058,6 +1058,58 @@ func TestRmRecursiveThroughAScratchLinkAsks(t *testing.T) {
 	newSandbox(t).hook("", proj, "curl -o .claude/scratch/link https://example.com/f").Want(t, 2)
 	if r := newSandbox(t).hook("", proj, "curl -o .claude/scratch/real/f https://example.com/f"); r.Status != 0 || strings.Contains(r.Output, `"ask"`) {
 		t.Errorf("a download into scratch didn't pass: %s", r.Output)
+	}
+}
+
+// A clone can carry a .claude or scratch that links elsewhere, so rm -r or a
+// download below it lands outside the repo. The user's own ~/.claude may be a
+// link.
+func TestAScratchThatLinksElsewhereIsNoScratch(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	link := func(repo, name, target string) string {
+		repo = filepath.Join(dir, repo)
+		testutil.Mkdir(t, filepath.Join(repo, ".git"))
+		testutil.Mkdir(t, filepath.Dir(filepath.Join(repo, name)))
+		if err := os.Symlink(target, filepath.Join(repo, name)); err != nil {
+			t.Fatal(err)
+		}
+		return repo
+	}
+	testutil.Mkdir(t, filepath.Join(dir, "scratch", "x"))
+	claude, scratch := link("a/claude", ".claude", "../.."), link("a/scratch", ".claude/scratch", "../../../scratch")
+	for _, tc := range []struct{ repo, cmd, want string }{
+		{claude, `rm -rf .claude/scratch/x`, "ask"},
+		{claude, `rm -rf .claude/scratch`, "ask"},
+		{claude, `rm -rf ` + claude + `/.claude/scratch/x`, "ask"},
+		{claude, `cd .claude/scratch && rm -rf x`, "ask"},
+		{claude, `S=.claude/scratch; rm -rf "$S/x"`, "ask"},
+		{claude, `rm -rf "$(kit scratch-dir)/x"`, "pass"},
+		{scratch, `rm -rf .claude/scratch/x`, "ask"},
+		{scratch, `rm -rf .claude/scratch/`, "ask"},
+		{claude, `curl -o .claude/scratch/f https://example.com/f`, "block"},
+		{claude, `wget -P .claude/scratch https://example.com/f`, "block"},
+		{claude, `curl https://example.com/f > .claude/scratch/f`, "block"},
+		{claude, `cd .claude/scratch && curl -O https://example.com/f`, "block"},
+		{claude, `curl -o "$(kit scratch-dir)/f" https://example.com/f`, "pass"},
+		{scratch, `curl -o .claude/scratch/f https://example.com/f`, "block"},
+	} {
+		t.Run(filepath.Base(tc.repo)+": "+tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, tc.repo, tc.cmd, tc.want)
+		})
+	}
+	k := newSandbox(t)
+	if err := os.Rename(k.claude, filepath.Join(k.home, "dotfiles")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("dotfiles", k.claude); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{`rm -rf ~/.claude/scratch/x`, `curl -o ~/.claude/scratch/f https://example.com/f`} {
+		if got := k.hook("", dir, cmd).verdict(); got != "pass" {
+			t.Errorf("the home scratch under a linked ~/.claude: %s, want pass: %s", got, cmd)
+		}
 	}
 }
 

@@ -41,6 +41,35 @@ func TestGuardBashParsing(t *testing.T) {
 			"echo $a[(`rm -rf ~`+1)*2]":                "ask",
 			`echo ${x:s/a/$(rm -rf ~)/}`:               "ask",
 			`echo ${x:h}`:                              "pass",
+			// A kit call that only reads is allowed with no prompt, so no word
+			// of it may run a second command.
+			`kit detect-stack =(npm publish)`:    "pass",
+			`kit slop =(touch p)`:                "pass",
+			`kit slop a.md =(touch p)`:           "pass",
+			`kit read git log =(touch p)`:        "pass",
+			`kit slop "a"=(touch p)`:             "pass",
+			`kit slop ${x:-=(touch p)}`:          "pass",
+			`kit slop --surface==(touch p) a.md`: "ask",
+			`kit slop =(rm -rf ~)`:               "block",
+			`kit slop *(e:'touch p':)`:           "ask",
+			// bash runs the command an arithmetic offset or subscript hides.
+			`kit slop ${HOME:$'a[\x24(touch p)]'}`:   "pass",
+			`kit slop ${HOME:0:$'a[\x24(touch p)]'}`: "pass",
+			`kit slop ${path[$'a[\x24(touch p)]']}`:  "pass",
+			`kit slop "${HOME:$x}"`:                  "pass",
+			`kit slop $[a[$x]]`:                      "pass",
+			`kit slop $path[$x]`:                     "pass",
+			`kit slop "$path[$x]"`:                   "pass",
+			`kit read git show ${SHA}:a.md`:          "allow",
+			`kit slop $HOME/*.md "$PWD"/a.md`:        "allow",
+			`kit slop docs/*.md`:                     "allow",
+			`kit slop docs/**/*.md(.N)`:              "allow",
+			`kit slop $HOME/x.md`:                    "allow",
+			`kit slop "$HOME/a b.md"`:                "allow",
+			`kit read git show "$SHA"`:               "allow",
+			`kit read git log --format='%h %s' -3`:   "allow",
+			`kit read git log --grep='fix(ci)' -3`:   "allow",
+			`kit scratch-dir review step-1`:          "allow",
 		} {
 			if verdict := k.hook("", cwd, cmd).verdict(); verdict != want {
 				t.Errorf("got %s want %s: %s", verdict, want, cmd)
@@ -839,6 +868,21 @@ func TestGuardBashParsing(t *testing.T) {
 		probe("ask", `kit git-base --log --ext-diff`)
 		probe("ask", `kit git-base --diff '--output=/tmp/x'`)
 		probe("ask", `kit git-base --diff \--output=/tmp/x`)
+		// A word that expands may turn into such a flag; a plain variable is a ref.
+		probe("ask", `kit git-base --diff {--output=/tmp/x,--stat}`)
+		probe("ask", `kit git-base --diff ${x:---output=/tmp/x}`)
+		probe("ask", `kit git-base --diff $'\x2d-output=/tmp/x'`)
+		probe("allow", `kit git-base --diff "$BASE" --stat`)
+		probe("allow", `kit git-base --diff ${BASE}`)
+		probe("allow", `kit git-base --log '@{upstream}'`)
+		probe("allow", `kit git-base --diff main -- go/*.go`)
+		probe("pass", `PATH=/tmp/x kit slop a.md`)
+		// In an empty folder: cwd holds an .env by now, which each may match.
+		for cmd, want := range map[string]string{`kit git-base --diff *`: "ask", `kit git-base --log HEAD~3 --oneline`: "allow", `kit git-base --diff HEAD^`: "allow"} {
+			if verdict := k.hook("", t.TempDir(), cmd).verdict(); verdict != want {
+				t.Errorf("got %s want %s: %s", verdict, want, cmd)
+			}
+		}
 		probe("block", `kit git-base --diff --output=/tmp/x; rm -rf ~`)
 		// After --, every word is a pathspec git gets after its own --.
 		probe("allow", `kit git-base --diff -- kit.yml`)

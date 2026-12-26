@@ -14,11 +14,23 @@ var builtins = []string{"[", "[[", "test", "echo", "printf", "exit", "return", "
 // codeRunners are the builtins that run a command or a string of code.
 var codeRunners = []string{"eval", "source", ".", "command", "trap"}
 
-// interpreters run code handed to them in an argument after one of
-// inlineCodeFlags: sh -c, node -e, python -c.
+// inlineCodeFlags hand an interpreter code to run in an argument: sh -c,
+// node -e, python -c.
+var inlineCodeFlags = []string{"-c", "-e", "--eval", "-p", "--print", "-r", "--command", "--run"}
+
+// shortFlags is how an interpreter reads a group of short flags (-ec): the
+// letters that take code, and those whose value is the rest of the group.
+type shortFlags struct{ code, valued string }
+
 var (
-	interpreters    = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "node", "deno", "bun", "ruby", "perl", "php"}
-	inlineCodeFlags = []string{"-c", "-e", "--eval", "-p", "--print", "-r"}
+	shellFlags   = shortFlags{code: "c"}
+	pythonFlags  = shortFlags{code: "c", valued: "mWXQ"}
+	interpreters = map[string]shortFlags{
+		"sh": shellFlags, "bash": shellFlags, "zsh": shellFlags, "dash": shellFlags, "ksh": shellFlags, "fish": {code: "cC"},
+		"node": {code: "ep", valued: "rC"}, "deno": {}, "bun": {code: "ep", valued: "r"},
+		"ruby": {code: "e", valued: "CEFIKTWirx"}, "perl": {code: "eE", valued: "CDFIMVimx"}, "php": {code: "rBRE", valued: "cdzfFtS"},
+		"tsx": {code: "ep", valued: "r"}, "ts-node": {code: "ep", valued: "rOPC"},
+	}
 )
 
 // inlineCode is true when words, anywhere along them (pnpm exec node -e),
@@ -26,10 +38,33 @@ var (
 func inlineCode(words []string) bool {
 	for i, w := range words {
 		name := w[strings.LastIndex(w, "/")+1:]
-		if (slices.Contains(interpreters, name) || strings.HasPrefix(name, "python")) &&
-			slices.ContainsFunc(words[i+1:], func(arg string) bool { return slices.Contains(inlineCodeFlags, arg) }) {
+		flags, ok := interpreters[name]
+		if strings.HasPrefix(name, "python") {
+			flags, ok = pythonFlags, true
+		}
+		if ok && flags.takeCode(words[i+1:]) {
 			return true
 		}
+	}
+	return false
+}
+
+// takeCode is true when one of args hands f's interpreter code. Past
+// python's -m, a group is the module's.
+func (f shortFlags) takeCode(args []string) bool {
+	module := false
+	for _, arg := range args {
+		if long, _, _ := strings.Cut(arg, "="); slices.Contains(inlineCodeFlags, long) {
+			return true
+		}
+		if module || !strings.HasPrefix(arg, "-") || strings.HasPrefix(arg, "--") {
+			continue
+		}
+		at := strings.IndexAny(arg, f.code+f.valued)
+		if at > 0 && strings.IndexByte(f.code, arg[at]) >= 0 {
+			return true
+		}
+		module = f == pythonFlags && at > 0 && arg[at] == 'm'
 	}
 	return false
 }
@@ -57,6 +92,27 @@ func Single(body string) bool {
 		return ok
 	})
 	return ok
+}
+
+// Assigns is true when body sets a variable for a command it runs, before it
+// (A=1 cmd) or through env.
+func Assigns(body string) bool {
+	file, err := parse(body)
+	if err != nil {
+		return true
+	}
+	assigns := false
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if call, ok := node.(*syntax.CallExpr); ok {
+			assigns = assigns || len(call.Assigns) > 0
+			if len(call.Args) > 0 {
+				name, _ := literal(call.Args[0])
+				assigns = assigns || slices.Contains(Grammar.Wrappers, name)
+			}
+		}
+		return !assigns
+	})
+	return assigns
 }
 
 // Statements is body's top-level commands in order, each printed back as

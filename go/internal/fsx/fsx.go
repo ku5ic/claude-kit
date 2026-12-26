@@ -90,6 +90,12 @@ func IsDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
+// IsLink reports whether path itself is a symlink.
+func IsLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
+}
+
 // PhysicalPath follows a symlink at path itself, then resolves its
 // directory. Works for paths that don't exist yet.
 func PhysicalPath(path string) string {

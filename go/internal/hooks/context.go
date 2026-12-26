@@ -54,6 +54,7 @@ func InjectContext(h *hook.Hook) error {
 	}
 	cfg := h.Config()
 	if !h.DryRun {
+		saveSessionStart(h)
 		housekeeping(h, cfg, time.Now())
 	}
 	var out strings.Builder
