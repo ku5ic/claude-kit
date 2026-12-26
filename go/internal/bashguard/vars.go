@@ -302,35 +302,6 @@ func closingParen(s string, i int) int {
 	return len(s)
 }
 
-// blankWritten is cmd with spaces over each call word and assigned value
-// of segs that the shell passes as written: a name there is text, and no
-// call setOnly allows can make it set a variable.
-func blankWritten(cmd string, segs []Segment) string {
-	b := []byte(cmd)
-	blank := func(from, to int) {
-		for i := from; i < to; i++ {
-			b[i] = ' '
-		}
-	}
-	for _, seg := range segs {
-		// A heredoc's commands sit at offsets into its body.
-		if seg.src != cmd {
-			continue
-		}
-		for _, call := range seg.Calls {
-			for _, w := range call.Words {
-				if w.literal {
-					blank(w.end-len(w.Raw), w.end)
-				}
-			}
-			for _, span := range call.plainValues {
-				blank(span[0], span[1])
-			}
-		}
-	}
-	return string(b)
-}
-
 // programRef is a command word that is one variable, $V or ${V}, alone or
 // followed by a plainWord path.
 var programRef = regexp.MustCompile(`^` + nameRef + `(/[A-Za-z0-9_./%:=+@,-]*)?$`)

@@ -69,8 +69,66 @@ func indexNames(cmd string, segs []Segment) *nameIndex {
 			x.fills = append(x.fills, i)
 		}
 	}
-	x.unseen = arithAssigns(cmd) || x.setsUnseen(segs)
+	x.unseen = arithAssigns(blankPatterns(cmd, segs)) || x.setsUnseen(segs)
 	return x
+}
+
+// blankWritten is cmd with spaces over each call word and assigned value
+// of segs that the shell passes as written: a name there is text, and no
+// call setOnly allows can make it set a variable.
+func blankWritten(cmd string, segs []Segment) string {
+	return blank(cmd, segs, func(call Call) [][2]int { return append(literalSpans(call), call.plainValues...) })
+}
+
+// blankPatterns is cmd with spaces over each word passed as written to git or
+// a program that takes a pattern, where (( is text. A builtin can still read
+// one as arithmetic, as [ -v 'a[((S=0))]' ] does, and so can a function.
+func blankPatterns(cmd string, segs []Segment) string {
+	if slices.ContainsFunc(segs, func(seg Segment) bool {
+		return slices.ContainsFunc(seg.Calls, func(call Call) bool { return len(call.defines) > 0 })
+	}) {
+		return cmd
+	}
+	return blank(cmd, segs, func(call Call) [][2]int {
+		if len(call.Words) == 0 || !call.Words[0].literal {
+			return nil
+		}
+		if name := commandName(call.Words[0].Value); name != "git" && patternFirst[name] == 0 {
+			return nil
+		}
+		return literalSpans(call)
+	})
+}
+
+// literalSpans is where each of call's words that the shell passes as written
+// sits in its source.
+func literalSpans(call Call) [][2]int {
+	var spans [][2]int
+	for _, w := range call.Words {
+		if w.literal {
+			spans = append(spans, [2]int{w.end - len(w.Raw), w.end})
+		}
+	}
+	return spans
+}
+
+// blank is cmd with spaces over the spans of each call in segs.
+func blank(cmd string, segs []Segment, spans func(Call) [][2]int) string {
+	b := []byte(cmd)
+	for _, seg := range segs {
+		// A heredoc's commands sit at offsets into its body.
+		if seg.src != cmd {
+			continue
+		}
+		for _, call := range seg.Calls {
+			for _, span := range spans(call) {
+				for i := span[0]; i < span[1]; i++ {
+					b[i] = ' '
+				}
+			}
+		}
+	}
+	return string(b)
 }
 
 // spell records what cmd's text alone shows: each NAME= and what it's set
