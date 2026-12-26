@@ -1238,6 +1238,25 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{scratch, `pushd /tmp; rm -rf rc`, "ask"},
 		{scratch, `popd; rm -rf rc`, "ask"},
 		{scratch, `cd -P /tmp; rm -rf rc`, "ask"},
+		// Only a plain cd moves this shell.
+		{proj, `sudo cd SCR && rm -rf rc`, "ask"},
+		{proj, `env cd SCR; rm -rf rc`, "ask"},
+		{proj, `! cd SCR && rm -rf rc`, "ask"},
+		{proj, `cd SCR x && rm -rf rc`, "ask"},
+		{proj, `cd /nonexistent || ! cd SCR; rm -rf rc`, "ask"},
+		{proj, `command cd SCR && rm -rf rc`, "pass"},
+		// env and sudo can run a command somewhere else.
+		{proj, `cd SCR && env -C ../.. rm -rf rc`, "ask"},
+		{scratch, `sudo -D ../.. rm -rf rc`, "ask"},
+		{scratch, `env -C ../.. true; rm -rf rc`, "pass"},
+		{scratch, `env -C ../.. sh -c 'rm -rf rc'`, "ask"},
+		{scratch, `sudo -D ../.. sh -c 'rm -rf rc'`, "ask"},
+		{scratch, `env -C ../.. -S 'rm -rf rc'`, "ask"},
+		{scratch, `env -S '-C ../.. rm -rf rc'`, "ask"},
+		{scratch, `env -C ../.. flock l -c 'rm -rf rc'`, "ask"},
+		{scratch, "env -C ../.. bash <<EOF\nrm -rf rc\nEOF", "ask"},
+		{scratch, `env -S 'rm -rf rc'`, "pass"},
+		{scratch, `watch 'cd ../..'; rm -rf rc`, "pass"},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			t.Parallel()

@@ -195,7 +195,7 @@ func (st *state) scratchVarTarget(w Word) bool {
 		return false
 	}
 	path, _ := st.varPath(m[1]+m[2], 1)
-	return path != "" && st.onDisk(path+m[4], true)
+	return path != "" && st.h.Paths.InScratch(path+m[4], true)
 }
 
 // checkTargets blocks every download target, flag value or > redirect,

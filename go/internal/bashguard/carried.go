@@ -40,7 +40,7 @@ func carried(h *hook.Hook, cmd string, segs []Segment, pin pinnedGit, top string
 	if !pin.homeKnown || setsRepo(segs) || gitEnvSet() {
 		return nil
 	}
-	changes := append(writtenFiles(cmd, h.Home, h.Payload.Cwd(), h.Shell), operandsChanged(h, segs)...)
+	changes := append(writtenFiles(cmd, h.Home, h.Payload.Cwd(), h.Shell), operandsRemoved(h, segs)...)
 	var out []carry
 	var adds []staging
 	var rewrites []int // segments after which the files on disk now may not be the ones an add stages
@@ -329,15 +329,16 @@ func passedAll(words []Word) (specs []string, ok bool) {
 	return specs, true
 }
 
-// fileChangers are the commands that remove or rewrite their operands and
-// that WriteTargets doesn't read, perl -i and ruby -i apart.
-var fileChangers = nameSet("rm", "mv", "unlink", "truncate", "patch", "ed", "ex", "sponge")
+// fileRemovers are the commands that remove their operands, which
+// WriteTargets doesn't read.
+var fileRemovers = nameSet("rm", "mv", "unlink")
 
-// fileChange is an absolute path a call changes: a glob when it isn't
-// literal, and unnamed when the shell still has to expand it. start and
-// loop are the call's offset in the command and its segment's loop.
+// fileChange is an absolute path a call changes, symlinks resolved, and as
+// the command writes it: a glob when it isn't literal, and unnamed when the
+// shell still has to expand it. start and loop are the call's offset in the
+// command and its segment's loop.
 type fileChange struct {
-	path             string
+	path, written    string
 	literal, unnamed bool
 	start, loop      int
 }
@@ -371,14 +372,12 @@ func leaveOut(changes []fileChange, segs []Segment, c commit, top string) (specs
 	return specs, true
 }
 
-// operandsChanged is each operand of a fileChangers command, or of a perl or
-// ruby -i, in segs.
-func operandsChanged(h *hook.Hook, segs []Segment) []fileChange {
+// operandsRemoved is each operand of a fileRemovers command in segs.
+func operandsRemoved(h *hook.Hook, segs []Segment) []fileChange {
 	var out []fileChange
 	for w := range walk(segs, h.Home, resolveDir(h.Home, "/", h.Payload.Cwd())) {
 		args := w.call.Words[w.i+1:]
-		script := (w.name == "perl" || w.name == "ruby") && inPlace(w.name, values(args))
-		if !fileChangers[w.name] && !script {
+		if !fileRemovers[w.name] {
 			continue
 		}
 		for _, op := range nonOptionsOf(args, func(w Word) string { return w.Value }) {

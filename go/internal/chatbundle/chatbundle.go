@@ -14,7 +14,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +23,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/md"
 )
 
@@ -47,7 +47,7 @@ const (
 var zipTime = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 // xmlTag is what claude.ai refuses in a skill's name or description.
-var xmlTag = regexp.MustCompile(`<[a-zA-Z/]`)
+var xmlTag = lazyre.New(`<[a-zA-Z/]`)
 
 // Run is `kit bundle chat`: it writes the zip to root's bin/ and prints its
 // path, or with --check only validates. It exits 1 when the bundle has a
@@ -237,7 +237,7 @@ func skillProblems(skill string, data []byte) []error {
 	if utf8.RuneCountInString(front.Description) > maxSkillDescription {
 		errs = append(errs, fmt.Errorf("%s: description is over %d characters", file, maxSkillDescription))
 	}
-	if xmlTag.MatchString(front.Name) || xmlTag.MatchString(front.Description) {
+	if xmlTag().MatchString(front.Name) || xmlTag().MatchString(front.Description) {
 		errs = append(errs, fmt.Errorf("%s: XML tag in the name or description", file))
 	}
 	if bytes.Count(data, []byte("\n")) >= maxSkillLines {

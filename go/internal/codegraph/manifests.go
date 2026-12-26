@@ -10,17 +10,16 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
 var (
-	packageKeyCut    = regexp.MustCompile(`[\s<>=!~;\[]`)
-	requirementsFile = regexp.MustCompile(`^requirements.*\.txt$`)
-	gemLine          = regexp.MustCompile(`(?m)^\s*gem\s+['"]([^'"]+)`)
-	goRequire        = regexp.MustCompile(`(?m)^\s*(?:require\s+)?([^\s()]+)\s+v\d\S*`)
-	goModule         = regexp.MustCompile(`(?m)^module\s+(\S+)`)
-	pubspecName      = regexp.MustCompile(`(?m)^name:\s*['"]?([\w-]+)`)
-	rustAutoTarget   = regexp.MustCompile(`^(src/bin|examples|tests|benches)/[^/]+\.rs$`)
+	packageKeyCut    = lazyre.New(`[\s<>=!~;\[]`)
+	requirementsFile = lazyre.New(`^requirements.*\.txt$`)
+	gemLine          = lazyre.New(`(?m)^\s*gem\s+['"]([^'"]+)`)
+	pubspecName      = lazyre.New(`(?m)^name:\s*['"]?([\w-]+)`)
+	rustAutoTarget   = lazyre.New(`^(src/bin|examples|tests|benches)/[^/]+\.rs$`)
 )
 
 // packageKey is a requirement's package name: "PyYAML[ext]>=6" is pyyaml,
@@ -39,7 +38,7 @@ func pythonKey(requirement string) string {
 // requirementName is a requirement's name, before any extra, version, or
 // marker.
 func requirementName(requirement string) string {
-	return packageKeyCut.Split(strings.TrimSpace(requirement), 2)[0]
+	return packageKeyCut().Split(strings.TrimSpace(requirement), 2)[0]
 }
 
 // keyOf is name's key in ecosystem: Go matches a module path as a prefix,
@@ -91,13 +90,13 @@ func readManifest(name, file string) (string, []string, error) {
 	case name == "pyproject.toml":
 		names, err := pyprojectNames(file)
 		return "python", names, err
-	case requirementsFile.MatchString(name):
+	case requirementsFile().MatchString(name):
 		names, err := requirementNames(file)
 		return "python", names, err
 	case name == "Gemfile":
-		return "ruby", submatches(file, gemLine), nil
+		return "ruby", submatches(file, gemLine()), nil
 	case name == "go.mod":
-		return "go", submatches(file, goRequire), nil
+		return "go", sources.GoDirectives(file)["require"], nil
 	}
 	return "", nil, nil
 }
@@ -219,11 +218,11 @@ func (m *manifests) addLayout(name, abs, file string, files []string) {
 			m.npmNames = append(m.npmNames, pair{pkg.Name, dirOf(file)})
 		}
 	case "go.mod":
-		if mods := submatches(abs, goModule); len(mods) > 0 {
+		if mods := sources.GoDirectives(abs)["module"]; len(mods) > 0 {
 			m.goModules = append(m.goModules, pair{mods[0], dirOf(file)})
 		}
 	case "pubspec.yaml":
-		if names := submatches(abs, pubspecName); len(names) > 0 {
+		if names := submatches(abs, pubspecName()); len(names) > 0 {
 			m.dartLibs[strings.ToLower(names[0])] = path.Join(dirOf(file), "lib")
 		}
 	case "Cargo.toml":
@@ -256,7 +255,7 @@ func (m manifests) addRustRoots(manifest, crate string, files []string) {
 				continue
 			}
 		}
-		if rustAutoTarget.MatchString(rest) {
+		if rustAutoTarget().MatchString(rest) {
 			m.rustRoots[strings.TrimSuffix(f, ".rs")] = true
 		}
 	}

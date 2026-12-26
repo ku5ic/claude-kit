@@ -9,12 +9,12 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // JSExtensions and TSExtensions are each language's file extensions.
@@ -74,12 +74,12 @@ type Uses struct {
 }
 
 // jsDynamic is an import() or require() whose argument isn't a string literal.
-var jsDynamic = regexp.MustCompilePOSIX(`(^|[^A-Za-z0-9_$.])(import|require)[[:space:]]*\([[:space:]]*[^"'[:space:])]`)
+var jsDynamic = lazyre.New(`(^|[^A-Za-z0-9_$.])(import|require)[[:space:]]*\([[:space:]]*[^"'[:space:])]`)
 
 // importsByValue is whether line matches jsDynamic, which is slow, so only a
 // line with one of its words is tried.
 func importsByValue(line []byte) bool {
-	return (bytes.Contains(line, []byte("import")) || bytes.Contains(line, []byte("require"))) && jsDynamic.Match(line)
+	return (bytes.Contains(line, []byte("import")) || bytes.Contains(line, []byte("require"))) && jsDynamic().Match(line)
 }
 
 // Importers is who uses file (relative to root), by the resolution Deps
@@ -223,7 +223,7 @@ func targetID(importer, target string, tracked map[string]bool) string {
 	return target
 }
 
-var goPackageClause = regexp.MustCompile(`^package[[:space:]]`)
+var goPackageClause = lazyre.New(`^package[[:space:]]`)
 
 // samePackage is the other .go files in file's directory, each at its
 // package clause.
@@ -233,7 +233,7 @@ func samePackage(root, file string, files []string) []Importer {
 		if f == file || path.Ext(f) != ".go" || dirOf(f) != dirOf(file) {
 			continue
 		}
-		if n := firstLine(filepath.Join(root, f), goPackageClause.Match); n > 0 {
+		if n := firstLine(filepath.Join(root, f), goPackageClause().Match); n > 0 {
 			out = append(out, Importer{f, n, "same-package"})
 		}
 	}

@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/detect"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/gapfill"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
@@ -326,11 +326,11 @@ func FileMapSkills(rules []config.SkillFileRule, path string) []string {
 		default:
 			continue
 		}
-		if !guard.GlobAny(rule.Globs, target) {
+		if !bashglob.MatchAny(rule.Globs, target) {
 			// An extension's case varies (Main.GO on a case-insensitive disk); a name's doesn't.
 			ext := filepath.Ext(target)
 			lower := strings.ToLower(ext)
-			if lower == ext || !guard.GlobAny(rule.Globs, strings.TrimSuffix(target, ext)+lower) {
+			if lower == ext || !bashglob.MatchAny(rule.Globs, strings.TrimSuffix(target, ext)+lower) {
 				continue
 			}
 		}

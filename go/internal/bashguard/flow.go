@@ -26,7 +26,12 @@ const stagesPerSide = 2
 // and returns its calls staged.
 func (c *collector) compound(src string, s *syntax.Stmt, side int) []staged {
 	from := len(c.segs)
-	c.mayNotRun(branches(s.Cmd), func() { c.inner(src, s.Cmd) })
+	inner := func() { c.inner(src, s.Cmd) }
+	if branches(s.Cmd) {
+		c.mayNotRun(true, func() { c.whenGated(inner) })
+	} else {
+		c.mayNotRun(false, inner)
+	}
 	held := len(c.segs)
 	c.compoundRedirs(src, s)
 	var flow []staged
@@ -105,6 +110,8 @@ func (c *collector) readBody(bodies []string, reader staged) {
 	} else {
 		c.openSubshell()
 		defer c.closeSubshell()
+		c.enterChild(&reader.Call, len(reader.Words))
+		defer c.ownShell()()
 	}
 	for _, body := range bodies {
 		c.parseAs(body, c.depth+1, reader.lang(c.lang))

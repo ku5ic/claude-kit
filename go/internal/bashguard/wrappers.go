@@ -10,9 +10,11 @@ import (
 // (or as whom) another runs: its options that take a separate value, and
 // whether a word after them is its own operand rather than the command.
 // whole is for options that are whole words, never short-option clusters
-// (arch -arm64e isn't -a -r -m -6 -4 -e).
+// (arch -arm64e isn't -a -r -m -6 -4 -e). flags are long options that take
+// no value though they begin one in values: --strip, of --strip-program.
 type wrapperSpec struct {
 	values  []string
+	flags   []string
 	operand func(word string) bool
 	whole   bool
 }
@@ -126,7 +128,7 @@ func takesNextWord(spec wrapperSpec, opt string) bool {
 	if strings.HasPrefix(opt, "--") {
 		// getopt_long takes any unambiguous prefix (sudo --us root); a
 		// value after = is in the word already.
-		if strings.Contains(opt, "=") {
+		if strings.Contains(opt, "=") || slices.Contains(spec.flags, opt) {
 			return false
 		}
 		return slices.ContainsFunc(spec.values, func(long string) bool { return strings.HasPrefix(long, "--") && abbrevOf(opt, long) })

@@ -163,11 +163,8 @@ func (c *command) inPlaceScript() bool {
 	case "perl", "ruby":
 		return inPlace(c.name, values)
 	case "awk":
-		for i, v := range values {
-			if v == "-iinplace" || v == "--include=inplace" || (v == "-i" || v == "--include") && i+1 < len(values) && values[i+1] == "inplace" {
-				return true
-			}
-		}
+		_, width := awkInPlace(values)
+		return width > 0
 	}
 	return false
 }
@@ -180,12 +177,50 @@ var (
 	wholeCwd   = nameSet(".", "..", "./", "../", "*")
 )
 
+// holdsHome is whether moving or deleting p, or everything in it for a p
+// ending in /*, takes the session's home along, by any path to it. A link to
+// the home doesn't hold it, but one with a slash after it does.
+func (st *state) holdsHome(p string) bool {
+	return slices.ContainsFunc(st.everywhere(p), func(path string) bool {
+		if strings.ContainsAny(path, "$`") {
+			return false
+		}
+		dir := strings.TrimSuffix(path, "*")
+		name := fsx.ResolvedParent(filepath.Clean(dir))
+		if strings.HasSuffix(dir, "/") {
+			name = fsx.Final(dir)
+		}
+		return slices.ContainsFunc(fsx.Names(st.home), func(home string) bool {
+			return fsx.Within(guard.FoldCase(name), guard.FoldCase(home))
+		})
+	})
+}
+
+// ln blocks a link made in a .git folder, where git may run it as a hook.
+func (c *command) ln() error {
+	isDir := func(p string) bool { return slices.ContainsFunc(c.st.everywhere(p), fsx.IsDir) }
+	links := copyTargets(copiers["mv"], c.values(), isDir)
+	if ops := operandsPast(c.values(), gnuCopy); len(links) == 0 && len(ops) == 1 {
+		// With no name given, the link takes its target's, here.
+		links = inDir(".", ops)
+	}
+	for _, link := range links {
+		links = append(links, c.st.refValues(c.st.segs[c.st.at], Word{Value: link})...)
+	}
+	for _, link := range links {
+		if slices.ContainsFunc(c.st.everywhere(link), func(path string) bool { return guard.InGitDir(fsx.Names(path)) }) {
+			return c.block(guard.GitDirBlock, "git-dir-edit")
+		}
+	}
+	return nil
+}
+
 // mv blocks moving the home directory or the root away; a destination
 // there is fine, and so is moving everything here somewhere else.
 func (c *command) mv() error {
 	moved := sources(c.values())
 	for _, w := range c.args {
-		if slices.Contains(moved, w.Value) && slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] }) {
+		if slices.Contains(moved, w.Value) && slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] || c.st.holdsHome(v) }) {
 			return c.block("mv of the home directory or root moves everything in it", "mv-home")
 		}
 	}
@@ -200,7 +235,7 @@ func (c *command) rm() error {
 		// reads the words as written, as allScratch does.
 		for _, v := range c.held(w) {
 			force = force || rmFlag(v, "rRfF")
-			broad = broad || homeOrRoot[v] || wholeCwd[v]
+			broad = broad || homeOrRoot[v] || wholeCwd[v] || c.st.holdsHome(v)
 		}
 	}
 	if force && broad {
@@ -270,170 +305,4 @@ func (st *state) linksBefore(at int) bool {
 		}
 	}
 	return false
-}
-
-// WriteTargets is what cmd, run from cwd, writes, each path absolute: every
-// > and >> target, a redirect alone and a compound command's included,
-// tee's files, the destination of cp, mv, or install, and the files sed -i
-// or sd edits. A cd moves where the writes after it land; one ending a
-// pipeline moves zsh but not bash, so each write after it counts in both
-// directories.
-func WriteTargets(cmd, home, cwd, shell string) []string {
-	files := writtenFiles(cmd, home, cwd, shell)
-	out := make([]string, 0, len(files))
-	for _, f := range files {
-		out = append(out, f.path)
-	}
-	return out
-}
-
-// writtenFiles is WriteTargets with the first call that writes each.
-func writtenFiles(cmd, home, cwd, shell string) []fileChange {
-	segs, _ := parseAll(cmd, shell)
-	st := &state{dirs: dirs{home: home, cwd: resolveDir(home, "/", cwd)}}
-	st.begin(cmd, segs)
-	w := &dirSet{st: st, ds: []dirs{st.dirs}}
-	for at, seg := range segs {
-		w.leave(seg)
-		st.at = at
-		for ci, call := range seg.Calls {
-			w.start, w.loop = call.start, seg.loop
-			w.call(seg, ci, call)
-		}
-		st.track(at, seg)
-	}
-	return w.out
-}
-
-// dirSet is WriteTargets' walk: ds are the directories the shell may be
-// in, saved holds the ones from before a cd moved a subshell, for when it
-// ends, and out is every write target found. start and loop place the call
-// it's at, as fileChange does.
-type dirSet struct {
-	st    *state
-	ds    []dirs
-	saved []scopeDirs
-	out   []fileChange
-
-	start, loop int
-}
-
-// scopeDirs is the directories a subshell scope started in.
-type scopeDirs struct {
-	scope int
-	ds    []dirs
-}
-
-// leave restores the directories of every scope seg is no longer in.
-func (w *dirSet) leave(seg Segment) {
-	for len(w.saved) > 0 && !slices.Contains(seg.scopes, w.saved[len(w.saved)-1].scope) {
-		w.ds, w.saved = w.saved[len(w.saved)-1].ds, w.saved[:len(w.saved)-1]
-	}
-}
-
-// addIn adds p, resolved in d, once.
-func (w *dirSet) addIn(d dirs, p string) {
-	p = resolveDir(w.st.pinnedHome(), d.cwd, w.st.expandPins(unquote(p)))
-	if !slices.ContainsFunc(w.out, func(f fileChange) bool { return f.path == p }) {
-		w.out = append(w.out, fileChange{path: p, literal: true, unnamed: strings.ContainsAny(p, "$`"), start: w.start, loop: w.loop})
-	}
-}
-
-// add adds each p in every directory the shell may be in.
-func (w *dirSet) add(ps ...string) {
-	for _, p := range ps {
-		for _, d := range w.ds {
-			w.addIn(d, p)
-		}
-	}
-}
-
-// call adds what one command of seg, the ci-th, writes, or moves the
-// directories for a cd.
-func (w *dirSet) call(seg Segment, ci int, call Call) {
-	w.add(redirectFiles(call.Redirs)...)
-	i := lead(call.Words)
-	if i >= len(call.Words) {
-		return
-	}
-	name, args := commandName(call.Words[i].Value), values(call.Words[i+1:])
-	ops := nonOptions(args)
-	switch {
-	case name == "tee":
-		w.add(ops...)
-	case name == "cp" || name == "mv" || name == "install":
-		for _, d := range w.ds {
-			isDir := func(p string) bool { return fsx.IsDir(resolveDir(w.st.home, d.cwd, unquote(p))) }
-			for _, op := range copyTargets(args, isDir) {
-				w.addIn(d, op)
-			}
-		}
-	case name == "sd" && len(ops) > 2:
-		w.add(ops[2:]...)
-	case name == "sed" && inPlace(name, args):
-		w.add(sedFiles(args)...)
-	case name == "cd" && movesShell(seg, ci):
-		w.cd(seg, w.st.pinWords(call.Words[i+1:]))
-	}
-}
-
-// redirectFiles is each redirect target that is a file, not a descriptor.
-func redirectFiles(redirs []Redir) []string {
-	var out []string
-	for _, r := range redirs {
-		if !strings.HasPrefix(r.Target.Value, "&") {
-			out = append(out, r.Target.Value)
-		}
-	}
-	return out
-}
-
-// cd moves every directory the shell may be in by a cd to args, saving
-// them first when it opens a subshell's move. One in a pipeline moves zsh
-// but not bash, so both stay.
-func (w *dirSet) cd(seg Segment, args []Word) {
-	if inner := seg.scope(); inner != 0 && (len(w.saved) == 0 || w.saved[len(w.saved)-1].scope != inner) {
-		w.saved = append(w.saved, scopeDirs{inner, slices.Clone(w.ds)})
-	}
-	moved := slices.Clone(w.ds)
-	for j := range moved {
-		moved[j].cd(args)
-	}
-	if seg.piped() {
-		moved = append(slices.Clone(w.ds), moved...)
-	}
-	w.ds = moved
-}
-
-// copyTargets is what a cp, mv, or install with args writes: each source's
-// name in a -t or --target-directory directory, or in a last operand that
-// is a directory (ending in / or one that exists), else that last operand.
-func copyTargets(args []string, isDir func(string) bool) []string {
-	var dir string
-	for i, a := range args {
-		switch {
-		case (a == "-t" || a == "--target-directory") && i+1 < len(args):
-			dir = args[i+1]
-		case strings.HasPrefix(a, "--target-directory="):
-			dir = strings.TrimPrefix(a, "--target-directory=")
-		}
-	}
-	ops := nonOptions(args)
-	switch {
-	case dir != "":
-		// nonOptions keeps -t's value as an operand.
-		ops = slices.DeleteFunc(ops, func(op string) bool { return op == dir })
-	case len(ops) < 2:
-		return nil
-	default:
-		dir, ops = ops[len(ops)-1], ops[:len(ops)-1]
-		if !strings.HasSuffix(dir, "/") && !isDir(dir) {
-			return []string{dir}
-		}
-	}
-	out := make([]string, 0, len(ops))
-	for _, src := range ops {
-		out = append(out, filepath.Join(dir, filepath.Base(unquote(src))))
-	}
-	return out
 }

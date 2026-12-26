@@ -66,11 +66,7 @@ func reportedSince(h *hook.Hook, at string) bool {
 	if err != nil {
 		return false
 	}
-	dir, err := project.ScratchDir(h.Paths, h.Payload.Cwd(), false)
-	if err != nil {
-		return false
-	}
-	reports, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	reports, _ := filepath.Glob(filepath.Join(project.ScratchDir(h.Paths, h.Payload.Cwd()), "*.md"))
 	return slices.ContainsFunc(reports, func(path string) bool {
 		info, err := os.Stat(path)
 		return err == nil && info.ModTime().After(arrived) && scratchReport(h, path, "review")
@@ -97,14 +93,14 @@ func ReviewNotice(h *hook.Hook) error {
 
 // reviewWalk is the walk of the transcript at path, outside a repo too,
 // where no edit is code; nil when it can't be read.
-func reviewWalk(h *hook.Hook, path string) *planWalk {
+func reviewWalk(h *hook.Hook, path string) *sessionWalk {
 	cwd := h.Payload.Cwd()
 	if root := git.Toplevel(cwd); root != "" {
 		// stop-checks' saved walk, read only past where it stopped.
 		_, walk := readSession(h, path, root, project.PlanDir(h.Paths, cwd), codeIn(h, root), false)
 		return walk
 	}
-	walk := newPlanWalk()
+	walk := newSessionWalk()
 	noCode := func(string) bool { return false }
 	if _, _, err := transcript.EachFrom(path, 0, 0, func(e transcript.Entry, _ int64) { walk.step(h, e, "", noCode) }); err != nil {
 		return nil

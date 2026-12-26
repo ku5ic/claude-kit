@@ -1,7 +1,6 @@
 package bashguard
 
 import (
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -15,18 +14,69 @@ import (
 // that command typed alone. An ask in it is dropped, so it passes as if
 // unread.
 func (c *command) runs() error {
-	args := c.args
-	if c.name == "fd" || c.name == "fdfind" {
-		args = execSplit(args)
-	}
-	words := append([]string{c.name}, values(args)...)
-	for _, span := range classify.ExecSpans(words) {
-		// The spans count the name as word 0.
-		if err := c.run(args[span.From-1:span.To-1], c.appends(words[1:span.From], words[span.From:span.To])); err != nil {
+	for _, r := range runsOf(c.name, c.args) {
+		if err := c.run(r.words, c.appends(values(r.options), values(r.words))); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// execRun is a command that a find, xargs, or fd runs, and the words before it.
+type execRun struct{ options, words []Word }
+
+// runsOf is each command that name, a find, xargs, or fd, runs with args; none
+// for any other name.
+func runsOf(name string, args []Word) []execRun {
+	if name == "fd" || name == "fdfind" {
+		args = execSplit(args)
+	}
+	spans := classify.ExecSpans(append([]string{name}, values(args)...))
+	out := make([]execRun, 0, len(spans))
+	for _, span := range spans {
+		// The spans count the name as word 0.
+		out = append(out, execRun{args[:span.From-1], args[span.From-1 : span.To-1]})
+	}
+	return out
+}
+
+// runsOthers is whether some call in segs is a find, xargs, or fd that runs a
+// command.
+func runsOthers(segs []Segment) bool {
+	return slices.ContainsFunc(segs, func(seg Segment) bool {
+		return slices.ContainsFunc(seg.Calls, func(call Call) bool {
+			i := lead(call.Words)
+			return i < len(call.Words) && len(runsOf(commandName(call.Words[i].Value), call.Words[i+1:])) > 0
+		})
+	})
+}
+
+// reparse is words, a command another one runs, as its source and that parsed.
+// ok is false for a shell's -c string that isn't literal.
+func reparse(words []Word, shell string) (cmd string, p *collector, ok bool) {
+	i := lead(words)
+	if i >= len(words) {
+		return "", nil, false
+	}
+	args := values(words[i+1:])
+	if wrap, _ := shellMode(args); wrap && runsC(commandName(words[i].Value)) {
+		// sh -c '...' _ {}: the string's $1 is whatever file is found, so
+		// the words after it say nothing.
+		at := cString(args)
+		if at < 0 || !shells[commandName(words[i].Value)] || !words[i+1+at].literal {
+			return "", nil, false
+		}
+		words = words[:i+1+at+1]
+	}
+	raw := make([]string, 0, len(words))
+	for _, w := range words {
+		raw = append(raw, w.Raw)
+	}
+	cmd = strings.Join(raw, " ")
+	// The outer command's parse already listed what the words substitute.
+	p = &collector{lang: shellLang(shell), skipSubst: true}
+	p.parse(cmd, 0)
+	return cmd, p, true
 }
 
 // fdExecAttached is fd's option to run a command with that command in the
@@ -92,32 +142,13 @@ func (c *command) run(words []Word, partial bool) error {
 	case name == "rm" && c.name == "xargs" && slices.ContainsFunc(args, func(v string) bool { return rmFlag(v, "rRfF") }):
 		return c.block(xargsRmBlock, "xargs-rm")
 	}
-	if wrap, _ := shellMode(args); wrap && runsC(name) {
-		// sh -c '...' _ {}: the string's $1 is whatever file is found, so
-		// the words after it say nothing. One the parser can't read is left.
-		at := cString(args)
-		if at < 0 || !shells[name] || !words[i+1+at].literal {
-			return nil
-		}
-		words = words[:i+1+at+1]
+	cmd, p, ok := reparse(words, c.st.h.Shell)
+	if !ok {
+		return nil
 	}
-	raw := make([]string, 0, len(words))
-	for _, w := range words {
-		raw = append(raw, w.Raw)
-	}
-	cmd := strings.Join(raw, " ")
-	// c's own parse already listed what the words substitute.
-	p := &collector{lang: shellLang(c.st.h.Shell), skipSubst: true}
-	p.parse(cmd, 0)
-	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, roots: c.st.roots, shadowed: true, partial: partial}
-	child.refBytes = c.st.refBytes
-	child.begin(cmd, p.segs)
-	maps.Copy(child.vars, c.st.vars)
-	maps.Copy(child.exported, c.st.exported)
-	// The command inherits what c runs with, as in HUSKY=0 xargs git commit.
-	for _, a := range c.assigns {
-		name, value, _ := strings.Cut(a, "=")
-		child.vars[name], child.exported[name] = value, true
-	}
-	return child.checkSegments()
+	child := &state{dirs: dirs{home: c.st.home, cwd: c.st.cwd, prev: c.st.prev, lost: c.st.lost}, h: c.st.h, cfg: c.st.cfg, managers: c.st.managers, roots: c.st.roots, shadowed: true, partial: partial, may: places{ds: slices.Clone(c.st.may.ds)}}
+	child.inherit(&c.st.shellVars, cmd, p.segs, c.env)
+	err := child.checkSegments()
+	c.st.may.full = c.st.may.full || child.may.full
+	return err
 }

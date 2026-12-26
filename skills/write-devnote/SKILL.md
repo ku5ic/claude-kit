@@ -16,10 +16,6 @@ Explain a completed change's key reasoning, or what you found testing someone el
 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
-<!-- chat: only
-In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
--->
-
 ## Procedure
 
 1. Look at the current diff, staged and unstaged, and the conversation so far. With no diff, the change is the branch's commits since the default branch.

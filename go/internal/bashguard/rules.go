@@ -25,6 +25,8 @@ type command struct {
 	// assigns are the VAR=value words the command runs with: its own, and
 	// an env wrapper's before its name.
 	assigns []string
+	// env is each change those words and its wrappers make to its environment.
+	env []envChange
 	// shellString is true when the parser read the shell's -c string as
 	// commands (Call.shellString), so its rules already ran on them.
 	shellString bool
@@ -184,7 +186,7 @@ func (c *command) reads() error {
 		return err
 	}
 	for _, w := range c.naming(c.args, c.treeOperands()) {
-		whole = append(whole, c.st.abs(w.Value))
+		whole = append(whole, c.st.everywhere(w.Value)...)
 	}
 	if slices.ContainsFunc(whole, func(p string) bool { return guard.HoldsCredential(c.st.cfg, c.st.home, p) }) {
 		return c.block(guard.ReadBlock, "sensitive-read")
@@ -220,6 +222,7 @@ var commandChecks = map[string]func(*command) error{
 	"popd":  func(c *command) error { c.cd(); return nil },
 	"rm":    (*command).rm,
 	"mv":    (*command).mv,
+	"ln":    (*command).ln,
 	"rsync": (*command).rsync,
 	"dd": func(c *command) error {
 		// dd with no of= writes only to stdout, as in dd if=bin skip=N | strings,

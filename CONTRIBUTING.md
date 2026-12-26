@@ -5,7 +5,7 @@ Bugs and ideas go in a GitHub issue. A guard bypass is a security report, so fol
 ## Before you change anything
 
 - **Find the owner.** `CLAUDE.md` maps every rule topic to the one file that owns it. Change a topic in its owner, or nowhere; every other file links to it.
-- **Check the decisions.** `docs/adr/` records why things are the way they are. A change that contradicts an accepted ADR comes with a new ADR that supersedes it, as `CLAUDE.md` describes, which also says when a change needs an ADR at all.
+- **Check the decisions.** `docs/adr/` records why things are the way they are. A change that contradicts an accepted ADR comes with a new ADR that amends or supersedes it, as `CLAUDE.md` describes, which also says when a change needs an ADR at all.
 - **Adding a language or framework?** [docs/adding-a-stack.md](docs/adding-a-stack.md) says what each needs and which skill does it.
 
 ## Set up
@@ -45,7 +45,7 @@ The second is GitHub's social preview, uploaded by hand in the repository's Sett
 
 ## The chat bundle
 
-The `release` workflow builds the claude.ai chat zip. `kit bundle chat --check` validates what would go in it, and CI runs it too, so a bundled skill can't gain a Claude Code dependency unnoticed. Mark up what differs in chat with the comment markers `go/internal/chatbundle` reads, since Claude Code reads that text too.
+The `release` workflow builds the claude.ai chat zip. `kit bundle chat --check` validates what would go in it, and CI runs it too, so a bundled skill can't gain a Claude Code dependency unnoticed. Mark up what differs in chat with the comment markers `go/internal/chatbundle` reads, since Claude Code reads that text too. A bundled `write-*` skill with no chat note of its own gets the shared one.
 
 ## Pull requests and releases
 

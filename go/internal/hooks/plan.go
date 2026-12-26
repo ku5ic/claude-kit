@@ -1,8 +1,6 @@
 package hooks
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -220,15 +218,7 @@ func GuardPlan(h *hook.Hook) error {
 	if marker == "" {
 		return nil
 	}
-	sum := sha256.Sum256([]byte(p.String(hook.KeyInputPlan)))
-	sent := hex.EncodeToString(sum[:])
-	if prev, err := os.ReadFile(marker); err == nil && string(prev) == sent {
-		return nil
-	}
-	if !markOnce(h, marker, []byte(sent), "plan-critic") {
-		return nil
-	}
-	h.Deny(fmt.Sprintf("%s %s\n", criticAsk, plan)+
+	denyOnce(h, marker, p.String(hook.KeyInputPlan), fmt.Sprintf("%s %s\n", criticAsk, plan)+
 		layout.KV("do", "run it before asking for approval")+"\n"+
 		layout.KV("then", "raise each contradiction it finds, between the plan's sections or against the repo, as a question for the user; the same plan passes when ExitPlanMode is called again"), "plan-critic")
 	return nil

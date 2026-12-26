@@ -25,10 +25,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
-var (
-	gitDir      = regexp.MustCompile(`/\.git/`)
-	ciWorkflows = regexp.MustCompile(`\.github/workflows/.*\.ya?ml$`)
-)
+var ciWorkflows = regexp.MustCompile(`\.github/workflows/.*\.ya?ml$`)
 
 // GuardEdit blocks reads and writes of credential files and writes to other
 // risky paths, regardless of permission rules. Plugins can't ship
@@ -85,17 +82,18 @@ func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool
 	return guardWrite(h, cfg, tool, path)
 }
 
-// guardWrite is guardPath's rules for a write: a lockfile, .git, or an rc
-// file blocks, and a CI workflow, a gate config, a kit switch, or a new
-// report at the repo root asks.
+// guardWrite is guardPath's rules for a write, by any name of path's file: a
+// lockfile, .git, or an rc file blocks, and a CI workflow, a gate config, a
+// kit switch, or a new report at the repo root asks.
 func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
-	if guard.IsGuardedLockfile(cfg, path) && !h.Paths.IsScratch(path) {
+	names := fsx.Names(path)
+	if slices.ContainsFunc(names, func(name string) bool { return guard.IsGuardedLockfile(cfg, name) }) && !h.Paths.InScratch(path, true) {
 		if err := h.Block("lockfile edit\n"+layout.KV("do", "use the package manager"), "lockfile-edit"); err != nil {
 			return err
 		}
 	}
-	if gitDir.MatchString(guard.FoldCase(path)) {
-		if err := h.Block("edit inside .git/", "git-dir-edit"); err != nil {
+	if guard.InGitDir(names) {
+		if err := h.Block(guard.GitDirBlock, "git-dir-edit"); err != nil {
 			return err
 		}
 	}
@@ -104,15 +102,15 @@ func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
 			return err
 		}
 	}
-	askWrite(h, cfg, tool, path)
+	askWrite(h, cfg, tool, path, names)
 	return nil
 }
 
-// askWrite asks before a write that changes what runs (a CI workflow, a
-// gate's config), names a kit switch, or drops a new report at the repo
-// root.
-func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
-	if ciWorkflows.MatchString(guard.FoldCase(path)) {
+// askWrite asks before a write to path, known by names, that changes what
+// runs (a CI workflow, a gate's config), names a kit switch, or drops a new
+// report at the repo root.
+func askWrite(h *hook.Hook, cfg *config.Config, tool, path string, names []string) {
+	if guard.AnyMatches(ciWorkflows, names) {
 		h.Ask("this is a CI workflow, which changes what runs on every push; confirm the change", "ci-workflow")
 	} else if tasks := gateTasks(h, cfg, path); len(tasks) > 0 {
 		h.Ask("this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change", "gate-config")
@@ -224,6 +222,9 @@ func newRootArtifact(cfg *config.Config, path string) bool {
 // a file the gates read, or gives another command. A Bash write has no
 // content to compare, so it names none.
 func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
+	if h.Payload.String(hook.KeyToolName) == "Bash" {
+		return nil // before git.Toplevel, which can start git for each path
+	}
 	dir := fsx.PhysicalPath(filepath.Dir(path))
 	root := git.Toplevel(dir)
 	if root == "" {

@@ -60,9 +60,9 @@ func movesShell(seg Segment, ci int) bool { return ci == len(seg.Calls)-1 && !se
 // of segs, with args, would. A cd surely moves the shell when it surely
 // runs and set -e stops on its failure or its directory exists; one to an
 // absolute directory then finds the cwd again. pushd, popd, and a cd the
-// guard can't follow lose it.
+// guard can't follow, or that isn't a plainMove, lose it.
 func (d *dirs) moveAt(segs []Segment, k int, name string, args []Word) {
-	if name != "cd" || !d.tracks(args) {
+	if name != "cd" || !d.tracks(args) || !plainMove(segs[k], args) {
 		d.maybe, d.lost = nil, true
 		return
 	}
@@ -75,6 +75,56 @@ func (d *dirs) moveAt(segs []Segment, k int, name string, args []Word) {
 	case absolute:
 		d.maybe, d.lost = nil, false
 	}
+}
+
+// sameShell are the wrappers that run a builtin in the shell itself.
+var sameShell = nameSet("command", "builtin", "noglob", "nocorrect", "-", "time")
+
+// inChild is whether a wrapper in words, a call's, runs its command in a
+// process of its own. A cd there, as in sudo cd /tmp, moves nothing after it.
+func inChild(words []Word) bool {
+	wraps, _ := wrappedBy(words)
+	return slices.ContainsFunc(wraps, func(w wrapped) bool { return !sameShell[w.name] })
+}
+
+// plainMove is whether the cd that ends seg, with args, moves this shell to
+// its one operand once it works: no child process, no ! to turn its failure
+// around, and no second operand, which zsh and bash read apart.
+func plainMove(seg Segment, args []Word) bool {
+	return len(args) < 2 && !inverted(seg) && !inChild(seg.Calls[len(seg.Calls)-1].Words)
+}
+
+// runsFrom is ds, or where a wrapper of words with an option for it, such as
+// env -C, runs the command from there; moved is whether one has it. read is
+// each folder a word may name, and full is cdEach's.
+func runsFrom(ds []dirs, words []Word, read func(Word) []string) (from []dirs, moved, full bool) {
+	for _, folder := range wrapperFolders(words, len(words)) {
+		var over bool
+		ds, over = cdEach(ds, read(folder))
+		moved, full = true, full || over
+	}
+	return ds, moved, full
+}
+
+// asWritten reads a folder as its word has it.
+func asWritten(w Word) []string { return []string{w.Value} }
+
+// wrapperFolders is the folder each env -C or sudo -D among the wrappers in
+// words[:before] runs the command from, in turn. The last -C of one wins.
+func wrapperFolders(words []Word, before int) []Word {
+	var out []Word
+	wraps, _ := wrappedBy(words)
+	for _, w := range wraps {
+		short := map[string]string{"env": "-C", "sudo": "-D"}[w.name]
+		if short == "" || w.at >= before {
+			continue
+		}
+		if folders := optionValues(values(words[w.at+1:w.end]), wrappers[w.name], short, "--chdir"); len(folders) > 0 {
+			last := folders[len(folders)-1]
+			out = append(out, Word{Value: last, Raw: last})
+		}
+	}
+	return out
 }
 
 // movesDir is whether a call named name moves the shell's directory.
@@ -182,7 +232,8 @@ func walkPinned(segs []Segment, home, cwd string, pin pinFunc) iter.Seq[walked] 
 				default:
 					d.loseIn(seg)
 				}
-				if !yield(walked{seg, call, i, name, d.cwd, !d.lost}) {
+				from, moved, _ := runsFrom([]dirs{d}, call.Words, asWritten)
+				if !yield(walked{seg, call, i, name, from[0].cwd, !d.lost && !moved}) {
 					return
 				}
 			}

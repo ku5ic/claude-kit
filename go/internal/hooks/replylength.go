@@ -63,6 +63,10 @@ const checkClaims = "Before you show the user a fact, read what proves it this s
 // prompt since a rule read at session start ends up far from the reply.
 const clearSentences = "Put one idea in each sentence, use one word for one thing, and leave no \"it\" or \"this\" that could mean two things (skills/kit-rules/reference/output.md section 5)."
 
+// attackFirst is the short form of verify.md's rule on security changes, said on
+// every prompt since the rule alone didn't hold deep in a session.
+const attackFirst = "Before you call a change to a guard, a parser, auth, secrets, or outside input done, list every other form that reaches the same result and run them as one table. What the code can't tell must ask or block, never pass (skills/kit-rules/reference/verify.md)."
+
 // checkTells is checkClaims for AI tells: ChatSlop reads a reply only once
 // it's on screen, and no rule sees every tell. Said while slopSkill is
 // required, so it names a skill the session has loaded.
@@ -76,7 +80,7 @@ const (
 // picks the target from a typed prompt and records it. In context the
 // user never sees, it says the turn's target and its allowance, the chat one
 // too, and a correction when the last reply ran past its allowance. It also carries checkClaims, unless claims is in
-// disabled_rules, clearSentences, and checkTells. At Stop it only measures: a Stop runs after the reply is
+// disabled_rules, clearSentences, attackFirst, and checkTells. At Stop it only measures: a Stop runs after the reply is
 // on screen, so a block would show it twice.
 func ReplyLength(h *hook.Hook) error {
 	p := h.Payload
@@ -100,7 +104,7 @@ func ReplyLength(h *hook.Hook) error {
 
 // replyPrompt records the target a typed prompt sets, which a relayed one
 // keeps, then says it, the last reply's overrun, checkClaims,
-// clearSentences, and checkTells, each line its own context so each gets the label. The chat
+// clearSentences, attackFirst, and checkTells, each line its own context so each gets the label. The chat
 // ceiling too, though SessionStart states it: deep in a session that line is
 // far from the reply.
 func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
@@ -127,7 +131,7 @@ func replyPrompt(h *hook.Hook, l config.ReplyLimits, marker string) {
 	if !h.RuleDisabled("claims") {
 		lines = append(lines, checkClaims)
 	}
-	lines = append(lines, clearSentences)
+	lines = append(lines, clearSentences, attackFirst)
 	if slices.Contains(requiredSkills(h.Config()), slopSkill) {
 		lines = append(lines, checkTells)
 	}

@@ -11,13 +11,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
@@ -104,7 +104,7 @@ var componentFiles = set(".vue", ".svelte", ".astro")
 
 // jsImport is the literal specifier of an import, export-from, require(),
 // or import().
-var jsImport = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]`)
+var jsImport = lazyre.New(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]`)
 
 // Ecosystem is the package ecosystem file's extension belongs to (npm,
 // python, go, rust, ruby, dart), "" for none.
@@ -115,7 +115,7 @@ func PythonStdlib(name string) bool { return pythonStdlib[strings.ToLower(name)]
 
 // JSSpecs is every literal module specifier src imports, in order.
 func JSSpecs(src string) []string {
-	matches := jsImport.FindAllStringSubmatch(src, -1)
+	matches := jsImport().FindAllStringSubmatch(src, -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
 		out = append(out, m[1])
@@ -126,15 +126,15 @@ func JSSpecs(src string) []string {
 var (
 	// rustNoise is Rust text that holds no use of its own: comments, doc
 	// examples among them, strings, and characters.
-	rustNoise = regexp.MustCompile(`(?s)//[^\n]*|/\*.*?\*/|\br"[^"]*"|\br#".*?"#|\br##".*?"##|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'`)
-	rustUse   = regexp.MustCompile(`(?:^|[\n;{}\]])\s*((?:pub(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s[^;$]+;)`)
+	rustNoise = lazyre.New(`(?s)//[^\n]*|/\*.*?\*/|\br"[^"]*"|\br#".*?"#|\br##".*?"##|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'`)
+	rustUse   = lazyre.New(`(?:^|[\n;{}\]])\s*((?:pub(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s[^;$]+;)`)
 )
 
 // RustSpecs is each path src's use and extern crate statements name, a
 // group's one by one, in order.
 func RustSpecs(src string) []string {
 	var out []string
-	for _, m := range rustUse.FindAllStringSubmatch(rustNoise.ReplaceAllString(src, " "), -1) {
+	for _, m := range rustUse().FindAllStringSubmatch(rustNoise().ReplaceAllString(src, " "), -1) {
 		for _, s := range rawSpecs(m[1]) {
 			out = append(out, strings.TrimPrefix(s.path, "::"))
 		}

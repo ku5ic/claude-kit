@@ -1,9 +1,10 @@
 package design
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // spacingUtilities and the forms below are each Tailwind v4 theme
@@ -90,14 +91,14 @@ func classes(token string) []string {
 }
 
 var (
-	word = regexp.MustCompile(`@?[\w-]+:?`)
+	word = lazyre.New(`@?[\w-]+:?`)
 	// reference is a design token's path: {color.ink} or tokens.color.ink.
-	reference = regexp.MustCompile(`[\w$-]+(?:\.[\w$-]+)+`)
+	reference = lazyre.New(`[\w$-]+(?:\.[\w$-]+)+`)
 	// builtRead is the start of a custom property's name whose end a
 	// template or a + adds, where the property is read: bg-(--x) too.
-	builtRead = regexp.MustCompile("(?:(?:var|getPropertyValue)\\(\\s*|-[([](?:[\\w-]+:)?)[\"'\x60]?(--[\\w-]*)(?:[$#@]?\\{|<%|[\"'\x60]\\s*\\+)")
+	builtRead = lazyre.New("(?:(?:var|getPropertyValue)\\(\\s*|-[([](?:[\\w-]+:)?)[\"'\x60]?(--[\\w-]*)(?:[$#@]?\\{|<%|[\"'\x60]\\s*\\+)")
 	// builtName is the same for any name.
-	builtName = regexp.MustCompile("([\\w-]*-)(?:[$#]?\\{|<%|@[A-Za-z(])|[\"'\x60 ]([\\w-]*-)[\"'\x60]\\s*\\+")
+	builtName = lazyre.New("([\\w-]*-)(?:[$#]?\\{|<%|@[A-Za-z(])|[\"'\x60 ]([\\w-]*-)[\"'\x60]\\s*\\+")
 )
 
 // usage is every name a repo's files mention, and how often.
@@ -116,7 +117,7 @@ func newUsage() *usage {
 // add counts text's names. A name before a colon is being defined, so its
 // word keeps the colon, as a variant's does.
 func (u *usage) add(text string) {
-	for _, w := range word.FindAllString(text, -1) {
+	for _, w := range word().FindAllString(text, -1) {
 		if !strings.HasPrefix(w, "--") {
 			w = strings.TrimPrefix(w, "-")
 		}
@@ -128,7 +129,7 @@ func (u *usage) add(text string) {
 			u.squashed[s]++
 		}
 	}
-	for _, path := range reference.FindAllString(text, -1) {
+	for _, path := range reference().FindAllString(text, -1) {
 		parts := strings.Split(path, ".")
 		for i := range parts {
 			for j := i + 2; j <= len(parts); j++ {

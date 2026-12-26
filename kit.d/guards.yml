@@ -1,5 +1,64 @@
 # Part of kit.yml, merged in by go/internal/config: kit.yml's header says how.
 
+# Startup files each shell runs by itself: a direct write is blocked, and the
+# dotfiles repo is the source. An entry ending in "/" is a folder whose files
+# all run. A shell told to look elsewhere (ZDOTDIR, ENV, XDG_CONFIG_HOME)
+# needs its own entry in the overlay.
+rc_files:
+  # sh, dash, ksh, and bash
+  - "~/.profile"
+  # zsh
+  - "~/.zshenv"
+  - "~/.zprofile"
+  - "~/.zshrc"
+  - "~/.zlogin"
+  - "~/.zlogout"
+  # bash
+  - "~/.bash_profile"
+  - "~/.bash_login"
+  - "~/.bashrc"
+  - "~/.bash_logout"
+  # ksh and mksh
+  - "~/.kshrc"
+  - "~/.mkshrc"
+  # csh and tcsh
+  - "~/.cshrc"
+  - "~/.tcshrc"
+  - "~/.login"
+  - "~/.logout"
+  - "~/.cshdirs"
+  # fish
+  - "~/.config/fish/config.fish"
+  - "~/.config/fish/conf.d/"
+  - "~/.local/share/fish/vendor_conf.d/"
+  # nushell, on Linux and then macOS
+  - "~/.config/nushell/env.nu"
+  - "~/.config/nushell/config.nu"
+  - "~/.config/nushell/login.nu"
+  - "~/.config/nushell/autoload/"
+  - "~/.local/share/nushell/vendor/autoload/"
+  - "~/Library/Application Support/nushell/env.nu"
+  - "~/Library/Application Support/nushell/config.nu"
+  - "~/Library/Application Support/nushell/login.nu"
+  - "~/Library/Application Support/nushell/autoload/"
+  - "~/Library/Application Support/nushell/vendor/autoload/"
+  # elvish
+  - "~/.config/elvish/rc.elv"
+  - "~/.elvish/rc.elv"
+  # xonsh
+  - "~/.xonshrc"
+  - "~/.config/xonsh/rc.xsh"
+  - "~/.config/xonsh/rc.d/"
+  # PowerShell
+  - "~/.config/powershell/profile.ps1"
+  - "~/.config/powershell/Microsoft.PowerShell_profile.ps1"
+  # ion
+  - "~/.config/ion/initrc"
+  # murex
+  - "~/.murex_preload"
+  - "~/.murex_profile"
+  - "~/.murex_modules/"
+
 # Credential and key files guard-bash refuses to read. A "~/" entry is a
 # path under $HOME, a directory when it ends in "/"; any other entry is a
 # basename glob. A quoted "!entry" is an exception: the last entry a path

@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"io"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 const (
@@ -22,7 +22,7 @@ const (
 // couplingNoise changes alongside everything: lock files, manifests, CI,
 // docs, and generated files. Data files stay in: flags.json and
 // routes.yaml are the registries hidden coupling exposes.
-var couplingNoise = regexp.MustCompile(`\.snap$|\.lock$|-lock\.|go\.(sum|mod)$|generated|\.(md|svg|css|scss|txt)$|(^|/)\.github/` +
+var couplingNoise = lazyre.New(`\.snap$|\.lock$|-lock\.|go\.(sum|mod)$|generated|\.(md|svg|css|scss|txt)$|(^|/)\.github/` +
 	`|(^|/)(package|composer|tsconfig[^/]*)\.json$|(^|/)(Cargo|pyproject)\.toml$|(^|/)pubspec\.yaml$`)
 
 // Coupling reads gitLog, from git log --format='--%H' --name-only, and
@@ -135,7 +135,7 @@ func readCommits(gitLog string) ([]commit, error) {
 		case line != "" && len(commits) > 0:
 			c := &commits[len(commits)-1]
 			c.size++
-			if !couplingNoise.MatchString(line) && !testOrStory.MatchString(line) {
+			if !couplingNoise().MatchString(line) && !testOrStory().MatchString(line) {
 				c.files = append(c.files, line)
 			}
 		}

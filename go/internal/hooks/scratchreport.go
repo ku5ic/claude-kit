@@ -1,0 +1,39 @@
+package hooks
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/hook"
+)
+
+// checkedReports are the scratch report kinds whose claims are checked:
+// every skill's and agent's but unslop's, the user's own draft, prompt's,
+// and skill's, a folder of research reports below the scratch root.
+var checkedReports = []string{
+	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
+	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",
+	"flags", "readiness", "skills", "tests", "tokens", "audit-all",
+	"challenge", "contract", "evaluate", "from-design", "history", "impact", "migrate", "tour", "visual",
+	"incident", "launch", "pr-description", "pr-reply", "queue", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
+}
+
+// atScratchRoot is true for a file directly in a scratch dir, where
+// `kit scratch-dir <kind> <slug>` puts a report; a report's raw files sit
+// a level down.
+func atScratchRoot(paths config.Paths, path string) bool {
+	dir := filepath.Dir(filepath.Clean(path))
+	root, ok := paths.ScratchRoot(dir)
+	return ok && root == dir
+}
+
+// scratchReport is true for a report of one of kinds in scratch, the files
+// `kit scratch-dir <kind> <slug>` names, in any case.
+func scratchReport(h *hook.Hook, path string, kinds ...string) bool {
+	base := filepath.Base(path)
+	name := strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
+	return path != "" && h.Paths.IsScratch(path) && strings.EqualFold(filepath.Ext(base), ".md") &&
+		slices.ContainsFunc(kinds, func(kind string) bool { return name == kind || strings.HasPrefix(name, kind+"-") })
+}

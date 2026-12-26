@@ -15,8 +15,10 @@ var varRef = regexp.MustCompile(`^` + nameRef + `$`)
 func (st *shellVars) varFields(seg Segment, w Word) [][]string {
 	var out [][]string
 	for _, v := range st.varValues(seg, w) {
-		if fields := strings.Fields(v); len(fields) > 0 {
-			out = append(out, fields)
+		for _, words := range st.splits(v) {
+			if len(words) > 0 {
+				out = append(out, words)
+			}
 		}
 	}
 	return out
@@ -28,30 +30,39 @@ func (st *shellVars) varValues(seg Segment, w Word) []string {
 	if w.literal || m == nil {
 		return nil
 	}
-	return st.valuesOf(seg, m[1]+m[2])
+	out := st.valuesOf(seg, m[1]+m[2])
+	for range refDepth {
+		next := st.readRefs(seg, out)
+		if slices.Equal(next, out) {
+			break
+		}
+		out = unique(slices.Concat(out, next))
+	}
+	return out
 }
 
-// valuesOf is the value name has before seg, and in a loop every value the
-// loop sets.
+// valuesOf is the value name has before seg, all it may hold once += added to
+// it, and each it may have from code after seg.
 func (st *shellVars) valuesOf(seg Segment, name string) []string {
 	var out []string
 	if value, ok := st.vars[name]; ok {
 		out = append(out, value)
 	}
-	return append(out, st.loopVars[seg.loop][name]...)
+	return slices.Concat(out, st.grown[name], st.later(seg, name))
 }
 
 // substituted is whether a command substitution builds v, so its source
 // isn't what it holds.
 func substituted(v string) bool { return strings.Contains(v, "$(") || strings.Contains(v, "`") }
 
-// maxRefValues caps how many values refValues gives one word: two loops of
-// many words each would outrun the hook's timeout, which fails open.
-const maxRefValues = 256
+// maxRefValues caps how many values refValues gives one word that names more
+// than one variable: two loops of many words each would outrun the hook's
+// timeout, which fails open. Past it, Check asks.
+const maxRefValues = 4096
 
 // maxRefBytes caps the text refValues writes for a whole command, since a
 // value built on others grows at each depth: b=$a$a; c=$b$b. Past it, a
-// word is checked only as written.
+// word is checked only as written, and Check asks.
 const maxRefBytes = 1 << 18
 
 // refDepth is how many variables deep refValues reads: B=$A/x; cat "$B"
@@ -82,32 +93,31 @@ func (st *shellVars) refValues(seg Segment, w Word) []string {
 		return slices.DeleteFunc(out, func(v string) bool { return strings.ContainsAny(v, " \t\n") })
 	}
 	for _, v := range slices.Clone(out) {
-		if fields := strings.Fields(v); len(fields) > 1 {
-			out = append(out, fields...)
-		}
+		out = append(out, st.fields(v)...)
 	}
 	return out
 }
 
 // readRefs is texts with each variable the command set replaced by every
-// value it has, one text per value, up to maxRefValues. It takes what it
-// writes off refBytes and leaves out a text it can't finish.
+// value it has, one text per value. It takes what it writes off refBytes and
+// leaves out a text it can't finish, which refsCut says.
 func (st *shellVars) readRefs(seg Segment, texts []string) []string {
 	var out []string
 	for _, text := range texts {
-		if len(out) >= maxRefValues {
-			break
-		}
 		read := []string{text}
 		for _, m := range pinRefs.FindAllStringSubmatch(text, -1) {
 			if *st.refBytes <= 0 {
+				*st.refsCut = true
 				return out
 			}
 			held := slices.DeleteFunc(st.valuesOf(seg, m[1]+m[2]), substituted)
 			if len(held) == 0 {
 				continue
 			}
-			next := make([]string, min(len(read)*len(held), maxRefValues))
+			n := len(read) * len(held)
+			most := max(maxRefValues, len(held))
+			*st.refsCut = *st.refsCut || n > most
+			next := make([]string, min(n, most))
 			for i := range next {
 				next[i] = strings.Replace(read[i/len(held)], m[0], held[i%len(held)], 1)
 				*st.refBytes -= len(next[i])
@@ -116,7 +126,7 @@ func (st *shellVars) readRefs(seg Segment, texts []string) []string {
 		}
 		out = append(out, read...)
 	}
-	return out[:min(len(out), maxRefValues)]
+	return out
 }
 
 // wholeQuoted is whether raw is one double-quoted string: "$D"/* isn't,

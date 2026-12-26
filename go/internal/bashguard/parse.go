@@ -66,8 +66,11 @@ func parseSource(src, shell string) parsed {
 	c := &collector{lang: shellLang(shell)}
 	c.parse(src, 0)
 	// A trap's action runs when the trap fires, after the command at the
-	// latest, so its segments come last, and may not run.
+	// latest, so its segments come last, and may not run. Another trap may
+	// replace it, so a cd in it is no surer.
 	c.conditional++
+	c.gated++
+	c.enterBlock()
 	for len(c.traps) > 0 {
 		t := c.traps[0]
 		c.traps = c.traps[1:]
@@ -104,11 +107,25 @@ type collector struct {
 	// skippable is how many of those may be skipped though nothing failed:
 	// the right of ||, and any compound but ( ) and { }.
 	skippable int
-	loop      int // the outermost loop the walk is inside, 0 for none
-	loops     int // loop ids handed out
+	// gated is how many of the conditional places a condition decides: all
+	// but ( ) and { }, and gatedAt what gated was as the innermost open
+	// subshell began.
+	gated, gatedAt int
+	// outerGates is gatedAt of each subshell around that one.
+	outerGates []int
+	loop       int // the outermost loop the walk is inside, 0 for none
+	loops      int // loop ids handed out
+	fns        int // function ids handed out
+	fn         int // the outermost function the walk is inside, 0 for none
+	// blocks are the ids of the blocks the walk is inside, outermost first, and
+	// blockIDs the ids handed out (see inBlock).
+	blocks   []int
+	blockIDs int
 	// loopWords is each for variable of that loop, or of one nested in it,
 	// and the literal words it takes.
 	loopWords map[string][]string
+	forVars   []string // of the for loops the walk is inside
+	shell     int      // the innermost process of its own, see Segment
 	// skipSubst leaves out what the source's own words substitute, but not
 	// what a command string in it does.
 	skipSubst bool
@@ -250,7 +267,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 	}
 	if bin, ok := s.Cmd.(*syntax.BinaryCmd); ok && (bin.Op == syntax.AndStmt || bin.Op == syntax.OrStmt) {
 		c.stmt(src, bin.X)
-		c.mayNotRun(bin.Op == syntax.OrStmt, func() { c.stmt(src, bin.Y) })
+		c.mayNotRun(bin.Op == syntax.OrStmt, func() { c.whenGated(func() { c.inBlock(func() { c.stmt(src, bin.Y) }) }) })
 		return
 	}
 	parts := pipeline(s)
@@ -261,7 +278,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		return
 	}
 
-	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), sides: len(parts), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, loop: c.loop, loopWords: c.loopWords}
+	seg := Segment{src: src, end: segmentEnd(parts[len(parts)-1]), sides: len(parts), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), conditional: c.conditional > 0, skippable: c.skippable > 0, gated: c.gated > c.gatedAt, fn: c.fn, blocks: c.blocks, loop: c.loop, loopWords: c.loopWords, forVars: c.forVars, shell: c.shell}
 	var flow []staged
 	for side, p := range parts {
 		call, ok := p.Cmd.(*syntax.CallExpr)
@@ -270,11 +287,11 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 			// as x=1 > f is, so its target gets every redirect check.
 			call, ok = &syntax.CallExpr{}, true
 		}
-		var exports []string
+		var exports, unexports, locals []string
 		opaque := false
 		if decl, isDecl := p.Cmd.(*syntax.DeclClause); isDecl {
 			call, ok = c.declCall(src, decl), true
-			exports, opaque = exportNames(decl), declOpaque(decl)
+			exports, unexports, locals, opaque = exportNames(decl), unexportNames(decl), localNames(decl), declOpaque(decl)
 		}
 		if !ok {
 			// ( ... ) or { ... } inside a pipeline: its statements and its
@@ -284,7 +301,7 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 			continue
 		}
 		cl := c.call(src, p, call)
-		cl.Exports, cl.declOpaque, cl.end = exports, opaque, segmentEnd(p)
+		cl.Exports, cl.unexports, cl.locals, cl.declOpaque, cl.end = exports, unexports, locals, opaque, segmentEnd(p)
 		seg.Calls = append(seg.Calls, cl)
 		flow = append(flow, staged{cl, side*stagesPerSide + 1, false})
 	}
@@ -292,6 +309,13 @@ func (c *collector) stmt(src string, s *syntax.Stmt) {
 		c.segs = append(c.segs, seg)
 	}
 	c.flows(flow)
+}
+
+// whenGated collects a part a condition decides.
+func (c *collector) whenGated(collect func()) {
+	c.gated++
+	collect()
+	c.gated--
 }
 
 // mayNotRun collects a part that may not run, and with skips, one that may
@@ -323,7 +347,7 @@ func (c *collector) compoundRedirs(src string, s *syntax.Stmt) {
 	if len(s.Redirs) == 0 {
 		return
 	}
-	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), loop: c.loop, loopWords: c.loopWords,
+	c.segs = append(c.segs, Segment{src: src, end: segmentEnd(s), adrift: c.adrift, subshell: c.subshell > 0, scopes: slices.Clone(c.scopes), blocks: c.blocks, loop: c.loop, loopWords: c.loopWords, forVars: c.forVars, shell: c.shell,
 		Calls: []Call{c.call(src, s, &syntax.CallExpr{})}})
 }
 
@@ -388,6 +412,11 @@ func (c *collector) call(src string, p *syntax.Stmt, call *syntax.CallExpr) Call
 	}
 	var cl Call
 	cl.Assigns, cl.plainValues = assignsOf(src, call.Assigns)
+	for _, a := range call.Assigns {
+		if a.Append && a.Name != nil {
+			cl.appends = append(cl.appends, a.Name.Value)
+		}
+	}
 	if len(call.Args) > 0 {
 		cl.start = int(call.Args[0].Pos().Offset())
 	} else {
@@ -420,41 +449,6 @@ func assignsOf(src string, assigns []*syntax.Assign) (out []string, plain [][2]i
 		out = append(out, a.Name.Value+"="+value)
 	}
 	return out, plain
-}
-
-// embedded parses every command string cl's words run (env -S, watch,
-// flock, a shell's -c, git rebase -x) and keeps a trap's action, which
-// parseFull reads after the command.
-func (c *collector) embedded(cl *Call) {
-	if cmd, ok := envSplitString(cl.Words); ok {
-		c.parse(cmd, c.depth+1)
-	}
-	if cmd, ok := watchString(cl.Words); ok {
-		c.parse(cmd, c.depth+1)
-	}
-	if cmd, ok := flockString(cl.Words); ok {
-		c.parse(cmd, c.depth+1)
-	}
-	if cmd, ok := shellCString(cl.Words); ok {
-		// A child shell: a cd in its string moves nothing after the call.
-		cl.shellString = true
-		c.openSubshell()
-		c.parseAs(cmd, c.depth+1, shellLang(cl.Words[lead(cl.Words)].Value))
-		c.closeSubshell()
-	}
-	if action, readable, midway, ok := trapAction(cl.Words); ok {
-		// A trap in a subshell or a nested shell fires when that exits:
-		// an EXIT-only one is checked there, as it closes.
-		if top := len(c.exitTraps) - 1; top >= 0 && readable && !midway {
-			c.exitTraps[top] = append(c.exitTraps[top], action)
-		} else {
-			c.traps = append(c.traps, trap{action, midway})
-			c.unplaced = c.unplaced || !readable || c.depth > 0 || c.subshell > 0
-		}
-	}
-	for _, cmd := range rebaseExecs(cl.Words) {
-		c.parse(cmd, c.depth+1)
-	}
 }
 
 // redirect records r on cl: a heredoc's body, a < input, or a > target.

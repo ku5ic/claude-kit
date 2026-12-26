@@ -106,10 +106,13 @@ func IsLink(path string) bool {
 	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
+// maxLinks is how many symlinks in a row are followed, so a loop of them ends.
+const maxLinks = 40
+
 // PhysicalPath follows a symlink at path itself, then resolves its
 // directory. Works for paths that don't exist yet.
 func PhysicalPath(path string) string {
-	for range 40 {
+	for range maxLinks {
 		target, err := os.Readlink(path)
 		if err != nil {
 			break
@@ -139,6 +142,45 @@ func ResolvedParent(path string) string {
 			return path
 		}
 	}
+}
+
+// Names are the paths that name path's file: path as written, path with its
+// directory's symlinks resolved, and each path a symlink at its end leads
+// to. A relative path has no other name.
+func Names(path string) []string {
+	names := []string{filepath.Clean(path)}
+	if !filepath.IsAbs(path) {
+		return names
+	}
+	for range maxLinks {
+		name := resolvedDir("/" + strings.Trim(path, "/"))
+		if name != names[len(names)-1] {
+			names = append(names, name)
+		}
+		target, err := os.Readlink(name)
+		if err != nil {
+			break
+		}
+		if path = target; !filepath.IsAbs(path) {
+			path = filepath.Dir(name) + "/" + target
+		}
+	}
+	return names
+}
+
+// Final is the last of path's Names: where a write to path lands.
+func Final(path string) string {
+	names := Names(path)
+	return names[len(names)-1]
+}
+
+// resolvedDir is ResolvedParent of path before Clean: a ".." after a
+// symlink goes up from where the link leads, as the system reads it.
+func resolvedDir(path string) string {
+	if dir, err := filepath.EvalSymlinks(path[:strings.LastIndex(path, "/")+1]); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return ResolvedParent(filepath.Clean(path))
 }
 
 // Rel is path relative to root, "." for root itself.

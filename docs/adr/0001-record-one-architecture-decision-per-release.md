@@ -6,6 +6,8 @@ Date: 2026-11-16
 
 Accepted
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 At 0.11.0 (`ca78f28`), `docs/adr/` held 34 ADRs, all written in 0.10.0 and 0.11.0. Thirteen amended an earlier one, and the claim checker's decision took nine records between 2026-11-10 and 2026-11-15. Many of those were fixes or tunings, recorded within days of the decision they changed, so a reader had to walk a chain to learn what held. The author ruled that noise on 2026-11-16.

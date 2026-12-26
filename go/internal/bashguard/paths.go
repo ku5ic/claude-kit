@@ -1,7 +1,6 @@
 package bashguard
 
 import (
-	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
@@ -101,7 +100,7 @@ func (st *state) moved(name string, args []Word) {
 	if !st.lost {
 		m.from = st.cwd
 	}
-	m.scratch = runs && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
+	m.scratch = runs && plainMove(seg, args) && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
 	st.moves = append(st.moves, m)
 }
 
@@ -112,7 +111,7 @@ func (st *state) leads(name string, args []Word) string {
 	seg := st.segs[st.at]
 	d := dirs{home: st.home, cwd: st.here()}
 	args = st.pinWords(args)
-	if name != "cd" || seg.skippable || seg.piped() || !d.tracks(args) {
+	if name != "cd" || !plainMove(seg, args) || seg.skippable || seg.piped() || !d.tracks(args) {
 		return ""
 	}
 	d.cd(args)
@@ -207,7 +206,7 @@ func (st *state) scratchTarget(p string, followLast bool) bool {
 		return true
 	}
 	path, ok := st.scratchPath(p)
-	return ok && st.onDisk(path, followLast)
+	return ok && st.h.Paths.InScratch(path, followLast)
 }
 
 // scratchPath is p, unquoted, as an absolute path, with $(kit scratch-dir)
@@ -218,8 +217,7 @@ func (st *state) scratchPath(p string) (string, bool) {
 		return "", false
 	}
 	if runsIn, rest, ok := st.kitScratchDir(p); ok {
-		dir, err := project.ScratchDir(st.h.Paths, runsIn, false)
-		return dir + rest, err == nil && !strings.ContainsAny(rest, "$`")
+		return project.ScratchDir(st.h.Paths, runsIn) + rest, !strings.ContainsAny(rest, "$`")
 	}
 	p = st.expandPwd(p)
 	ok := st.placed(p)
@@ -239,33 +237,6 @@ func (st *state) expandPwd(p string) string {
 		}
 	}
 	return p
-}
-
-// onDisk is true when p, absolute, is in scratch as written and on disk:
-// resolving its symlinks keeps it under its scratch root, resolved too. A
-// trailing slash follows a final link, as rm -r link/ does. A project's
-// scratch that is itself behind a link is none; the home scratch may be
-// behind one, since that link is the user's own.
-func (st *state) onDisk(p string, followLast bool) bool {
-	root, ok := st.h.Paths.ScratchRoot(p)
-	if !ok {
-		return false
-	}
-	if root != st.h.Paths.ScratchHome() && config.ScratchLinked(root) {
-		return false
-	}
-	if root == filepath.Clean(p) && !followLast {
-		return true
-	}
-	resolved, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		// No root, so nothing under it to follow.
-		return true
-	}
-	if followLast || strings.HasSuffix(p, "/") {
-		p = fsx.PhysicalPath(filepath.Clean(p))
-	}
-	return fsx.Within(resolved, fsx.ResolvedParent(filepath.Clean(p)))
 }
 
 // kitScratchSub matches a path that starts with a kit scratch-dir call,

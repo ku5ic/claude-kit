@@ -229,8 +229,8 @@ func lineDelta(was, now []string) (add, del int) {
 // planDiff writes the full diff from was to now to scratch and returns its
 // path, "" when it can't.
 func planDiff(h *hook.Hook, was, now string) string {
-	dir, err := project.ScratchDir(h.Paths, h.Payload.Cwd(), !h.DryRun)
-	if err != nil || h.DryRun {
+	dir := makeScratch(h, h.Payload.Cwd())
+	if dir == "" {
 		return ""
 	}
 	before, after := filepath.Join(dir, "kit-plan-before.md"), filepath.Join(dir, "kit-plan-after.md")

@@ -362,11 +362,15 @@ dependency_skills:
 		off.kitYML("size_budgets: {report: 0}\n")
 		off.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": off.root}).Lacks(t, "Your report is sent back")
 	})
-	t.Run("a subagent hears the scratch rule it's given, inside the scratch block", func(t *testing.T) {
+	t.Run("a subagent hears the scratch rule it's given, inside the scratch block, and finds the folder made", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
+		scratch := filepath.Join(e.root, ".claude", "scratch")
 		out := e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root})
-		out.Has(t, `SCRATCH-RULE\n</scratch>`)
+		out.Has(t, `<scratch>\npath: `+scratch+`\n`, `SCRATCH-RULE\n</scratch>`)
+		if !exists(scratch) {
+			t.Errorf("%s not created", scratch)
+		}
 	})
 	t.Run("repo-context names the scratch dir without creating it", func(t *testing.T) {
 		t.Parallel()

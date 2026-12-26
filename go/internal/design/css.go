@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // declaration is one CSS property set: its selector, with each at-rule
@@ -14,15 +16,15 @@ type declaration struct {
 }
 
 var (
-	propName   = regexp.MustCompile(`^-{0,2}[A-Za-z_][\w-]*$`)
-	styleBlock = regexp.MustCompile(`(?is)<style[^>]*>(.*?)</style>`)
+	propName   = lazyre.New(`^-{0,2}[A-Za-z_][\w-]*$`)
+	styleBlock = lazyre.New(`(?is)<style[^>]*>(.*?)</style>`)
 	// quoted is a string, which ends at its quote or not at all.
-	quoted = regexp.MustCompile(quotedCSS)
+	quoted = lazyre.New(quotedCSS)
 	// cssComment and sassComment match a comment in their group, and a
 	// string outside it, so a comment mark in a string opens nothing. The
 	// space before Sass's and Less's // keeps a URL's.
-	cssComment  = regexp.MustCompile(quotedCSS + `|(/\*(?s:.*?)\*/)`)
-	sassComment = regexp.MustCompile(quotedCSS + `|(/\*(?s:.*?)\*/|(?m:^|\s)//[^\n]*)`)
+	cssComment  = lazyre.New(quotedCSS + `|(/\*(?s:.*?)\*/)`)
+	sassComment = lazyre.New(quotedCSS + `|(/\*(?s:.*?)\*/|(?m:^|\s)//[^\n]*)`)
 )
 
 const quotedCSS = `"(?:\\(?s:.)|[^"\\\n])*"|'(?:\\(?s:.)|[^'\\\n])*'`
@@ -32,7 +34,7 @@ func declarations(css string) []declaration {
 	var out []declaration
 	var selectors []string
 	start, parens, interpolations := 0, 0, 0
-	bare := blank(css, quoted.FindAllStringIndex(css, -1))
+	bare := blank(css, quoted().FindAllStringIndex(css, -1))
 	for i := range len(bare) {
 		parens = nest(parens, bare[i])
 		switch c := bare[i]; {
@@ -72,7 +74,7 @@ func nest(depth int, c byte) int {
 func declare(text string, offset int) (declaration, bool) {
 	name, value, ok := strings.Cut(text, ":")
 	prop := strings.TrimSpace(name)
-	if !ok || !propName.MatchString(prop) {
+	if !ok || !propName().MatchString(prop) {
 		return declaration{}, false
 	}
 	value = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "!important"))
@@ -92,13 +94,13 @@ func path(selectors []string) string {
 func splitStyle(ext, text string) (style, markup string) {
 	switch ext {
 	case ".css":
-		return uncomment(text, cssComment), ""
+		return uncomment(text, cssComment()), ""
 	case ".scss", ".less":
-		return uncomment(text, sassComment), ""
+		return uncomment(text, sassComment()), ""
 	}
 	var blocks, rest [][]int
 	end := 0
-	for _, m := range styleBlock.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range styleBlock().FindAllStringSubmatchIndex(text, -1) {
 		blocks, rest = append(blocks, m[2:4]), append(rest, []int{end, m[2]})
 		end = m[3]
 	}
@@ -106,7 +108,7 @@ func splitStyle(ext, text string) (style, markup string) {
 		return "", text
 	}
 	style = blank(text, append(rest, []int{end, len(text)}))
-	return uncomment(style, cssComment), blank(text, blocks)
+	return uncomment(style, cssComment()), blank(text, blocks)
 }
 
 // uncomment is css with each comment, comment's group, blank.

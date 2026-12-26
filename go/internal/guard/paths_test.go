@@ -1,59 +1,15 @@
 package guard
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 )
-
-func TestGlobBashSemantics(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		pattern, s string
-		want       bool
-	}{
-		{"*.ts", "a.ts", true},
-		{"*.ts", "dir/a.ts", true}, // * crosses / in [[ == ]]
-		{"*.test.*", "a.test.tsx", true},
-		{"test_*.py", "test_x.py", true},
-		{".env.*", ".env.local", true},
-		{".env.*", ".env", false},
-		{"?.go", "a.go", true},
-		{"[ab].go", "b.go", true},
-		{"[!ab].go", "c.go", true},
-		{"[!ab].go", "a.go", false},
-		{"[]x].go", "].go", true},
-		{`\*.go`, "*.go", true},
-		{`\*.go`, "a.go", false},
-		{"a.(b)", "a.(b)", true},
-		{"id_*", "id_ed25519", true},
-	}
-	for _, c := range cases {
-		if got := Glob(c.pattern, c.s); got != c.want {
-			t.Errorf("Glob(%q, %q) = %v, want %v", c.pattern, c.s, got, c.want)
-		}
-	}
-}
-
-func TestGlobConcurrent(t *testing.T) {
-	t.Parallel()
-	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Go(func() {
-			if got := Glob(fmt.Sprintf("*.%d", i), "a.0"); got != (i == 0) {
-				t.Errorf("Glob(*.%d, a.0) = %v", i, got)
-			}
-		})
-	}
-	wg.Wait()
-}
 
 func TestIsSensitive(t *testing.T) {
 	t.Parallel()

@@ -25,6 +25,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
+	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
 )
 
 func cmdHelp(e *env, _ *config.Config, _ []string) int {
@@ -257,7 +258,7 @@ func cmdADRs(e *env, args []string) int {
 }
 
 func cmdScratchDir(e *env, args []string) int {
-	dir, err := project.ScratchDir(e.paths, e.cwd, true)
+	dir, err := scratchdir.Make(e.paths, e.cwd)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "kit scratch-dir:", err)
 		return 1

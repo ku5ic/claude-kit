@@ -128,3 +128,38 @@ func TestRepoRootWalksThePhysicalPath(t *testing.T) {
 		t.Errorf("RepoRoot outside a repo = %q, want none", got)
 	}
 }
+
+// A link gives a file more names: each hop to it, and a ".." after a link
+// goes up from where the link leads.
+func TestNamesFollowsEachLink(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	put(t, at("real/sub/file"))
+	for name, target := range map[string]string{"dir": "real/sub", "two": "one", "one": "real/sub/file", "loop": "loop"} {
+		if err := os.Symlink(target, at(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{at("real/./sub/file"), []string{at("real/sub/file")}},
+		{at("dir/file"), []string{at("dir/file"), at("real/sub/file")}},
+		{at("two"), []string{at("two"), at("one"), at("real/sub/file")}},
+		{dir + "/dir/../new", []string{at("new"), at("real/new")}},
+		{at("dir") + "/", []string{at("dir"), at("real/sub")}},
+		{at("dir/none/new"), []string{at("dir/none/new"), at("real/sub/none/new")}},
+		{at("loop"), []string{at("loop")}},
+		{"/", []string{"/"}},
+		{"sub/../file", []string{"file"}},
+	} {
+		if got := Names(c.path); !slices.Equal(got, c.want) {
+			t.Errorf("Names(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}

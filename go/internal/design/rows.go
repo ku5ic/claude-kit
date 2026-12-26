@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 func (p *project) tokenRows() []row {
@@ -25,11 +27,11 @@ func (p *project) tokenRows() []row {
 // shared is t's value to compare, false for a token that has none of its
 // own: an alias, a component's property, or a value too plain to mean one.
 func (t token) shared() (value string, kind valueKind, ok bool) {
-	if !t.file && !themeSelector.MatchString(t.theme) || alias.MatchString(t.value) {
+	if !t.file && !themeSelector().MatchString(t.theme) || alias().MatchString(t.value) {
 		return "", keyword, false
 	}
 	value, kind = normalize(t.value)
-	return value, kind, value != "" && !trivialValue.MatchString(value)
+	return value, kind, value != "" && !trivialValue().MatchString(value)
 }
 
 // duplicates is each token whose value equals an earlier one's in every
@@ -177,17 +179,17 @@ func (p *project) hardCoded() []row {
 // property, or class that holds it. The first match wins.
 var purposes = []struct {
 	name  string
-	words *regexp.Regexp
+	words func() *regexp.Regexp
 }{
-	{"radius", regexp.MustCompile(`radius|rounded`)},
-	{"font", regexp.MustCompile(`font|text|leading|line-height`)},
-	{"other", regexp.MustCompile(`border|ring|width|height|shadow|blur|breakpoint|container|tracking`)},
-	{"spacing", regexp.MustCompile(`spac|gap|margin|pad|inset`)},
+	{"radius", lazyre.New(`radius|rounded`)},
+	{"font", lazyre.New(`font|text|leading|line-height`)},
+	{"other", lazyre.New(`border|ring|width|height|shadow|blur|breakpoint|container|tracking`)},
+	{"spacing", lazyre.New(`spac|gap|margin|pad|inset`)},
 }
 
 func purpose(name string) string {
 	for _, p := range purposes {
-		if p.words.MatchString(name) {
+		if p.words().MatchString(name) {
 			return p.name
 		}
 	}
@@ -198,7 +200,7 @@ func purpose(name string) string {
 // name that states no purpose fits any.
 func (l literal) fits(name string) bool {
 	utility, _, isClass := strings.Cut(l.class, "-[")
-	if !isClass && !spaced.MatchString(l.prop) || utility == "bg" { // bg-[24px] is a background's size
+	if !isClass && !spaced().MatchString(l.prop) || utility == "bg" { // bg-[24px] is a background's size
 		return false
 	}
 	have := purpose(name)

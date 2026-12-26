@@ -8,29 +8,29 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 var (
 	// themeSelector is a selector that sets tokens for a page or a mode. A
 	// custom property under any other one is a component's own.
-	themeSelector = regexp.MustCompile(`(?i)@theme|:root|:host|\bhtml\b|\bbody\b|\b(?:dark|light)\b|theme|color-scheme`)
-	alias         = regexp.MustCompile(`^(?:var\([^()]*\)|\{[^{}]*\})$`)
-	varMention    = regexp.MustCompile(`var\(\s*(--[\w-]+)\s*([,)])`)
-	property      = regexp.MustCompile(`@property\s+--[\w-]+`)
+	themeSelector = lazyre.New(`(?i)@theme|:root|:host|\bhtml\b|\bbody\b|\b(?:dark|light)\b|theme|color-scheme`)
+	alias         = lazyre.New(`^(?:var\([^()]*\)|\{[^{}]*\})$`)
+	varMention    = lazyre.New(`var\(\s*(--[\w-]+)\s*([,)])`)
+	property      = lazyre.New(`@property\s+--[\w-]+`)
 	// fontVariable is next/font's way to define a custom property.
-	fontVariable = regexp.MustCompile(`\bvariable\s*:\s*["'](--[\w-]+)`)
+	fontVariable = lazyre.New(`\bvariable\s*:\s*["'](--[\w-]+)`)
 	// markupValue is a Tailwind arbitrary value, or a color outside one.
-	markupValue = regexp.MustCompile(`-?[a-z][\w-]*-\[([^\]\s]+)\]|` + colorValue.String())
+	markupValue = lazyre.New(`-?[a-z][\w-]*-\[([^\]\s]+)\]|` + colorExpr)
 	// typeHint tells Tailwind what an arbitrary value is: text-[color:#111].
-	typeHint = regexp.MustCompile(`^[a-z-]+:`)
+	typeHint = lazyre.New(`^[a-z-]+:`)
 	// spaced are the properties a spacing, size, or radius token is for.
-	spaced = regexp.MustCompile(`^(?:margin|padding|scroll-(?:margin|padding)|inset|(?:row-|column-)?gap|font-size|border-(?:\w+-)*radius)`)
+	spaced = lazyre.New(`^(?:margin|padding|scroll-(?:margin|padding)|inset|(?:row-|column-)?gap|font-size|border-(?:\w+-)*radius)`)
 )
 
 // place is where in the repo something is.
@@ -151,7 +151,7 @@ func (p *project) readUI(kind, ext, text string, at func(int) place) error {
 	if kind == "generated" {
 		return nil
 	}
-	p.uses.add(blank(style, property.FindAllStringIndex(style, -1)))
+	p.uses.add(blank(style, property().FindAllStringIndex(style, -1)))
 	p.uses.add(markup)
 	p.addBuilt(markup, at)
 	p.addBuiltReads(text, at)
@@ -161,7 +161,7 @@ func (p *project) readUI(kind, ext, text string, at func(int) place) error {
 		p.addMentions(markup, at)
 		p.addMarkup(markup, at)
 	}
-	if ext == ".sass" && propDef.MatchString(text) {
+	if ext == ".sass" && propDef().MatchString(text) {
 		return errors.New("indented Sass has no braces to parse")
 	}
 	return nil
@@ -197,19 +197,19 @@ func placer(path string, data []byte) func(int) place {
 // it loads Tailwind.
 func (p *project) define(text string) {
 	define(p.defined, text)
-	for _, m := range fontVariable.FindAllStringSubmatch(text, -1) {
+	for _, m := range fontVariable().FindAllStringSubmatch(text, -1) {
 		p.defined[m[1]] = true
 	}
-	for _, m := range property.FindAllString(text, -1) {
+	for _, m := range property().FindAllString(text, -1) {
 		p.defined[strings.Fields(m)[1]] = true
 	}
-	p.tailwind = p.tailwind || tailwindImport.MatchString(text)
+	p.tailwind = p.tailwind || tailwindImport().MatchString(text)
 }
 
 // addBuiltReads records each custom property text reads by a name it
 // builds. One with no fixed start may be any of them.
 func (p *project) addBuiltReads(text string, at func(int) place) {
-	for _, m := range builtRead.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range builtRead().FindAllStringSubmatchIndex(text, -1) {
 		p.uses.built = append(p.uses.built, builtUse{text[m[2]:m[3]], at(m[2]).String()})
 	}
 }
@@ -217,7 +217,7 @@ func (p *project) addBuiltReads(text string, at func(int) place) {
 // addBuilt records each name text builds from a string. One with no fixed
 // start may be a flag or a class, so addBuiltReads alone counts it.
 func (p *project) addBuilt(text string, at func(int) place) {
-	for _, m := range builtName.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range builtName().FindAllStringSubmatchIndex(text, -1) {
 		start, end := max(m[2], m[4]), max(m[3], m[5])
 		if prefix := text[start:end]; strings.Trim(prefix, "-") != "" {
 			p.uses.built = append(p.uses.built, builtUse{prefix, at(start).String()})
@@ -238,14 +238,14 @@ func (p *project) addStyle(style string, at func(int) place) {
 
 // addMentions records each var() and shaded color utility in text.
 func (p *project) addMentions(text string, at func(int) place) {
-	for _, m := range varMention.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range varMention().FindAllStringSubmatchIndex(text, -1) {
 		note := ""
 		if text[m[4]] == ',' {
 			note = "fallback"
 		}
 		p.vars = append(p.vars, mention{text[m[2]:m[3]], note, at(m[0])})
 	}
-	for _, m := range shadedColor.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range shadedColor().FindAllStringSubmatchIndex(text, -1) {
 		if shade := text[m[2]:m[3]]; !inPalette(shade) {
 			p.shades = append(p.shades, mention{name: "--color-" + shade, at: at(m[2])})
 		}
@@ -254,10 +254,10 @@ func (p *project) addMentions(text string, at func(int) place) {
 
 // addMarkup records each color and Tailwind arbitrary value in markup.
 func (p *project) addMarkup(markup string, at func(int) place) {
-	for _, m := range markupValue.FindAllStringSubmatchIndex(markup, -1) {
+	for _, m := range markupValue().FindAllStringSubmatchIndex(markup, -1) {
 		l := literal{value: markup[m[0]:m[1]], at: at(m[0])}
 		if m[2] >= 0 {
-			value := typeHint.ReplaceAllString(markup[m[2]:m[3]], "")
+			value := typeHint().ReplaceAllString(markup[m[2]:m[3]], "")
 			l.class, l.value = l.value, strings.ReplaceAll(value, "_", " ")
 		}
 		p.literals = append(p.literals, l)

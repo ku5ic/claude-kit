@@ -226,55 +226,6 @@ func verifyOwnRun(h *hook.Hook, kind, text, where, retry, marker string) error {
 // whose report needs no check.
 const claimChecker = "kit:claim-checker"
 
-// bashEditsRecord is the session file under cache.Claims listing, one a
-// line, the Bash tool uses whose command changed a file outside scratch and
-// the plan dir, each with those files. transcript.Edits sees only the edit
-// tools.
-const bashEditsRecord = "bash-edits"
-
-// bashEdit is one bashEditsRecord line.
-type bashEdit struct {
-	ID    string   `json:"id"`
-	Files []string `json:"files"`
-}
-
-// recordBashEdit adds the Bash tool use to bashEditsRecord when any of
-// changed is code, outside scratch and the plan dir.
-func recordBashEdit(h *hook.Hook, changed []string) {
-	id := h.Payload.String(hook.KeyToolUseID)
-	if id == "" || h.DryRun || len(changed) == 0 {
-		return
-	}
-	plans := project.PlanDir(h.Paths, h.Payload.Cwd())
-	code := slices.DeleteFunc(slices.Clone(changed), func(file string) bool { return h.Paths.IsScratch(file) || fsx.Within(plans, file) })
-	if len(code) == 0 {
-		return
-	}
-	line, err := json.Marshal(bashEdit{ID: id, Files: code})
-	if err != nil {
-		return
-	}
-	_ = fsx.Append(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord), append(line, '\n'))
-}
-
-// bashEdits is the session's bashEditsRecord: each Bash tool use's id, and
-// the code files it changed. A line written before the files were recorded
-// is the id alone.
-func bashEdits(h *hook.Hook) map[string][]string {
-	data, _ := os.ReadFile(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord))
-	edits := map[string][]string{}
-	for line := range strings.Lines(string(data)) {
-		var edit bashEdit
-		if json.Unmarshal([]byte(line), &edit) != nil {
-			edit = bashEdit{ID: strings.TrimSpace(line)}
-		}
-		if edit.ID != "" {
-			edits[edit.ID] = edit.Files
-		}
-	}
-	return edits
-}
-
 // statementKey is a checked statement's line in the session's record.
 func statementKey(s string) string {
 	return textHash(s)[:16]
@@ -393,33 +344,4 @@ func agentTranscript(p *hook.Payload) string {
 		return path
 	}
 	return p.String(hook.KeyTranscriptPath)
-}
-
-// checkedReports are the scratch report kinds whose claims are checked:
-// every skill's and agent's but unslop's, the user's own draft, prompt's,
-// and skill's, a folder of research reports below the scratch root.
-var checkedReports = []string{
-	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
-	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",
-	"flags", "readiness", "skills", "tests", "tokens", "audit-all",
-	"challenge", "contract", "evaluate", "from-design", "history", "impact", "migrate", "tour", "visual",
-	"incident", "launch", "pr-description", "pr-reply", "queue", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
-}
-
-// atScratchRoot is true for a file directly in a scratch dir, where
-// `kit scratch-dir <kind> <slug>` puts a report; a report's raw files sit
-// a level down.
-func atScratchRoot(paths config.Paths, path string) bool {
-	dir := filepath.Dir(filepath.Clean(path))
-	root, ok := paths.ScratchRoot(dir)
-	return ok && root == dir
-}
-
-// scratchReport is true for a report of one of kinds in scratch, the files
-// `kit scratch-dir <kind> <slug>` names, in any case.
-func scratchReport(h *hook.Hook, path string, kinds ...string) bool {
-	base := filepath.Base(path)
-	name := strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
-	return path != "" && h.Paths.IsScratch(path) && strings.EqualFold(filepath.Ext(base), ".md") &&
-		slices.ContainsFunc(kinds, func(kind string) bool { return name == kind || strings.HasPrefix(name, kind+"-") })
 }

@@ -109,7 +109,7 @@ func (g *graph) normalize(file, s string) spec {
 		return g.rustRelative(file, head, tail)
 	}
 	// A dot in a JS spec is part of a package name (socket.io-client), never a separator.
-	mayBeDotted := ecosystems[lang] != "npm" && (dottedLanguages[lang] || !sourceFile.MatchString(s))
+	mayBeDotted := ecosystems[lang] != "npm" && (dottedLanguages[lang] || !sourceFile().MatchString(s))
 	if mayBeDotted && !strings.Contains(s, "/") && strings.Contains(strings.Trim(s, "."), ".") {
 		return spec{strings.ReplaceAll(s, ".", "/"), dotted}
 	}
@@ -119,7 +119,7 @@ func (g *graph) normalize(file, s string) spec {
 // pyRelativeSpec is a Python relative import (from ..pkg import x) as a
 // relative path.
 func pyRelativeSpec(s string) (spec, bool) {
-	m := pyRelative.FindStringSubmatch(s)
+	m := pyRelative().FindStringSubmatch(s)
 	if m == nil || strings.Contains(s, "/") {
 		return spec{}, false
 	}
@@ -226,7 +226,7 @@ func (g *graph) resolve(file string, s spec) (target string, ok bool) {
 	if ecosystem == "go" {
 		return "", true // Go's own packages sit under a go.mod module path, matched as rooted
 	}
-	if sourceFile.MatchString(s.path) {
+	if sourceFile().MatchString(s.path) {
 		if hit := g.longestExisting(dir, s.path); hit != "" {
 			return hit, true
 		}

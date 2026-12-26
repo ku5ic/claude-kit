@@ -17,17 +17,11 @@ import (
 // package for.
 // PreToolUse for Edit, Write, and MultiEdit, inside guard-dispatch.
 func GuardImports(h *hook.Hook) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
+	c, err := contentChange(h, hasConfig)
+	if c == nil {
+		return err
 	}
-	path, cfg := h.Payload.FilePath(), h.Config()
-	if path == "" || cfg == nil {
-		return nil
-	}
-	before, after, ok := written(h.Payload, path)
-	if !ok {
-		return nil
-	}
+	path, before, after, cfg := c.path, c.before, c.after, h.Config()
 	missing := pkgcheck.Undeclared(cfg.SkipDirs, path, before, after)
 	if len(missing) > 0 {
 		return h.Block("this edit imports "+strings.Join(missing, ", ")+", which no manifest declares\n"+

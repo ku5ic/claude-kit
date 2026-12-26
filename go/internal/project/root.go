@@ -1,7 +1,6 @@
 package project
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,7 +10,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
@@ -69,32 +67,17 @@ func Name(root, home string) string {
 	return slug
 }
 
-// ScratchDir resolves the scratch directory for cwd: <root>/.claude/scratch
-// when the project is anchored, else the global one under the kit home. A
-// project where a symlink sits at either folder gets the global one too, since
-// rotate refuses to prune through a link.
-//
-// With create, it makes the directory, and registers a project scratch dir
-// in scratch-registry.txt so `kit scratch-rotate`'s cwd-less run can prune it.
-// A registry it can't write, as in a sandbox that keeps Bash out of the
-// config dir, leaves the dir unregistered and still returns it.
-func ScratchDir(paths config.Paths, cwd string, create bool) (string, error) {
+// ScratchDir is the scratch directory for cwd: <root>/.claude/scratch when
+// the project is anchored, else the global one under the kit home. A project
+// where a symlink sits at either folder gets the global one too, since rotate
+// refuses to prune through a link. scratchdir.Make makes the folder.
+func ScratchDir(paths config.Paths, cwd string) string {
 	root, anchored := Root(cwd)
 	dir := filepath.Join(root, ".claude", "scratch")
-	own := anchored && !config.ScratchLinked(dir)
-	if !own {
-		dir = paths.ScratchHome()
+	if !anchored || config.ScratchLinked(dir) {
+		return paths.ScratchHome()
 	}
-	if !create {
-		return dir, nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	if own {
-		_ = rotate.Register(context.Background(), paths, dir)
-	}
-	return dir, nil
+	return dir
 }
 
 // SettingsFiles are the Claude Code settings files that apply under root,

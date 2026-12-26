@@ -3,11 +3,9 @@ package project
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
@@ -48,88 +46,12 @@ func TestReportPath(t *testing.T) {
 	}
 }
 
-func TestScratchDirHomeFallbackAndRegistry(t *testing.T) {
-	home := tmp(t)
-	paths := config.Paths{ClaudeDir: home}
-	outside := filepath.Join(tmp(t), "plain")
-
-	dir, err := ScratchDir(paths, outside, false)
-	if err != nil || dir != filepath.Join(home, "scratch") {
-		t.Errorf("unanchored scratch = %q, %v", dir, err)
-	}
-
-	repo := tmp(t)
-	t.Setenv("HOME", filepath.Dir(repo)) // only a dir under $HOME registers
-	testutil.Git(t, repo, "init", "-q", "-b", "main")
-	for range 2 {
-		if _, err := ScratchDir(paths, repo, true); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lines := regexp.MustCompile(`\n`).Split(testutil.Read(t, filepath.Join(home, "logs", "scratch-registry.txt")), -1)
-	if len(lines) != 2 || lines[0] != filepath.Join(repo, ".claude", "scratch") {
-		t.Errorf("registry = %q, want the project tier once", lines)
-	}
-}
-
-// A registry the session can't write, as in a sandbox that keeps Bash out of
-// the config dir, still gets the project's scratch dir back.
-func TestScratchDirWithAnUnwritableRegistry(t *testing.T) {
+func TestScratchDirOutsideAProjectIsTheKitHomes(t *testing.T) {
 	t.Parallel()
 	home := tmp(t)
-	testutil.Mkdir(t, filepath.Join(home, "logs"))
-	if err := os.Chmod(filepath.Join(home, "logs"), 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(home, "logs"), 0o700) })
-	repo := tmp(t)
-	testutil.Git(t, repo, "init", "-q", "-b", "main")
-	dir, err := ScratchDir(config.Paths{ClaudeDir: home}, repo, true)
-	if want := filepath.Join(repo, ".claude", "scratch"); err != nil || dir != want {
-		t.Fatalf("ScratchDir = %q, %v; want %q", dir, err, want)
-	}
-	if !fsx.IsDir(dir) {
-		t.Errorf("%s not created", dir)
-	}
-}
-
-// A clone can carry a .claude or scratch that links out of the repo, so
-// neither holds the kit's files.
-func TestScratchDirThatLinksElsewhereFallsBackToTheKitHome(t *testing.T) {
-	t.Parallel()
-	for _, link := range []string{".claude", ".claude/scratch"} {
-		home, repo, outside := tmp(t), tmp(t), tmp(t)
-		testutil.Git(t, repo, "init", "-q", "-b", "main")
-		testutil.Mkdir(t, filepath.Dir(filepath.Join(repo, link)))
-		if err := os.Symlink(outside, filepath.Join(repo, link)); err != nil {
-			t.Fatal(err)
-		}
-		dir, err := ScratchDir(config.Paths{ClaudeDir: home}, repo, true)
-		if want := filepath.Join(home, "scratch"); err != nil || dir != want {
-			t.Errorf("%s: ScratchDir = %q, %v; want %q", link, dir, err, want)
-		}
-		if made, _ := os.ReadDir(outside); len(made) > 0 {
-			t.Errorf("%s: made %s outside the repo", link, made[0].Name())
-		}
-	}
-}
-
-// Only a project scratch dir is registered: the home fallback isn't one for
-// scratch-rotate to prune.
-func TestScratchDirOutsideAProjectFallsBackToTheKitHomeUnregistered(t *testing.T) {
-	t.Parallel()
-	home := tmp(t)
-	cwd := filepath.Join(tmp(t), "plain", "a", "b")
-	testutil.Put(t, cwd, ".keep", "")
-	dir, err := ScratchDir(config.Paths{ClaudeDir: home}, cwd, true)
-	if want := filepath.Join(home, "scratch"); err != nil || dir != want {
-		t.Fatalf("ScratchDir = %q, %v; want %q", dir, err, want)
-	}
-	if !fsx.IsDir(dir) {
-		t.Errorf("%s not created", dir)
-	}
-	if _, err := os.Stat(filepath.Join(home, "logs", "scratch-registry.txt")); err == nil {
-		t.Error("registered the home tier")
+	dir := ScratchDir(config.Paths{ClaudeDir: home}, filepath.Join(tmp(t), "plain"))
+	if want := filepath.Join(home, "scratch"); dir != want {
+		t.Errorf("ScratchDir = %q, want %q", dir, want)
 	}
 }
 

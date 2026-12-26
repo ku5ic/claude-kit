@@ -100,9 +100,6 @@ chat_bundle:
   skills: [engineering-fundamentals, investigate, mermaid-patterns, slop-patterns, unslop, write-adr, write-commit, write-devnote, write-explainer, write-launch, write-release-notes, write-rfc, write-retro, write-runbook, write-stakeholder, write-tickets]
   rules: [skills/kit-rules/reference/output.md, skills/kit-rules/reference/evidence.md, skills/kit-rules/reference/change.md]
 
-# Shell rc files: direct writes are blocked, the dotfiles repo is the source.
-rc_files: ["~/.zshenv", "~/.zshrc", "~/.zprofile", "~/.bashrc", "~/.bash_profile", "~/.profile"]
-
 # Line cap for the kit's JSONL logs.
 log_max_lines: 10000
 

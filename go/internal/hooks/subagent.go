@@ -174,6 +174,19 @@ func markOnce(h *hook.Hook, marker string, data []byte, rule string) bool {
 	return true
 }
 
+// denyOnce denies the call for text with msg, once per text: marker holds the
+// hash of the last text denied, so that text resent goes through and a
+// changed one is denied again.
+func denyOnce(h *hook.Hook, marker, text, msg, rule string) {
+	hash := textHash(text)
+	if prev, err := os.ReadFile(marker); err == nil && string(prev) == hash {
+		return
+	}
+	if markOnce(h, marker, []byte(hash), rule) {
+		h.Deny(msg, rule)
+	}
+}
+
 // sentBackMark is what a once-only marker holds after its text was sent back.
 const sentBackMark = "sent-back"
 

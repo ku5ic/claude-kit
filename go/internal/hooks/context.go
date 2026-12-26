@@ -23,6 +23,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/run"
+	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
@@ -128,9 +129,8 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 	}
 	ctx := stackctx.Build(h.Paths, cfg, name, root, h.Payload.SessionID())
 	if ctx.Report != "" {
-		scratch, _ := project.ScratchDir(h.Paths, root, false)
 		fmt.Fprintf(out, "\n<repo-context>\n%s%sbranch (at session start): %s\ndirty-files (at session start): %s\nscratch: %s\n</repo-context>\n",
-			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), scratch)
+			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), project.ScratchDir(h.Paths, root))
 	}
 	out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate")))
 	for _, skill := range ctx.Required {
@@ -152,7 +152,7 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 	paths, cwd := h.Paths, h.Payload.Cwd()
 	var b strings.Builder
-	if scratch, err := project.ScratchDir(paths, cwd, true); err == nil {
+	if scratch, err := scratchdir.Make(paths, cwd); err == nil {
 		fmt.Fprintf(&b, "<scratch>\npath: %s\n", scratch)
 		b.WriteString("Write every file you produce here - reports, previews, logs, downloads, test artifacts, POC scripts.\n" +
 			`This overrides the "Scratchpad directory" line in your system prompt: use this path, never the /private/tmp session scratchpad.` + "\n" +

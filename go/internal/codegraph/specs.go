@@ -1,21 +1,22 @@
 package codegraph
 
 import (
-	"regexp"
 	"strings"
 	"unicode"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // An import's text is a bare spec ("react", "./x") or a whole statement
 // ("use crate::a::b;", "#include <x.h>", "import static a.B.C;").
 var (
-	keyword = regexp.MustCompile(`^\s*(?:pub(?:\([^)]*\))?\s+)?` +
+	keyword = lazyre.New(`^\s*(?:pub(?:\([^)]*\))?\s+)?` +
 		`(#\s*include|import|using|use|alias|require_relative|require|from|mod|extern\s+crate)(\s+|[("'<])`)
-	staticWord  = regexp.MustCompile(`^static\s+`)
-	specEnd     = regexp.MustCompile(`\s+as\s+|[;,\s()]`)
-	csharpAlias = regexp.MustCompile(`^\w+\s*=`)
-	pyRelative  = regexp.MustCompile(`^(\.+)([^./].*)?$`)
-	sourceFile  = regexp.MustCompile(`\.(h|hh|hpp|hxx|inc|c|cc|cpp|js|jsx|mjs|cjs|ts|tsx|json|css|scss|sass|less|vue|svelte` +
+	staticWord  = lazyre.New(`^static\s+`)
+	specEnd     = lazyre.New(`\s+as\s+|[;,\s()]`)
+	csharpAlias = lazyre.New(`^\w+\s*=`)
+	pyRelative  = lazyre.New(`^(\.+)([^./].*)?$`)
+	sourceFile  = lazyre.New(`\.(h|hh|hpp|hxx|inc|c|cc|cpp|js|jsx|mjs|cjs|ts|tsx|json|css|scss|sass|less|vue|svelte` +
 		`|rb|py|go|rs|php|dart|lua|graphql|gql|html|svg|png|md|ya?ml|wasm)$`)
 )
 
@@ -60,20 +61,20 @@ const (
 func rawSpecs(text string) []spec {
 	text = strings.TrimSpace(text)
 	kw := ""
-	if m := keyword.FindStringSubmatchIndex(text); m != nil {
+	if m := keyword().FindStringSubmatchIndex(text); m != nil {
 		kw = text[m[2]:m[3]]
 		end := m[1]
 		if !unicode.IsSpace(rune(text[m[4]])) {
 			end = m[4] // the quote or bracket opens the spec
 		}
-		rest := staticWord.ReplaceAllString(text[end:], "")
+		rest := staticWord().ReplaceAllString(text[end:], "")
 		// The ( of require("x") would otherwise cut the spec down to nothing.
 		text = strings.TrimLeft(rest, "( ")
 	}
 	if kw == "mod" { // Rust mod x; names its file the way self::x does
 		text = "self::" + text
 	}
-	if csharpAlias.MatchString(text) { // using Json = Newtonsoft.Json;
+	if csharpAlias().MatchString(text) { // using Json = Newtonsoft.Json;
 		_, text, _ = strings.Cut(text, "=")
 		text = strings.TrimSpace(text)
 	}
@@ -113,7 +114,7 @@ func specText(r string) string {
 			return r[1 : end+1]
 		}
 	}
-	if loc := specEnd.FindStringIndex(r); loc != nil {
+	if loc := specEnd().FindStringIndex(r); loc != nil {
 		return r[:loc[0]]
 	}
 	return r

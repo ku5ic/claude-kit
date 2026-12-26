@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// `kit scratch-dir` wiring; the tier rules are tested in internal/project,
+// `kit scratch-dir` wiring; where it goes is tested in internal/scratchdir,
 // the arguments and CLAUDE_CONFIG_DIR in cmd/kit.
 func TestScratchDir(t *testing.T) {
 	t.Parallel()

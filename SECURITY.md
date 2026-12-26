@@ -20,7 +20,7 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 
 #### A flag hidden in a variable or a function
 
-- **Gets through:** `F=--no-verify; git commit $F`, and `f() { git "$@"; }; f push --force`. A flag that `rm` gets from a variable is read.
+- **Gets through:** `F=--no-verify; git commit $F`, `T="a .git/config"; cp $T`, and `f() { git "$@"; }; f push --force`. A flag that `rm` gets from a variable is read.
 - **Scenario:** Claude wraps git in a small function and force pushes through it. The kit neither blocks nor asks, and commits a colleague pushed to that branch are gone from it.
 - **Why it's open:** not built yet.
 
@@ -38,8 +38,14 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 
 #### A protected file under another spelling
 
-- **Gets through:** the Edit tool on `~/./.zshrc`, any write to a name with a Unicode letter that macOS treats as a plain one, and an edit to a task in `PACKAGE.json` on macOS, which `package.json` would ask about. A Bash command that writes to `~/./.zshrc` blocks.
-- **Scenario:** Claude edits your shell startup file by an unusual path, and every new terminal runs what it added.
+- **Gets through:** any write to a name with a Unicode letter that macOS treats as a plain one, and an edit to a task in `PACKAGE.json` on macOS, which `package.json` would ask about.
+- **Scenario:** Claude edits your shell startup file by a name spelled with such a letter, and every new terminal runs what it added.
+- **Why it's open:** not built yet.
+
+#### A folder the guard can't read
+
+- **Gets through:** a write or a read in a folder that `cd` takes from a command's output, as in `cd $(echo ~); cp a .zshrc`, from `read` or `printf -v`, from a variable the command never sets, from the `$1` of a function or of `set --`, or from a default, as in `D=${X:-~}; cd $D; cp a .zshrc`.
+- **Scenario:** Claude asks a tool for a folder and changes into it. The answer is your home folder, so a copy there replaces your shell startup file with no prompt.
 - **Why it's open:** not built yet.
 
 #### A secret in a commit the guard had no time to read
@@ -51,7 +57,7 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 
 #### A command that another command runs
 
-- **Gets through:** `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string there that isn't literal. What `find -exec`, `xargs`, or `fd -x` runs can be blocked but is never asked about, so `xargs git push` passes.
+- **Gets through:** `parallel`, `find -ok`, a plain `rm` under `fd -x` or in a `sh -c` string under `find -exec`, and a `-c` string there that isn't literal. So does a write to a protected file that only the search itself turns up, as in `find . -name config -exec sed -i s/a/b/ {} +` or `fd -H go.sum -x cp a {}`, one named by `set --` in a `sh -c` string, and one that a `find` reaches because a variable the command never sets, in its folder's place, holds a `!`. What `find -exec`, `xargs`, or `fd -x` runs can be blocked but is never asked about, so `xargs git push` passes.
 - **Scenario:** Claude pipes a list of branches into `xargs git push origin`, and they reach the remote without the question a typed `git push` gets.
 - **Why it's open:** asking here needs new prompts, and the author chose not to add them ([ADR 18](docs/adr/0018-release-0-14-3-a-reason-in-every-kit-rule.md)). `parallel` has its own quoting, and the only past uses found in the author's sessions were tests of the guard.
 
@@ -85,11 +91,23 @@ Each gap has a scenario where it does harm, and the reason it's open. "Not built
 - **Scenario:** Claude runs a remote script with such an option in front, and code nobody read runs on your machine.
 - **Why it's open:** not built yet.
 
-#### Moving the home folder by its full path
+#### A startup file you moved
 
-- **Gets through:** `mv /Users/you /tmp/x`. `mv ~` and `mv $HOME` block.
-- **Scenario:** Claude moves your home folder by its full path, and programs no longer find your files where they expect them.
-- **Why it's open:** not built yet.
+- **Gets through:** a write to a startup file outside its default place, moved by `ZDOTDIR`, `ENV`, `BASH_ENV`, `XDG_CONFIG_HOME`, or `XDG_DATA_HOME`, and to the compiled `.zwc` copy zsh runs in place of a file.
+- **Scenario:** your zsh files are in `~/.config/zsh`. Claude edits `~/.config/zsh/.zshrc`, and every new terminal runs what it added.
+- **Why it's open:** not built yet. Until then, add the path to `rc_files` in [your overlay](docs/configuration.md#your-overlay).
+
+#### A protected file the command doesn't name
+
+- **Gets through:** files named only inside a diff or an archive, or copied with their folder, as in `patch -p1 < x.diff`, `git apply x.diff`, `tar -xf a.tar -C ~`, and `cp -R a/. ~`.
+- **Scenario:** an archive holds a `.zshrc`. Claude unpacks it in your home folder, and every new terminal runs what it added.
+- **Why it's open:** not built yet. The guard would have to open the diff, the archive, or the folder.
+
+#### Deleting a protected file
+
+- **Gets through:** `rm ~/.zshrc`, and any `rm` with no `-r` of a lockfile or a file in `.git/`.
+- **Scenario:** Claude deletes your shell startup file, and new terminals start without your settings.
+- **Why it's open:** not built yet. The path rules cover writing a file, and `rm` of a lockfile is ordinary work.
 
 ### Gaps by design
 

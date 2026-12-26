@@ -136,7 +136,7 @@ func toolsCheck(cfg *config.Config) check {
 // scratchCheck asks git about a file in scratch: a pattern for a directory
 // matches no directory that doesn't exist yet.
 func scratchCheck(paths config.Paths, cwd string) check {
-	dir, _ := project.ScratchDir(paths, cwd, false)
+	dir := project.ScratchDir(paths, cwd)
 	top := git.Toplevel(cwd)
 	file := filepath.Join(dir, "x")
 	switch {

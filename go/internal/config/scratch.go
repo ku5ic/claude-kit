@@ -35,6 +35,31 @@ func (p Paths) ScratchRoot(path string) (string, bool) {
 	return "", false
 }
 
+// InScratch is true when path, absolute, is in scratch as written and on
+// disk: resolving its symlinks keeps it under its scratch root, resolved
+// too. followLast says whether a symlink at path itself counts, and a
+// trailing slash follows one, as rm -r link/ does. A project's scratch that
+// is itself behind a link is none; the home scratch may be behind one,
+// since that link is the user's own.
+func (p Paths) InScratch(path string, followLast bool) bool {
+	root, ok := p.ScratchRoot(path)
+	if !ok || root != p.ScratchHome() && ScratchLinked(root) {
+		return false
+	}
+	if root == filepath.Clean(path) && !followLast {
+		return true
+	}
+	resolved, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		// No root, so nothing under it to follow.
+		return true
+	}
+	if followLast || strings.HasSuffix(path, "/") {
+		path = fsx.Final(path)
+	}
+	return fsx.Within(resolved, fsx.ResolvedParent(filepath.Clean(path)))
+}
+
 // ScratchLinked is whether a symlink sits at dir, a project's scratch, or at
 // the .claude holding it. A clone can carry either one, leading to the user's
 // own files.

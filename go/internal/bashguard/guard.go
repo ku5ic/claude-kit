@@ -34,6 +34,9 @@ type state struct {
 	managers map[string][]gapfill.Manager
 	// roots is the repo root each directory is in.
 	roots map[string]string
+	// checked is how many values of command names call has checked, against
+	// maxChecks.
+	checked int
 	// partial is true for a command another one runs, whose last words
 	// xargs or find adds only when it runs.
 	partial bool
@@ -41,6 +44,8 @@ type state struct {
 	moves []move
 	// ran is where each segment so far runs, as here reads it.
 	ran []string
+	// may is every directory the segment being checked may run in.
+	may places
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the
@@ -83,7 +88,7 @@ func Check(h *hook.Hook) error {
 		return nil
 	}
 	session := resolveDir(home, "/", h.Payload.Cwd())
-	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}}
+	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}, may: places{ds: []dirs{{home: home, cwd: session}}}}
 	// The raw command, not norm: <<- strips tabs only, and norm would turn a
 	// tab-indented terminator into spaces that no longer close the heredoc.
 	p := parseFull(cmd, h.Shell)
@@ -91,6 +96,9 @@ func Check(h *hook.Hook) error {
 	st.begin(cmd, p.segs)
 	if err := st.checkSegments(); err != nil {
 		return err
+	}
+	if runsOthers(p.segs) && nestedWrites(cmd, home, h.Payload.Cwd(), h.Shell).full {
+		st.ask("a find, xargs, or fd here may write in too many places for guard-bash to check each; confirm it", "oversized-command")
 	}
 	st.decide(p, cmd)
 	return nil
@@ -101,11 +109,19 @@ func (st *state) checkSegments() error {
 	for i, seg := range st.segs {
 		st.at = i
 		st.enter(st.segs, i)
+		st.may.enter(st.segs, i)
 		st.ran = append(st.ran, st.here())
 		if err := st.segment(seg); err != nil {
 			return err
 		}
+		st.may.follow(st.segs, i, st)
 		st.track(i, seg)
+	}
+	if st.may.full {
+		st.ask("this command changes directory too many times for guard-bash to tell where its writes land; confirm it", "oversized-command")
+	}
+	if *st.refsCut {
+		st.ask("the variables here have too many values together for guard-bash to check each; confirm it", "oversized-command")
 	}
 	return nil
 }
@@ -119,6 +135,8 @@ func (st *state) askUnchecked(p parsed) {
 		st.ask("guard-bash could not parse part of this command, so it went unchecked; confirm it", "unparsed")
 	case p.unplaced:
 		st.ask("guard-bash can't place this trap's action in the command (an expansion, a signal like DEBUG or ERR, a directory change with a mid-command signal, or a nested scope), so where it runs went unchecked; confirm it", "trap-unplaced")
+	case slices.ContainsFunc(p.segs, longList):
+		st.ask("this command holds a {a,b} list too long for guard-bash to check every name; confirm it", "oversized-command")
 	case p.runsCode:
 		st.ask("a zsh glob qualifier or expansion flag here can run a command as it expands (e:, +, ${(e)...}, ${~...}), which guard-bash can't check; confirm it", "zsh-expansion")
 	}
@@ -327,6 +345,10 @@ func (st *state) segment(seg Segment) error {
 	return nil
 }
 
+// maxChecks caps the commands checked for every value their names may expand to,
+// so a loop of such names can't outlast the hook. Past it, Check asks.
+const maxChecks = 1 << 13
+
 // call checks one command of seg, the ci-th, once per value its name may
 // expand to; a plain name is checked once.
 func (st *state) call(seg Segment, ci int, call Call) error {
@@ -334,6 +356,15 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	if start >= len(call.Words) {
 		// A redirect with no command still reads its input: x=$(<.env).
 		return (&command{st: st, inputs: call.Inputs}).reads()
+	}
+	if from, moved, _ := runsFrom([]dirs{st.dirs}, call.Words, st.folders); moved {
+		was, may := st.dirs, st.may.ds
+		defer func() { st.dirs, st.may.ds = was, may }()
+		// Where it runs is only a guess for a check that passes a path.
+		st.dirs = from[0]
+		st.lost = true
+		mayRun, _, full := runsFrom(may, call.Words, st.folders)
+		st.may.ds, st.may.full = mayRun, st.may.full || full
 	}
 	// $(echo rm) -rf ~ names its command only at runtime, as does
 	// sh <<< "$(echo rm -rf ~)" once its body is parsed.
@@ -350,9 +381,16 @@ func (st *state) call(seg Segment, ci int, call Call) error {
 	plain := command{
 		st: st, name: commandName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs, heredocs: call.Heredocs,
 		rest: seg.Rest(ci, start), alone: !seg.piped() && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
-		assigns: append(slices.Clone(call.Assigns), slices.DeleteFunc(values(call.Words[:start]), func(w string) bool { return !assignment.MatchString(w) })...),
+		assigns: call.runsWith(), env: call.envFor(len(call.Words)),
 	}
 	for _, fields := range expansions {
+		if len(expansions) > 1 {
+			st.checked++
+		}
+		if st.checked > maxChecks {
+			*st.refsCut = true
+			break
+		}
 		c := plain.as(fields)
 		if err := c.check(); err != nil {
 			return err

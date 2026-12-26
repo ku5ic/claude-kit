@@ -23,17 +23,11 @@ import (
 // test file left with fewer assertions asks first.
 // PreToolUse for Edit, Write, and MultiEdit, inside guard-dispatch.
 func GuardWeaken(h *hook.Hook) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
+	c, err := contentChange(h, hasConfig)
+	if c == nil {
+		return err
 	}
-	path, cfg := h.Payload.FilePath(), h.Config()
-	if path == "" || cfg == nil {
-		return nil
-	}
-	before, after, ok := written(h.Payload, path)
-	if !ok {
-		return nil
-	}
+	path, before, after, cfg := c.path, c.before, c.after, h.Config()
 	r := weaken.Check(cfg.WeakenedChecks, path, before, after)
 	var b strings.Builder
 	for _, hit := range r.Hits {

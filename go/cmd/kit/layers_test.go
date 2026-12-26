@@ -5,6 +5,7 @@ import (
 	"go/build"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ var layers = map[string]int{
 	"internal/md":              0,
 	"internal/layout":          0,
 	"internal/lazyre":          0,
+	"internal/bashglob":        0,
 	"internal/cache":           0,
 	"internal/adr":             1,
 	"internal/config":          1,
@@ -33,6 +35,7 @@ var layers = map[string]int{
 	"internal/claudecli":       2,
 	"internal/connector":       2,
 	"internal/attribution":     2,
+	"internal/scratchdir":      4,
 	"internal/pkgcheck":        4,
 	"internal/design":          4,
 	"internal/stats":           2,
@@ -50,7 +53,7 @@ var layers = map[string]int{
 	"internal/hooks":           7,
 	"internal/stackctx":        6,
 	"internal/explain":         8,
-	"internal/rotate":          2,
+	"internal/rotate":          3, // beside project, so finding a path never imports what deletes files
 	"internal/vcsread":         2,
 	"internal/blast":           8,
 	"internal/codegraph":       3,
@@ -59,6 +62,12 @@ var layers = map[string]int{
 	"internal/gitbase":         8,
 	"internal/detect":          5,
 	"cmd/kit":                  9,
+}
+
+// onlyFor names the packages that may import one, where the layers allow
+// more. A package that only matches globs has no use for the credential rules.
+var onlyFor = map[string][]string{
+	"internal/guard": {"internal/gapfill", "internal/bashguard", "internal/hooks", "cmd/kit"},
 }
 
 func TestImportsGoDown(t *testing.T) {
@@ -98,11 +107,14 @@ func TestImportsGoDown(t *testing.T) {
 			}
 			edge := rel + " -> " + dep
 			depLayer, known := layers[dep]
+			importers, limited := onlyFor[dep]
 			switch {
 			case !known:
 				t.Errorf("%s: %s has no layer", edge, dep)
 			case depLayer >= layer:
 				t.Errorf("%s: layer %d imports layer %d", edge, layer, depLayer)
+			case limited && !slices.Contains(importers, rel):
+				t.Errorf("%s: only %s may import it", edge, strings.Join(importers, ", "))
 			}
 		}
 		return nil

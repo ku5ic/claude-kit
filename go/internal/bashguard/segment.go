@@ -1,6 +1,7 @@
 package bashguard
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -34,6 +35,11 @@ type Redir struct {
 // Call is one simple command of a pipeline.
 type Call struct {
 	Assigns []string // leading VAR=value words, the value's quotes removed
+	// appends are the names Assigns adds to with +=, each listed there as if
+	// it were set to what it adds.
+	appends []string
+	// defines is the names of the function whose body the call starts.
+	defines []string
 	// plainValues are the source spans of Assigns' values the shell takes
 	// as written.
 	plainValues [][2]int
@@ -48,6 +54,10 @@ type Call struct {
 	builtHere, otherFD bool
 	// Exports are the names an export declares, with a value or without.
 	Exports []string
+	// unexports are the names an export -n or a declare +x takes back.
+	unexports []string
+	// locals are the names a local, declare, or typeset gives no value.
+	locals []string
 	// declOpaque is true for a declaration that can set a name its words
 	// don't spell: a nameref (-n), an integer (-i), whose value is
 	// arithmetic, or a word that isn't a plain flag, name, or NAME=value.
@@ -57,6 +67,25 @@ type Call struct {
 	// shellString is true when a POSIX shell's literal -c string was parsed
 	// as commands (shellCString).
 	shellString bool
+	// env is set on a call the parser adds: what a child process's own
+	// environment changes, before anything the child runs.
+	env *envChange
+	// takes is set on a call the parser adds as a for loop starts: its
+	// variable, and the words it takes.
+	takes *loopVar
+}
+
+// loopVar is a for loop's variable and the words it takes in turn.
+type loopVar struct {
+	name  string
+	words []Word
+}
+
+// runsWith is each NAME=value c's command runs with: the call's own, and any
+// that a wrapper such as env takes.
+func (c Call) runsWith() []string {
+	before := values(c.Words[:lead(c.Words)])
+	return append(slices.Clone(c.Assigns), slices.DeleteFunc(before, func(w string) bool { return !assignment.MatchString(w) })...)
 }
 
 // Segment is one pipeline: the commands between &&, ||, ;, &, or a newline.
@@ -86,6 +115,17 @@ type Segment struct {
 	// skippable is a pipeline that may not run though nothing before it
 	// failed: on the right of ||, or inside a compound but ( ) and { }.
 	skippable bool
+	// gated is a pipeline a condition decides: on the right of && or ||, or
+	// inside a compound but ( ) and { }, all within its own subshell.
+	gated bool
+	// fn is the outermost function whose body holds the pipeline, 0 for none:
+	// the body runs at a call, so what comes after it may be in effect.
+	fn int
+	// blocks are the ids of the blocks holding the pipeline, outermost first:
+	// each subshell, branch, loop body, function body, and right of an && or
+	// ||. One in a block runs only after every earlier one in the blocks
+	// around it did.
+	blocks []int
 	// loop is the outermost for, while, until, or repeat loop holding the
 	// pipeline, 0 for none: its body reruns, so an assignment anywhere in
 	// it may be in effect.
@@ -93,6 +133,12 @@ type Segment struct {
 	// loopWords is each for variable of that loop, or of one nested in it,
 	// and the literal words it takes.
 	loopWords map[string][]string
+	// forVars are the variables of the for loops holding the pipeline.
+	forVars []string
+	// shell is the subshell that is a process of its own, such as sh -c, and
+	// holds the pipeline, the innermost one; 0 for none. It has only the
+	// variables the command exports.
+	shell int
 }
 
 // piped is whether a cd or assignment in s may move this shell or a child of

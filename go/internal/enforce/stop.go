@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
@@ -227,11 +227,11 @@ func matching(files []string, dir string, globs []string) []string {
 }
 
 func globMatch(glob, rel string) bool {
-	alts, _ := guard.Braces(strings.TrimPrefix(glob, "./")) // a config glob past the cap matches by the alternatives kept
+	alts, _ := bashglob.Braces(strings.TrimPrefix(glob, "./")) // a config glob past the cap matches by the alternatives kept
 	for _, pattern := range alts {
 		switch {
 		case !strings.Contains(pattern, "/"):
-			if guard.Glob(pattern, filepath.Base(rel)) {
+			if bashglob.Match(pattern, filepath.Base(rel)) {
 				return true
 			}
 		case globDirs(pattern, rel):
@@ -244,7 +244,7 @@ func globMatch(glob, rel string) bool {
 // globDirs matches rel against pattern with each "**/" also matching no
 // directory, tried collapsed one at a time.
 func globDirs(pattern, rel string) bool {
-	if guard.Glob(pattern, rel) {
+	if bashglob.Match(pattern, rel) {
 		return true
 	}
 	for i := 0; ; {

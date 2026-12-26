@@ -14,11 +14,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
 
 type scan struct {
@@ -110,7 +110,7 @@ func (s *scan) add(file string, line int, label string) {
 		return
 	}
 	kind := "source"
-	if guard.GlobAny(s.testGlobs, filepath.Base(file)) {
+	if bashglob.MatchAny(s.testGlobs, filepath.Base(file)) {
 		kind = "test"
 		s.tests++
 	}

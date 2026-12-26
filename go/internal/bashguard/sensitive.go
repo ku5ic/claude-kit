@@ -9,21 +9,27 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
 
-// readsSensitive blocks when any of paths, resolved against the cwd, is a
-// credential file outside scratch. nil when none is, or when sensitive-read
+// readsSensitive blocks when any of paths, in any directory the shell may be
+// in, is a credential file outside scratch. nil when none is, or when sensitive-read
 // is disabled, so the caller carries on.
 func (c *command) readsSensitive(paths []string) error {
 	for _, p := range paths {
-		if guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, c.st.abs(unquote(p))) {
+		if slices.ContainsFunc(c.st.everywhere(p), c.st.credential) {
 			return c.block(guard.ReadBlock, "sensitive-read")
 		}
 	}
 	return nil
+}
+
+// credential is whether path is a credential file outside scratch.
+func (st *state) credential(path string) bool {
+	return guard.SensitiveOutsideScratch(st.cfg, st.h.Paths, st.home, path)
 }
 
 // zshOperator is true when a word holds a zsh extendedglob operator, which a .zshrc can turn on and bash parses as text: # or ^
@@ -43,9 +49,10 @@ func quotesMasked(raw string) string {
 }
 
 // globsSensitive blocks a read of an unquoted glob the shell expands into a
-// credential file. Where the guard knows the cwd and can expand the glob
-// itself, the files it matches now decide (cat docs/adr/*12* reads no
-// *.p12); otherwise a glob that names one blocks (cat .e*).
+// credential file. The files it matches now, in any directory the shell may
+// be in, decide (cat docs/adr/*12* reads no *.p12). Where the guard doesn't
+// know the cwd or can't expand the glob, one that names a credential blocks
+// too (cat .e*).
 func (c *command) globsSensitive(words []Word) error {
 	for _, a := range words {
 		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(quotesMasked(a.Raw))
@@ -53,12 +60,7 @@ func (c *command) globsSensitive(words []Word) error {
 			continue
 		}
 		hits, ok := c.st.expandGlob(a.Value)
-		if ok && !slices.ContainsFunc(hits, func(p string) bool {
-			return guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, p)
-		}) {
-			continue
-		}
-		if ok || guard.SearchesSensitive(c.st.cfg, c.st.home, "", a.Value, false) {
+		if slices.ContainsFunc(hits, c.st.credential) || !ok && guard.SearchesSensitive(c.st.cfg, c.st.home, "", a.Value, false) {
 			return c.block(guard.ReadBlock, "sensitive-read")
 		}
 	}
@@ -71,48 +73,59 @@ func (st *state) knowsDir(path string) bool {
 	return filepath.IsAbs(path) || !st.lost && fsx.IsDir(st.cwd)
 }
 
-// expandGlob is every file glob could match from the cwd, whatever the
-// shell's options: names compare in any case and dotfiles count, so
-// nocaseglob, CASE_GLOB, and dotglob can only shrink what the shell
-// expands. A leading ~/ or $HOME/ is the home directory. A name holding a zsh extendedglob operator (# ^ ~, which a
-// .zshrc can turn on) counts as *, any file in its directory, since the
-// guard doesn't read them. ok is false when the guard can't do that: the
-// cwd a relative glob starts from is lost or isn't a directory it can read
-// (cd "$X"), the glob starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too many {a,b}, a
-// bracket, whose classes differ between shells ([!x], [[:alpha:]]), or a
-// wildcard or extendedglob operator before its last "/".
+// expandGlob is every file glob could match from each directory the shell
+// may be in, whatever the shell's options: names compare in any case and
+// dotfiles count, so nocaseglob, CASE_GLOB, and dotglob can only shrink what
+// the shell expands. A leading ~/ or $HOME/ is the home directory. A name
+// holding a zsh extendedglob operator (# ^ ~, which a .zshrc can turn on)
+// counts as *, any file in its directory, since the guard doesn't read them.
+// ok is false when hits may miss a file: the cwd a relative glob starts from
+// is lost or isn't a directory (cd "$X"), a directory can't be read, the glob
+// starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too
+// many {a,b}, a bracket, whose classes differ between shells ([!x],
+// [[:alpha:]]), or a wildcard or extendedglob operator before its last "/".
 func (st *state) expandGlob(glob string) (hits []string, ok bool) {
 	otherHome := strings.HasPrefix(glob, "~") && !strings.HasPrefix(glob, "~/")
 	glob = st.expand(glob)
-	if otherHome || !st.knowsDir(glob) || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
+	if otherHome || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
 		return nil, false
 	}
-	alts, ok := guard.Braces(glob)
+	alts, ok := bashglob.Braces(glob)
 	if !ok {
 		return nil, false
 	}
+	ok = st.knowsDir(glob)
+	bases := map[string][]string{} // each directory's patterns, so it's listed once
 	for _, alt := range alts {
-		dir, base := filepath.Split(st.abs(alt))
-		if strings.ContainsAny(dir, "*?#^~") {
-			return nil, false
-		}
-		if zshOperator(base) {
-			base = "*"
-		}
-		entries, err := os.ReadDir(dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // the shell passes the pattern as written, a name no file has
-		}
-		if err != nil {
-			return nil, false
-		}
-		for _, e := range entries {
-			if guard.Glob(strings.ToLower(base), strings.ToLower(e.Name())) {
-				hits = append(hits, filepath.Join(dir, e.Name()))
+		for _, path := range st.everywhere(alt) {
+			dir, base := filepath.Split(path)
+			if zshOperator(base) {
+				base = "*"
 			}
+			bases[dir] = append(bases[dir], strings.ToLower(base))
 		}
 	}
-	return hits, true
+	for dir, patterns := range bases {
+		found, read := matching(dir, patterns)
+		hits, ok = append(hits, found...), ok && read
+	}
+	return hits, ok
+}
+
+// matching is each file in dir one of patterns, in lower case, matches; ok is
+// false when dir holds a wildcard or can't be read. A dir that doesn't exist
+// has none: the shell passes the pattern as written, a name no file has.
+func matching(dir string, patterns []string) (hits []string, ok bool) {
+	if strings.ContainsAny(dir, "*?#^~") {
+		return nil, false
+	}
+	entries, err := os.ReadDir(dir)
+	for _, e := range entries {
+		if slices.ContainsFunc(patterns, func(p string) bool { return bashglob.Match(p, strings.ToLower(e.Name())) }) {
+			hits = append(hits, filepath.Join(dir, e.Name()))
+		}
+	}
+	return hits, err == nil || errors.Is(err, fs.ErrNotExist)
 }
 
 // readers only read the files they're given: the pure readers, and the
@@ -159,6 +172,8 @@ var patternFlags = map[string]patternFlag{
 	"rg":       {"e", "f", "ABCEMTgjmrt", map[string]bool{"--regexp": false, "--file": true}},
 	"sed":      {"e", "f", "il", map[string]bool{"--expression": false, "--file": true}},
 	"awk":      {"e", "f", "vF", map[string]bool{"--source": false, "--file": true}},
+	"perl":     {pattern: "eE", valued: "iIMmFxCDV"},
+	"ruby":     {pattern: "e", valued: "iIrFCEKxWT"},
 }
 
 // withoutPatternFlags is values with name's pattern flags and their inline
@@ -270,13 +285,23 @@ func (c *command) treeOperands() []string {
 }
 
 // archived are the paths a tar that creates an archive reads: each operand,
-// from the -C before it, and each -C directory itself.
+// from the -C before it, and each -C directory itself, in each directory the
+// shell may be in.
 func (c *command) archived() []string {
 	if c.name != "tar" || !creates(c.values()) {
 		return nil
 	}
 	var out []string
-	base, named := c.st.cwd, false
+	for _, d := range c.st.may.ds {
+		out = append(out, c.archivedFrom(d.cwd)...)
+	}
+	return out
+}
+
+// archivedFrom is archived for a tar run in base.
+func (c *command) archivedFrom(base string) []string {
+	var out []string
+	named := false
 	for _, w := range c.args {
 		dir, attached := strings.CutPrefix(w.Value, "--directory=")
 		if !attached {
@@ -373,7 +398,7 @@ func curlFiles(values []string) []string {
 	var files []string
 	for _, v := range values {
 		if file, _, ok := curlSent.inCluster(v); ok {
-			alts, _ := guard.Braces(file)
+			alts, _ := bashglob.Braces(file)
 			files = append(files, alts...)
 			continue
 		}
@@ -411,24 +436,6 @@ func wgetFiles(values []string) []string {
 	return files
 }
 
-// sourceOption is how many words after option v its value takes, and
-// whether v names the target directory. GNU takes any unambiguous long
-// prefix (--target, --suf). In a short cluster, the first value-taking
-// letter takes the rest of the word, or the next word when it's last.
-func sourceOption(v string) (skip int, target bool) {
-	if strings.HasPrefix(v, "--") {
-		name, _, attached := strings.Cut(v, "=")
-		target = len(name) > 2 && strings.HasPrefix("--target-directory", name)
-		takes := target || len(name) > 2 && strings.HasPrefix("--suffix", name)
-		return boolInt(!attached && takes), target
-	}
-	at := strings.IndexAny(v, "tS")
-	if at <= 0 {
-		return 0, false
-	}
-	return boolInt(at == len(v)-1), v[at] == 't'
-}
-
 // boolInt is 1 for true, 0 for false.
 func boolInt(b bool) int {
 	if b {
@@ -437,26 +444,15 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// sources are the operands ln or mv reads: all but the target, which is
-// the last one unless -t or --target-directory names it. -S and --suffix
-// take a value too.
-func sources(values []string) []string {
-	var ops []string
-	targeted := false
-	for i := 0; i < len(values); i++ {
-		v := values[i]
-		switch {
-		case v == "--":
-			ops = append(ops, values[i+1:]...)
-			i = len(values)
-		case strings.HasPrefix(v, "-"):
-			skip, target := sourceOption(v)
-			targeted, i = targeted || target, i+skip
-		default:
-			ops = append(ops, v)
-		}
+// sources are the operands cp, ln, or mv reads: all but the target, which is
+// the last one unless -t or --target-directory names it. With no -t, a value
+// GNU's -S takes is kept, since BSD's -S takes none.
+func sources(args []string) []string {
+	if specs := copiers["mv"]; targetDir(specs, args) != "" {
+		return operandsPast(args, specs[0])
 	}
-	if !targeted && len(ops) > 1 {
+	ops := nonOptions(args)
+	if len(ops) > 1 {
 		ops = ops[:len(ops)-1]
 	}
 	return ops

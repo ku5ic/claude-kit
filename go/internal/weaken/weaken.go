@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 )
 
 // allow is the marker that lets one weakening line through: `kit: allow
@@ -41,17 +41,17 @@ func Assertions(c config.WeakenedChecks, path, text string) int {
 
 // IsTest is true when path is a test file c doesn't skip.
 func IsTest(c config.WeakenedChecks, path string) bool {
-	return !guard.GlobAny(c.Skip, path) && guard.GlobAny(c.TestFiles, path)
+	return !bashglob.MatchAny(c.Skip, path) && bashglob.MatchAny(c.TestFiles, path)
 }
 
 // Check compares path's text before and after an edit. Skips and lost
 // assertions count only in a test file; suppressions in any file c
 // doesn't skip.
 func Check(c config.WeakenedChecks, path, before, after string) Result {
-	if guard.GlobAny(c.Skip, path) {
+	if bashglob.MatchAny(c.Skip, path) {
 		return Result{}
 	}
-	test := guard.GlobAny(c.TestFiles, path)
+	test := bashglob.MatchAny(c.TestFiles, path)
 	var r Result
 	if test {
 		asserts := compile(c.Assertions)
@@ -153,13 +153,13 @@ func count(res []*regexp.Regexp, text string) int {
 // IsSnapshot is true for a snapshot file, which a test compares output
 // against: rewriting one changes what the test accepts.
 func IsSnapshot(c config.WeakenedChecks, path string) bool {
-	return guard.GlobAny(c.Snapshots, path)
+	return bashglob.MatchAny(c.Snapshots, path)
 }
 
 // IsCode is true for a file whose change could explain a new snapshot:
 // neither a snapshot, a test file, nor one c skips.
 func IsCode(c config.WeakenedChecks, path string) bool {
-	return !IsSnapshot(c, path) && !guard.GlobAny(c.TestFiles, path) && !guard.GlobAny(c.Skip, path)
+	return !IsSnapshot(c, path) && !bashglob.MatchAny(c.TestFiles, path) && !bashglob.MatchAny(c.Skip, path)
 }
 
 // UpdatesSnapshots is true for a command line that rewrites every

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -18,7 +19,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
-	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
 
@@ -77,7 +77,7 @@ func lookReasons(cfg *config.Config, blobs map[string]string, from, to, plan str
 	switch {
 	case guard.IsGuardedLockfile(cfg, c.path):
 		why = append(why, "lockfile")
-	case guard.GlobAny(configFiles, base) || strings.HasPrefix(c.path, "kit.d/"):
+	case bashglob.MatchAny(configFiles, base) || strings.HasPrefix(c.path, "kit.d/"):
 		why = append(why, "config file")
 	case ciWorkflows.MatchString("/"+c.path) || base == ".gitlab-ci.yml":
 		why = append(why, "CI workflow")
@@ -207,8 +207,8 @@ func reviewSheets(h *hook.Hook, cfg *config.Config, cwd, root, tree string) {
 		return
 	}
 	more := func(label string) string {
-		dir, err := project.ScratchDir(h.Paths, cwd, !h.DryRun)
-		if err != nil || h.DryRun {
+		dir := makeScratch(h, cwd)
+		if dir == "" {
 			return ""
 		}
 		return filepath.Join(dir, "kit-review-"+strings.ReplaceAll(label, " ", "-")+".txt")

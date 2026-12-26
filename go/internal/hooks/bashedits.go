@@ -19,6 +19,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
+	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
 
@@ -206,6 +207,55 @@ func readChanges(h *hook.Hook, changed []string) []bashChange {
 	return changes
 }
 
+// bashEditsRecord is the session file under cache.Claims listing, one a
+// line, the Bash tool uses whose command changed a file outside scratch and
+// the plan dir, each with those files. transcript.Edits sees only the edit
+// tools.
+const bashEditsRecord = "bash-edits"
+
+// bashEdit is one bashEditsRecord line.
+type bashEdit struct {
+	ID    string   `json:"id"`
+	Files []string `json:"files"`
+}
+
+// recordBashEdit adds the Bash tool use to bashEditsRecord when any of
+// changed is code, outside scratch and the plan dir.
+func recordBashEdit(h *hook.Hook, changed []string) {
+	id := h.Payload.String(hook.KeyToolUseID)
+	if id == "" || h.DryRun || len(changed) == 0 {
+		return
+	}
+	plans := project.PlanDir(h.Paths, h.Payload.Cwd())
+	code := slices.DeleteFunc(slices.Clone(changed), func(file string) bool { return h.Paths.IsScratch(file) || fsx.Within(plans, file) })
+	if len(code) == 0 {
+		return
+	}
+	line, err := json.Marshal(bashEdit{ID: id, Files: code})
+	if err != nil {
+		return
+	}
+	_ = fsx.Append(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord), append(line, '\n'))
+}
+
+// bashEdits is the session's bashEditsRecord: each Bash tool use's id, and
+// the code files it changed. A line written before the files were recorded
+// is the id alone.
+func bashEdits(h *hook.Hook) map[string][]string {
+	data, _ := os.ReadFile(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord))
+	edits := map[string][]string{}
+	for line := range strings.Lines(string(data)) {
+		var edit bashEdit
+		if json.Unmarshal([]byte(line), &edit) != nil {
+			edit = bashEdit{ID: strings.TrimSpace(line)}
+		}
+		if edit.ID != "" {
+			edits[edit.ID] = edit.Files
+		}
+	}
+	return edits
+}
+
 // dropMoves records the files a git move brought in from HEAD and leaves
 // them out of the checks.
 func dropMoves(h *hook.Hook, root string, changed []string, changes []bashChange) ([]string, []bashChange) {
@@ -272,7 +322,7 @@ func checkChange(h *hook.Hook, c bashChange, olds map[string]string) ([]string, 
 // redirect to /dev/null, or to a log outside the repo, brings no file in.
 func repoWrites(root string, writes []string) []string {
 	return slices.DeleteFunc(slices.Clone(writes), func(w string) bool {
-		return !fsx.Within(root, filepath.Join(fsx.PhysicalPath(filepath.Dir(w)), filepath.Base(w)))
+		return !fsx.Within(root, fsx.ResolvedParent(fsx.PhysicalPath(w)))
 	})
 }
 

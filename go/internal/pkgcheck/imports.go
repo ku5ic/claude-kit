@@ -12,6 +12,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
 var (
@@ -73,8 +74,8 @@ func goUndeclared(path, before, after string) []string {
 	}
 	mods := modules(gomod)
 	if work := fsx.FindUp(filepath.Dir(path), "/", "go.work"); work != "" {
-		for _, dir := range directives(work)["use"] {
-			mods = append(mods, directives(filepath.Join(filepath.Dir(work), dir, "go.mod"))["module"]...)
+		for _, dir := range sources.GoDirectives(work)["use"] {
+			mods = append(mods, sources.GoDirectives(filepath.Join(filepath.Dir(work), dir, "go.mod"))["module"]...)
 		}
 	}
 	var out []string
@@ -93,42 +94,8 @@ func goUndeclared(path, before, after string) []string {
 // modules is the module path go.mod declares and every module it
 // requires or replaces.
 func modules(gomod string) []string {
-	d := directives(gomod)
+	d := sources.GoDirectives(gomod)
 	return slices.Concat(d["module"], d["require"], d["replace"])
-}
-
-// directives is the first word of each directive in a go.mod or go.work,
-// by directive, block form included.
-func directives(path string) map[string][]string {
-	data, err := os.ReadFile(path)
-	out := map[string][]string{}
-	if err != nil {
-		return out
-	}
-	block := ""
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line, _, _ = strings.Cut(line, "//")
-		f := strings.Fields(line)
-		switch {
-		case len(f) == 0:
-		case f[0] == ")":
-			block = ""
-		case len(f) == 2 && f[1] == "(":
-			block = f[0]
-		case block != "":
-			out[block] = append(out[block], unquote(f[0]))
-		case len(f) > 1:
-			out[f[0]] = append(out[f[0]], unquote(f[1]))
-		}
-	}
-	return out
-}
-
-func unquote(s string) string {
-	if u, err := strconv.Unquote(s); err == nil {
-		return u
-	}
-	return s
 }
 
 // goImports is src's import paths; nil when src doesn't parse.
@@ -139,7 +106,9 @@ func goImports(src string) []string {
 	}
 	var out []string
 	for _, spec := range f.Imports {
-		out = append(out, unquote(spec.Path.Value))
+		if path, err := strconv.Unquote(spec.Path.Value); err == nil {
+			out = append(out, path)
+		}
 	}
 	return out
 }

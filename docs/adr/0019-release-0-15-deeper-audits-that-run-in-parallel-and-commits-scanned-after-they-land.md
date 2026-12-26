@@ -12,6 +12,10 @@ Amends [17. Release 0.14.2: review findings proved before they're reported](0017
 
 Amends [11. Release 0.12: one skill per procedure, each detecting its stack and citing its practice](0011-release-0-12-one-skill-per-procedure-each-detecting-its-stack-and-citing-its-practice.md)
 
+Amends [1. Record one architecture decision per release](0001-record-one-architecture-decision-per-release.md)
+
+Amends [12. Release 0.12.1: mods for what the kit draws](0012-release-0-12-1-mods-for-what-the-kit-draws.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tighter-commit-guards`, each named where it's used, and the author's decisions while planning the security audit and the parallel audits.
@@ -24,6 +28,10 @@ Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tight
 - An audit report didn't say which files nobody read, so a half-read target looked clean (`6be2fbe9`). A finding was doubted only by the agent that raised it, and one the user had rejected came back on the next run (`276fbc65`).
 - Two audits started at once each tried to fill the agent limit, so agents were refused (`bed418d9`).
 - Audits depended on Claude noticing copied code and misused tokens (`0400e76b`, `da707145`). They left an `oklch()` pair unmeasured (`f84cc5b5`) and missed a cycle through three modules (`8b05ee61`). The CI audit stopped on a repo without `.github/workflows` (`773051a5`), and the infra audit missed a privileged pod (`e172acce`).
+- Audits of this branch found commands that ran, and files that were read or sent, with no prompt. zsh runs the command in `=(...)`, which an allowed `kit` call could hold (`5a9f5326`). A repo's own `.git/config` could start a program through `kit read git` (`79ff3685`), and a committed `.env` could reach the model that classifies checks (`c486e460`).
+- The bash guard followed one guess at the folder a command runs in, and one value for each variable (`9dc6916c`, `a8128f90`). Each fix to that opened another hole, and ten reviews in a row brought 38 findings (`3ccfed68`).
+- A hook that outlasts its timeout lets the command through (`c8b7a4b2`).
+- ADR 1 says ADRs are never amended, yet ADRs 12 to 15, 17, and 18 amend earlier ones. ADR 15 was marked superseded though ADR 16 keeps most of it, and `kit adrs` lists only accepted ones (`go/internal/adr/adr.go`), so ADR 15's standing decisions went unseen.
 
 ## Decision
 
@@ -37,6 +45,17 @@ Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tight
 - Every audit but `/audit-verify` lists what it didn't read and starts from the last report's rejected findings (`6be2fbe9`). A second agent then tries to disprove each failure and warning (`276fbc65`).
 - What a tool can measure, the kit measures. `kit code-graph files` ranks files by complexity and churn (`d2872c3f`), `kit code-graph deps` lists import cycles of any length (`8b05ee61`), `kit contrast` reads `hsl()`, `oklch()`, and see-through colors (`f84cc5b5`), and `kit tokens` lists design tokens and their misuse (`da707145`). `/audit-security` writes a row for each endpoint with its access checks (`f84e768a`).
 - `zizmor`, `trivy`, and `jscpd` join the tools list (`0400e76b`). Each runs only when installed, and a hit is a candidate until someone reads the code. The CI audit covers GitLab CI and composite actions (`773051a5`), and the infra audit covers Kubernetes and Helm (`e172acce`).
+- The bash guard checks a command in every folder it can tell the shell may be in, and with every value it can tell a variable may hold (`9dc6916c`, `a8128f90`, `06fd4902`). It follows wrappers, loops, functions, `find`, `xargs`, and `sh -c` (`4e215108`, `d211f383`, `787ac900`, `f5f70e1b`). A test compares its answers with real bash and zsh on random scripts (`17f1a253`).
+- A protected file is known by any name that reaches it, through a link or in another letter case on macOS (`57cd72a9`, `03c57b3b`). The rules cover more commands that write files (`5bbce719`) and the startup files of shells other than zsh and bash (`840d30bb`).
+- The guard asks about a command over 200 KB (`c8b7a4b2`), and about one it's still reading after 60 seconds (`fd83d583`).
+- A commit the user turned down asks again, whatever an earlier message approved (`ed9e7872`, `fde89d8b`, `c76651a6`).
+- The kit's own diffs, scans, and snapshots run no program a repo's config names, apart from Git LFS's and git-crypt's own filters (`7fe048b5`, `4ad38fc3`, `cc98c1cb`). `kit read git` and `kit git-base` follow the same rule (`79ff3685`, `9b81ff81`).
+- Formatters and fixers run only on files in the session's own repo and its linked worktrees (`1055c4f1`). A check that would hand a file name to a shell as code is skipped (`fbee2c84`, `833fa2c9`).
+- The model that classifies checks gets no credential file (`c486e460`). It may propose only a few shapes of command, each running a tool the project names or its language's own toolchain (`92961634`).
+- Every prompt repeats the rule to attack a security change before calling it done (`3ccfed68`), because the rule read once at session start didn't hold.
+- A rejected finding comes back when the file that disproved it changes (`874ff740`).
+- A later ADR that changes part of an earlier one amends it, with a link in both. One that replaces everything supersedes it. This amends ADR 1's "ADRs are never amended", and ADR 15 is accepted again, amended by ADR 16.
+- The session mod has no `userConfig` switch, because it downloads the binary when an install left none, and hooks fail open without it (`mods/session/index.ts`). This amends ADR 12's switch for each mod.
 
 ## Consequences
 
@@ -48,3 +67,6 @@ Sources are the commits on `feat/release-0-15-0-deeper-parallel-audits-and-tight
 - An audit split across agents starts more of them, to disprove its findings. A target small enough to run unsplit skips that step.
 - Kubernetes and Helm have no pattern skill, so the infra audit checks them against one public policy and says so.
 - The kit's own git calls turn `core.fsmonitor` off, because a repo's config can point it at a program (`55b56681`). A repo that relies on git's file monitor gets no speedup from it in the kit.
+- A file edited in another repo than the session's gets no formatting.
+- The guard still reads the command line, not what runs. The forms it misses are in `SECURITY.md`, Known gaps.
+- Listing the accepted ADRs shows a decision a later one changed, so a reader follows its "Amended by" link to learn what holds.

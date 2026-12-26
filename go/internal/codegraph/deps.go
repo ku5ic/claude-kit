@@ -150,7 +150,7 @@ func build(specs []fileSpec, g *graph, mods modules, skipDirs []string) depsResu
 		}
 		e := pair{source, dest}
 		r.edges[e]++
-		if !testOrStory.MatchString(fs.file) {
+		if !testOrStory().MatchString(fs.file) {
 			if r.prodFiles[e] == nil {
 				r.prodFiles[e] = map[string]int{}
 			}

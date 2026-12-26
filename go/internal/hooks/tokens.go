@@ -13,18 +13,11 @@ import (
 // shade outside the palette and the project's theme.
 // PreToolUse for Edit, Write, and MultiEdit, inside guard-dispatch.
 func GuardTokens(h *hook.Hook) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
+	c, err := contentChange(h, func(h *hook.Hook, _ string) bool { return !h.RuleDisabled("ui-undefined-token") })
+	if c == nil {
+		return err
 	}
-	path := h.Payload.FilePath()
-	if path == "" || h.RuleDisabled("ui-undefined-token") {
-		return nil
-	}
-	before, after, ok := written(h.Payload, path)
-	if !ok {
-		return nil
-	}
-	undefined := design.UndefinedTokens(h.Paths.CacheDir(), path, before, after)
+	undefined := design.UndefinedTokens(h.Paths.CacheDir(), c.path, c.before, c.after)
 	if len(undefined) == 0 {
 		return nil
 	}

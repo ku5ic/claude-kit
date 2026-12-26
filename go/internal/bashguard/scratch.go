@@ -72,7 +72,7 @@ func (st *state) scratchWord(w Word, mayBeEmpty func(rest string) bool) bool {
 	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && !strings.Contains(m[4], "..") && st.scratchVar(m[1]+m[2], 1) &&
 		(mayBeEmpty(m[4]) || st.nonEmpty(m[1]+m[2], m[3] != "", st.at)) {
 		path, fresh := st.varPath(m[1]+m[2], 1)
-		return fresh || path != "" && st.onDisk(path+m[4], false)
+		return fresh || path != "" && st.h.Paths.InScratch(path+m[4], false)
 	}
 	v := st.pinWords([]Word{w})[0].Value
 	return !varRef.MatchString(v) && (quoted || !strings.Contains(v, "$")) && st.scratchTarget(v, false)
@@ -99,7 +99,7 @@ func (st *state) varPath(name string, depth int) (path string, fresh bool) {
 		}
 		// cd follows a final link, so its target must be in scratch too.
 		path, fresh := st.varPath(m[1]+m[2], depth-1)
-		if fresh || path != "" && st.onDisk(path, true) {
+		if fresh || path != "" && st.h.Paths.InScratch(path, true) {
 			return path, fresh
 		}
 		return "", false

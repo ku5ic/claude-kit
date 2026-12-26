@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -74,14 +73,7 @@ func planCitations(h *hook.Hook, root string) error {
 	}
 	plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
 	marker := h.Paths.SessionFile(cache.Cites, p.SessionID(), "plan", plan)
-	sentBack := "sent-back " + textHash(text)
-	if prev, err := os.ReadFile(marker); err == nil && string(prev) == sentBack {
-		return nil
-	}
-	if !markOnce(h, marker, []byte(sentBack), "citations") {
-		return nil
-	}
-	h.Deny(citesMessage("the plan "+plan, bad, "call ExitPlanMode again"), "citations")
+	denyOnce(h, marker, text, citesMessage("the plan "+plan, bad, "call ExitPlanMode again"), "citations")
 	return nil
 }
 

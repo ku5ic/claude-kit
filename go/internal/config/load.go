@@ -127,71 +127,80 @@ func LoadBase(p Paths) (*Config, []Warning, error) {
 }
 
 func load(p Paths) (*Config, []Warning, error) {
-	base, parts, warnings, err := readBase(p)
+	m, err := mergeLayers(p)
+	warnings := m.warnings
+	if err == nil {
+		err = m.decodeErr
+	}
 	if err != nil {
 		return nil, warnings, err
 	}
-
-	merged := base
-	tag := "base"
-	layers, layerWarnings := overlays(p, base)
-	warnings = append(warnings, layerWarnings...)
-	from := p.Base
-	if len(layers) > 0 {
-		from = userFile(p, layers)
-	}
-	for _, layer := range layers {
-		for _, item := range mergeNode(merged, layer.node) {
-			warnings = append(warnings, removesNothing(layer.path, item))
-		}
-		tag = "merged"
-	}
-
-	var cfg Config
-	if err := merged.Decode(&cfg); err != nil {
-		if tag != "merged" {
-			return nil, warnings, fmt.Errorf("decode %s: %w", p.Base, err)
-		}
-		var ignored []Warning
-		if cfg, ignored, err = decodeBaseOnly(p, layers); err != nil {
-			return nil, warnings, err
-		}
-		warnings, tag, from, layers = append(warnings, ignored...), "base", p.Base, nil
-	}
-	cfg.OverlayIgnored = overlayIgnored(p, layers)
+	cfg := m.cfg
+	cfg.Tag, cfg.From = "base", p.Base
+	cfg.OverlayIgnored = overlayIgnored(p, m.layers)
 	applyDefaults(&cfg)
 	cfg.resolveReply()
-	if tag == "merged" {
-		cfg.OverlayInstalls = overlayInstalls(p, layers)
+	if len(m.layers) > 0 {
+		cfg.Tag, cfg.From = "merged", userFile(p, m.layers)
+		cfg.OverlayInstalls = overlayInstalls(p, m.layers)
 	}
 	patterns, bad := cfg.compileInstalls(p)
 	cfg.installs = &installPatterns{patterns, bad}
 	for _, err := range cfg.keyProblems() {
-		file := from
-		if from == p.Base {
-			file = baseOwner(parts, err)
+		file := cfg.From
+		if file == p.Base {
+			file = baseOwner(m.parts, err)
 		}
 		warnings = append(warnings, Warning{file, err})
 	}
-	warnings = append(warnings, bad...)
-	cfg.Tag = tag
-	cfg.From = from
-	return &cfg, warnings, nil
+	return &cfg, append(warnings, bad...), nil
 }
 
-// decodeBaseOnly is kit.yml and kit.d/ decoded alone, when the merged
-// layers don't decode: mergeNode rewrote base in place, so it is read again, since
-// losing the overlay beats losing every guard's lists. Each user layer it
-// leaves out gets a warning.
-func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
-	var cfg Config
-	base, _, _, err := readBase(p)
+// merged is kit.yml and kit.d/, whose files are parts, with layers merged over
+// them: the document, and cfg, that decoded. decodeErr is why it doesn't.
+type merged struct {
+	node          *yaml.Node
+	cfg           Config
+	parts, layers []layer
+	warnings      []Warning
+	decodeErr     error
+}
+
+// mergeLayers reads kit.yml and merges overlays over it. When the result doesn't
+// decode, it's kit.yml alone, with a warning for each user layer left out,
+// since losing the overlay beats losing every guard's lists.
+func mergeLayers(p Paths) (merged, error) {
+	base, parts, warnings, err := readBase(p)
 	if err != nil {
-		return cfg, nil, err
+		return merged{warnings: warnings}, err
 	}
-	if err := base.Decode(&cfg); err != nil {
-		return cfg, nil, fmt.Errorf("decode %s: %w", p.Base, err)
+	layers, layerWarnings := overlays(p, base)
+	m := merged{node: base, parts: parts, layers: layers, warnings: append(warnings, layerWarnings...)}
+	for _, l := range layers {
+		for _, item := range mergeNode(base, l.node) {
+			m.warnings = append(m.warnings, removesNothing(l.path, item))
+		}
 	}
+	m.decodeErr = m.node.Decode(&m.cfg)
+	if m.decodeErr != nil && len(layers) > 0 {
+		// mergeNode rewrote base in place, so it's read again.
+		if m.node, m.parts, _, err = readBase(p); err != nil {
+			return m, err
+		}
+		m.cfg, m.layers = Config{}, nil
+		if m.decodeErr = m.node.Decode(&m.cfg); m.decodeErr == nil {
+			m.warnings = append(m.warnings, leftOut(p, layers)...)
+		}
+	}
+	if m.decodeErr != nil {
+		m.decodeErr = fmt.Errorf("decode %s: %w", p.Base, m.decodeErr)
+	}
+	return m, nil
+}
+
+// leftOut is a warning for each of layers that is the user's, when none of
+// them merges with kit.yml.
+func leftOut(p Paths, layers []layer) []Warning {
 	user := func(l layer) bool { return l.path == p.Overlay || l.path == p.Settings }
 	ignored := "ignored"
 	if slices.ContainsFunc(layers, func(l layer) bool { return !user(l) }) {
@@ -203,7 +212,7 @@ func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
 			warnings = append(warnings, Warning{l.path, errors.New(ignored + ": the overlay and /config options don't merge with kit.yml, so only kit.yml applies")})
 		}
 	}
-	return cfg, warnings, nil
+	return warnings
 }
 
 // overlayInstalls is how many global_installs entries the user's overlay
@@ -303,33 +312,20 @@ func (p Paths) presetFile(name string) string {
 // top-level key carries a line comment naming the files that set it, and a
 // picker key shows the value in force.
 func Merged(p Paths) (*yaml.Node, error) {
-	base, parts, _, err := readBase(p)
+	m, err := mergeLayers(p)
 	if err != nil {
 		return nil, err
 	}
-	layers, _ := overlays(p, base)
-	for _, l := range layers {
-		mergeNode(base, l.node)
-	}
-	var cfg Config
-	decodeErr := base.Decode(&cfg)
-	if decodeErr != nil && len(layers) > 0 {
-		// As in Load: layers that break the merge are dropped, and
-		// mergeNode rewrote base in place.
-		if base, parts, _, err = readBase(p); err != nil {
-			return nil, err
-		}
-		layers, decodeErr = nil, base.Decode(&cfg)
-	}
+	base := m.node
 	sources := map[string][]string{}
-	for _, l := range append(parts, layers...) {
+	for _, l := range append(m.parts, m.layers...) {
 		for i := 0; i+1 < len(l.node.Content); i += 2 {
 			key := l.node.Content[i].Value
 			sources[key] = append(sources[key], baseName(l.path))
 		}
 	}
-	if decodeErr == nil {
-		for _, p := range cfg.pickers() {
+	if m.decodeErr == nil {
+		for _, p := range m.cfg.pickers() {
 			if value := mappingValue(base, p.key); value != nil && p.value != p.pick() {
 				value.Value = p.pick()
 			}

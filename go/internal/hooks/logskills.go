@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"strings"
 
-	"github.com/ku5ic/claude-kit/go/internal/guard"
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 )
@@ -38,10 +38,10 @@ func LogSkills(h *hook.Hook) error {
 		case "Read":
 			file := p.FilePath()
 			switch {
-			case guard.Glob("*/skills/*/reference/*.md", file):
+			case bashglob.Match("*/skills/*/reference/*.md", file):
 				// Its own event, so no reader takes it for a load.
 				event = kitlog.EventReferenceRead
-			case !guard.Glob("*/skills/*/SKILL.md", file):
+			case !bashglob.Match("*/skills/*/SKILL.md", file):
 				return nil
 			}
 		default:

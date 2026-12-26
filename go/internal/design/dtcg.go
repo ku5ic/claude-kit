@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // fileToken is one token of a design tokens file: its path, its value as
@@ -24,14 +25,14 @@ func isTokensFile(path string) bool {
 }
 
 // jsonString is a JSON string, with its colon in the group when it's a key.
-var jsonString = regexp.MustCompile(`"(?:\\.|[^"\\])*"(\s*:)?`)
+var jsonString = lazyre.New(`"(?:\\.|[^"\\])*"(\s*:)?`)
 
 // referring is a design tokens file's text without what names a token and
 // uses none: its keys and its descriptions.
 func referring(text string) string {
 	var spans [][]int
 	described := false
-	for _, m := range jsonString.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range jsonString().FindAllStringSubmatchIndex(text, -1) {
 		if key := m[2] >= 0; key || described {
 			spans = append(spans, m[:2])
 			described = key && text[m[0]:m[2]] == `"$description"`

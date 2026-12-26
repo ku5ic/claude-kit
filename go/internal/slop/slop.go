@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/md"
 )
@@ -91,7 +91,7 @@ func New(cfg *config.Config) *Detector {
 }
 
 // Skips reports whether cfg's slop.skip names path.
-func Skips(cfg *config.Config, path string) bool { return guard.GlobAny(cfg.Slop.Skip, path) }
+func Skips(cfg *config.Config, path string) bool { return bashglob.MatchAny(cfg.Slop.Skip, path) }
 
 // Blocks reports whether h's tier is one slop.block_tiers blocks, on a
 // surface its rule doesn't only note.

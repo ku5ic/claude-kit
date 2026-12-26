@@ -18,8 +18,23 @@ type shellVars struct {
 	// vars is what the command's own bare assignments set (R=rm; $R -rf ~),
 	// as of the segment being checked.
 	vars map[string]string
-	// loopVars is every value each loop's assignments set, by loop id.
+	// holds is what each may hold there, however the parts before it ran.
+	holds varHolds
+	// grown is what each variable the latest += added to may hold.
+	grown map[string][]string
+	// exports are the segments that export each name, inherited for one the
+	// command that runs this one passes, and loopUnsets what each loop unsets.
+	exports    map[string][]exporting
+	loopUnsets map[int][]string
+	// loopVars is every value each loop's assignments set, by loop id, and calls
+	// what a function's body may find set.
 	loopVars map[int]map[string][]string
+	calls    calls
+	// growing keeps what grows found, by loop id and name.
+	growing map[rerunName]bool
+	// ifs is what IFS may hold at segment ifsAt, for splits.
+	ifs   []string
+	ifsAt int
 	// sure is vars as the current shell surely has them: set by a lone
 	// command outside any subshell and any part that may not run.
 	sure map[string]string
@@ -38,6 +53,10 @@ type shellVars struct {
 	// refBytes is how much text refValues may still write, shared with the
 	// commands this one runs.
 	refBytes *int
+	// refsCut is whether readRefs left a value out, shared likewise.
+	refsCut *bool
+	// holdsLeft is how much text readings may still write, shared likewise.
+	holdsLeft *int
 	// index is what names returns, nil until then.
 	index *nameIndex
 }
@@ -45,11 +64,14 @@ type shellVars struct {
 // begin readies st to check segs, cmd parsed, one segment at a time.
 func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.cmd = cmd
-	st.vars, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
+	st.vars, st.holds, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, varHolds{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
+	st.grown, st.growing = map[string][]string{}, map[rerunName]bool{}
+	st.calls = callsIn(segs)
+	st.exports, st.loopUnsets = map[string][]exporting{}, loopUnsets(segs)
 	st.reached, st.index = 0, nil
 	if st.refBytes == nil {
-		st.refBytes = new(maxRefBytes)
+		st.refBytes, st.refsCut, st.holdsLeft = new(maxRefBytes), new(bool), new(maxHolds)
 	}
 }
 
@@ -69,7 +91,12 @@ func (st *shellVars) reach(at int) {
 // if it ran (sureValue). One after || or in a compound doesn't.
 func (st *shellVars) track(i int, seg Segment) {
 	vars := assigned(seg)
+	unset := st.unsetNames(i)
+	st.trackHolds(i, vars, unset)
 	maps.Copy(st.vars, vars)
+	for _, name := range unset {
+		delete(st.sure, name)
+	}
 	chained := seg.conditional && st.chainedFromHead(i)
 	for name, value := range vars {
 		switch {
@@ -77,6 +104,11 @@ func (st *shellVars) track(i int, seg Segment) {
 			delete(st.sure, name)
 		default:
 			st.sure[name], st.sureAt[name], st.chained[name] = value, i, chained
+		}
+	}
+	for _, call := range seg.Calls {
+		for _, name := range call.appends {
+			delete(st.sure, name) // it holds more than value
 		}
 	}
 }
@@ -386,25 +418,45 @@ func exportNames(decl *syntax.DeclClause) []string {
 	return names
 }
 
-// loopAssigned is every value each loop's bare assignments and for set, by loop
-// id: a later pass sees what an earlier one assigned.
-func loopAssigned(segs []Segment) map[int]map[string][]string {
-	out := map[int]map[string][]string{}
-	for _, seg := range segs {
-		if seg.loop == 0 {
-			continue
-		}
-		if out[seg.loop] == nil {
-			out[seg.loop] = map[string][]string{}
-			for name, words := range seg.loopWords {
-				out[seg.loop][name] = slices.Clone(words)
-			}
-		}
-		for name, value := range assigned(seg) {
-			out[seg.loop][name] = append(out[seg.loop][name], value)
+// localNames is the names decl, a local, declare, or typeset, gives no value;
+// none with a flag that prints them, or that means the global one.
+func localNames(decl *syntax.DeclClause) []string {
+	if !slices.Contains([]string{"local", "declare", "typeset"}, decl.Variant.Value) {
+		return nil
+	}
+	var names []string
+	for _, a := range decl.Args {
+		switch {
+		case a.Name != nil && a.Naked:
+			names = append(names, a.Name.Value)
+		case a.Name == nil && a.Value != nil && strings.HasPrefix(a.Value.Lit(), "-") && strings.ContainsAny(a.Value.Lit(), "gpfF"):
+			return nil
 		}
 	}
-	return out
+	return names
+}
+
+// unexportNames is the names decl takes back from the environment: export -n,
+// or declare +x and typeset +x.
+func unexportNames(decl *syntax.DeclClause) []string {
+	back := false
+	var names []string
+	for _, a := range decl.Args {
+		if a.Name != nil {
+			names = append(names, a.Name.Value)
+			continue
+		}
+		flag := ""
+		if a.Value != nil {
+			flag = a.Value.Lit()
+		}
+		back = back || strings.HasPrefix(flag, "+") && strings.Contains(flag, "x") ||
+			decl.Variant.Value == "export" && strings.HasPrefix(flag, "-") && strings.Contains(flag, "n")
+	}
+	if !back {
+		return nil
+	}
+	return names
 }
 
 // varName is a shell variable name.

@@ -211,6 +211,13 @@ func TestReplyLength(t *testing.T) {
 			prompt(k, p).Has(t, "Put one idea in each sentence", "skills/kit-rules/reference/output.md section 5")
 		}
 	})
+	t.Run("every prompt asks for a security change to be attacked before it's done", func(t *testing.T) {
+		t.Parallel()
+		k := capped(t)
+		for _, p := range []string{"go", "/verify this branch", "explain the cache in detail"} {
+			prompt(k, p).Has(t, "list every other form that reaches the same result and run them as one table", "must ask or block, never pass", "skills/kit-rules/reference/verify.md")
+		}
+	})
 	t.Run("claims in disabled_rules drops the claims line", func(t *testing.T) {
 		t.Parallel()
 		k := capped(t)

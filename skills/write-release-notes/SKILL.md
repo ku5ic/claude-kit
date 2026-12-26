@@ -14,10 +14,6 @@ allowed-tools:
 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
-<!-- chat: only
-In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
--->
-
 Loading this skill isn't enough. Before the step a row names, read its file.
 
 | Before | Read |
