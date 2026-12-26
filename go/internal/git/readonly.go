@@ -96,9 +96,9 @@ func ReadOnlyFor(limit time.Duration, dir string, args ...string) (*proc.Cmd, er
 	return cmd, nil
 }
 
-// repoReads are git calls that print nothing in a repo git can read: one reads
-// the config and every ref and commit list, the other the index.
-var repoReads = [][]string{{"log", "--all", "-1", "--format="}, {"ls-files", "--", ":/.git"}}
+// repoReads are git calls that print no error in a repo git can read. They read
+// the config with every ref and commit list, the index, and the attributes.
+var repoReads = [][]string{{"log", "--all", "-1", "--format="}, {"ls-files", "--", ":/.git"}, {"check-attr", "--all", "--", "x"}}
 
 // noRepo opens git's error outside a repo, the C locale's.
 const noRepo = "fatal: not a git repository (or any "
@@ -117,11 +117,13 @@ func ShowErrors(dir, said string) string {
 			return heldBack
 		}
 		cmd.Env = append(cmd.Env, "LC_ALL=C")
-		out, err := cmd.CombinedOutput()
-		if strings.HasPrefix(string(out), noRepo) {
+		var complaint strings.Builder
+		cmd.Stderr = &complaint
+		err = cmd.Run()
+		if strings.HasPrefix(complaint.String(), noRepo) {
 			return said
 		}
-		if err != nil || len(out) > 0 {
+		if err != nil || complaint.Len() > 0 {
 			return heldBack
 		}
 	}

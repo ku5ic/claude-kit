@@ -36,17 +36,18 @@ func TestRunPrintsNoLineOfAFileTheRepoPointsAt(t *testing.T) {
 			link(t, ".git/reftable/tables.list", path)
 		},
 	}
-	for _, key := range []string{"include.path", "includeIf.onbranch:**.path", "mailmap.file"} {
+	for _, key := range []string{"include.path", "includeIf.onbranch:**.path", "mailmap.file", "core.attributesFile", "core.excludesFile", "diff.orderFile"} {
 		plants["config "+key] = func(t *testing.T, path string) { testutil.Git(t, ".", "config", key, path) }
 	}
 	for _, name := range []string{
 		".mailmap", ".git/config", ".git/HEAD", ".git/packed-refs", ".git/shallow", ".git/index", ".git/commondir",
-		".git/info/grafts", ".git/objects/info/alternates", ".git/refs/tags/v2",
+		".git/info/grafts", ".git/info/attributes", ".git/info/exclude", ".git/objects/info/alternates", ".git/refs/tags/v2",
+		".git/objects/info/commit-graphs/commit-graph-chain", ".git/objects/pack/multi-pack-index.d/multi-pack-index-chain",
 	} {
 		plants["link "+name] = func(t *testing.T, path string) { link(t, name, path) }
 	}
 	for plant, set := range plants {
-		for form, body := range map[string]string{"a bare word": "hunter2\n", "settings": "[default]\nkey = hunter2\n"} {
+		for form, body := range map[string]string{"a bare word": "hunter2\n", "settings": "[default]\nkey = hunter2\n", "words": "password p@ss/hunter2\n"} {
 			t.Run(plant+" to "+form, func(t *testing.T) {
 				setup(t)
 				bin := t.TempDir()
