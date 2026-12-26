@@ -12,7 +12,7 @@ import (
 // checkedReports are the scratch report kinds whose claims are checked:
 // every skill's and agent's but uncheckedReports.
 var checkedReports = slices.Concat(toppedReports, []string{
-	"test", "incident", "launch", "pr-description", "pr-reply", "pr-review", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
+	"test", "article", "incident", "launch", "pr-description", "pr-reply", "pr-review", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
 })
 
 // uncheckedReports are the kinds no check reads: unslop's, the user's own
@@ -59,9 +59,3 @@ var toppedReports = []string{
 
 // ToppedReport is whether CheckCompress reads a scratch report named base.
 func ToppedReport(base string) bool { return reportName(base, toppedReports) }
-
-// measuredReports are the scratch report kinds CheckSize measures.
-var measuredReports = []string{"explore", "debug"}
-
-// MeasuredReport is whether CheckSize measures a scratch report named base.
-func MeasuredReport(base string) bool { return reportName(base, measuredReports) }

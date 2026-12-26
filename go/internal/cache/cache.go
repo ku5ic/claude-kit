@@ -29,11 +29,9 @@ const (
 	PlanCritic   = "plan-critic"
 	PlanTicks    = "plan-ticks"
 	Statusline   = "statusline"
-	ReplyLimit   = "reply-limit"
 	Slop         = "slop"
 	Claims       = "claims"
 	Cites        = "cites"
-	Size         = "size"
 	Compress     = "compress"
 	Stack        = "stack"
 	StopReports  = "stop-reports"
@@ -77,11 +75,9 @@ var Dirs = []Dir{
 	{PlanCritic, "plan-critic marker(s)", 1},
 	{PlanTicks, "plan step snapshot list(s)", 1},
 	{Statusline, "statusline cache(s)", 1},
-	{ReplyLimit, "reply-limit marker(s)", 1},
 	{Slop, "unslop marker(s)", 1},
 	{Claims, "claim-check marker(s)", 1},
 	{Cites, "citation-check marker(s)", 1},
-	{Size, "size-check marker(s)", 1},
 	{Compress, "reading-check record(s)", 1},
 	{Stack, "stack report(s)", 30},
 	{Tokens, "design token index(es)", 30},

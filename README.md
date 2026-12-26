@@ -41,7 +41,7 @@ Each row is a correction round you no longer spend. The mechanism, and every exc
 | Commits without AI signatures or secrets, and only when you ask | Blocked at commit time, with `gitleaks` when installed; your commit-msg hooks check the message                                                                                                                                                                                           |
 | Files, commits, PRs, and posts without AI filler                | Sent back with each line and its fix                                                                                                                                                                                                                                                      |
 | UI that uses only the design tokens your project defines        | An undefined token is blocked                                                                                                                                                                                                                                                             |
-| Your rules ahead of output styles and harness defaults          | A system-prompt section and a reminder on every prompt put the kit's rules first, reply length and the step pause included                                                                                                                                                                |
+| Your rules ahead of output styles and harness defaults          | A system-prompt section and a reminder on every prompt put the kit's rules first, reply format and the step pause included                                                                                                                                                                |
 | Advice that fits your stack, in subagents too                   | Pattern skills load for the files and dependencies your repo has, and every subagent gets the same rules and repo context                                                                                                                                                                 |
 | No `out.log` or downloads in your repo root                     | Temporary files go to the session's scratchpad, and reports to `.claude/scratch/`, pruned once a day after 14 days                                                                                                                                                                        |
 | A kit bug that never blocks you                                 | A crashing hook fails open, and the session's first one is shown to you                                                                                                                                                                                                                   |
@@ -116,15 +116,15 @@ Type a command to start it, or Claude starts it when your request is what its de
 | ------ | ----- | ------------------------------------------------------------------------------------------------------------ | --------------------------------- |
 | Audit  | 16    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes | `/audit-security`, `/audit-tests` |
 | Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR             | `/code-impact`, `/code-challenge` |
-| Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                   | `/write-adr`, `/write-runbook`    |
+| Write  | 12    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets, and articles on any topic        | `/write-adr`, `/write-runbook`    |
 | PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read            | `/pr-description`, `/pr-review`   |
-| Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts      | `/meta-retro`, `/kit-stats`       |
+| Meta   | 8     | The kit and your sessions: retros on transcripts, changes they support, new skills and commands, rule counts | `/meta-retro`, `/kit-stats`       |
 | Others | 3     | Thinking a change over before a plan, dependency PRs and security alerts, and a text that's hard to read     | `/brainstorm`, `/deps`, `/unslop` |
 | Agents | 7     | One job each, with a boundary: the auditor never applies a fix, the implementer never commits                | `kit:plan-critic`, `kit:auditor`  |
 
 ## Tune it
 
-Most ways of working are rows in Claude Code's `/config`, 26 in all. Pick a preset, then switch any one of them on its own:
+Most ways of working are rows in Claude Code's `/config`, 25 in all. Pick a preset, then switch any one of them on its own:
 
 | Rows titled     | Switch                                                                                 |
 | --------------- | -------------------------------------------------------------------------------------- |
@@ -132,7 +132,7 @@ Most ways of working are rows in Claude Code's `/config`, 26 in all. Pick a pres
 | Kit: review ... | Whether edits wait after a review until you pick what to fix                           |
 | Kit: claims ... | Fact checks on plans, reports, posts, and chat, in any mix                             |
 | Kit: text ...   | Easy reading, AI tells, AI attribution, and ASCII typography                           |
-| Kit: chat ...   | A word target, and AI tells in replies                                                 |
+| Kit: chat ...   | AI tells in replies                                                                    |
 | Kit: code ...   | Pattern skills, weakened checks, design tokens, ADR reminders, and the checks' receipt |
 | The rest        | The preset, scratch cleanup, subagent rows, and whether the kit's rules come first     |
 

@@ -219,6 +219,15 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a cheaper check's send-back saves the run", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		calls := k.verifier("", claim)
+		k.run("handback-dispatch", handback("a1", claim+" "+tell)).Has(t, "rule  slop")
+		if got := testutil.Calls(t, calls); got != nil {
+			t.Errorf("verifier ran: %q", got)
+		}
+	})
 	t.Run("a project agent named claim-checker is checked", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)

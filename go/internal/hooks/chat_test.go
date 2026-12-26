@@ -103,7 +103,7 @@ func TestChatClaims(t *testing.T) {
 		if got := strings.Contains(k.run("chat-claims", chatPrompt).Output, "src/stop.go:40"); got != corrected {
 			t.Errorf("only: [%s] corrected the reply: %t, want %t", only, got, corrected)
 		}
-		k.run("reply-length", chatPrompt).Has(t, "Before you show the user a fact")
+		k.run("prompt-reminders", chatPrompt).Has(t, "Before you write anything")
 	}
 }
 
@@ -111,10 +111,14 @@ func TestChatCompress(t *testing.T) {
 	t.Parallel()
 	const head = "The last reply was hard to read: "
 	packed := strings.Repeat("Run `a`, `b`, `c`, and `d` now. ", 3)
+	const tenWords = "The gate reads one short file for each new step.\n\n"
 	for name, tc := range map[string]struct{ reply, want string }{
-		"packed sentences": {packed, `packed sentence, 7 words with 4 names and numbers`},
-		"a long block":     {strings.Repeat("The gate reads one file for each step. ", 8), "long block, 64 words"},
-		"a long list":      {longList, "long list, 8 items"},
+		"packed sentences":          {packed, `packed sentence, 7 words with 4 names and numbers`},
+		"a long block":              {strings.Repeat("The gate reads one file for each step. ", 8), "long block, 64 words"},
+		"a long list":               {longList, "long list, 8 items"},
+		"301 words with no heading": {strings.Repeat(tenWords, 30) + "Done.", "no heading for 301 words"},
+		"400 words with bold inside sentences": {strings.Repeat("The gate reads **one short file** for each new step.\n\n", 40),
+			"no heading for 400 words"},
 	} {
 		t.Run(name+" is named on the next prompt, once", func(t *testing.T) {
 			t.Parallel()
@@ -132,7 +136,8 @@ func TestChatCompress(t *testing.T) {
 		"one packed sentence":            "Run `a`, `b`, `c`, and `d` now. Then stop. Then go.",
 		"a long list in a code block":    "```text\n" + longList + "```",
 		"a table":                        strings.Repeat("| `a` | `b` | `c` | `d` |\n", 12),
-		"a long reply with no heading":   strings.Repeat("The gate reads one file for each step.\n\n", 50),
+		"300 words with no heading":      strings.Repeat(tenWords, 30),
+		"400 words under bold lines":     strings.Repeat("**What the gate reads**\n\n"+strings.Repeat(tenWords, 20), 2),
 		"a reply with no text":           "",
 		"a long reply that reads easily": strings.Repeat("## Part\n\nThe gate reads one file for each step.\n\n", 200),
 	} {

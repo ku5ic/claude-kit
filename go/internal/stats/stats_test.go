@@ -86,7 +86,7 @@ func TestReportCountsRulesAndClaimsSinceADate(t *testing.T) {
 func TestRunUnusedListsTheRulesWithNoEvent(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)
-	all := []string{"citations", "claims", "plan-critic", "sensitive-read", "size", "weaken"}
+	all := []string{"citations", "claims", "plan-critic", "sensitive-read", "slop", "weaken"}
 	dir := t.TempDir()
 	guards := strings.Join([]string{
 		`{"ts":"2026-09-01T00:00:00Z","event":"block","session_id":"old","rule":"weaken"}`,
@@ -105,10 +105,10 @@ func TestRunUnusedListsTheRulesWithNoEvent(t *testing.T) {
 		args []string
 		want string
 	}{
-		{"a rule that fired, shadowed, was disabled, or was skipped isn't listed", dir, []string{"--unused"}, "no event in 30 days\nsize\nweaken\n"},
-		{"--since widens the window", dir, []string{"--unused", "--since", "365"}, "no event in 365 days\nsize\n"},
-		{"flags in the other order", dir, []string{"--since", "365", "--unused"}, "no event in 365 days\nsize\n"},
-		{"--rule narrows it", dir, []string{"--unused", "--rule", "size"}, "no event in 30 days\nsize\n"},
+		{"a rule that fired, shadowed, was disabled, or was skipped isn't listed", dir, []string{"--unused"}, "no event in 30 days\nslop\nweaken\n"},
+		{"--since widens the window", dir, []string{"--unused", "--since", "365"}, "no event in 365 days\nslop\n"},
+		{"flags in the other order", dir, []string{"--since", "365", "--unused"}, "no event in 365 days\nslop\n"},
+		{"--rule narrows it", dir, []string{"--unused", "--rule", "slop"}, "no event in 30 days\nslop\n"},
 		{"--rule on one that fired leaves the header", dir, []string{"--unused", "--rule", "sensitive-read"}, "no event in 30 days\n"},
 		{"no log lists every rule", t.TempDir(), []string{"--unused"}, "no event in 30 days\n" + strings.Join(all, "\n") + "\n"},
 	} {

@@ -35,7 +35,12 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 
 ### Budget
 
-A reference a loaded skill's "Before | Read" table links is outside this budget. Read it whole, because the skill's advice is written on top of it. The caps below hold for everything else, because the option with fewer tokens wins.
+A reference a loaded skill's "Before | Read" table links is outside this budget. Read it whole, because the skill's advice is written on top of it.
+
+- Open that reference with the Read tool, never `cat`, `head`, or `sed`, because Bash cuts a long output to its first 2 KB.
+- When any output says it was cut, read the missing part before relying on it, because the cut part may hold the rule or fact that decides.
+
+The caps below hold for everything else, because the option with fewer tokens wins.
 
 - Cap `git log` at `-20` unless a wider window is justified.
 - Read a file over 500 lines by line range.

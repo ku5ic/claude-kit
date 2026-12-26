@@ -84,7 +84,7 @@ func TestBashDispatchGuardsWhatACommandWrites(t *testing.T) {
 	}
 }
 
-// bash-dispatch sizes and claim-checks what a command posts through gh, as
+// bash-dispatch claim-checks what a command posts through gh, as
 // connector-dispatch does a connector post.
 func TestBashDispatchChecksWhatACommandPosts(t *testing.T) {
 	t.Parallel()
@@ -94,13 +94,12 @@ func TestBashDispatchChecksWhatACommandPosts(t *testing.T) {
 	}{
 		{"a claim in a PR body", `gh pr create --title "Rename Foo" --body "` + claim + `"`, "check each claim with a tool yourself"},
 		{"a claim in an API body field", `gh api repos/o/r/issues/1/comments -f body="` + claim + `"`, "check each claim with a tool yourself"},
-		{"a PR body over the post budget", `gh pr create --title "Rename Foo" --body "` + strings.Repeat("Which one? ", 320) + `"`, "over the 450-word allowance"},
 		{"a question in a PR body", `gh pr create --title "Rename Foo" --body "Which branch should I use?"`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			k := New(t)
-			k.Overlay("claims:\n  timeout: 240\nsize_budgets: {post: 300}\n")
+			k.Overlay("claims:\n  timeout: 240\n")
 			r := k.Hook("bash-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s1", "cwd": t.TempDir(),
 				"tool_name": "Bash", "tool_input": map[string]any{"command": tc.cmd}})
 			r.Want(t, 0)
@@ -179,7 +178,7 @@ func TestBashEditsChecksAWriteBesideAGitMove(t *testing.T) {
 	}
 }
 
-// prompt-dispatch: plan-mode-context's plain text and reply-length's
+// prompt-dispatch: plan-mode-context's plain text and prompt-reminders'
 // context reach Claude in one JSON object, neither dropped.
 func TestPromptDispatch(t *testing.T) {
 	t.Parallel()
@@ -195,21 +194,20 @@ func TestPromptDispatch(t *testing.T) {
 		t.Fatalf("stdout isn't one JSON object: %v\n%s", err, r.Stdout)
 	}
 	ctx := out.HookSpecificOutput.AdditionalContext
-	if out.HookSpecificOutput.HookEventName != "UserPromptSubmit" || !strings.Contains(ctx, "In this project, a plan starts from the investigate skill's findings") || !strings.Contains(ctx, "Before you show the user a fact") {
+	if out.HookSpecificOutput.HookEventName != "UserPromptSubmit" || !strings.Contains(ctx, "In this project, a plan starts from the investigate skill's findings") || !strings.Contains(ctx, "Before you write anything") {
 		t.Errorf("want the plan line and the claims line in one context; got %+v", out.HookSpecificOutput)
 	}
 }
 
-// stop-dispatch measures and reads the reply for the next prompt's correction.
+// stop-dispatch reads the reply for the next prompt's correction.
 func TestStopDispatch(t *testing.T) {
 	t.Parallel()
 	k := New(t)
-	k.Overlay("reply_length: terse\n")
 	k.Hook("prompt-dispatch", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}).Want(t, 0)
 	k.Hook("stop-dispatch", map[string]any{"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": false,
 		"last_assistant_message": strings.TrimSpace(strings.Repeat("word ", 61))}).Want(t, 0)
 	k.Hook("prompt-dispatch", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "next"}).
-		Has(t, "The last reply ran 61 words against a 40-word target", "The last reply was hard to read: long block, 61 words")
+		Has(t, "The last reply was hard to read: long block, 61 words")
 }
 
 // post-edit-dispatch runs sanitize-output before format-dispatch.

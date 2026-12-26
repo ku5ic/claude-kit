@@ -26,7 +26,8 @@ import (
 // PlanModeContext states what step_pause means for the turn, which rule text
 // alone did not hold against an "execute autonomously" output style.
 //
-//   - PostToolUse on EnterPlanMode: send the planning note.
+//   - PostToolUse on EnterPlanMode: ask for checked claims, and send the
+//     planning note.
 //   - UserPromptSubmit in plan mode: point Claude at investigate, and send
 //     the planning note when the user turned plan mode on.
 //   - PostToolUse on ExitPlanMode: remember the session's plan, and say
@@ -42,6 +43,7 @@ func PlanModeContext(h *hook.Hook) error {
 		return nil
 	}
 	if p.String(hook.KeyToolName) == "EnterPlanMode" {
+		askToCheckClaims(h, "PostToolUse")
 		return sendNote(h, "PostToolUse", config.MomentPlanning)
 	}
 	if p.String(hook.KeyPermissionMode) == "plan" {

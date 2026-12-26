@@ -46,15 +46,12 @@ func Run(paths config.Paths, cfg *config.Config, cwd, home string, args []string
 	for _, n := range notes {
 		fmt.Fprintf(stdout, "note: %s\n\n", n)
 	}
-	length := fmt.Sprintf("%d words, no budget", md.Words(text, false))
-	if budget := cfg.SizeBudgets.Of(kind); budget > 0 {
-		length = fmt.Sprintf("%d words of %d", md.Words(text, false), cfg.ReplyLimits.Allowance(budget))
-	}
+	words := md.Words(text)
 	if len(blocks) > 0 {
-		fmt.Fprintf(stdout, "%s: would be sent back, %s\n", kind, length)
+		fmt.Fprintf(stdout, "%s: would be sent back, %d words\n", kind, words)
 		return 1
 	}
-	fmt.Fprintf(stdout, "%s: passes, %s\n", kind, length)
+	fmt.Fprintf(stdout, "%s: passes, %d words\n", kind, words)
 	return 0
 }
 
@@ -129,7 +126,6 @@ var (
 	slopCheck     = hook.NamedCheck{Name: "guard-slop", Check: hooks.GuardSlop}
 	handbackCheck = hook.NamedCheck{Name: "guard-handback", Check: hooks.GuardHandback}
 	postCheck     = hook.NamedCheck{Name: "guard-connector", Check: hooks.GuardConnector}
-	sizeCheck     = hook.NamedCheck{Name: "check-size", Check: hooks.CheckSize}
 	compressCheck = hook.NamedCheck{Name: "check-compress", Check: hooks.CheckCompress}
 	citeCheck     = hook.NamedCheck{Name: "check-citations", Check: hooks.CheckCitations}
 )
@@ -140,19 +136,19 @@ func (d drafted) calls() []call {
 	case config.KindPlan:
 		return []call{
 			d.write(filepath.Join(project.PlanDir(d.paths, d.cwd), draftDir), slopCheck),
-			{tool: "ExitPlanMode", input: map[string]any{"plan": d.text, "planFilePath": d.name}, checks: []hook.NamedCheck{sizeCheck, citeCheck, compressCheck}},
+			{tool: "ExitPlanMode", input: map[string]any{"plan": d.text, "planFilePath": d.name}, checks: []hook.NamedCheck{citeCheck, compressCheck}},
 		}
 	case config.KindReport:
-		return []call{{tool: "SubagentHandback", input: map[string]any{"message": d.text}, checks: []hook.NamedCheck{handbackCheck, sizeCheck}}}
+		return []call{{tool: "SubagentHandback", input: map[string]any{"message": d.text}, checks: []hook.NamedCheck{handbackCheck}}}
 	case config.KindScratch:
 		// The hooks read a report only at the root of a scratch folder.
-		return []call{d.write(filepath.Join(d.paths.ClaudeDir, draftDir, ".claude", "scratch"), slopCheck, sizeCheck, compressCheck)}
+		return []call{d.write(filepath.Join(d.paths.ClaudeDir, draftDir, ".claude", "scratch"), slopCheck, compressCheck)}
 	}
 	input := map[string]any{"text": d.text}
 	return []call{
 		// A post may go to GitHub, the one place the hook looks for attribution.
 		{tool: postTool(d.cfg, "github"), input: input, checks: []hook.NamedCheck{postCheck}, rule: "ai-attribution"},
-		{tool: postTool(d.cfg, "draft"), input: input, checks: []hook.NamedCheck{postCheck, sizeCheck, compressCheck}},
+		{tool: postTool(d.cfg, "draft"), input: input, checks: []hook.NamedCheck{postCheck, compressCheck}},
 	}
 }
 

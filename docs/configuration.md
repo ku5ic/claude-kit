@@ -14,7 +14,6 @@ Most ways of working are rows in Claude Code's `/config` ([From `/config`](#from
 | Claude never to push to a branch                                                                                           | `protected_branches: [staging]`                           |
 | One guard rule let through                                                                                                 | `disabled_rules: [<slug>]`, the slug `kit explain` prints |
 | One review at the end of a plan instead of after each step                                                                 | `step_pause: plan`, or the Kit: plan pauses row           |
-| A word target for chat replies                                                                                             | `reply_length: terse`, or the Kit: chat length row        |
 | A check gate off                                                                                                           | `disabled_checks: [<kind or label>]`                      |
 | A file type formatted that your project's own fixers don't claim                                                           | `on_edit`                                                 |
 | More credential files guarded                                                                                              | `sensitive_paths`                                         |
@@ -44,7 +43,7 @@ Most ways of working are rows in Claude Code's `/config` ([From `/config`](#from
 
 ## From `/config`
 
-Most ways of working are rows in Claude Code's `/config`, 26 in all, titled `Kit:` and described there. Safety rules have no row, and only the overlay can let one through.
+Most ways of working are rows in Claude Code's `/config`, 25 in all, titled `Kit:` and described there. Safety rules have no row, and only the overlay can let one through.
 
 - **Where it's saved:** Claude Code saves the rows under `pluginConfigs` in `~/.claude/settings.json`. The kit's hooks and the `kit` CLI read that file from the next call after a change. Managed settings aren't read. A `--plugin-dir` session saves its rows apart from the installed kit's. The kit it runs reads those rows, or the installed kit's when it has none.
 - **What wins:** The order is `kit.yml`, the preset, your overlay, then `/config`. A preset picked here replaces the overlay's `preset:`.
@@ -78,7 +77,6 @@ A claims row adds its text to what your preset and overlay check now, or takes i
 | Kit: text AI tells       | `ai_tells`            |                                      | `disabled_rules: [slop]`           |
 | Kit: text AI attribution | `ai_attribution`      |                                      | `disabled_rules: [ai-attribution]` |
 | Kit: text typography     | `sanitize_typography` |                                      | `sanitize_typography`              |
-| Kit: chat length         | `reply_length`        | `terse`, `moderate`, `explanatory`   | `reply_length`                     |
 | Kit: chat AI tells       | `chat_ai_tells`       |                                      | `disabled_rules: [chat-slop]`      |
 
 ### Code and the kit itself
@@ -98,10 +96,11 @@ A claims row adds its text to what your preset and overlay check now, or takes i
 
 `CLAUDE_GUARD_SKILLS=1` and `CLAUDE_SANITIZE_TYPOGRAPHY=1` in your settings `env` turn those two on even when their rows say `off`.
 
-### What the chat length and gate receipt rows cover
+Kit: code gate receipt covers the Stop checks and the full gate. `kit explain stop` shows the last receipt, hidden or not.
 
-- **Kit: chat length** counts a reply's words without its fenced code. The second number is for an explanation, such as a "why" question, a review, or an opinion. A detail request, such as "in depth" or "walk me through", has no target.
-- **Kit: code gate receipt** covers the Stop checks and the full gate. `kit explain stop` shows the last receipt, hidden or not.
+### How long a reply runs
+
+The kit has no setting for that. Claude Code's [output style](https://code.claude.com/docs/en/output-styles) decides it, and the kit decides only how a reply is laid out.
 
 ### How strict the reading check is
 
@@ -138,8 +137,6 @@ Defaults live in `kit.yml` and its topic files in `kit.d/`. Your overrides go in
 | `disabled_task_providers` | Stop reading a task source (`make`, `package-scripts`, ...) at all                                                                                                                                                                                                                                                                      |
 | `on_edit`                 | Format a file type the project's own fixers don't claim                                                                                                                                                                                                                                                                                 |
 | `receipt`                 | When Stop and the full gate print their receipt: `all`, or `failures` for only a failed or skipped gate                                                                                                                                                                                                                                 |
-| `reply_length`            | Which `reply_limits.modes` entry sets the chat and explain targets: `terse`, `moderate`, or `explanatory`, which ships and sets none                                                                                                                                                                                                    |
-| `reply_slack`             | How far past its target a reply or a `size_budgets` text may run before it's flagged or sent back: `none`, `25%`, `50%`, or `100%`                                                                                                                                                                                                      |
 | `easy_read`               | How strictly a plan, a scratch report, a post, or a chat reply is held to how it reads: `light`, `standard`, `strict`, or `off`. `kit compress` uses it too, at `standard` when it's `off`                                                                                                                                              |
 | `attribution`             | The AI tool names and patterns guard-attribution blocks in git and GitHub text                                                                                                                                                                                                                                                          |
 | `gate_timeout`            | Seconds before a Stop check is skipped                                                                                                                                                                                                                                                                                                  |
@@ -153,8 +150,6 @@ Defaults live in `kit.yml` and its topic files in `kit.d/`. Your overrides go in
 | `weakened_checks`         | What counts as a skipped or focused test, a silenced linter, an assertion, a snapshot, and a snapshot update                                                                                                                                                                                                                            |
 | `package_lookups`         | The registry lookup for each package manager's add command                                                                                                                                                                                                                                                                              |
 | `user_pins`               | Your own Brewfile or `.tool-versions`, pinning tools for every project                                                                                                                                                                                                                                                                  |
-| `reply_limits`            | Word targets per reply: `modes` (each mode's `chat` and `explain`), the explain trigger words, `detail_triggers` that lift the target, a brainstorm's replies at the `explain` target until your next slash command or plan mode, per `write-*` skill; 0 is off. `uncapped_commands`: slash commands with no target                     |
-| `size_budgets`            | Word budgets, fenced code excluded, for a plan, a subagent report, a scratch report, and a connector post. Past one plus `reply_slack`, the text is sent back once; 0, as each ships, is off                                                                                                                                            |
 | `skip_dirs`               | Directories a file walk never enters                                                                                                                                                                                                                                                                                                    |
 | `sanitize_skip`           | Files `sanitize-output` leaves alone                                                                                                                                                                                                                                                                                                    |
 | `slop`                    | The AI-tell lexicon `kit slop` scans with: rules by tier, the density word list and threshold, which tiers block, files to skip. `waste` holds the words to cut that the reading check counts, and `kit slop` never reports them                                                                                                        |

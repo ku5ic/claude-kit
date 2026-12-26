@@ -54,16 +54,14 @@ A finding's parts: its severity and problem (the heading), its location (the fir
 
 ## Readability
 
-The reader skims and may stop after the TL;DR. This section holds for every report, including a skill's own template.
+This section holds for every report, including a skill's own template. The rules for headings, order, bold, and paragraphs are in `skills/kit-rules/reference/output.md` section 1, so read it before you write. A report adds these:
 
 - The TL;DR comes first and holds everything the reader must act on, because many readers stop there. Its four labels, Result, Decide, Risks, and Numbers, stay in that order in every report, and a part with nothing to say holds `none`, because a gap then shows. A part with several points lists them under its label.
-- One idea per bullet, at most two lines. A paragraph follows `skills/kit-rules/reference/output.md` section 1.
-- A heading says what's in the section ("Cache misses on every request"), never a label like "Issue 1".
+- One idea per bullet, at most two lines.
+- A finding's heading names the problem ("Cache misses on every request"), never a label like "Issue 1".
 - `---` between top-level sections.
-- Bold only the key phrase, at most once per bullet.
 - A table cell holds a value or a short phrase, never a sentence.
 - Every file, PR, and doc named is an inline link or a `file:line`. No reference-style link definitions.
-- Each section puts its most important item first.
 - Raw material (logs, full lists, fetched JSON) goes in a sibling folder named after the report without `.md`, linked, never inlined.
 
 ## Rules

@@ -40,9 +40,6 @@ type Config struct {
 	DisabledTaskProviders []string      `yaml:"disabled_task_providers"`
 	DisabledChecks        []string      `yaml:"disabled_checks"`
 
-	ReplyLength    string         `yaml:"reply_length"`
-	ReplySlack     string         `yaml:"reply_slack"`
-	ReplyLimits    ReplyLimits    `yaml:"reply_limits"`
 	EasyRead       string         `yaml:"easy_read"`
 	SanitizeSkip   []string       `yaml:"sanitize_skip"`
 	SkipDirs       []string       `yaml:"skip_dirs"`
@@ -54,7 +51,6 @@ type Config struct {
 	Connectors     Connectors     `yaml:"connectors"`
 	Attribution    Attribution    `yaml:"attribution"`
 	Claims         Claims         `yaml:"claims"`
-	SizeBudgets    SizeBudgets    `yaml:"size_budgets"`
 	WeakenedChecks WeakenedChecks `yaml:"weakened_checks"`
 	PackageLookups PackageLookups `yaml:"package_lookups"`
 	ChatBundle     ChatBundle     `yaml:"chat_bundle"`
@@ -136,7 +132,7 @@ var Rules = []string{
 	"pipe-to-shell", "pkg-global-install", "pkg-missing", "pkg-undeclared", "plan-changes", "plan-critic", "plan-done",
 	"pm-mismatch", "psql-destructive", "rc-edit", "rc-inplace-edit", "rc-redirect", "redis-destructive",
 	"review-checks", "review-pick", "review-report", "rm-recursive", "rules-gate", "scratch-rotate", "sensitive-read", "sensitive-write",
-	"size", "skills-gate", "skills-nudge", "slop", "slop-vocabulary", "staged-secret", "terraform-auto-approve", "terraform-destroy",
+	"skills-gate", "skills-nudge", "slop", "slop-vocabulary", "staged-secret", "terraform-auto-approve", "terraform-destroy",
 	"ui-undefined-token", "unread-text", "weaken", "xargs-rm",
 }
 

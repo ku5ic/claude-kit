@@ -296,11 +296,11 @@ func TestPlanDispatchDeniesOnceForEveryReason(t *testing.T) {
 	k := newSandbox(t)
 	dir := repo(t, t.TempDir())
 	testutil.Put(t, dir, "src/stop.go", "a\nb\nc\n")
-	k.overlay("size_budgets:\n  plan: 5\nreply_slack: none\ndisabled_rules: [plan-critic]\nclaims:\n  timeout: 0\n")
+	k.overlay("disabled_rules: [plan-critic]\nclaims:\n  timeout: 0\n")
 	r := k.run("plan-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s", "cwd": dir, "tool_name": "ExitPlanMode",
-		"tool_input": map[string]any{"plan": "# Plan\n\n- src/stop.go:40 returns early, so the gate never runs twice.", "planFilePath": filepath.Join(dir, ".claude/plans/p.md")}})
+		"tool_input": map[string]any{"plan": easyTop + "The gate returns early at src/stop.go:40.\n\n" + longList, "planFilePath": filepath.Join(dir, ".claude/plans/p.md")}})
 	r.Denied(t)
-	r.Has(t, "over the 5-word allowance", "citation(s) in the plan p.md that don't resolve")
+	r.Has(t, "hard to read", "citation(s) in the plan p.md that don't resolve")
 }
 
 // A plan's claims get the hook's own run, critiqued or not, and the plan
@@ -383,9 +383,12 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 	t.Run("an earlier step's deny and the critic's ask come in one deny", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
-		k.verifier("size_budgets: {plan: 3}\nreply_slack: none\n", claim)
-		text := "# Plan\n\n" + claim
-		k.run("plan-dispatch", exit(k, text, write)).Has(t, "words", "kit:plan-critic")
+		k.verifier("", claim)
+		dir := repo(t, t.TempDir())
+		testutil.Put(t, dir, "src/stop.go", "a\n")
+		payload := exit(k, "# Plan\n\nThe gate returns early at src/stop.go:40. "+claim, write)
+		payload["cwd"] = dir
+		k.run("plan-dispatch", payload).Has(t, "citation(s) in the plan", "kit:plan-critic")
 	})
 	t.Run("resent with no critique, the plan's claims still get checked", func(t *testing.T) {
 		t.Parallel()

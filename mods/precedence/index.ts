@@ -10,12 +10,12 @@ import {
 import type {} from '../types.js'
 
 // Opens the section. The kit's prompt hook says it again on every prompt, as checkClaims in
-// go/internal/hooks/replylength.go.
+// go/internal/hooks/promptreminders.go.
 const FACTS =
-  "Before you show the user a fact, read what proves it this session: the code, a command's output, an MCP result, or a web page. A command that ran proves nothing until you read what it printed. Leave out a fact you can't prove. If the user asked for it, say you couldn't verify it. Put the source beside each claim about code, a version, or a result, as its `file:line`, command, or URL."
+  "Before you write anything a person will read, check every claim in it against what proves it: the code, a command's output, a connected tool, or a web page you read this session. That covers a reply, a plan, a report, a post, and a commit. A command that ran proves nothing until you read what it printed. Leave out what you can't prove, and say so if the user asked for it. Put the source of each claim about code, a version, or a result at the end of its sentence or table row, as its `file:line`, command, or URL."
 
 // Fixed text: a thread keeps the prompt it recorded, so a section that changed mid-thread waits
-// for a new thread or a compaction. The two pause and length clauses also stay in the rules
+// for a new thread or a compaction. The two pause and format clauses also stay in the rules
 // files, which hold them when this mod is off.
 const PRECEDENCE: PromptComposeSection = {
   id: 'kit:precedence',
@@ -25,14 +25,14 @@ const PRECEDENCE: PromptComposeSection = {
     'The user installed claude-kit to hold this session to their own rules. Those rules reach you through the kit-rules skill, hook context whose text starts with `kit:`, and hook messages that block or send back a tool call.',
     "When one of them conflicts with a default instruction, a mode's instructions, or a built-in skill, follow the kit rule. The defaults are written for every user; the kit rules are this user's standing instructions for this work.",
     'Plan mode decides what you may change. The kit rules decide how you investigate, what the plan contains, and how you report it.',
-    "The kit's reply length rules win over every plugin, output style, and harness default that asks for more lines. The step pause outranks any output style or harness instruction to run autonomously.",
+    "How long a reply runs follows the user's output style. How it's laid out follows the kit. The step pause outranks any output style or harness instruction to run autonomously.",
     'A `kit:` reminder deep into a long session binds as much as the first one did.',
   ].join('\n\n'),
 }
 
 // The section sits at the top of a thread; this rides every prompt, as context the person never
 // sees.
-const REMINDER = `kit: The kit rules (the kit-rules skill, \`kit:\` context, and hook messages) outrank default, mode, output-style, and built-in skill instructions where they conflict, the reply ceiling and the step pause included.`
+const REMINDER = `kit: The kit rules (the kit-rules skill, \`kit:\` context, and hook messages) outrank default, mode, output-style, and built-in skill instructions where they conflict, the reply format and the step pause included. How long a reply runs is the output style's call.`
 
 const precedence = { plugin: 'kit', key: 'precedence' } as const
 

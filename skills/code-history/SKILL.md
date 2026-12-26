@@ -65,7 +65,7 @@ Check by script, not by eye:
 1. Every `#<n>` in the report is in the collected PR list and resolves to a PR in this repo.
 2. Every linked file or folder exists on the default branch (`git cat-file -e <default>:<path>`).
 3. The TL;DR's Numbers match `git log -- <path>` and the collected PR list.
-4. No TL;DR bullet runs past two lines, and the story is under about 300 words.
+4. No TL;DR bullet runs past two lines.
 
 ## Reply
 

@@ -3,7 +3,6 @@ package draft
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -29,9 +28,7 @@ func newPlace(t *testing.T) place {
 	testutil.Put(t, root, "src/a.go", "package a\n")
 	testutil.Put(t, root, ".claude/settings.json", `{"plansDirectory": ".claude/plans"}`)
 	testutil.Git(t, root, "init", "-q")
-	cfg := testutil.KitConfig(t)
-	cfg.SizeBudgets = config.SizeBudgets{Plan: 3000, Report: 1200, Scratch: 2000, Post: 300} // the kit ships none
-	return place{config.Paths{ClaudeDir: filepath.Join(home, ".claude")}, root, cfg}
+	return place{config.Paths{ClaudeDir: filepath.Join(home, ".claude")}, root, testutil.KitConfig(t)}
 }
 
 func (p place) run(stdin string, args ...string) (code int, stdout, stderr string) {
@@ -75,20 +72,20 @@ var realCall = map[string]struct {
 		t.Helper()
 		path := filepath.Join(p.root, ".claude/plans/plan-x.md")
 		write := p.sent(t, "Write", map[string]any{"file_path": path, "content": text}, slopCheck)
-		exit := p.sent(t, "ExitPlanMode", map[string]any{"plan": text, "planFilePath": path}, sizeCheck, citeCheck, compressCheck)
+		exit := p.sent(t, "ExitPlanMode", map[string]any{"plan": text, "planFilePath": path}, citeCheck, compressCheck)
 		return strings.Trim(write+"\n\n"+exit, "\n")
 	}},
 	config.KindReport: {"report.md", func(t *testing.T, p place, text string) string {
 		t.Helper()
-		return p.sent(t, "SubagentHandback", map[string]any{"message": text}, handbackCheck, sizeCheck, citeCheck)
+		return p.sent(t, "SubagentHandback", map[string]any{"message": text}, handbackCheck, citeCheck)
 	}},
 	config.KindScratch: {"debug-x.md", func(t *testing.T, p place, text string) string {
 		t.Helper()
-		return p.sent(t, "Write", map[string]any{"file_path": filepath.Join(p.root, ".claude/scratch/debug-x.md"), "content": text}, slopCheck, sizeCheck, compressCheck)
+		return p.sent(t, "Write", map[string]any{"file_path": filepath.Join(p.root, ".claude/scratch/debug-x.md"), "content": text}, slopCheck, compressCheck)
 	}},
 	config.KindPost: {"post.md", func(t *testing.T, p place, text string) string {
 		t.Helper()
-		return p.sent(t, postTool(p.cfg, "draft"), map[string]any{"text": text}, postCheck, sizeCheck, compressCheck)
+		return p.sent(t, postTool(p.cfg, "draft"), map[string]any{"text": text}, postCheck, compressCheck)
 	}},
 }
 
@@ -98,9 +95,9 @@ const top = "# Counts\n\n- **Result:** It works.\n- **Decide:** none\n- **Risks:
 func TestDraftSaysWhatTheHooksWould(t *testing.T) {
 	t.Parallel()
 	const tell, cited = "The cache plays a crucial role in the gate's speed.\n", top + "The loader is at src/gone.go:9.\n"
-	long := strings.Repeat("The gate reads one file for each step it runs.\n", 500)
-	blocked := map[string]string{"a tell": top + tell, "too long": long, "all three": cited + tell + long}
+	blocked := map[string]string{"a tell": top + tell, "a tell, a bad citation, and a long list": cited + tell + strings.Repeat("- one\n", 8)}
 	passed := map[string]string{
+		"long":  top + strings.Repeat("## Part\n\nThe gate reads one file for each step it runs.\n\n", 500),
 		"clean": top + "The gate reads src/a.go:1 once.\n", "empty": "", "blank": "\n\n",
 		"an allowed tell": top + "<!-- unslop: allow a quoted line -->\n" + tell, "a tell in a fence": top + "```text\n" + tell + "```\n",
 	}
@@ -158,7 +155,7 @@ func TestDraftNotesABadCitationTheHooksPass(t *testing.T) {
 	for _, kind := range []string{config.KindReport, config.KindScratch, config.KindPost} {
 		code, stdout, _ := p.run(top+"The loader is at src/gone.go:9.\n", kind, "-")
 		if code != 0 || !strings.HasPrefix(stdout, "note: 1 citation(s) in the draft that don't resolve\n") ||
-			!strings.Contains(stdout, "src/gone.go:9") || !strings.Contains(stdout, "\n"+kind+": passes, 16 words of") {
+			!strings.Contains(stdout, "src/gone.go:9") || !strings.Contains(stdout, "\n"+kind+": passes, 16 words\n") {
 			t.Errorf("%s: exit %d,\n%s", kind, code, stdout)
 		}
 	}
@@ -167,15 +164,10 @@ func TestDraftNotesABadCitationTheHooksPass(t *testing.T) {
 func TestDraftCountsTheWords(t *testing.T) {
 	t.Parallel()
 	p := newPlace(t)
-	limit := p.cfg.ReplyLimits.Allowance(p.cfg.SizeBudgets.Post)
-	if code, stdout, _ := p.run("Three more words.\n", "post", "-"); code != 0 || stdout != fmt.Sprintf("post: passes, 3 words of %d\n", limit) {
-		t.Errorf("exit %d, %q", code, stdout)
-	}
-	p.cfg.SizeBudgets = config.SizeBudgets{}
 	long := top + strings.Repeat("## Part\n\nOne two three four five six seven eight nine.\n\n", 900)
 	for _, kind := range config.Kinds {
-		if code, stdout, _ := p.run(long, kind, "-"); code != 0 || stdout != kind+": passes, 9011 words, no budget\n" {
-			t.Errorf("%s with no budget: exit %d, %q", kind, code, stdout)
+		if code, stdout, _ := p.run(long, kind, "-"); code != 0 || stdout != kind+": passes, 9011 words\n" {
+			t.Errorf("%s: exit %d, %q", kind, code, stdout)
 		}
 	}
 }

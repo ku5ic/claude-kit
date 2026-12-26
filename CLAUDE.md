@@ -13,7 +13,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 
 | Topic | Owner |
 | --- | --- |
-| Reply length, shape, clear sentences, where output goes, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
+| What a text cuts, its shape, clear sentences, where output goes, code-block tags, external-communication tone, review comment shape | `skills/kit-rules/reference/output.md` |
 | Evidence, no labels, never invent, stop after three failed fixes | `skills/kit-rules/reference/evidence.md` |
 | Minimal change, precedent, blast radius, dead code, comments, which tool changes text, abstractions, simplification criteria, less code | `skills/kit-rules/reference/change.md` |
 | Which pattern a size, spread, or repetition signal calls for | `skills/engineering-fundamentals/reference/design-patterns.md` |
@@ -68,14 +68,13 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Whether a plan's or a gatherer report's `file:line` citations exist | When: `go/internal/hooks/citations.go`. How: `go/internal/cite` |
 | Measuring the kit: rule fires, shadow blocks, and each claim-checker flag kept or dropped, in `claims.jsonl` | Logging: `go/internal/hooks/claimsledger.go`. Scoring and the report: `go/internal/stats` |
 | What the hooks would say of a draft before it's sent | The hooks; `go/internal/draft` runs them dry |
-| A deliverable over its word budget for its kind | Budgets: `kit.yml` `size_budgets:`. The check: `go/internal/hooks/size.go` |
 | What a gatherer is asked, and when a plan step asks it | `skills/investigate`, "Gatherer questions" |
 | Which skills and rules the claude.ai chat bundle carries | `kit.yml` `chat_bundle:` |
 | How the chat bundle is built from them | `go/internal/chatbundle` |
 | Brand assets: the source SVGs, and how the PNGs are rendered from them | `CONTRIBUTING.md`, Brand assets |
 | Mods: where they live and how they're wired into the plugin | `mods/index.ts` |
 | Which binary the launcher runs, and what downloads it | `bin/kit`; the mod that has it downloaded at load, `mods/session/index.ts` |
-| Precedence of kit rules over default, mode, and built-in skill instructions | `mods/precedence`, main thread only; its reply-length and step-pause clauses also stay in `skills/kit-rules/reference/output.md` and `workflow.md`, which hold them when the mod is off |
+| Precedence of kit rules over default, mode, and built-in skill instructions | `mods/precedence`, main thread only; its reply-format and step-pause clauses also stay in `skills/kit-rules/reference/output.md` and `workflow.md`, which hold them when the mod is off |
 | The evidence behind each rule's reason, for people (the model never loads it); the reason itself is in the rule | `docs/rules.md` |
 | What the kit does and how it works, for people; the code wins on any disagreement | `README.md`, `docs/guards.md`, `docs/checks.md`, `docs/configuration.md`, `docs/commands.md`, `docs/skills.md`, `docs/cli.md`, `docs/dependencies.md`, `docs/adding-a-stack.md`, `docs/chat.md` (ADR 0009, ADR 0011) |
 | Known gaps in the guards, why each stays open, and how to report a new one | `SECURITY.md`; what a guard covers is `docs/guards.md` |
@@ -83,6 +82,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Why an architecture decision was made, and what replaced it | `docs/adr/` |
 | The sections of this repo's PR description | `.github/pull_request_template.md` |
 | A skill's `model:`, `effort:`, and `context: fork` pins, a pattern skill's file shape, what its entries hold, and how its stack is researched, and a procedure skill's `reference/` | `skills/meta-skill/SKILL.md`; the file shape and entries, `skills/meta-skill/reference/pattern-skill-content.md`; the research, `skills/meta-skill/reference/pattern-research.md`; the frontmatter checks are `go/e2e/kit_repo_test.go` |
+| How a new command is written, the parts of its SKILL.md, and every place it's wired in | `skills/meta-command/SKILL.md`; the parts, `skills/meta-command/reference/command-shape.md`; the places, `skills/meta-command/reference/wiring.md` |
 | Which command Claude starts at which moment, unasked, and which one answers a question about a file, a past session, or a plan | `hooks/commands.md`, printed at session start by `go/internal/hooks/context.go`; a command that posts, or that only the user starts, stays out |
 | How a rule or a procedure skill is tried before it ships | `skills/meta-improve/reference/proposals.md`, Try it |
 | Which wording fits which failure | `skills/meta-skill/reference/skill-authoring.md` |

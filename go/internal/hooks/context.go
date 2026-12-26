@@ -83,7 +83,6 @@ func InjectContext(h *hook.Hook) error {
 		if rulesArrive(h) {
 			out.WriteString(commandMoments(h))
 		}
-		out.WriteString(chatCeiling(cfg.ReplyLimits))
 	}
 	notice, text := installNotice(h), out.String()
 	if notice != "" {
@@ -199,14 +198,6 @@ func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 		b.WriteString("Write your report, its raw folder, and any draft here, and nothing else.\n" +
 			`Previews, logs, downloads, test artifacts, probes, builds, and worktrees go to the "Scratchpad directory" your system prompt names, else to $(mktemp -d).` + "\n" +
 			"Name a report with `kit scratch-dir <kind> <scope-slug>`, which prints the full path, numbered when one is taken.\n")
-		if cfg != nil && cfg.SizeBudgets.Report > 0 {
-			budget := cfg.SizeBudgets.Report
-			if limit := cfg.ReplyLimits.Allowance(budget); limit > budget {
-				fmt.Fprintf(&b, "Your report budget is %d words, and it's sent back once past %d, fenced code excluded.\n", budget, limit)
-			} else {
-				fmt.Fprintf(&b, "Your report is sent back once past %d words, fenced code excluded.\n", budget)
-			}
-		}
 		b.WriteString(rule + "\n</scratch>\n")
 	}
 	if name, root, ok := projectOf(cwd, h.Home); ok {
@@ -237,11 +228,10 @@ func InjectSubagentContext(h *hook.Hook, rule string) error {
 	if cfg == nil {
 		return nil
 	}
-	context := strings.TrimRight(agentContext(h, cfg, rule), "\n")
-	if context == "" {
-		return nil
+	askToCheckClaims(h, "SubagentStart")
+	if context := strings.TrimRight(agentContext(h, cfg, rule), "\n"); context != "" {
+		h.AddContext("SubagentStart", context)
 	}
-	h.AddContext("SubagentStart", context)
 	return nil
 }
 

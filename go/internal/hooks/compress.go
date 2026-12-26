@@ -182,11 +182,6 @@ func returnText(h *hook.Hook, s sending, records []returned, at int, msg string)
 	}
 	if !h.Deny(msg, easyRead) {
 		closeReturned(h, s, records, at)
-		return
-	}
-	// check-size lets a rewrite through whatever its length, this one too.
-	if marker := s.marker(h, cache.Size); !s.revised() && h.Config().SizeBudgets.Of(s.kind) > 0 {
-		markOnce(h, marker, []byte(sentBackMark), "size")
 	}
 }
 

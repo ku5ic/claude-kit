@@ -8,7 +8,9 @@ user-invocable: false
 
 The hard rules, each owned by the section it names:
 
-- Make the first line of a reply the answer, because the reader's attention can drift before a later line: `skills/kit-rules/reference/output.md` section 0.
+- Open with the main point and what the reader has to do, because the reader's attention can drift before a later line: `skills/kit-rules/reference/output.md` section 1.
+- Past a few sentences, use short sections, the most important first, because a reader finds the way by headings. A shorter text stays plain: `skills/kit-rules/reference/output.md` section 1.
+- Bold only what the reader must not miss, because bold makes them skip the rest: `skills/kit-rules/reference/output.md` section 1.
 - Open a plan or a report with four labels, Result, Decide, Risks, and Numbers, because the reader decides from the top: `skills/kit-rules/reference/workflow.md` section 3.
 - Put at most 7 items in a list, 60 words in a paragraph or list item, and 25 words in a sentence, because a packed text loses its reader. Group a longer list under headings, or make it a table: `skills/kit-rules/reference/output.md` sections 1 and 5.
 - Check a fact not read this session, or leave it unsaid, because a reader takes every line as checked: `skills/kit-rules/reference/evidence.md` section 1.
@@ -22,7 +24,7 @@ The hard rules, each owned by the section it names:
 - Change text with Edit, never a Python or `sed` script, because a script's edits are checked only after they land: `skills/kit-rules/reference/change.md` section 5.
 - Done means the checks ran after the last edit, because an earlier run says nothing about it: `skills/kit-rules/reference/verify.md` section 4.
 - Write temporary files to the scratchpad, never the project tree, because a stray file risks a commit: `skills/kit-rules/reference/tooling.md` section 3.
-- Loading a skill isn't enough, because its rules are in the reference files its table names: `skills/kit-rules/reference/tooling.md` section 1.
+- Loading a skill isn't enough, because its rules are in the reference files its table names. Open each with the Read tool, never `cat`, `head`, or `sed`, because Bash cuts a long output: `skills/kit-rules/reference/tooling.md` section 1.
 
 Before the work a row names, read its file, once a session. The rules live in those files, and this one only points at them.
 

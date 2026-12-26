@@ -20,7 +20,6 @@
 | [**guard-plan**](#guard-plan)                                                                 | Sends a plan back once when `kit:plan-critic` hasn't read it                                                                                                                                                                                                                                                                                                    |
 | [**plan-changes**](#plan-changes)                                                             | Holds a changed plan until Claude has told you what changed                                                                                                                                                                                                                                                                                                     |
 | [**verify-claims**](#verify-claims)                                                           | Sends back claims nothing confirms. Off by default                                                                                                                                                                                                                                                                                                              |
-| [**check-size**](#check-size)                                                                 | Sends back a plan, report, or post over a word budget you set                                                                                                                                                                                                                                                                                                   |
 | [**check-compress**](#check-compress)                                                         | Sends back a plan, report, or post that's hard to read, then a rewrite that lost a fact                                                                                                                                                                                                                                                                         |
 | **check-citations**                                                                           | Sends a plan or a gatherer's report back when a `file:line` it cites doesn't exist. A cite followed by a commit hash points at that revision and is skipped, and a shortened path resolves to the one tracked file it ends. A subagent's revised report is checked again, up to two send-backs                                                                  |
 | [**stop-checks** rule `plan-done`](#plan-done)                                                | Blocks the stop when a finished plan has had no `/code-review`                                                                                                                                                                                                                                                                                                  |
@@ -139,7 +138,7 @@ After a Bash command, each file it changed gets the edit checks (slop, weaken, i
 - **Git's own changes are left alone.** A file `git pull`, `checkout`, `merge`, and the like bring in, matching HEAD after the command, is also left out of the Stop's checks.
 - **A deleted test file** asks as guard-weaken does for lost assertions, and so does one renamed out of the tests.
 - **A file under a repo's own git filter**, Git LFS's and git-crypt's aside, gets no edit check if it already had uncommitted changes before the command. The kit's snapshot holds only a hash of that file, so nothing shows which lines are new. An Edit of the file is still checked.
-- **A scratch report** a command writes gets check-size, check-compress, and verify-claims, as a Write of it would.
+- **A scratch report** a command writes gets check-compress and verify-claims, as a Write of it would.
 
 ## guard-weaken
 
@@ -239,23 +238,16 @@ Off by default. The `strict` preset turns it on, and so does a `claims.timeout` 
 
 **In chat,** a reply's bare references are checked at Stop with no model, and one that doesn't resolve is corrected on the next turn. A `claims.only` that leaves out `chat` skips this check. Each prompt reminds Claude to check its claims or cut them, with the verifier off too.
 
-## check-size
-
-It's off until you set a word budget. It then sends a text back once when its prose, fenced code excluded, runs over its `size_budgets` entry plus `reply_slack`, an allowance its message names. It reads a plan, a subagent report, an explore or debug report in scratch, and a post by an MCP tool, `gh`, or `glab`.
-
-- A plan or a scratch report goes back once per session, and every later revision goes through.
-- A post's rewrite goes through whatever its length, and the post after that is measured again. The rewrite of a post check-compress sent back counts too.
-
 ## check-compress
 
-It sends back a text that's hard to read. The limits below are `standard`, which ships. The `easy_read` key picks [another level](configuration.md#how-strict-the-reading-check-is).
+It sends back a text that's hard to read, whatever its length. The limits below are `standard`, which ships. The `easy_read` key picks [another level](configuration.md#how-strict-the-reading-check-is).
 
 | Check            | Goes back when                                                                               |
 | ---------------- | -------------------------------------------------------------------------------------------- |
 | Packed sentences | over 1 in 5 sentences are packed, and at least 3                                             |
 | Long block       | a paragraph or list item runs past 60 words                                                  |
 | Long list        | a list has more than 7 items at one level                                                    |
-| No heading       | more than 300 words pass without a heading                                                   |
+| No heading       | more than 300 words pass without a heading, or a line that is only bold text                 |
 | Waste words      | at least 3 of the `slop.waste` words stand in the text, at 1 or more in 100 words            |
 | Short top        | a plan or report doesn't open with Result, Decide, Risks, and Numbers, in order, each filled |
 
@@ -284,7 +276,7 @@ An Edit isn't compared, because it may be one of several. A post counts as a new
 
 The text sent back stays in the kit's cache, readable only by you. It goes once its rewrite passes, or with the daily cleanup. For each tool, the cache holds the last 8 posts sent back.
 
-**In chat,** a reply's packed sentences, long blocks, long lists, and waste words are named on the next turn.
+**In chat,** a reply's packed sentences, long blocks, long lists, missing headings, and waste words are named on the next turn. You don't see that note, and nothing is blocked.
 
 Turn it off with `easy_read: off`, or `disabled_rules: [easy-read]`.
 
@@ -332,9 +324,18 @@ It also sends rule notes. A note is the text of a rule file, sent when the work 
 
 Turn off both the hints and the notes with `disabled_rules: [skills-nudge]`. The hints at session start then name every skill again.
 
+A shorter note asks Claude to check each claim before it writes. It comes every time, because one said early in a long turn is far behind by then:
+
+- with each of your messages
+- when Claude enters plan mode
+- when a command asks `kit scratch-dir` for a path
+- when a subagent starts
+
+It blocks nothing. Turn it off with `disabled_rules: [claims]`, which turns off every claim check too.
+
 ## When a guard gets in your way
 
-- **See why:** `kit explain bash '<cmd>'`, `kit explain edit <path>`, or `kit explain stop <file>` shows each guard's decision and the exact rule, and it blocks and logs nothing. `explain bash` leaves out the size, reading, and claim checks on a post, because the claim check can start a model run.
+- **See why:** `kit explain bash '<cmd>'`, `kit explain edit <path>`, or `kit explain stop <file>` shows each guard's decision and the exact rule, and it blocks and logs nothing. `explain bash` leaves out the reading and claim checks on a post, because the claim check can start a model run.
 - **Turn one rule off:** set its row in [`/config`](configuration.md#from-config) to `off`, or, for a rule with no row, add its slug to `disabled_rules`. Every block is logged with its slug in `~/.claude/logs/guards.jsonl`, a subagent's with its agent type, and so is every ask. A call auto mode denied is logged by its tool, and `kit stats` counts those too.
 - **Try a rule before it costs a turn:** add its slug to `shadow_rules`. Its blocks are logged as `shadow` and let through, and `kit stats` counts them.
 - **A kit bug never blocks you.** A crashing hook or a missing binary fails open. A crashing hook is logged in `guards.jsonl` with its error, and the session's first one is shown to you as `kit <hook>: FAILED OPEN`, as is a `kit.yml` that stops loading mid-session. A missing binary can't log: it's reported only when a session starts without it, and a hook that finds it gone mid-session says so on stderr alone. The binary goes missing when the first download can't finish: offline, a read-only plugin directory, a link too slow for `bin/kit`'s download timeout, or a platform other than macOS or Linux on arm64 or amd64. Until it lands, every guard is off.

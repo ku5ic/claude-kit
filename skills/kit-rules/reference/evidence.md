@@ -8,7 +8,7 @@ What must be true before a claim, a conclusion, or a fix is stated.
 - Trace every statement in a plan, report, PR text, doc, or post to something read this session, or cut it, because the reader takes each line as checked.
 - Check a supporting detail (a number, a count, a list of what something already does) as hard as the conclusion, because a wrong number misleads as much as a wrong conclusion.
 - A claim stands only when you verified it against the code or source itself, so what you read this session shows it. Running a tool isn't verification. Anything assumed goes unsaid, and a label (`likely`, `hypothesis`, `maybe`, `not verified`) doesn't make it sayable, because it only makes an unchecked claim look careful.
-- Put the source beside each claim about code, a version, or a result in a chat reply, as its `file:line`, command, or URL, because the reader can then reject a claim without one on sight.
+- Put the source of each claim about code, a version, or a result in a chat reply at the end of its sentence or table row, as its `file:line`, command, or URL, because the reader can then reject a claim without one on sight.
 - Leave out a result you didn't get, such as a test you didn't run, or go and get it, because a flagged gap hands the check to the reader.
 - Take each fact from what holds it (the code, git, the code host, an MCP connector, or a web fetch), because memory doesn't settle it.
 - Check the clock or quote a timestamp before giving a relative time ("just now", "recently"), because a feeling for time isn't evidence.

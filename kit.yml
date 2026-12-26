@@ -70,7 +70,7 @@ sanitize_skip: ["*.po", "*.pot", "*.svg", "*.html.j2", "*.j2", "*.jinja", "*.jin
 # are passed to it, timeout is its limit in seconds (0 turns it off, and the
 # strict preset turns it on), and allow names more connector tools it may
 # call; a write tool is never let through. only names the kinds of text to
-# check: plan, report, scratch, and post, as size_budgets names them, and
+# check: plan, report (a subagent's), scratch (a report there), post, and
 # chat, whose references are looked up with no model. Empty checks all five.
 # command replaces the claude call.
 claims:
@@ -80,24 +80,12 @@ claims:
   allow: []
   only: []
 
-# The prose words, fenced code excluded, a deliverable of each kind aims at;
-# check-size (go/internal/hooks/size.go) sends it back, once per text, past
-# the budget plus reply_slack: plan at ExitPlanMode, report a subagent's
-# handback or closing message, scratch an explore or debug report, post a
-# connector write. 0 is no budget: agents sent most reports again unchanged,
-# and the ones they cut lost facts (docs/rules.md, Deliverable budgets).
-size_budgets:
-  plan: 0
-  report: 0
-  scratch: 0
-  post: 0
-
 # What kit bundle chat ships to claude.ai chat, where no hook, repo, or kit
 # on PATH exists. A skill stays out unless skills names it. description is
 # the plugin's, 500 characters at most.
 chat_bundle:
   description: The kit's writing and investigation skills for claude.ai chat, working on pasted text and code. Hooks and guards stay in Claude Code.
-  skills: [engineering-fundamentals, investigate, mermaid-patterns, slop-patterns, unslop, write-adr, write-commit, write-devnote, write-explainer, write-launch, write-release-notes, write-rfc, write-retro, write-runbook, write-stakeholder, write-tickets]
+  skills: [engineering-fundamentals, investigate, mermaid-patterns, slop-patterns, unslop, write-adr, write-article, write-commit, write-devnote, write-explainer, write-launch, write-release-notes, write-rfc, write-retro, write-runbook, write-stakeholder, write-tickets]
   rules: [skills/kit-rules/reference/output.md, skills/kit-rules/reference/evidence.md, skills/kit-rules/reference/change.md]
 
 # Line cap for the kit's JSONL logs.
@@ -190,45 +178,11 @@ on_edit:
   - globs: ["*.sh", "*.bash"]
     note: "shellcheck {file}"
 
-# Each value is described in .claude-plugin/plugin.json userConfig.reply_length.
-# explanatory is no target: a reply is held to how it reads instead
-# (go/internal/hooks/chat.go).
-reply_length: explanatory
-
-# How far past its word target a text may run when the extra words make it
-# clearer or a fact correct: none, 25%, 50%, or 100% of the target. It covers
-# a chat reply, a write-* draft, and each text with a size_budgets entry.
-reply_slack: 50%
-
 # How strictly check-compress and kit compress hold a text to how it reads:
 # light, standard, strict, or off. Each is described in
 # .claude-plugin/plugin.json userConfig.easy_read, and its limits are in
 # go/internal/compress.
 easy_read: standard
-
-# Chat reply word targets (skills/kit-rules/reference/output.md section 0), set per prompt by the
-# reply-length hook, which corrects a reply past target plus reply_slack
-# silently on the next prompt. Fenced code doesn't count.
-# modes: each reply_length mode's chat and explain targets.
-# A prompt with a detail trigger has no target; with an explain trigger,
-# the explain one. uncapped_commands: slash commands (as typed, without the
-# slash, a glob such as audit-* allowed, kit: optional) whose turn is a
-# report, so none. write: the write-* skills that print
-# to the terminal, code included; the others write a file and reply with its
-# path. 0 turns a target off.
-reply_limits:
-  modes:
-    terse: {chat: 40, explain: 150}
-    moderate: {chat: 100, explain: 300}
-    explanatory: {chat: 0, explain: 0}
-  # improve is left out: "improve this function" would lift the limit.
-  explain_triggers: [explain, why, tradeoff, tradeoffs, review, audit, elaborate, honest take, opinion, pros and cons, shortcomings, advantages]
-  detail_triggers: [in detail, walk me through, long version, detailed, in depth, in-depth, deep dive, thorough, thoroughly, full explanation, full answer, full report, step by step, explain everything, all the details, every detail, break it down, no limit, no word limit, "don't cut", "don't shorten", verbose, long answer, "!long"]
-  uncapped_commands: [verify, code-review, audit-*, deps]
-  write:
-    commit: 40
-    devnote: 40
-    explainer: 150
 
 # The CLIs skills/kit-rules/reference/tooling.md steers toward. <tooling> reports which of them
 # are on PATH as available: and missing: lines, so a rule never sends Claude

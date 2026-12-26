@@ -172,7 +172,7 @@ type Claims struct {
 	Only      []string `yaml:"only"`
 }
 
-// The kinds of text Claims.Only picks from. SizeBudgets limits all but chat.
+// The kinds of text Claims.Only picks from.
 const (
 	KindPlan    = "plan"
 	KindReport  = "report"
@@ -181,8 +181,8 @@ const (
 	KindChat    = "chat"
 )
 
-// Kinds are the kinds SizeBudgets limits, and ClaimKinds the ones Claims
-// checks.
+// Kinds are the kinds a hook can send back before they're sent, and ClaimKinds
+// the ones Claims checks.
 var (
 	Kinds      = []string{KindPlan, KindReport, KindScratch, KindPost}
 	ClaimKinds = slices.Concat(Kinds, []string{KindChat})
@@ -214,31 +214,6 @@ func (c Claims) problems() []error {
 
 // Off is true when the verifier has no time or no money to run with.
 func (c Claims) Off() bool { return c.Timeout <= 0 || c.BudgetUSD <= 0 }
-
-// SizeBudgets are the most prose words, fenced code excluded, a deliverable
-// of each kind runs before check-size sends it back. 0 is no budget.
-type SizeBudgets struct {
-	Plan    int `yaml:"plan"`
-	Report  int `yaml:"report"`
-	Scratch int `yaml:"scratch"`
-	Post    int `yaml:"post"`
-}
-
-// Of is kind's budget, 0 for a kind that has none.
-func (s SizeBudgets) Of(kind string) int {
-	return map[string]int{KindPlan: s.Plan, KindReport: s.Report, KindScratch: s.Scratch, KindPost: s.Post}[kind]
-}
-
-// problems names a budget below 0, which would silently mean "off".
-func (s SizeBudgets) problems() []error {
-	var errs []error
-	for _, kind := range Kinds {
-		if n := s.Of(kind); n < 0 {
-			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", kind, n))
-		}
-	}
-	return errs
-}
 
 // WeakenedChecks are the paths and patterns go/internal/weaken reads an
 // edit by: the files it skips, the files that are tests, and the lines
@@ -410,53 +385,6 @@ func (s Slop) problems() []error {
 		if t < 1 || t > 2 {
 			errs = append(errs, fmt.Errorf("slop.block_tiers: %d; only tiers 1 and 2 block", t))
 		}
-	}
-	return errs
-}
-
-// ReplyLimits are the word ceilings skills/kit-rules/reference/output.md section 0 names. A
-// prompt holding a detail trigger lifts the chat ceiling, one holding an
-// explain trigger raises it to Explain. Write is per write-* skill, the whole
-// reply. A prompt that starts with an UncappedCommands command has none.
-// 0 is no ceiling.
-type ReplyLimits struct {
-	Modes            map[string]ReplyMode `yaml:"modes"`
-	ExplainTriggers  []string             `yaml:"explain_triggers"`
-	DetailTriggers   []string             `yaml:"detail_triggers"`
-	UncappedCommands []string             `yaml:"uncapped_commands"`
-	Write            map[string]int       `yaml:"write"`
-
-	// Mode is the reply_length mode in force, and Chat and Explain its
-	// targets; Slack is reply_slack as a percent. load resolves them.
-	Mode          string `yaml:"-"`
-	Chat, Explain int    `yaml:"-"`
-	Slack         int    `yaml:"-"`
-}
-
-// ReplyMode is one reply_length mode's word targets, 0 for none.
-type ReplyMode struct {
-	Chat    int `yaml:"chat"`
-	Explain int `yaml:"explain"`
-}
-
-// Allowance is how far past target a reply or deliverable may run before
-// it's flagged: target plus the slack.
-func (l ReplyLimits) Allowance(target int) int { return target + target*l.Slack/100 }
-
-// negatives names each ceiling below 0, which would silently mean "off".
-func (l ReplyLimits) negatives() []error {
-	var errs []error
-	check := func(name string, n int) {
-		if n < 0 {
-			errs = append(errs, fmt.Errorf("reply_limits: %s is %d; a ceiling is 0 (off) or more", name, n))
-		}
-	}
-	for _, mode := range slices.Sorted(maps.Keys(l.Modes)) {
-		check("modes."+mode+".chat", l.Modes[mode].Chat)
-		check("modes."+mode+".explain", l.Modes[mode].Explain)
-	}
-	for _, kind := range slices.Sorted(maps.Keys(l.Write)) {
-		check("write."+kind, l.Write[kind])
 	}
 	return errs
 }

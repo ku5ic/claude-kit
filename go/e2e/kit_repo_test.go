@@ -64,16 +64,11 @@ func TestKitRepo(t *testing.T) {
 		for _, path := range presets {
 			presetNames = append(presetNames, strings.TrimSuffix(filepath.Base(path), ".yml"))
 		}
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
 		pickers := map[string][]string{
-			"preset":       presetNames,
-			"step_pause":   config.StepPauses,
-			"receipt":      config.Receipts,
-			"reply_length": slices.Collect(maps.Keys(cfg.ReplyLimits.Modes)),
-			"easy_read":    config.EasyReads,
+			"preset":     presetNames,
+			"step_pause": config.StepPauses,
+			"receipt":    config.Receipts,
+			"easy_read":  config.EasyReads,
 		}
 		for key, choices := range config.Rows {
 			pickers[key] = slices.Collect(maps.Keys(choices))
@@ -351,7 +346,7 @@ func TestKitRepo(t *testing.T) {
 			// pattern skills, wcag-audit, slop-patterns, code-host-patterns,
 			// engineering-fundamentals' thresholds, or meta-skill's and
 			// meta-prompt's criteria.
-			"audit-a11y", "audit-debt", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
+			"audit-a11y", "audit-debt", "audit-skills", "audit-slop", "audit-tests", "meta-command", "pr-publish", "unslop",
 			// Procedure skills that run only the kit's own steps, with no
 			// outside practice to cite.
 			"audit-all", "audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",

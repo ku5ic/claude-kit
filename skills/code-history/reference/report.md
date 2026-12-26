@@ -57,6 +57,6 @@ Component: [path](link). Raw descriptions in `digest.md`.
 
 - Every person named is an inline link too, besides the files, PRs, and docs Readability covers.
 - People link to their profile on the code host or to the path's commit history filtered by author. Handles, not guessed full names.
-- Readability follows the report-format skill's Readability section.
+- Readability follows `skills/kit-rules/reference/output.md` section 1 and the report-format skill's Readability section.
 - Every claim about why something changed cites its PR. A PR with no stated reason gets what its diff shows and no why (`skills/kit-rules/reference/evidence.md` section 1).
-- "The story" is the last content section before Caveats, at most about 300 words, and introduces no fact missing from the sections above.
+- "The story" is the last content section before Caveats, and introduces no fact missing from the sections above.

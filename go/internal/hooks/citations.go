@@ -54,7 +54,7 @@ func reportCitations(h *hook.Hook, root, text string) error {
 	if !isGatherer(h.Payload) {
 		return nil
 	}
-	return returnReport(h, handbackMarker(h, cache.Cites), text, "citations", mayResend, func() string {
+	return returnReport(h, handbackMarker(h, cache.Cites), text, "citations", func() string {
 		if bad := cite.Broken(root, text); len(bad) > 0 {
 			return citesMessage("your report", bad, sendBack)
 		}

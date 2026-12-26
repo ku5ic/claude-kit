@@ -21,7 +21,7 @@ const (
 	sentenceNames = 3 // names and numbers in one sentence
 	blockWords    = 60
 	listItems     = 7
-	headingWords  = 300 // words with no heading between them
+	headingWords  = 300 // words with no heading or bold line between them
 )
 
 // packedMin is the fewest packed sentences that make a text too packed.
@@ -178,6 +178,9 @@ func (f Finding) String() string {
 
 var (
 	headingLine = lazyre.New(`^ {0,3}#{1,6}(?:[ \t]|$)`)
+	// boldLine is one bold span and nothing else. Indented, it belongs to a
+	// list item.
+	boldLine = lazyre.New(`^(?:\*\*(?:[^*]|\*[^*])+\*{2,3}|__(?:[^_]|_[^_])+__)[:.]?$`)
 	// A chat post's list opens each item with a bullet character.
 	listItem = lazyre.New(`^([ \t]*)([` + bullets + `]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(?:\d{1,9}[.)][ \t]+)?`)
 	// noProse is a quote or a rule.
@@ -241,6 +244,12 @@ func (r *reader) read(line string, kind lineKind) {
 		return
 	case headingLine().MatchString(line):
 		r.endStretch(r.line)
+	case (len(r.block) == 0 || r.breaks) && boldLine().MatchString(line):
+		r.endStretch(r.line)
+		// Still a sentence, so a long one can't hide in bold.
+		r.open(line)
+		r.endBlock()
+		r.stretchWords = 0
 	case noProse().MatchString(line):
 		r.endBlock()
 		r.endLists(indentOf(line))

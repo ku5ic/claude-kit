@@ -60,7 +60,7 @@ func rowPaths(t *testing.T, base, light, overlay, key, value string) Paths {
 }
 
 func TestARowSwitchesItsRuleWhateverSetItBefore(t *testing.T) {
-	const lists = "disabled_rules: [rules-gate]\nshadow_rules: [size]\n"
+	const lists = "disabled_rules: [rules-gate]\nshadow_rules: [mv-home]\n"
 	for key, rule := range ruleRows {
 		for start, tc := range map[string]struct{ base, light, overlay string }{
 			"nothing set":              {lists, "", ""},
@@ -68,7 +68,7 @@ func TestARowSwitchesItsRuleWhateverSetItBefore(t *testing.T) {
 			"the overlay disables it":  {lists, "", "disabled_rules: [" + rule + "]\n"},
 			"both disable it":          {lists, "disabled_rules: [" + rule + "]\n", "preset: light\ndisabled_rules: [" + rule + "]\n"},
 			"the overlay shadows it":   {lists, "", "shadow_rules: [" + rule + "]\n"},
-			"kit.yml holds no list":    {"log_max_lines: 5\n", "", "disabled_rules: [rules-gate]\nshadow_rules: [size]\n"},
+			"kit.yml holds no list":    {"log_max_lines: 5\n", "", "disabled_rules: [rules-gate]\nshadow_rules: [mv-home]\n"},
 			"the overlay's list empty": {lists, "", "disabled_rules:\nshadow_rules:\n"},
 		} {
 			for _, choice := range []string{"on", "off"} {
@@ -80,7 +80,7 @@ func TestARowSwitchesItsRuleWhateverSetItBefore(t *testing.T) {
 					if choice == "on" && slices.Contains(cfg.ShadowRules, rule) {
 						t.Errorf("shadow_rules = %q", cfg.ShadowRules)
 					}
-					if start != "the overlay's list empty" && (!slices.Contains(cfg.DisabledRules, "rules-gate") || !slices.Contains(cfg.ShadowRules, "size")) {
+					if start != "the overlay's list empty" && (!slices.Contains(cfg.DisabledRules, "rules-gate") || !slices.Contains(cfg.ShadowRules, "mv-home")) {
 						t.Errorf("another rule's entry went: disabled_rules = %q, shadow_rules = %q", cfg.DisabledRules, cfg.ShadowRules)
 					}
 				})
@@ -148,8 +148,8 @@ func TestClaimsRowsAddToWhatIsCheckedNow(t *testing.T) {
 		{"posts only, posts off", "", "claims: {timeout: 60, only: [post]}\n", `{"claims_post": "off"}`, "", 0},
 		{"posts only, plans on and posts off", "", "claims: {timeout: 60, only: [post]}\n", `{"claims_plan": "on", "claims_post": "off"}`, "plan", 60},
 		{"posts listed with the checker off, plans on", "", "claims: {only: [post]}\n", `{"claims_plan": "on"}`, "plan", 240},
-		{"the rule disabled, one on", "", strict + "disabled_rules: [claims, size]\n", `{"claims_plan": "on"}`, "plan", 240},
-		{"the rule disabled, one off", "", strict + "disabled_rules: [claims, size]\n", `{"claims_plan": "off"}`, "", 0},
+		{"the rule disabled, one on", "", strict + "disabled_rules: [claims, mv-home]\n", `{"claims_plan": "on"}`, "plan", 240},
+		{"the rule disabled, one off", "", strict + "disabled_rules: [claims, mv-home]\n", `{"claims_plan": "off"}`, "", 0},
 		{"the rule shadowed, one on", "", strict + "shadow_rules: [claims]\n", `{"claims_plan": "on", "claims_chat": "off"}`, "plan report scratch post", 240},
 		{"no budget, one on", "", "claims: {timeout: 60, budget_usd: 0}\n", `{"claims_plan": "on"}`, "", 60},
 	} {
@@ -174,7 +174,7 @@ func TestClaimsRowsAddToWhatIsCheckedNow(t *testing.T) {
 			if strings.Contains(tc.options, `"on"`) && slices.Contains(cfg.ShadowRules, "claims") {
 				t.Errorf("shadow_rules = %q", cfg.ShadowRules)
 			}
-			if strings.Contains(tc.overlay, "size") && !slices.Contains(cfg.DisabledRules, "size") {
+			if strings.Contains(tc.overlay, "mv-home") && !slices.Contains(cfg.DisabledRules, "mv-home") {
 				t.Errorf("another rule's entry went: disabled_rules = %q", cfg.DisabledRules)
 			}
 		})
@@ -201,7 +201,7 @@ func TestAnUnknownRowValueWarns(t *testing.T) {
 }
 
 func TestMergedNamesSettingsForARow(t *testing.T) {
-	merged, err := Merged(rowPaths(t, "disabled_rules: []\n", "", "disabled_rules: [size]\n", "plan_critic", `"off"`))
+	merged, err := Merged(rowPaths(t, "disabled_rules: []\n", "", "disabled_rules: [mv-home]\n", "plan_critic", `"off"`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestMergedNamesSettingsForARow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "disabled_rules: [size, plan-critic] # kit.yml, claude-kit.local.yml, settings.json\n"; string(out) != want {
+	if want := "disabled_rules: [mv-home, plan-critic] # kit.yml, claude-kit.local.yml, settings.json\n"; string(out) != want {
 		t.Errorf("got %q, want %q", out, want)
 	}
 }

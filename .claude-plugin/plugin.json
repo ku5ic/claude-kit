@@ -110,13 +110,6 @@
       "options": ["default", "on", "off"],
       "default": "default"
     },
-    "reply_length": {
-      "type": "string",
-      "title": "Kit: chat length",
-      "description": "Word targets for a chat reply and an explanation. terse: 40 and 150. moderate: 100 and 300. explanatory: no target. default: your overlay, preset, or kit.yml decides.",
-      "options": ["default", "terse", "moderate", "explanatory"],
-      "default": "default"
-    },
     "chat_ai_tells": {
       "type": "string",
       "title": "Kit: chat AI tells",

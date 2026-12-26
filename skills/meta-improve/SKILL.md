@@ -35,7 +35,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Report
 
-To the path `kit scratch-dir improve <window or slug>` prints, per the report-format skill's Readability section and Rules:
+To the path `kit scratch-dir improve <window or slug>` prints, per `skills/kit-rules/reference/output.md` section 1 and the report-format skill's Readability section and Rules:
 
 - TL;DR, by the report-format skill's labels. Decide is the proposal to decide first. Numbers are how many proposals of each kind, and the window with its session and report counts.
 - Proposals, most sessions first, in the shape of [reference/proposals.md](reference/proposals.md).

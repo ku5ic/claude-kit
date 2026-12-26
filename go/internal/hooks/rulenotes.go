@@ -34,10 +34,14 @@ var fileMoments = []struct {
 
 // RuleNotes sends Claude the note of each moment the call starts: a file
 // moment's when it opens the first file the moment covers, and bashMoments,
-// the ones a Bash command starts itself. bashReads are the files it reads.
+// the ones a Bash command starts itself. bashReads are the files it reads. A
+// report's moment also asks for checked claims, every time.
 func RuleNotes(h *hook.Hook, bashReads, bashMoments []string) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
+	}
+	if slices.Contains(bashMoments, config.MomentReport) {
+		askToCheckClaims(h, "PreToolUse")
 	}
 	started := slices.Clone(bashMoments)
 	paths, reads := touchedPaths(h, bashReads)

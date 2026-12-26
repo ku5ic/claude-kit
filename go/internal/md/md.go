@@ -114,10 +114,10 @@ func closes(trimmed, fence string) bool {
 	return run != "" && run[0] == fence[0] && len(run) >= len(fence) && trimmed == run
 }
 
-// Words counts the words in text, fenced code only when all. A token
-// with no letter or digit (a table's pipes, a bullet, a rule) isn't a word.
-// A fence closes only on its own marker; one never closed was prose.
-func Words(text string, all bool) int {
+// Words counts the words in text outside fenced code. A token with no letter or
+// digit (a table's pipes, a bullet, a rule) isn't a word. A fence closes only
+// on its own marker; one never closed was prose.
+func Words(text string) int {
 	n, inFence := 0, 0
 	for l := range Lines(text) {
 		switch l.Kind {
@@ -133,7 +133,7 @@ func Words(text string, all bool) int {
 				words++
 			}
 		}
-		if l.Kind == Code && !all {
+		if l.Kind == Code {
 			inFence += words
 			continue
 		}

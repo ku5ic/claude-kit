@@ -119,7 +119,7 @@ func verifyToolInput(h *hook.Hook) error {
 	return err
 }
 
-// CheckPost is check-size, check-compress, and verify-claims on text, what a Bash command
+// CheckPost is check-compress and verify-claims on text, what a Bash command
 // posts through gh or glab, read from where. It's held as a connector
 // post's input is. PreToolUse for Bash, last in bash-dispatch.
 func CheckPost(h *hook.Hook, text, where string) error {
@@ -132,17 +132,14 @@ func CheckPost(h *hook.Hook, text, where string) error {
 		return nil
 	}
 	s := bashPost(text, where)
-	sizeOnce(h, s)
-	if decision, _ := h.Decision(); decision != "deny" {
-		returnHard(h, s)
-	}
+	returnHard(h, s)
 	if decision, _ := h.Decision(); decision == "deny" || p.String(hook.KeyAgentType) == claimChecker {
 		return nil
 	}
 	return verifyOwnRun(h, s.kind, text, where, s.retry, s.marker(h, cache.Claims))
 }
 
-// CheckBashReports is check-size, check-compress, and verify-claims on each scratch report
+// CheckBashReports is check-compress and verify-claims on each scratch report
 // in written, the files a Bash command wrote, as a Write of that report
 // gets them. The command already ran, so a deny becomes a block. PostToolUse
 // for Bash.
@@ -168,7 +165,7 @@ func CheckBashReports(h *hook.Hook, written []string) error {
 			"tool_name": "Write", "tool_input": map[string]any{"file_path": path, "content": string(content)},
 		})
 		sub := subHook(h, "bash-reports", raw)
-		for _, c := range []hook.NamedCheck{{Name: "check-size", Check: CheckSize}, {Name: "check-compress", Check: CheckCompress}, {Name: "verify-claims", Check: VerifyClaims}} {
+		for _, c := range []hook.NamedCheck{{Name: "check-compress", Check: CheckCompress}, {Name: "verify-claims", Check: VerifyClaims}} {
 			if b := hook.RunCheck(sub, c.Name, c.Check); b != nil {
 				reasons = append(reasons, b.Reason)
 				break

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -139,7 +138,6 @@ func load(p Paths) (*Config, []Warning, error) {
 	cfg.Tag, cfg.From = "base", p.Base
 	cfg.OverlayIgnored, cfg.OptionsIgnored = overlayIgnored(p, m.layers), m.optionsIgnored
 	applyDefaults(&cfg)
-	cfg.resolveReply()
 	if len(m.layers) > 0 {
 		cfg.Tag, cfg.From = "merged", userFile(p, m.layers)
 		cfg.OverlayInstalls = overlayInstalls(p, m.layers)
@@ -247,8 +245,8 @@ func overlayInstalls(p Paths, layers []layer) int {
 
 // keyProblems is every key's own validation problem.
 func (c *Config) keyProblems() []error {
-	return slices.Concat(c.unknownDisables(), c.RuleNotes.problems(), c.ReplyLimits.negatives(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
-		c.SizeBudgets.problems(), c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
+	return slices.Concat(c.unknownDisables(), c.RuleNotes.problems(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
+		c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
 }
 
 // userFile is the file a merged config's warnings name: the overlay when
@@ -363,13 +361,11 @@ func (c *Config) ReceiptOnFailures() bool { return c.Receipt == "failures" }
 // StepPauses are step_pause's values: stop after each plan step, after the
 // whole plan, or never. Receipts are receipt's, and EasyReads easy_read's,
 // whose limits go/internal/compress holds. Exported for the test that holds
-// plugin.json's /config choices to them. replySlacks are reply_slack's, with
-// their percent, which only the overlay sets.
+// plugin.json's /config choices to them.
 var (
-	StepPauses  = []string{"step", "plan", "off"}
-	Receipts    = []string{"all", "failures"}
-	EasyReads   = []string{"light", "standard", "strict", "off"}
-	replySlacks = map[string]int{"none": 0, "25%": 25, "50%": 50, "100%": 100}
+	StepPauses = []string{"step", "plan", "off"}
+	Receipts   = []string{"all", "failures"}
+	EasyReads  = []string{"light", "standard", "strict", "off"}
 )
 
 // picker is a key whose value is one of a list, and what applies when it's
@@ -391,8 +387,6 @@ func (c *Config) pickers() []picker {
 	return []picker{
 		{"step_pause", c.StepPause, "step", StepPauses},
 		{"receipt", c.Receipt, "all", Receipts},
-		{"reply_length", c.ReplyLength, "explanatory", slices.Sorted(maps.Keys(c.ReplyLimits.Modes))},
-		{"reply_slack", c.ReplySlack, "50%", slices.Sorted(maps.Keys(replySlacks))},
 		{"easy_read", c.EasyRead, "standard", EasyReads},
 	}
 }
@@ -423,14 +417,6 @@ func (c *Config) pickerProblems() []error {
 		}
 	}
 	return errs
-}
-
-// resolveReply sets the reply_length mode's targets and the slack.
-func (c *Config) resolveReply() {
-	l := &c.ReplyLimits
-	l.Mode = c.picked("reply_length")
-	l.Chat, l.Explain = l.Modes[l.Mode].Chat, l.Modes[l.Mode].Explain
-	l.Slack = replySlacks[c.picked("reply_slack")]
 }
 
 func applyDefaults(cfg *Config) {

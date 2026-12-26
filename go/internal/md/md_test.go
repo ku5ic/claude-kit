@@ -13,6 +13,27 @@ func kinds(text string) []Kind {
 	return out
 }
 
+func TestWordsCountsTheProse(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		text string
+		want int
+	}{
+		"prose":                      {"One two three.\n\nFour.", 4},
+		"no text":                    {"", 0},
+		"a table's pipes":            {"| a | b |\n|---|---|\n", 2},
+		"a bullet and a rule":        {"- one\n\n---\n", 1},
+		"fenced code":                {"one\n```go\ntwo three\n```\nfour\n", 2},
+		"a tilde fence":              {"one\n~~~\ntwo three\n~~~\n", 1},
+		"a fence never closed":       {"one\n```\ntwo three\n", 3},
+		"a word with a mark, a path": {"it's `a/b.go:4`", 2},
+	} {
+		if got := Words(c.text); got != c.want {
+			t.Errorf("%s: %d words, want %d", name, got, c.want)
+		}
+	}
+}
+
 func TestLines(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {

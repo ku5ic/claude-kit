@@ -197,11 +197,11 @@ func TestInjectContextPrintsTheCompactionNote(t *testing.T) {
 	// blocks turns on every context block: suggestions, repo, tooling.
 	_, triggers, _ := strings.Cut(fileSkillsYML, "skill_triggers")
 	blocks := func(e *noteEnv, more string) {
-		e.kitYML("skill_triggers" + triggers + "global_skills: [slop-patterns]\ntools: [git]\nskip_dirs: [node_modules]\nreply_length: terse\nreply_limits:\n  modes: {terse: {chat: 25}}\n" + more)
+		e.kitYML("skill_triggers" + triggers + "global_skills: [slop-patterns]\ntools: [git]\nskip_dirs: [node_modules]\n" + more)
 		testutil.Write(e.t, filepath.Join(e.root, "main.go"), "package main\n")
 		testutil.Write(e.t, filepath.Join(e.root, "go.mod"), "module x\n")
 	}
-	all := []string{"<repo-context>", "<suggested-skills>", "<tooling>", "Reply target"}
+	all := []string{"<repo-context>", "<suggested-skills>", "<tooling>"}
 	t.Run("only after a compaction", func(t *testing.T) {
 		t.Parallel()
 		e := noteSetup(t)

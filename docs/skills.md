@@ -17,7 +17,7 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 
 | Skill                      | What it covers                                                                                        | Loads                                                               |
 | -------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `kit-rules`                | The kit's rules: reply length, evidence, change size, git, verification, subagents, tooling           | First, in every session and subagent                                |
+| `kit-rules`                | The kit's rules: reply format, evidence, change size, git, verification, subagents, tooling           | First, in every session and subagent                                |
 | `investigate`              | A read-only answer to how, why, or where, or a symptom traced to its cause                            | When you ask a question or report a bug without asking for a change |
 | `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, I/O boundaries, errors, red-green-refactor | Its rules arrive as notes; it loads to review or restructure code   |
 | `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                           | Before editing a test, helper, fixture, or test config              |

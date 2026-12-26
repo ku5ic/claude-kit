@@ -449,54 +449,6 @@ func TestCheckCompressLetsAnotherCheckCutAFact(t *testing.T) {
 	})
 }
 
-// With a word budget set, the two checks take turns on one text. Neither may ask
-// again for what it asked, or for what the other had cut.
-func TestCheckCompressAndCheckSizeAskOnceEach(t *testing.T) {
-	t.Parallel()
-	const (
-		size, hard, passes = "rule  size", "hard to read", ""
-
-		short = "It took 88 s in all.\n\n" + longList
-		grown = "It took 88 s in all. It all took 88 s. It all took 88 s. It all took 88 s. It all took 88 s.\n"
-		cut   = "It took long in all.\n"
-	)
-	long := strings.ReplaceAll(longList, "- ", "- one more ")
-	type step struct{ text, want string }
-	for name, steps := range map[string][]step{
-		"one text over both limits":         {{long, size}, {long, hard}, {long, passes}},
-		"a rewrite that grew, and then cut": {{short, hard}, {grown, passes}, {cut, passes}},
-	} {
-		for route, tt := range routes {
-			if tt.top {
-				continue
-			}
-			t.Run(name+", as "+route, func(t *testing.T) {
-				t.Parallel()
-				k := newSandbox(t)
-				k.set("size_budgets: {post: 16}\nreply_slack: none")
-				for i, s := range steps {
-					r := tt.send(t, k, s.text)
-					if r.sentBack() != (s.want != "") {
-						t.Fatalf("text %d sent back: %v, want %q:\n%s", i+1, r.sentBack(), s.want, r.Output)
-					}
-					r.Has(t, s.want)
-				}
-			})
-		}
-	}
-	t.Run("a report cut for its length", func(t *testing.T) {
-		t.Parallel()
-		k := newSandbox(t)
-		k.set("size_budgets: {scratch: 30}\nreply_slack: none")
-		send := func(text string) result {
-			return k.run("guard-dispatch", toolCall("Write", map[string]any{"file_path": scratchPath(k, "explore-x.md"), "content": easyTop + text}))
-		}
-		send(short).Has(t, hard)
-		send(grown).Has(t, size)
-		send(cut).Allowed(t)
-	})
-}
-
 // Each easy_read level sends back a text the level below it lets through.
 func TestEasyReadSetsHowStrictTheCheckIs(t *testing.T) {
 	t.Parallel()

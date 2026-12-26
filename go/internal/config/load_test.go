@@ -62,8 +62,8 @@ func TestRealKitYMLLoadsCleanly(t *testing.T) {
 
 func TestOverlayMergesMapsAndAppendsSequences(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nreply_length: terse\nreply_limits:\n  modes: {terse: {chat: 40}}\n  write: {commit: 50}\n")
-	overlay := write(t, dir, "over.yml", "protected_branches: [develop]\nlog_max_lines: 7\nreply_limits:\n  write: {pr: 80}\n")
+	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nclaims: {model: haiku, timeout: 0}\n")
+	overlay := write(t, dir, "over.yml", "protected_branches: [develop]\nlog_max_lines: 7\nclaims: {timeout: 60}\n")
 	cfg, warnings, err := Load(Paths{Base: base, Overlay: overlay})
 	if err != nil || len(warnings) > 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
@@ -74,8 +74,8 @@ func TestOverlayMergesMapsAndAppendsSequences(t *testing.T) {
 	if cfg.LogMaxLines != 7 {
 		t.Errorf("log_max_lines = %d, want the overlay's 7", cfg.LogMaxLines)
 	}
-	if l := cfg.ReplyLimits; l.Chat != 40 || l.Write["commit"] != 50 || l.Write["pr"] != 80 {
-		t.Errorf("reply_limits = %+v", l)
+	if c := cfg.Claims; c.Model != "haiku" || c.Timeout != 60 {
+		t.Errorf("claims = %+v, want kit.yml's model and the overlay's timeout", c)
 	}
 }
 
@@ -242,23 +242,6 @@ func TestDeniedFlag(t *testing.T) {
 		if got := cfg.DeniedFlag(strings.Fields(words)); got != want {
 			t.Errorf("%q: %q, want %q", words, got, want)
 		}
-	}
-}
-
-func TestNegativeReplyLimitsWarn(t *testing.T) {
-	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "reply_limits:\n  modes: {terse: {chat: -5, explain: 80}}\n  write: {commit: -1}\nsize_budgets: {plan: 1500, post: -3}\n")
-	_, warnings, err := Load(Paths{Base: base})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got []string
-	for _, w := range warnings {
-		got = append(got, w.Err.Error())
-	}
-	want := `reply_limits: modes.terse.chat is -5; a ceiling is 0 (off) or more|reply_limits: write.commit is -1; a ceiling is 0 (off) or more|size_budgets: post is -3; a budget is 0 (off) or more`
-	if strings.Join(got, "|") != want {
-		t.Errorf("warnings = %q, want %q", got, want)
 	}
 }
 

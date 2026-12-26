@@ -48,18 +48,17 @@ func ChatSlop(h *hook.Hook) error {
 }
 
 // ChatCompress names what made a chat reply hard to read on the next turn, as
-// ChatSlop does its tells. A reply needs no short top and no headings.
+// ChatSlop does its tells. A reply needs no short top.
 func ChatCompress(h *hook.Hook) error {
 	nextTurn(h, h.Paths.SessionFile(cache.Compress, h.Payload.SessionID(), "chat"), func() []string {
 		cfg := h.Config()
 		if cfg == nil || !cfg.ReadsTexts() || h.RuleDisabled(easyRead) {
 			return nil
 		}
-		var causes []string
-		for _, c := range compress.Causes(cfg, h.Payload.String(hook.KeyLastAssistantMessage), compress.Doc) {
-			if c.Kind != compress.Heading && len(causes) < shownCauses {
-				causes = append(causes, c.String())
-			}
+		found := compress.Causes(cfg, h.Payload.String(hook.KeyLastAssistantMessage), compress.Doc)
+		causes := make([]string, min(len(found), shownCauses))
+		for i := range causes {
+			causes[i] = found[i].String()
 		}
 		return causes
 	}, func(c string) string { return c },

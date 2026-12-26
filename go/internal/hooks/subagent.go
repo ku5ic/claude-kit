@@ -95,13 +95,12 @@ func handbackMarker(h *hook.Hook, kind string) string {
 }
 
 // returnReport sends an agent's report text back with the message problem
-// gives, "" for none: it blocks a SubagentStop and denies a hand-back.
-// again is whether a report marker has recorded is checked again. A
-// hand-back needs a marker; a stop without one goes back once, by
-// stop_hook_active.
-func returnReport(h *hook.Hook, marker, text, rule string, again func(marker, text string) bool, problem func() string) error {
+// gives, "" for none: it blocks a SubagentStop and denies a hand-back. A
+// revision is checked again, up to maxSendBacks. A hand-back needs a marker; a
+// stop without one goes back once, by stop_hook_active.
+func returnReport(h *hook.Hook, marker, text, rule string, problem func() string) error {
 	stop := h.Payload.String(hook.KeyHookEventName) == "SubagentStop"
-	if marker == "" && (!stop || h.Payload.Bool(hook.KeyStopHookActive)) || marker != "" && !again(marker, text) {
+	if marker == "" && (!stop || h.Payload.Bool(hook.KeyStopHookActive)) || marker != "" && !mayResend(marker, text) {
 		return nil
 	}
 	msg := problem()
@@ -115,7 +114,7 @@ func returnReport(h *hook.Hook, marker, text, rule string, again func(marker, te
 	return nil
 }
 
-// maxSendBacks is how many times a cheap check (slop, size, citations)
+// maxSendBacks is how many times a cheap check (slop, citations)
 // sends one agent's report back before it lets the report through: a
 // revision is checked again, and the cap ends a loop.
 const maxSendBacks = 2
@@ -138,6 +137,12 @@ func sentBack(marker string) (n int, last string) {
 	}
 	n, _ = strconv.Atoi(fields[1])
 	return n, fields[2]
+}
+
+// wasSentBack is whether marker records a send-back of an agent's report.
+func wasSentBack(marker string) bool {
+	n, _ := sentBack(marker)
+	return n > 0
 }
 
 // mayResend is true when the report text is checked again: it isn't the

@@ -60,11 +60,9 @@ Where it goes:
 
 - Otherwise use the path `kit scratch-dir <kind> <scope-slug>` prints.
 
-Invoking this skill sets the kit.yml `reply_limits.write.explainer` ceiling in place of the chat one.
-
 <!-- chat: end -->
 
-Length covers how much gets said, not how it's structured: within each header's section, paragraphs still follow `skills/kit-rules/reference/output.md` section 1, one hop or one point per paragraph, never one long undifferentiated block under a header.
+Within each header's section, paragraphs follow `skills/kit-rules/reference/output.md` section 1, one hop or one point per paragraph, never one long undifferentiated block under a header.
 
 ## Rules
 

@@ -17,6 +17,12 @@ func words(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) 
 // items is n list items, each opened by marker.
 func items(marker string, n int) string { return strings.Repeat(marker+"one more entry\n", n) }
 
+// around is 200 plain words, line on its own, and 200 more.
+func around(line string) string {
+	part := strings.Repeat(words(20)+".\n\n", 10)
+	return part + line + "\n\n" + part
+}
+
 // found is each finding as "kind line size".
 func found(r Result) []string {
 	var out []string
@@ -85,6 +91,25 @@ func TestCheckFindsWhatIsHardToRead(t *testing.T) {
 		"the first of two is too long":  {"# A\n\n" + strings.Repeat(words(20)+".\n\n", 16) + "# B\n\nShort one here.", []string{"heading 1 320"}},
 		"a # with no space is no title": {strings.Repeat(words(20)+".\n\n", 15) + "#tag\n", []string{"heading 1 301"}},
 
+		"a bold line splits the words":         {around("**Then**"), nil},
+		"a bold line with its colon inside":    {around("**Then:**"), nil},
+		"a bold line with its colon outside":   {around("**Then**:"), nil},
+		"a bold line in underscores":           {around("__Then__"), nil},
+		"a bold line with italics in it":       {around("**Then *this* one**"), nil},
+		"a bold and italic line":               {around("***Then***"), nil},
+		"a bold line right above its text":     {strings.Repeat(words(20)+".\n\n", 10) + "**Then**\n" + strings.Repeat(words(20)+".\n\n", 10), nil},
+		"a bold line's words aren't counted":   {"**The next part**\n\n" + strings.Repeat(words(20)+".\n\n", 15), nil},
+		"a long bold line is still a sentence": {"**" + words(26) + ".**", []string{"packed 1 26"}},
+		"bold that opens a line":               {around("**Then** this."), []string{"heading 1 402"}},
+		"bold that ends a line":                {around("This **then**"), []string{"heading 1 402"}},
+		"two bold parts on a line":             {around("**Then** and **this**"), []string{"heading 1 403"}},
+		"an italic line":                       {around("*Then*"), []string{"heading 1 401"}},
+		"a bold list item":                     {around("- **Then**"), []string{"heading 1 401"}},
+		"a bold line inside a list item":       {"- one more entry\n\n  **Then**\n\n" + items("- ", 7), []string{"list 1 8"}},
+		"a bold line ends a list":              {items("- ", 4) + "\n**Then**\n\n" + items("- ", 4), nil},
+		"a bold line in a code block":          {around("```text\n**Then**\n```"), []string{"heading 1 400"}},
+		"a bold line inside a paragraph":       {strings.Repeat(words(20)+".\n\n", 15) + "Some more\n**bold words**\nend here.", []string{"heading 1 306"}},
+
 		"frontmatter":             {"---\nname: " + words(70) + "\n---\nShort one here.", nil},
 		"code":                    {"```text\n" + words(400) + "\n```\n", nil},
 		"a table":                 {"| a | b |\n| --- | --- |\n" + strings.Repeat("| "+words(40)+" | `a` 1 2 3 |\n", 10), nil},
@@ -107,6 +132,17 @@ func TestCheckFindsWhatIsHardToRead(t *testing.T) {
 				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// A post shows each line by itself, so a bold one needs no blank line above it.
+func TestABoldLineEndsAStretchInAPostWithNoBlankLineAboveIt(t *testing.T) {
+	t.Parallel()
+	part := strings.Repeat(words(20)+".\n", 10)
+	for form, want := range map[Form][]string{Post: nil, Doc: {"block 1 402", "heading 1 402"}} {
+		if got := found(check(part+"**Then**\n"+part+"More.", form)); !slices.Equal(got, want) {
+			t.Errorf("form %d: got %q, want %q", form, got, want)
+		}
 	}
 }
 

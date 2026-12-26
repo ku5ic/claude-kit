@@ -49,6 +49,7 @@ Every command detects your stack, your code host (GitHub through `gh`, GitLab th
 | Command                | What it does                                                                                  | Use it when                                     |
 | ---------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `/write-adr`           | An architecture decision record in the project's own format, each sentence traced to a source | A decision was made and should outlast the chat |
+| `/write-article`       | An article on any topic, drafted after asking for your point and experience, claims checked   | You have something to say in public             |
 | `/write-commit`        | A commit message from the staged diff, in the project's style                                 | Committing                                      |
 | `/write-devnote`       | A sentence or two on a change's key reasoning, or on what testing someone's change found      | A PR or ticket needs the why, briefly           |
 | `/write-explainer`     | A bug, feature, or module explained to someone new, with `file:line` citations                | Handing work over, or onboarding someone        |
@@ -76,6 +77,7 @@ Nothing is posted until you run `/pr-publish` on a draft you've read.
 
 | Command             | What it does                                                                                                                                                           | Use it when                                                        |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `/meta-command`     | Writes a new command for the kit: checks none covers the job, drafts its files, wires it in everywhere it's listed, and tries it with and without                      | You want the kit to do a job the same way each time                |
 | `/meta-conventions` | Writes down the conventions a repo follows, as path-scoped rules with a citation for each                                                                              | Claude keeps missing a repo's unwritten rules                      |
 | `/meta-improve`     | Proposes changes to rules, skills, and hooks from retro reports, each backed by quotes from two sessions and its word cost                                             | Retros keep finding the same thing                                 |
 | `/meta-prompt`      | Turns a fuzzy ask into a sharp prompt with context and acceptance criteria                                                                                             | Before a big task you can't yet state precisely                    |

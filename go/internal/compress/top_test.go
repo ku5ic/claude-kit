@@ -37,6 +37,8 @@ func TestCheckTopWantsFourLabelsUnderTheFirstHeading(t *testing.T) {
 		"headings that only start with a label": {"# Plan\n\n## Result of the run\n\na\n\n## Risks and limits\n\nc\n", []string{none}},
 		"bold words that start with a label":    {"# Plan\n\n**Results** a\n\n**Risks and limits** c\n", []string{none}},
 		"a line more after the four":            {"# Plan\n\n" + labels + "- **Steps:** one each\n", nil},
+		"labels as bold lines":                  {"# Plan\n\n## TL;DR\n\n**Result**\n\na\n\n**Decide:**\n\nb\n\n**Risks**\n\nc\n\n**Numbers**\n\nd\n", nil},
+		"a bold line above the TL;DR":           {"# Plan\n\n**Draft, not approved**\n\n## TL;DR\n\n" + labels, nil},
 		"windows line endings":                  {"# Plan\r\n\r\n- **Result:** a\r\n- **Decide:** b\r\n- **Risks:** c\r\n- **Numbers:** d\r\n", nil},
 		"an empty text":                         {"", []string{none}},
 		"no labels":                             {"# Plan\n\n## TL;DR\n\n- It works.\n", []string{none}},
