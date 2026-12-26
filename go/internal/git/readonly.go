@@ -24,10 +24,8 @@ const (
 const NoLFSDownload = "GIT_LFS_SKIP_SMUDGE=1"
 
 // readOnlyConfig is set over a repo's own config, which can name a program
-// for each of these jobs, or, as blame.ignoreRevsFile, a file whose lines git
-// prints when it can't read them. An empty program would run the arguments.
+// for each of these jobs. An empty program would run the arguments.
 var readOnlyConfig = [][2]string{
-	{"blame.ignoreRevsFile", ""},
 	{"core.alternateRefsCommand", "true"},
 	{"core.fsmonitor", "false"},
 	{"core.hooksPath", os.DevNull}, // a diff that refreshes the index runs a hook
@@ -41,9 +39,11 @@ var readOnlyConfig = [][2]string{
 
 // noProgramFlags are the flags, by subcommand, for what readOnlyConfig can't
 // turn off: a diff driver, and the git status that a status or a working tree
-// diff runs in a submodule, whose own config names its filters.
+// diff runs in a submodule, whose own config names its filters. blame drops the
+// file blame.ignoreRevsFile names, since git prints a line it can't read. git
+// before 2.98 opens that file even with an empty value set over it.
 var noProgramFlags = map[string][]string{
-	"blame":      {"--no-ext-diff", "--no-textconv"},
+	"blame":      {"--no-ext-diff", "--no-textconv", "--no-ignore-revs-file"},
 	"diff":       {"--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"},
 	"diff-files": {"--ignore-submodules=dirty"},
 	"log":        {"--no-ext-diff", "--no-textconv"},

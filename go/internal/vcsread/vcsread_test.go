@@ -106,17 +106,56 @@ func TestRunRunsNoProgramTheRepoNames(t *testing.T) {
 }
 
 // blame.ignoreRevsFile names a file whose lines git prints as it fails on
-// them.
-func TestRunBlameReadsNoFileTheRepoNames(t *testing.T) {
-	setup(t)
+// them. blame prints the same with it as without, however it's set, and still
+// says what's wrong with a call of its own.
+func TestRunBlameReadsNoFileAConfigNames(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "secret")
 	testutil.Write(t, secret, "hunter2\n")
-	testutil.Git(t, ".", "config", "blame.ignoreRevsFile", secret)
-	var stdout, stderr bytes.Buffer
-	if code := Run([]string{"git", "blame", "a.txt"}, &stdout, &stderr); code != 0 {
-		t.Errorf("exited %d", code)
+	include := filepath.Join(t.TempDir(), "include")
+	testutil.Write(t, include, "[blame]\n\tignoreRevsFile = "+secret+"\n")
+	for name, set := range map[string]func(t *testing.T){
+		"by the repo":   func(t *testing.T) { testutil.Git(t, ".", "config", "blame.ignoreRevsFile", secret) },
+		"in capitals":   func(t *testing.T) { testutil.Git(t, ".", "config", "BLAME.IGNOREREVSFILE", secret) },
+		"by an include": func(t *testing.T) { testutil.Git(t, ".", "config", "include.path", include) },
+		"by the user":   func(t *testing.T) { t.Setenv("GIT_CONFIG_GLOBAL", include) },
+		"by the system": func(t *testing.T) { t.Setenv("GIT_CONFIG_SYSTEM", include) },
+		"after an empty one": func(t *testing.T) {
+			testutil.Git(t, ".", "config", "blame.ignoreRevsFile", "")
+			testutil.Git(t, ".", "config", "--add", "blame.ignoreRevsFile", secret)
+		},
+		"by a link in the repo": func(t *testing.T) {
+			if err := os.Symlink(secret, ".git-blame-ignore-revs"); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Git(t, ".", "config", "blame.ignoreRevsFile", ".git-blame-ignore-revs")
+		},
+		"by the environment": func(t *testing.T) {
+			t.Setenv("GIT_CONFIG_COUNT", "1")
+			t.Setenv("GIT_CONFIG_KEY_0", "blame.ignoreRevsFile")
+			t.Setenv("GIT_CONFIG_VALUE_0", secret)
+		},
+		"to a file that's gone": func(t *testing.T) { testutil.Git(t, ".", "config", "blame.ignoreRevsFile", "gone") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			setup(t)
+			blame := func(file string) (code int, stdout, stderr string) {
+				var out, errs bytes.Buffer
+				code = Run([]string{"git", "blame", file}, &out, &errs)
+				return code, out.String(), errs.String()
+			}
+			_, want, _ := blame("a.txt")
+			set(t)
+			if code, got, errs := blame("a.txt"); code != 0 || got != want || errs != "" {
+				t.Errorf("exited %d and printed %q, want %q: %s", code, got, want, errs)
+			}
+			code, _, errs := blame("missing.txt")
+			if code == 0 {
+				t.Error("a missing file passed")
+			}
+			testutil.Has(t, errs, "missing.txt")
+			testutil.Lacks(t, errs, "hunter2")
+		})
 	}
-	testutil.Lacks(t, stdout.String()+stderr.String(), "hunter2")
 }
 
 func TestRunRefusesAnyCallThatCouldWrite(t *testing.T) {
