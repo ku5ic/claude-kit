@@ -45,7 +45,7 @@ Readability follows the report-format skill's Readability section. A why that co
 
 ## Reply
 
-The report path, the first TL;DR bullet, and one next action.
+The report path, the TL;DR's Result, and one next action.
 
 ## Out of scope
 

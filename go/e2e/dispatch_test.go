@@ -129,7 +129,7 @@ func TestBashEditsChecksAReportACommandWrote(t *testing.T) {
 			k := New(t)
 			k.Overlay("claims:\n  timeout: 240\n")
 			dir := t.TempDir()
-			Write(t, filepath.Join(dir, ".claude", "scratch", tc.file), "# Explore\n\nThe build fails because Foo was renamed in v2.\n")
+			Write(t, filepath.Join(dir, ".claude", "scratch", tc.file), "# Explore\n\n- **Result:** The build fails because Foo was renamed in v2.\n- **Decide:** none\n- **Risks:** none\n- **Numbers:** none\n")
 			r := k.Hook("bash-edits", map[string]any{"hook_event_name": "PostToolUse", "session_id": "s1", "cwd": dir,
 				"tool_name": "Bash", "tool_input": map[string]any{"command": "cat > .claude/scratch/" + tc.file + " <<'EOF'\nreport\nEOF"}})
 			if tc.has == "" {
@@ -200,15 +200,16 @@ func TestPromptDispatch(t *testing.T) {
 	}
 }
 
-// stop-dispatch measures the reply for the next prompt's correction.
+// stop-dispatch measures and reads the reply for the next prompt's correction.
 func TestStopDispatch(t *testing.T) {
 	t.Parallel()
 	k := New(t)
+	k.Overlay("reply_length: terse\n")
 	k.Hook("prompt-dispatch", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "go"}).Want(t, 0)
 	k.Hook("stop-dispatch", map[string]any{"hook_event_name": "Stop", "session_id": "s1", "stop_hook_active": false,
 		"last_assistant_message": strings.TrimSpace(strings.Repeat("word ", 61))}).Want(t, 0)
 	k.Hook("prompt-dispatch", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": "next"}).
-		Has(t, "The last reply ran 61 words against a 40-word target")
+		Has(t, "The last reply ran 61 words against a 40-word target", "The last reply was hard to read: long block, 61 words")
 }
 
 // post-edit-dispatch runs sanitize-output before format-dispatch.

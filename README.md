@@ -69,18 +69,18 @@ flowchart LR
 
 Nothing to learn up front. After install:
 
-| When                  | The kit                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                                        |
-| Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                     |
-| Claude edits a file   | Keeps credential files off limits to every file tool, asks about a skipped test, runs your formatter                     |
-| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                        |
-| A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                         |
-| A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                                       |
-| A `/code-review` ends | Holds code edits until you pick which findings to fix                                                                    |
-| Claude commits        | Blocks AI signatures and secrets; your commit-msg hooks check the message                                                |
-| Claude says done      | Runs your git hooks' checks on what it edited                                                                            |
-| Claude replies        | States the turn's reply target and reminds it to check its claims, and its prose with `slop-patterns` in `global_skills` |
+| When                  | The kit                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                                                                 |
+| Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                                              |
+| Claude edits a file   | Keeps credential files off limits to every file tool, asks about a skipped test, runs your formatter                                              |
+| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                                                 |
+| A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                                                  |
+| A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                                                                |
+| A `/code-review` ends | Holds code edits until you pick which findings to fix                                                                                             |
+| Claude commits        | Blocks AI signatures and secrets; your commit-msg hooks check the message                                                                         |
+| Claude says done      | Runs your git hooks' checks on what it edited                                                                                                     |
+| Claude replies        | Reminds it to check its claims, names what was hard to read in its last reply, and has it check its prose with `slop-patterns` in `global_skills` |
 
 **Block** means Claude gets the reason and tries another way; you aren't interrupted. **Ask** is a normal permission prompt with the reason in it. Every guard, and which of the two it does: [docs/guards.md](docs/guards.md).
 
@@ -118,25 +118,26 @@ Type a command to start it, or Claude starts it when your request is what its de
 | Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                   | `/write-adr`, `/write-runbook`    |
 | PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read            | `/pr-description`, `/pr-review`   |
 | Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts      | `/meta-retro`, `/kit-stats`       |
-| Others | 3     | Thinking a change over before a plan, dependency PRs and security alerts, and AI tells in a text             | `/brainstorm`, `/deps`, `/unslop` |
+| Others | 3     | Thinking a change over before a plan, dependency PRs and security alerts, and a text that's hard to read     | `/brainstorm`, `/deps`, `/unslop` |
 | Agents | 7     | One job each, with a boundary: the auditor never applies a fix, the implementer never commits                | `kit:plan-critic`, `kit:auditor`  |
 
 ## Tune it
 
-Eight dials are rows in Claude Code's `/config`, each titled `Kit:`:
+Nine dials are rows in Claude Code's `/config`, each titled `Kit:`:
 
-| Row                        | Choices                            |
-| -------------------------- | ---------------------------------- |
-| Kit: preset                | `standard`, `light`, `strict`      |
-| Kit: step pause            | `step`, `plan`, `off`              |
-| Kit: gate receipt          | `all`, `failures`                  |
-| Kit: reply length          | `terse`, `moderate`, `explanatory` |
-| Kit: reply slack           | `none`, `25%`, `50%`, `100%`       |
-| Kit: rules take precedence | on, off                            |
-| Kit: /kit-stats command    | on, off                            |
-| Kit: subagent rows         | on, off                            |
+| Row                        | Choices                              |
+| -------------------------- | ------------------------------------ |
+| Kit: preset                | `standard`, `light`, `strict`        |
+| Kit: step pause            | `step`, `plan`, `off`                |
+| Kit: gate receipt          | `all`, `failures`                    |
+| Kit: reply length          | `explanatory`, `terse`, `moderate`   |
+| Kit: reply slack           | `none`, `25%`, `50%`, `100%`         |
+| Kit: easy reading          | `standard`, `light`, `strict`, `off` |
+| Kit: rules take precedence | on, off                              |
+| Kit: /kit-stats command    | on, off                              |
+| Kit: subagent rows         | on, off                              |
 
-`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
+`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Each also sets Kit: easy reading to its own name. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
 
 ## What it costs
 

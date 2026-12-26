@@ -28,6 +28,8 @@ Each tell below has a rule in the lexicon unless its Rule cell says otherwise: `
 
 Era words (`slop.density.words`) count only as a cluster. One "robust" is fine; four era words in two sentences is the model's voice. Rewrite the passage, and don't delete the words one by one.
 
+Waste words (`slop.waste`), such as "in order to" and "basically", are no tell, since people write them too. Cut each, or say it shorter. A text goes back only when several pile up.
+
 ## Formatting
 
 | Tell | Rule | Instead |

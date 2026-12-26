@@ -44,21 +44,31 @@ In claude.ai chat, no guard runs. The word lists and tiers are in `reference/lex
 | Rule | Blocks | Write instead |
 | --- | --- | --- |
 | `stock-opener` | `Certainly!`, `Great question` | The answer as the first line |
-| `offer-more` | `Let me know if you`, `Happy to help`, `Would you like me to` | End at the last sentence that informs |
+| `offer-more` | `Let me know if you`, `Happy to help`, `Would you like me to`, `Is there anything else` | End at the last sentence that informs |
+| `finds-you-well` | `I hope this email finds you well` | Why you're writing |
 | `hope-helps` | `I hope this helps` | Cut it |
 | `absolutely-right` | `You're absolutely right` | What changes because they're right |
 | `in-conclusion` | A line opening `In conclusion`, `In summary`, `Overall,` | Cut the recap |
-| `as-an-ai` | `As an AI model` | Cut it |
+| `as-an-ai` | `As an AI model`, `my last knowledge update` | Cut it |
 | `commit-opener` | A commit line opening `This commit`, `Here is`, `Let me` | What changed |
 | `citation-leak` | `oaicite`, `turn0search0` markup | Remove it |
 | `ai-utm` | `utm_source=chatgpt.com` in a link | Strip the parameter |
 | `placeholder` | `[Your Name]`, `2026-XX-XX`, `INSERT_VALUE` | The real value, or cut |
 | `copula` | `serves as a`, `stands as the`, `functions as an` | `is` |
 | `boasts` | `boasts` | `has` |
-| `not-only` | `not only ... but also` | Both facts plainly, or the one that matters |
+| `not-only` | `not only ... but also`, `not just ... but also` | Both facts plainly, or the one that matters |
+| `less-more` | A sentence opening `Less friction, more shipping` | What changed, and by how much |
+| `staged-reveal` | `Here's the thing`, `Here's what you need to know`, `Let that sink in`, `That's the real win`, `Honestly?` | The point, with no build-up |
+| `dive-in` | `Let's dive in`, `Now that we've covered` | The content |
+| `core-claim` | `at its core`, `what really matters`, `the deeper issue`, a sentence opening `This matters because` | The point, or the reason itself |
+| `pre-rebuttal` | `Don't get me wrong`, `Some might say` | An answer only to a view someone holds |
+| `double-hedge` | `could potentially`, `might arguably` | One hedge, or none |
+| `thrilled` | `thrilled to announce` | What shipped |
+| `stock-frame` | `In today's fast-paced world`, `continues to evolve` | The change that matters here |
+| `stock-praise` | `valuable insights`, `resonates with`, `diverse array`, `blurs the line between`, `become a focal point` | What it is or does |
 | `not-x-but-y` | `it's not X, it's Y` | What it is |
 | `ing-tail` | `, ensuring ...`, `, highlighting ...`, `, reflecting ...` | The consequence as its own sentence, or nothing |
-| `significance` | `plays a key role`, `a testament to`, `evolving landscape` | The concrete effect, or cut |
+| `significance` | `plays a key role`, `a testament to`, `evolving landscape`, `key turning point`, `stark reminder` | The concrete effect, or cut |
 | `navigating` | `navigating the complexities` | The actual problem and what handles it |
 | `vague-connection` | `was associated with` | The relation: wrote, owns, calls, broke |
 | `despite-challenges` | `despite its ... challenges` | The specific problem |

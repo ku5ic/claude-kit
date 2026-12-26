@@ -21,6 +21,7 @@
 | [**plan-changes**](#plan-changes)                                                             | Holds a changed plan until Claude has told you what changed                                                                                                                                                                                                                                                                                                     |
 | [**verify-claims**](#verify-claims)                                                           | Sends back claims nothing confirms. Off by default                                                                                                                                                                                                                                                                                                              |
 | [**check-size**](#check-size)                                                                 | Sends back a plan, report, or post over a word budget you set                                                                                                                                                                                                                                                                                                   |
+| [**check-compress**](#check-compress)                                                         | Sends back a plan, report, or post that's hard to read, then a rewrite that lost a fact                                                                                                                                                                                                                                                                         |
 | **check-citations**                                                                           | Sends a plan or a gatherer's report back when a `file:line` it cites doesn't exist. A cite followed by a commit hash points at that revision and is skipped, and a shortened path resolves to the one tracked file it ends. A subagent's revised report is checked again, up to two send-backs                                                                  |
 | [**stop-checks** rule `plan-done`](#plan-done)                                                | Blocks the stop when a finished plan has had no `/code-review`                                                                                                                                                                                                                                                                                                  |
 | **review-pick**                                                                               | Denies the main thread's edit to code in the repo, and its launch of an agent that could edit or of a workflow, from a finished `/code-review` until you answer, by a typed prompt or a question Claude asked. A `/code-review --fix`, a subagent's edit, and scratch and plan files go through, and a Bash write isn't read                                    |
@@ -138,7 +139,7 @@ After a Bash command, each file it changed gets the edit checks (slop, weaken, i
 - **Git's own changes are left alone.** A file `git pull`, `checkout`, `merge`, and the like bring in, matching HEAD after the command, is also left out of the Stop's checks.
 - **A deleted test file** asks as guard-weaken does for lost assertions, and so does one renamed out of the tests.
 - **A file under a repo's own git filter**, Git LFS's and git-crypt's aside, gets no edit check if it already had uncommitted changes before the command. The kit's snapshot holds only a hash of that file, so nothing shows which lines are new. An Edit of the file is still checked.
-- **A scratch report** a command writes gets check-size and verify-claims, as a Write of it would.
+- **A scratch report** a command writes gets check-size, check-compress, and verify-claims, as a Write of it would.
 
 ## guard-weaken
 
@@ -196,7 +197,7 @@ It sends a plan back once, before you're asked to approve it, when `kit:plan-cri
 
 - A run that failed or reached its turn cap doesn't count. Revising the plan from the critique doesn't ask again.
 - A plan whose prose holds a line `<!-- critic: skip <reason> -->` skips the critic, logged with its reason.
-- Size, citations, the critic, and the claim check each run on every submit, and one deny names every reason. With verify-claims on, every plan gets its own run, critiqued or not.
+- Size, citations, the critic, the reading check, and the claim check each run on every submit, and one deny names every reason. The last two wait while the critic's run is being asked for. With verify-claims on, every plan gets its own run, critiqued or not.
 - A resubmit tells Claude to list what changed.
 
 ## plan-changes
@@ -239,7 +240,49 @@ Off by default. The `strict` preset turns it on, and so does a `claims.timeout` 
 It's off until you set a word budget. It then sends a text back once when its prose, fenced code excluded, runs over its `size_budgets` entry plus `reply_slack`, an allowance its message names. It reads a plan, a subagent report, an explore or debug report in scratch, and a post by an MCP tool, `gh`, or `glab`.
 
 - A plan or a scratch report goes back once per session, and every later revision goes through.
-- A post's rewrite goes through whatever its length, and the post after that is measured again.
+- A post's rewrite goes through whatever its length, and the post after that is measured again. The rewrite of a post check-compress sent back counts too.
+
+## check-compress
+
+It sends back a text that's hard to read. The limits below are `standard`, which ships. The `easy_read` key picks [another level](configuration.md#how-strict-the-reading-check-is).
+
+| Check            | Goes back when                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| Packed sentences | over 1 in 5 sentences are packed, and at least 3                                             |
+| Long block       | a paragraph or list item runs past 60 words                                                  |
+| Long list        | a list has more than 7 items at one level                                                    |
+| No heading       | more than 300 words pass without a heading                                                   |
+| Waste words      | at least 3 of the `slop.waste` words stand in the text, at 1 or more in 100 words            |
+| Short top        | a plan or report doesn't open with Result, Decide, Risks, and Numbers, in order, each filled |
+
+A packed sentence has over 25 words, or over 3 names and numbers. A name is a code span, a link, or a path. Code, tables, quotes, frontmatter, and HTML comments don't count as sentences, blocks, or lists. In a post, each line is its own block, because the reader sees it that way.
+
+**It reads:**
+
+- a plan, but not while guard-plan is asking for `kit:plan-critic`'s run
+- a report whose template opens with the short top, written by a tool or a Bash command directly into a scratch folder
+- a post by an MCP tool, `gh`, or `glab`, which needs no short top. HTML, JSON, and the fields `connectors.raw_fields` names, such as a query, are passed over
+
+A subagent's hand-back isn't read, because only Claude reads it. The PR and ticket skills check a draft with `kit draft post` before you approve it. A runbook or a doc is checked by hand with `kit compress <file>`.
+
+**How often a text goes back:**
+
+- It goes back once for how it reads. The message names up to 8 parts, each by its line.
+- Its rewrite goes back once more when it lost a number, a path, a `file:line`, a link, or a code span. A plan or a report may name the fact under "Left out" instead.
+- After that it goes through, and a plan or a report isn't read again that session.
+- A changed count of "not", "only", or "never" is named beside a lost fact. It never sends a text back alone.
+
+An Edit isn't compared, because it may be one of several. A post counts as a new one when any of these holds:
+
+- it shares under half its words with the post sent back
+- it changes a field that read well, such as a ticket's title
+- it lacks a fact of that post and has one of its own
+
+The text sent back stays in the kit's cache, readable only by you. It goes once its rewrite passes, or with the daily cleanup. For each tool, the cache holds the last 8 posts sent back.
+
+**In chat,** a reply's packed sentences, long blocks, long lists, and waste words are named on the next turn.
+
+Turn it off with `easy_read: off`, or `disabled_rules: [easy-read]`.
 
 ## plan-done
 
@@ -271,7 +314,7 @@ Turn it off with `disabled_rules: [skills-nudge]`.
 
 ## When a guard gets in your way
 
-- **See why:** `kit explain bash '<cmd>'`, `kit explain edit <path>`, or `kit explain stop <file>` shows each guard's decision and the exact rule, and it blocks and logs nothing. `explain bash` leaves out the size and claim checks on a post, because the claim check can start a model run.
+- **See why:** `kit explain bash '<cmd>'`, `kit explain edit <path>`, or `kit explain stop <file>` shows each guard's decision and the exact rule, and it blocks and logs nothing. `explain bash` leaves out the size, reading, and claim checks on a post, because the claim check can start a model run.
 - **Turn one rule off:** add its slug to `disabled_rules`. Every block is logged with its slug in `~/.claude/logs/guards.jsonl`, a subagent's with its agent type, and so is every ask. A call auto mode denied is logged by its tool, and `kit stats` counts those too.
 - **Try a rule before it costs a turn:** add its slug to `shadow_rules`. Its blocks are logged as `shadow` and let through, and `kit stats` counts them.
 - **A kit bug never blocks you.** A crashing hook or a missing binary fails open. A crashing hook is logged in `guards.jsonl` with its error, and the session's first one is shown to you as `kit <hook>: FAILED OPEN`, as is a `kit.yml` that stops loading mid-session. A missing binary can't log: it's reported only when a session starts without it, and a hook that finds it gone mid-session says so on stderr alone. The binary goes missing when the first download can't finish: offline, a read-only plugin directory, a link too slow for `bin/kit`'s download timeout, or a platform other than macOS or Linux on arm64 or amd64. Until it lands, every guard is off.

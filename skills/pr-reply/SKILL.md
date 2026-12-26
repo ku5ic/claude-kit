@@ -62,6 +62,8 @@ Write to the path `kit scratch-dir pr-reply <n>` prints, opening with the draft 
 
 Under it, the structure in [reference/structure.md](reference/structure.md).
 
+Then run the draft check in `skills/pr-publish/SKILL.md`.
+
 ## Rules
 
 - Verify before agreeing (`skills/kit-rules/reference/workflow.md` section 4): every "confirmed" or "agreed" answer points at something read this session, not a paraphrase of the reviewer's claim.

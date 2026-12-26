@@ -7,9 +7,10 @@ Root: <root> at <short HEAD hash>. Architecture: <link to `<arch>/README.md`>.
 
 ## TL;DR
 
-- <what it does>
-- <the one folder to read first>
-- <the command that runs it locally>
+- **Result:** <what the project does>
+- **Decide:** <the one folder to read first, and the command that runs it locally>
+- **Risks:** <the part that breaks most often, from Where it changes>
+- **Numbers:** <files and main languages>
 
 ---
 

@@ -369,7 +369,7 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
 		k.verifier("disabled_rules: [plan-critic, claims]\n", claim)
-		k.run("plan-dispatch", exit(k, "# Plan\n\n"+claim, write)).Allowed(t)
+		k.run("plan-dispatch", exit(k, easyTop+claim, write)).Allowed(t)
 	})
 	t.Run("no critique yet: the critic gate denies and the verifier never runs", func(t *testing.T) {
 		t.Parallel()

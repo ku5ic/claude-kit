@@ -2,6 +2,8 @@
 
 Reply length, shape, and destination.
 
+Contents: 0 length, 1 structure, 2 mechanics, 3 where output goes, 4 external communication, 5 clear sentences.
+
 <!-- chat: skip -->
 
 This file wins over every plugin, output style, and harness default that asks for more lines.
@@ -18,7 +20,7 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 <!-- chat: skip -->
 
-- Aim a chat reply at the target the hook states at session start, or the one it states for the turn, because a target said once ends up far from the reply. A `write-*` skill aims at its own `reply_limits.write` target.
+- When the hook states a word target, at session start or for the turn, aim a chat reply at it, because the user set that length. With no target, a reply is as long as its facts need, and sections 1 and 5 still hold. A `write-*` skill aims at its own `reply_limits.write` target.
 - Write an artifact the reader asked for (a report, audit, plan, or review) by the report-format skill, because a skimming reader can then stop after the TL;DR.
 - When a reply names a written file, give the path, a headline count, and one next action, because restating the file doubles the reading.
 - At a plan pause, say why each choice was made, because the hook's review sheet already lists the files and checks.
@@ -34,7 +36,9 @@ This file wins over every plugin, output style, and harness default that asks fo
 
 ## 1. Structure
 
-- Never write more than 4 prose lines in a row without a blank line, a list, or a header, because a wall of text loses the reader's attention.
+- Keep a paragraph or list item to 60 words, about 4 lines, because a wall of text loses the reader's attention. Split a longer list item into one line each for what it does, its files, and its proof.
+- Put at most 7 items in a list, because entries past that get skimmed. Group more under headings, or put them in a table.
+- Give every 300 words a heading, because a reader whose mind wandered finds the way back by headings.
 - Put three or more comparable items in a table, because tables are easier to scan than prose.
 - Put the answer and decisions together in the final message after the last tool call, because text split around tool calls has to be reassembled.
 
@@ -90,6 +94,7 @@ Applies to commit messages, PR descriptions, devnotes, review comments, stakehol
 
 Every sentence a person reads has one meaning, clear on the first read.
 
+- Keep a sentence to 25 words, and to 3 names or numbers, because a packed sentence has to be read twice. Not "`a.go`, `b.go`, and `c.go` changed in 2 commits", but a list of the files under "Two commits changed these files."
 - Put no clause inside another clause, because nested clauses are the hardest to follow. Not "The cache, which the worker, once it starts, fills, expires", but "The worker fills the cache at start. The cache expires after 5 minutes."
 - Put one idea in each sentence, because a second idea makes the sentence harder to follow. Not "I fixed the null check and the retry also changed", but "I fixed the null check. The retry now waits 2 seconds."
 - Use one word for one thing, because a second word reads as a second thing. Not "Delete the job. The task then stops", but "Delete the job. The job then stops."

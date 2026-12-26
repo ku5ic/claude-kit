@@ -32,6 +32,8 @@ The binary the hooks run also answers the questions they ask, so you can ask the
 | Check what's wrong with the kit's setup on this machine          | `kit doctor`                                          |
 | Check a plan, a report, or a post before a hook sends it back    | `kit draft plan <file>`                               |
 | Scan a text for AI tells                                         | `kit slop <file>`                                     |
+| See what makes a text hard to read                               | `kit compress [--top] <file>`                         |
+| See which facts a rewrite dropped                                | `kit compress <old> <new>`                            |
 | Check two colours' contrast against WCAG                         | `kit contrast <fg> <bg>`                              |
 | List design tokens, their uses, and values that should be one    | `kit tokens [dir]`                                    |
 | Prune old scratch files and finished plans now, not next session | `kit scratch-rotate`                                  |

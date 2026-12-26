@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// reply-length on the real kit.yml: terse, chat 40 and explain 150. capped
-// takes its 50% slack away, so a reply one word over is flagged.
+// reply-length on the real kit.yml, which ships no target, with terse set back:
+// chat 40 and explain 150. capped takes the 50% slack away, so a reply one word
+// over is flagged.
 func TestReplyLength(t *testing.T) {
 	t.Parallel()
 	prompt := func(k *sandbox, text string) result {
@@ -25,21 +26,35 @@ func TestReplyLength(t *testing.T) {
 		return "The last reply ran " + strconv.Itoa(n) + " words against a " + strconv.Itoa(limit) + "-word target"
 	}
 	words := func(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
+	const terse = "reply_length: terse\n"
 	capped := func(t *testing.T) *sandbox {
 		k := newSandbox(t)
-		k.overlay("reply_slack: none\n")
+		k.overlay(terse + "reply_slack: none\n")
 		return k
 	}
+
+	t.Run("as shipped, a reply has no target, a question or a brainstorm included, and a write-* skill keeps its own", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		for _, p := range []string{"go", "Why does this fail?", "/brainstorm the export format", "The second one."} {
+			prompt(k, p).Lacks(t, "Reply target", "No reply target")
+			stop(t, k, words(500), false)
+		}
+		r := prompt(k, "/write-commit")
+		r.Has(t, "40 words, code included")
+		r.Lacks(t, "The last reply")
+	})
 
 	t.Run("a reply within the slack isn't flagged, and one past it is", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
+		k.overlay(terse)
 		prompt(k, "go").Has(t, "Reply target this turn: 40 words (terse)", "clearer or a fact correct, up to 60")
 		stop(t, k, words(60), false)
 		prompt(k, "go").Lacks(t, "The last reply")
 		stop(t, k, words(61), false)
 		// The note names the allowance Stop judged by, not one set since.
-		k.overlay("reply_slack: 100%\n")
+		k.overlay(terse + "reply_slack: 100%\n")
 		prompt(k, "go").Has(t, over(61, 40)+", past its 60-word allowance")
 	})
 
@@ -276,7 +291,7 @@ func TestReplyLength(t *testing.T) {
 	t.Run("claims in disabled_rules drops the claims line", func(t *testing.T) {
 		t.Parallel()
 		k := capped(t)
-		k.overlay("disabled_rules: [claims]\n")
+		k.overlay(terse + "disabled_rules: [claims]\n")
 		prompt(k, "/verify this branch").Lacks(t, "Before you show")
 		r := prompt(k, "go")
 		r.Has(t, "Reply target this turn: 40 words")

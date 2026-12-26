@@ -2,13 +2,10 @@ package hooks
 
 import (
 	"fmt"
-	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/md"
@@ -40,13 +37,11 @@ func CheckSize(h *hook.Hook) error {
 	case p.String(hook.KeyToolName) == "SubagentHandback":
 		return reportSize(h, p.String(hook.KeyInputMessage), "hand back the shorter report", cfg.SizeBudgets.Report)
 	}
-	t, ok := sizeTargetOf(h, cfg)
-	switch {
-	case !ok:
-	case t.document && sentBackBefore(t.marker):
-	default:
-		sizeOnce(h, t.text, t.where, t.then, t.budget, t.marker)
+	s, ok := sendingOf(h)
+	if !ok || s.kind == config.KindScratch && !MeasuredReport(s.where) {
+		return nil
 	}
+	sizeOnce(h, s)
 	return nil
 }
 
@@ -63,51 +58,6 @@ func reportSize(h *hook.Hook, text, then string, budget int) error {
 	})
 }
 
-// sizeTarget is a deliverable CheckSize measures: its text, how the
-// message names it and what to do next, its budget, and its send-back
-// marker. A document, a plan or scratch report, is revised in place, so it
-// goes back once per session; a post is a new text each time.
-type sizeTarget struct {
-	text, where, then, marker string
-	budget                    int
-	document                  bool
-}
-
-// sizeTargetOf is the deliverable the PreToolUse call sends, if CheckSize
-// measures one.
-func sizeTargetOf(h *hook.Hook, cfg *config.Config) (sizeTarget, bool) {
-	p, b := h.Payload, cfg.SizeBudgets
-	tool := p.String(hook.KeyToolName)
-	switch {
-	case tool == "ExitPlanMode":
-		plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-		return sizeTarget{text: p.String(hook.KeyInputPlan), where: "the plan " + plan, then: "call ExitPlanMode again", budget: b.Plan,
-			marker: h.Paths.SessionFile(cache.Size, p.SessionID(), "plan", plan), document: true}, true
-	case slices.Contains(filePathTools, tool):
-		return scratchSizeTarget(h, b.Scratch)
-	case connector.IsWrite(cfg.Connectors, tool):
-		return sizeTarget{text: strings.Join(p.Strings(hook.KeyToolInput, cfg.Connectors.CodeFields...), "\n\n"), where: "the " + tool + " input", then: "send it again", budget: b.Post,
-			marker: h.Paths.SessionFile(cache.Size, p.SessionID(), "tool", tool)}, true
-	}
-	return sizeTarget{}, false
-}
-
-// scratchSizeTarget is an explore or debug report an edit tool writes in
-// scratch.
-func scratchSizeTarget(h *hook.Hook, budget int) (sizeTarget, bool) {
-	p := h.Payload
-	path := p.FilePath()
-	if !scratchReport(h, path, measuredReports...) {
-		return sizeTarget{}, false
-	}
-	_, after, ok := written(p, path)
-	if !ok {
-		return sizeTarget{}, false
-	}
-	return sizeTarget{text: after, where: filepath.Base(path), then: "write the report again", budget: budget,
-		marker: h.Paths.SessionFile(cache.Size, p.SessionID(), "file", filepath.Base(path)), document: true}, true
-}
-
 // allowance is budget plus reply_slack: how long a text may run before
 // it's sent back.
 func allowance(h *hook.Hook, budget int) int {
@@ -117,19 +67,20 @@ func allowance(h *hook.Hook, budget int) int {
 	return budget
 }
 
-// sizeOnce denies text when its prose runs past its allowance, once: the next
-// text to marker, its rewrite, goes through whatever its length, and the
-// one after is measured again.
-func sizeOnce(h *hook.Hook, text, where, then string, budget int, marker string) {
-	n := md.Words(text, false)
+// sizeOnce denies the call sending s when its prose runs past its allowance,
+// once: a document's every revision after goes through. So does the next post
+// there, a rewrite, whatever its length, and the one after is measured again.
+func sizeOnce(h *hook.Hook, s sending) {
+	budget, marker := h.Config().SizeBudgets.Of(s.kind), s.marker(h, cache.Size)
 	if budget <= 0 || marker == "" {
 		return
 	}
-	if rewriteOf(marker) {
+	if s.revised() && sentBackBefore(marker) || !s.revised() && rewriteOf(marker) {
 		return
 	}
-	if n > allowance(h, budget) && markOnce(h, marker, []byte(sentBackMark), "size") {
-		h.Deny(sizeMessage(where, n, allowance(h, budget), then), "size")
+	n, limit := md.Words(s.text(), false), allowance(h, budget)
+	if n > limit && markOnce(h, marker, []byte(sentBackMark), "size") && h.Deny(sizeMessage(s.where, n, limit, s.retry), "size") {
+		skipLost(h, s)
 	}
 }
 

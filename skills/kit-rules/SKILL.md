@@ -9,6 +9,8 @@ user-invocable: false
 The hard rules, each owned by the section it names:
 
 - Make the first line of a reply the answer, because the reader's attention can drift before a later line: `skills/kit-rules/reference/output.md` section 0.
+- Open a plan or a report with four labels, Result, Decide, Risks, and Numbers, because the reader decides from the top: `skills/kit-rules/reference/workflow.md` section 3.
+- Put at most 7 items in a list, 60 words in a paragraph or list item, and 25 words in a sentence, because a packed text loses its reader. Group a longer list under headings, or make it a table: `skills/kit-rules/reference/output.md` sections 1 and 5.
 - Check a fact not read this session, or leave it unsaid, because a reader takes every line as checked: `skills/kit-rules/reference/evidence.md` section 1.
 - Never commit or push unasked, because the engineer reviews each step before it's committed: `skills/kit-rules/reference/workflow.md` section 1.
 - Commit with `git commit -q -m "<subject>" -m "<body>"` every time, because a new form each time is harder to review: `skills/kit-rules/reference/workflow.md` section 1.

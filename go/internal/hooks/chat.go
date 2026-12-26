@@ -9,6 +9,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
+	"github.com/ku5ic/claude-kit/go/internal/compress"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/project"
@@ -39,6 +40,27 @@ func ChatSlop(h *hook.Hook) error {
 	}, func(c chatHit) string { return fmt.Sprintf("%q -> %s", c.Match, c.Fix) },
 		"The last reply held AI tells: ",
 		". A synonym keeps the tell. The slop-patterns skill has the rewrite: each sentence written around the fact it points at, or cut.")
+	return nil
+}
+
+// ChatCompress names what made a chat reply hard to read on the next turn, as
+// ChatSlop does its tells. A reply needs no short top and no headings.
+func ChatCompress(h *hook.Hook) error {
+	nextTurn(h, h.Paths.SessionFile(cache.Compress, h.Payload.SessionID(), "chat"), func() []string {
+		cfg := h.Config()
+		if cfg == nil || !cfg.ReadsTexts() || h.RuleDisabled(easyRead) {
+			return nil
+		}
+		var causes []string
+		for _, c := range compress.Causes(cfg, h.Payload.String(hook.KeyLastAssistantMessage), compress.Doc) {
+			if c.Kind != compress.Heading && len(causes) < shownCauses {
+				causes = append(causes, c.String())
+			}
+		}
+		return causes
+	}, func(c string) string { return c },
+		"The last reply was hard to read: ",
+		". Split or cut parts like these in the next one, per skills/kit-rules/reference/output.md sections 1 and 5.")
 	return nil
 }
 

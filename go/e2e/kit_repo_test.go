@@ -14,8 +14,11 @@ import (
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
+	"github.com/ku5ic/claude-kit/go/internal/compress"
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/hooks"
 	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
+	"github.com/ku5ic/claude-kit/go/internal/md"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
@@ -67,6 +70,7 @@ func TestKitRepo(t *testing.T) {
 			"receipt":      config.Receipts,
 			"reply_length": slices.Collect(maps.Keys(cfg.ReplyLimits.Modes)),
 			"reply_slack":  slices.Collect(maps.Keys(config.ReplySlacks)),
+			"easy_read":    config.EasyReads,
 		}
 		for key, accepted := range pickers {
 			option, ok := manifest.UserConfig[key]
@@ -775,6 +779,63 @@ func TestKitRepo(t *testing.T) {
 			if !slices.Contains(tools, tool) {
 				t.Errorf("kit.yml tools has %s, which skills/kit-rules/reference/tooling.md section 1 doesn't name", tool)
 			}
+		}
+	})
+
+	t.Run("every report template opens with a short top", func(t *testing.T) {
+		skills, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
+		refs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "reference", "*.md"))
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		templates := 0
+		for _, path := range slices.Concat(skills, refs, agents) {
+			text, template := Read(t, path), ""
+			// A top's parts go by their labels, so a skill names one, never its place.
+			if m := regexp.MustCompile(`(?i)first TL;DR bullet|TL;DR's first bullet`).FindString(text); m != "" {
+				t.Errorf("%s says %q; name the label, such as the TL;DR's Result", path, m)
+			}
+			for l := range md.Lines(text) {
+				switch l.Kind {
+				case md.Code:
+					template += l.Text
+				case md.FenceClose:
+					if strings.Contains(template, "\n## TL;DR\n") {
+						templates++
+						for _, f := range compress.CheckTop(template) {
+							t.Errorf("%s: its report template: %s", path, f)
+						}
+					}
+					template = ""
+				}
+			}
+		}
+		if templates == 0 {
+			t.Error("no file holds a report template with a ## TL;DR")
+		}
+	})
+
+	t.Run("check-compress reads each report a skill opens with a short top, and no other", func(t *testing.T) {
+		scratchKind := regexp.MustCompile("kit scratch-dir ([a-z][a-z0-9-]*)")
+		skills, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		read := 0
+		for _, path := range slices.Concat(skills, agents) {
+			text := Read(t, path)
+			refs, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "reference", "*.md"))
+			topped := strings.Contains(text, "Load the report-format skill") || slices.ContainsFunc(append(refs, path), func(file string) bool {
+				return strings.Contains(Read(t, file), "TL;DR")
+			})
+			for _, m := range scratchKind.FindAllStringSubmatch(text, -1) {
+				kind := m[1]
+				// An incident's file is a timeline, not a report.
+				want := topped && kind != "incident"
+				if got := hooks.ToppedReport(kind + "-x.md"); got != want {
+					t.Errorf("%s writes a %s report with a short top: %v, and toppedReports in go/internal/hooks/scratchreport.go says %v", path, kind, want, got)
+				}
+				read++
+			}
+		}
+		if read == 0 {
+			t.Error("no skill names a scratch report")
 		}
 	})
 

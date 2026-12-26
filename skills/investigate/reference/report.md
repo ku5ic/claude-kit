@@ -7,8 +7,10 @@ Generated: <ISO timestamp> Scope: <entry point or area>
 
 ## TL;DR
 
-- **<Root cause / Answer>**, in one sentence
-- Next step: <a one-line fix to make directly, or "plan it: <scope>">
+- **Result:** <the root cause or the answer, in one sentence>
+- **Decide:** <a one-line fix to make directly, "plan it: <scope>", or `none`>
+- **Risks:** <what stays wrong until then, or what this run couldn't settle>
+- **Numbers:** <how often it happens, or how much of the code it touches>
 
 ---
 

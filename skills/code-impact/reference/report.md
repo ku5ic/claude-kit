@@ -3,13 +3,14 @@
 ```markdown
 # Impact: <target> [<symbol>]
 
-<N> consumers and <T> tests, <M> after one hop. Window: 6 months.
+Window: 6 months.
 
 ## TL;DR
 
-- <how far a change reaches>
-- <the one consumer to check first, and why>
-- <where it's least covered>
+- **Result:** <how far a change reaches>
+- **Decide:** <the one consumer to check first, and why>
+- **Risks:** <where it's least covered>
+- **Numbers:** <N> consumers and <T> tests, <M> after one hop
 
 ---
 

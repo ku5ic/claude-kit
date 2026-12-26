@@ -14,6 +14,8 @@ Amended by [15. Release 0.14: rules that survive a compaction, and a closed retr
 
 Amended by [17. Release 0.14.2: review findings proved before they're reported](0017-release-0-14-2-review-findings-proved-before-they-re-reported.md)
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-13-0-kit-rules-outrank-harness-defaults`, each named where it's used, and the files they change.

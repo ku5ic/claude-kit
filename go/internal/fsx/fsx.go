@@ -6,6 +6,7 @@ package fsx
 import (
 	"bytes"
 	"errors"
+	"io"
 	"iter"
 	"os"
 	"path/filepath"
@@ -97,6 +98,17 @@ func ReadRegular(path string) ([]byte, error) {
 		return nil, &os.PathError{Op: "read", Path: path, Err: errors.New("not a regular file")}
 	}
 	return os.ReadFile(path)
+}
+
+// ReadArg is the text a command's file argument names, from cwd on, or
+// stdin's for "-".
+func ReadArg(cwd, file string, stdin io.Reader) (string, error) {
+	if file == "-" {
+		data, err := io.ReadAll(stdin)
+		return string(data), err
+	}
+	data, err := ReadRegular(Abs(cwd, file))
+	return string(data), err
 }
 
 // IsExecutable is true for an existing non-directory with an execute bit.

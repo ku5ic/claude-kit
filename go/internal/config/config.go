@@ -42,6 +42,7 @@ type Config struct {
 	ReplyLength    string         `yaml:"reply_length"`
 	ReplySlack     string         `yaml:"reply_slack"`
 	ReplyLimits    ReplyLimits    `yaml:"reply_limits"`
+	EasyRead       string         `yaml:"easy_read"`
 	SanitizeSkip   []string       `yaml:"sanitize_skip"`
 	SkipDirs       []string       `yaml:"skip_dirs"`
 	Tools          []string       `yaml:"tools"`
@@ -113,7 +114,7 @@ func rootLabel(label string) string {
 var Rules = []string{
 	"adr-nudge", "ai-attribution", "aws-ec2-terminate", "aws-s3-force-rb", "aws-s3-recursive-rm",
 	"bash-edits", "bash-reports", "checks-failed", "chmod-777", "chmod-broad-x", "citations", "claims", "commit-msg", "commit-wall-of-text",
-	"device-write", "disk-tool", "docker-prune-all-force", "download-to-repo",
+	"device-write", "disk-tool", "docker-prune-all-force", "download-to-repo", "easy-read",
 	"find-delete", "find-exec-rm", "fork-bomb",
 	"gcloud-delete", "git-config-global", "git-dir-edit", "git-force-push", "git-no-verify",
 	"git-push-protected", "git-reset-hard", "git-tree-discard", "global-installs-invalid",

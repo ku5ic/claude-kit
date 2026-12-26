@@ -371,9 +371,9 @@ var filePathTools = []string{"Edit", "Write", "MultiEdit"}
 
 // GuardDispatch runs guard-edit's, guard-slop's, guard-weaken's,
 // guard-imports', guard-tokens', guard-skills' with guard_skills on,
-// skills-nudge's on a read or with guard_skills off, adr-nudge's, and then check-size's
-// and verify-claims' checks against one payload read, each isolated so one
-// failing open never skips the others. The skills gate is opt-in: blocking
+// skills-nudge's on a read or with guard_skills off, adr-nudge's, and then check-size's,
+// check-compress's, and verify-claims' checks against one payload read, each
+// isolated so one failing open never skips the others. The skills gate is opt-in: blocking
 // edits until a patterns skill loads is a personal policy, not a default.
 func GuardDispatch(h *hook.Hook) int {
 	checks := []hook.NamedCheck{{Name: "guard-edit", Check: GuardEdit}}
@@ -391,6 +391,7 @@ func GuardDispatch(h *hook.Hook) int {
 	}
 	checks = append(checks, hook.NamedCheck{Name: "adr-nudge", Check: ADRNudge})
 	// Last, so a block from a cheap check saves its model run.
-	checks = append(checks, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
+	checks = append(checks, hook.NamedCheck{Name: "check-size", Check: CheckSize},
+		hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	return hook.Run(h, checks...)
 }

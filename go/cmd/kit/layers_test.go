@@ -23,6 +23,7 @@ var layers = map[string]int{
 	"internal/cache":           0,
 	"internal/adr":             1,
 	"internal/planfile":        1,
+	"internal/compress":        4,
 	"internal/config":          1,
 	"internal/git":             1,
 	"internal/transcript":      1,

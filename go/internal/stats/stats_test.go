@@ -46,6 +46,9 @@ func TestReportCountsRulesAndClaimsSinceADate(t *testing.T) {
 		`{"ts":"2026-11-01T00:00:00Z","event":"auto-denied","session_id":"old","tool":"Bash"}`,
 		`{"ts":"2026-11-15T00:00:00Z","event":"auto-denied","session_id":"a","tool":"Bash"}`,
 		`{"ts":"2026-11-15T00:00:00Z","event":"auto-denied","session_id":"b","tool":"Write"}`,
+		`{"ts":"2026-11-01T00:00:00Z","event":"resent","session_id":"old","rule":"easy-read"}`,
+		`{"ts":"2026-11-15T00:00:00Z","event":"block","session_id":"a","rule":"easy-read"}`,
+		`{"ts":"2026-11-15T00:00:00Z","event":"resent","session_id":"a","rule":"easy-read"}`,
 		`not json`)
 	write(claims,
 		`{"ts":"2026-11-15T00:00:00Z","event":"claim","source":"agent","model":"sonnet","outcome":"dropped"}`,
@@ -55,7 +58,8 @@ func TestReportCountsRulesAndClaimsSinceADate(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"rule            blocks  asks  shadow  disabled  skipped  sessions", "plan-critic     0       0     0       0         1        1", "rm-recursive    0       2     0       0         0        2", "sensitive-read  1       0     1       0         0        2", "agent   sonnet  2        1        1", "hook runs  1  $0.05", "auto-mode denials  2"} {
+	for _, want := range []string{"rule            blocks  asks  shadow  disabled  skipped  sessions", "plan-critic     0       0     0       0         1        1", "rm-recursive    0       2     0       0         0        2", "sensitive-read  1       0     1       0         0        2", "agent   sonnet  2        1        1", "hook runs  1  $0.05", "auto-mode denials  2",
+		"easy-read       1       0     0       0         0        1", "texts resent unchanged  1"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report lacks %q:\n%s", want, got)
 		}
@@ -67,8 +71,12 @@ func TestReportCountsRulesAndClaimsSinceADate(t *testing.T) {
 		t.Errorf("an ask with no rule is counted under an empty rule:\n%s", got)
 	}
 	out.Reset()
-	if err := Report(guards, claims, Options{Rule: "weaken"}, &out); err != nil || strings.Contains(out.String(), "denials") {
-		t.Errorf("--rule shows denials, which have no rule (%v):\n%s", err, out.String())
+	if err := Report(guards, claims, Options{Rule: "weaken"}, &out); err != nil || strings.Contains(out.String(), "denials") || strings.Contains(out.String(), "resent") {
+		t.Errorf("--rule shows denials, which have no rule, or another rule's resent texts (%v):\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := Report(guards, claims, Options{Rule: "easy-read"}, &out); err != nil || !strings.Contains(out.String(), "texts resent unchanged  2") {
+		t.Errorf("--rule easy-read lacks its resent texts (%v):\n%s", err, out.String())
 	}
 	if strings.Contains(got, "weaken") {
 		t.Errorf("report counts a line before Since:\n%s", got)

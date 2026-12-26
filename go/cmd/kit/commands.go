@@ -8,6 +8,7 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/about"
 	"github.com/ku5ic/claude-kit/go/internal/blast"
+	"github.com/ku5ic/claude-kit/go/internal/compress"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/design"
 	"github.com/ku5ic/claude-kit/go/internal/draft"
@@ -79,6 +80,9 @@ var commands = map[string]command{
 	}},
 	"draft": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
 		return draft.Run(e.paths, cfg, e.cwd, e.home, args, os.Stdin, e.stdout, e.stderr)
+	}},
+	"compress": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
+		return compress.Run(cfg, e.cwd, args, os.Stdin, e.stdout, e.stderr)
 	}},
 	"explain": {needsConfig, func(e *env, cfg *config.Config, args []string) int {
 		return explain.Run(e.paths, cfg, e.cwd, e.home, e.shell, args, e.stdout, e.stderr)

@@ -57,7 +57,7 @@ Readiness, skills, and verify take their own input, so each runs only when named
 At `<index>`, in the report-format skill's shape, with these narrowings:
 
 - The Scope line names the audits run, the ones left out and why, and any part that failed.
-- The TL;DR opens with the worst health word of the reports, then says what to act on first across all of them.
+- The TL;DR's Result opens with the worst health word of the reports, and its Decide says what to act on first across all of them.
 - A table in place of Findings, one row per audit: its report as a link, its health word, its failures, warnings, and infos, and its read and total counts.
 - `## Found by more than one` lists each problem two reports share, with a link to both. The problem stays in both reports.
 

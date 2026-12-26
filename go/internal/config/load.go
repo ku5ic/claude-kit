@@ -348,11 +348,13 @@ func (c *Config) ReceiptOnFailures() bool { return c.Receipt == "failures" }
 
 // StepPauses are step_pause's values: stop after each plan step, after the
 // whole plan, or never. Receipts are receipt's, and ReplySlacks reply_slack's
-// with their percent. Exported for the test that holds plugin.json's /config
+// with their percent. EasyReads are easy_read's, whose limits go/internal/compress
+// holds. Exported for the test that holds plugin.json's /config
 // choices to them.
 var (
 	StepPauses  = []string{"step", "plan", "off"}
 	Receipts    = []string{"all", "failures"}
+	EasyReads   = []string{"light", "standard", "strict", "off"}
 	ReplySlacks = map[string]int{"none": 0, "25%": 25, "50%": 50, "100%": 100}
 )
 
@@ -375,8 +377,9 @@ func (c *Config) pickers() []picker {
 	return []picker{
 		{"step_pause", c.StepPause, "step", StepPauses},
 		{"receipt", c.Receipt, "all", Receipts},
-		{"reply_length", c.ReplyLength, "terse", slices.Sorted(maps.Keys(c.ReplyLimits.Modes))},
+		{"reply_length", c.ReplyLength, "explanatory", slices.Sorted(maps.Keys(c.ReplyLimits.Modes))},
 		{"reply_slack", c.ReplySlack, "50%", slices.Sorted(maps.Keys(ReplySlacks))},
+		{"easy_read", c.EasyRead, "standard", EasyReads},
 	}
 }
 
@@ -388,6 +391,13 @@ func (c *Config) picked(key string) string {
 
 // Pause is step_pause, "step" when it's unset or not one of StepPauses.
 func (c *Config) Pause() string { return c.picked("step_pause") }
+
+// Reading is easy_read, how strictly a text is held to how it reads, and
+// "standard" when it's unset or not one of EasyReads.
+func (c *Config) Reading() string { return c.picked("easy_read") }
+
+// ReadsTexts is false when easy_read turns the reading check off.
+func (c *Config) ReadsTexts() bool { return c.Reading() != "off" }
 
 // pickerProblems is a warning for each picker key holding a value outside
 // its list.

@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +12,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
@@ -89,52 +86,40 @@ func earlierDeny(h *hook.Hook) bool {
 // connector post with the hook's own run.
 func verifyToolInput(h *hook.Hook) error {
 	p := h.Payload
-	tool := p.String(hook.KeyToolName)
-	var kind, text, where, retry, marker string
-	switch {
-	case tool == "SubagentHandback":
+	if p.String(hook.KeyToolName) == "SubagentHandback" {
 		return verifyHandback(h)
-	case tool == "ExitPlanMode":
-		// Claude Code injects the plan's text and path (code.claude.com/docs/en/hooks).
-		plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-		kind, text, where, retry = config.KindPlan, p.String(hook.KeyInputPlan), "the plan "+plan, "call ExitPlanMode again"
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "plan", plan)
-		// The plan changes after plan-critic's run, so while that run is
-		// being asked for, nothing.
-		if _, reason := h.Decision(); strings.Contains(reason, criticAsk) {
+	}
+	s, ok := sendingOf(h)
+	if !ok {
+		return nil
+	}
+	marker := s.marker(h, cache.Claims)
+	switch s.kind {
+	case config.KindPlan:
+		if criticPending(h) {
 			return nil
 		}
-	case slices.Contains(filePathTools, tool):
-		path := p.FilePath()
-		if !scratchReport(h, path, checkedReports...) || !atScratchRoot(h.Paths, path) {
+	case config.KindScratch:
+		if !atScratchRoot(h.Paths, p.FilePath()) {
 			return nil
 		}
-		_, after, ok := written(p, path)
-		if !ok {
-			return nil
-		}
-		name := filepath.Base(path)
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "file", name)
 		// After its one send-back a report goes through, and its new
 		// statements are still checked into the ledger for where it goes next.
 		if sentBackBefore(marker) {
-			ledgerPending(h, marker, name, after)
-			_ = unconfirmed(h, config.KindScratch, after, agentTranscript(p), name)
+			ledgerPending(h, marker, s.where, s.text())
+			_ = unconfirmed(h, s.kind, s.text(), agentTranscript(p), s.where)
 			return nil
 		}
-		return verifyOwnRun(h, config.KindScratch, after, name, "write the report again", marker)
-	default:
-		cfg := h.Config()
-		if cfg == nil || !connector.IsWrite(cfg.Connectors, tool) {
-			return nil
-		}
-		kind, text, where, retry = config.KindPost, strings.Join(p.Strings(hook.KeyToolInput, cfg.Connectors.CodeFields...), "\n\n"), "the "+tool+" input", "send it again"
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", tool)
 	}
-	return verifyOwnRun(h, kind, text, where, retry, marker)
+	_, before := h.Decision()
+	err := verifyOwnRun(h, s.kind, s.text(), s.where, s.retry, marker)
+	if _, after := h.Decision(); after != before {
+		skipLost(h, s)
+	}
+	return err
 }
 
-// CheckPost is check-size and verify-claims on text, what a Bash command
+// CheckPost is check-size, check-compress, and verify-claims on text, what a Bash command
 // posts through gh or glab, read from where. It's held as a connector
 // post's input is. PreToolUse for Bash, last in bash-dispatch.
 func CheckPost(h *hook.Hook, text, where string) error {
@@ -146,15 +131,18 @@ func CheckPost(h *hook.Hook, text, where string) error {
 	if decision, _ := h.Decision(); decision == "deny" {
 		return nil
 	}
-	sizeOnce(h, text, where, "send it again", cfg.SizeBudgets.Post, h.Paths.SessionFile(cache.Size, p.SessionID(), "tool", "Bash"))
+	s := bashPost(text, where)
+	sizeOnce(h, s)
+	if decision, _ := h.Decision(); decision != "deny" {
+		returnHard(h, s)
+	}
 	if decision, _ := h.Decision(); decision == "deny" || p.String(hook.KeyAgentType) == claimChecker {
 		return nil
 	}
-	// One marker per destination, so a send-back passes only its rewrite.
-	return verifyOwnRun(h, config.KindPost, text, where, "send it again", h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", "Bash", textHash(where)[:12]))
+	return verifyOwnRun(h, s.kind, text, where, s.retry, s.marker(h, cache.Claims))
 }
 
-// CheckBashReports is check-size and verify-claims on each scratch report
+// CheckBashReports is check-size, check-compress, and verify-claims on each scratch report
 // in written, the files a Bash command wrote, as a Write of that report
 // gets them. The command already ran, so a deny becomes a block. PostToolUse
 // for Bash.
@@ -180,7 +168,7 @@ func CheckBashReports(h *hook.Hook, written []string) error {
 			"tool_name": "Write", "tool_input": map[string]any{"file_path": path, "content": string(content)},
 		})
 		sub := subHook(h, "bash-reports", raw)
-		for _, c := range []hook.NamedCheck{{Name: "check-size", Check: CheckSize}, {Name: "verify-claims", Check: VerifyClaims}} {
+		for _, c := range []hook.NamedCheck{{Name: "check-size", Check: CheckSize}, {Name: "check-compress", Check: CheckCompress}, {Name: "verify-claims", Check: VerifyClaims}} {
 			if b := hook.RunCheck(sub, c.Name, c.Check); b != nil {
 				reasons = append(reasons, b.Reason)
 				break

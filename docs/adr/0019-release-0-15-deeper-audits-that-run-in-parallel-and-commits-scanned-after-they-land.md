@@ -22,6 +22,10 @@ Amends [18. Release 0.14.3: a reason in every kit rule](0018-release-0-14-3-a-re
 
 Amends [15. Release 0.14: rules that survive a compaction, and a closed retro loop](0015-release-0-14-rules-that-survive-a-compaction-and-a-closed-retro-loop.md)
 
+Amends [13. Release 0.13: kit rules outrank harness defaults, and the guards' holes closed](0013-release-0-13-kit-rules-outrank-harness-defaults-and-the-guards-holes-closed.md)
+
+Amends [16. Release 0.14.1: sized fan-out and uncapped findings](0016-release-0-14-1-sized-fan-out-and-uncapped-findings.md)
+
 ## Context
 
 Sources are the commits of release 0.15.0, each named where it's used, and the author's decisions while planning it.
@@ -43,6 +47,9 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - One start hook had no room for all three rule skills, so the rules gate refused most subagents' first call (`eae1decb`).
 - Nothing checked whether a new rule changed what Claude does (`c0ea0591`), and finished plans piled up in `.claude/plans` (`dec4665a`).
 - Claude looked up by hand what one command can answer. It ran several searches to learn who uses a file (`2679bafa`), read a whole plan to find one step (`703c3e6f`), and grepped transcripts for an earlier decision (`1e613586`).
+- Word limits cut facts and left texts as dense as before (`d7172de4`). Nothing told a writer which parts lose a reader, or which facts a rewrite dropped (`90d487ef`).
+- None of the seven plans in this repo opened with what to decide (`cb6e6d7a`). Each report template had its own top, so a missing decision or risk didn't show (`1d683e64`).
+- A word target cut a long chat reply that's all facts and passed a short packed one (`de00c016`).
 
 ## Decision
 
@@ -69,7 +76,7 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - Throwaway files go to the session's scratchpad, outside the repo, and `.claude/scratch` holds only what a skill or agent writes for the user (`skills/kit-rules/reference/tooling.md`).
 - A `~` that names a folder the guard can't read asks first (`333d0002`), and a snapshot holds only a keyed hash of a file the repo's own filter covers, so `kit gates reset --restore` can't put that file back (`7a05cf84`).
 - The session mod has no `userConfig` switch, because it downloads the binary when an install left none, and hooks fail open without it (`mods/session/index.ts`). This amends ADR 12's switch for each mod.
-- `/brainstorm` thinks a change over with the user before any plan, one question a reply, and keeps a short notes file (`598a61f6`). It starts only when the user asks. Its replies may run to 150 words, until the next slash command or plan mode (`56678ddf`).
+- `/brainstorm` thinks a change over with the user before any plan, one question a reply, and keeps a short notes file (`598a61f6`). It starts only when the user asks. With a `reply_length` that sets targets, its replies get the longer one, for an explanation, until the next slash command or plan mode (`56678ddf`).
 - `kit:refuter` tries to disprove audit findings (`31262d8b`). `kit:implementer` builds a settled plan step and never commits (`2c07cc7f`). The tester and the debugger are gone (`f5092c31`).
 - Each agent's file sets the model for its usual task, and the effort for every model but Haiku. The caller passes both when the task is another kind (`308423a4`).
 - Two hooks load the rule skills at a new session, a `/clear`, a compaction, and a subagent's start (`eae1decb`). This amends ADR 15, under which a compaction denied the next call until the rules loaded again. A pattern skill still has to load again.
@@ -79,6 +86,13 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - Trials decided how Claude learns of the commands and two rules, with the numbers in `docs/rules.md`. A second table at session start names a command for each question (`d4892d56`), and the right one came first in 15 of 15 runs with it and 0 of 15 without. Claude changes text with Edit, never a script (`a2ee0e0a`), which 10 of 10 runs did with the rule and 5 of 10 without. Every commit takes one form (`97bd64c0`). Both rules also have a line in kit-rules' SKILL.md, because some trial runs never opened the files that own them.
 - A change to a rule or a procedure skill that comes out of `/meta-improve` is tried before it ships, five runs with it and five without (`c0ea0591`). A rule the model already follows is dropped. This amends ADR 10's "a rule change isn't measured by a suite" for that one change. No eval suite runs at release, as ADR 10 decided.
 - No word budget ships for a plan, a report, or a post (`kit.yml` `size_budgets`), because agents sent most reports again unchanged and the ones they cut lost facts (`docs/rules.md`). An overlay can still set one.
+- Every plan and report opens with four labels, Result, Decide, Risks, and Numbers (`1d683e64`, `187da5e8`). A part with nothing to say holds `none`. This amends ADR 16's one bullet for each thing the reader must act on. A label still has no ceiling.
+- A plan, a report in scratch, or a post that's hard to read goes back to Claude once (`590f7e0b`). `go/internal/compress` holds the limits on sentences, blocks, lists, and headings (`d7172de4`). An agent's hand-back isn't read, because the user never reads it.
+- A rewrite that lost a number, a path, a `file:line`, a link, or a code span goes back once more (`0674825a`). A plan or report may name the fact under "Left out" instead. The text then goes through, so a wrong flag costs two rounds at most.
+- `kit compress` runs the same check by hand and compares two versions of a text (`90d487ef`). `/unslop` rewrites with it, and lists each fact it left out (`3911a893`). Docs are checked only by hand, by the author's choice. The PR and ticket skills run `kit draft post` on a draft before the user approves it (`skills/pr-publish/SKILL.md`), because the hook would otherwise send back approved text.
+- The kit ships no word target for chat. The next prompt names what was hard to read in the last reply (`de00c016`). This amends ADR 13, under which every prompt stated a reply ceiling. A target set in `/config` or an overlay is still stated.
+- `easy_read` sets how strict the reading check is, or turns it off (`4de7a488`). It joins ADR 13's five settings in `/config`. The check runs in hooks, because a mod's own switch only turns a mod on or off.
+- The lexicon blocks more phrases that published sources name, each tried on docs people wrote in 2021 (`8b7f53bf`). Waste words such as "in order to" count only toward the reading check, when several pile up. The author approved `easy_read`, `slop.waste`, and `connectors.raw_fields` as new keys. The last names a post's fields the check passes over, such as a query.
 - The daily cleanup deletes a project's finished plan 14 days after its last change (`dec4665a`). It keeps a plan with an open box, one git tracks, one an open plan names, and every plan outside a git repo. It leaves `~/.claude/plans` alone, since every project shares it.
 
 ## Consequences
@@ -97,3 +111,6 @@ Sources are the commits of release 0.15.0, each named where it's used, and the a
 - A finished plan goes without a prompt, and git can't bring back one it never tracked.
 - A file under a repo's own git filter that already had uncommitted changes gets no edit check after a Bash command (`84937980`). An Edit of the file is still checked.
 - A trial takes ten runs, each capped at $0.50 (`skills/meta-improve/reference/proposals.md`).
+- A hard-to-read text costs one more round, and a second when its rewrite lost a fact (`0674825a`). On a new plan that comes after the plan-critic round (`590f7e0b`).
+- `kit stats` counts the texts resent unchanged (`0674825a`), so a limit set too tight shows.
+- The comparison knows a number by its value, so one of two equal numbers can go unseen (`5f243d60`).

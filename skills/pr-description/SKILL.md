@@ -52,6 +52,8 @@ Write the PR description to the path `kit scratch-dir pr-description <branch>` p
 
 The body follows [reference/structure.md](reference/structure.md): the project template when step 1 found one, else the default structure.
 
+Then run the draft check in `skills/pr-publish/SKILL.md`.
+
 ## Rules
 
 - Title: one line in the shape the step 4 log uses (Conventional Commits, ticket prefix, plain), naming the change's purpose, per [reference/description-practice.md](reference/description-practice.md).

@@ -33,7 +33,7 @@ func Run(paths config.Paths, cfg *config.Config, cwd, home string, args []string
 		fmt.Fprintf(stderr, "kit draft: no kind %q\n%s\n", kind, usage)
 		return 2
 	}
-	text, err := read(cwd, file, stdin)
+	text, err := fsx.ReadArg(cwd, file, stdin)
 	if err != nil {
 		fmt.Fprintln(stderr, "kit draft:", err)
 		return 2
@@ -58,24 +58,15 @@ func Run(paths config.Paths, cfg *config.Config, cwd, home string, args []string
 	return 0
 }
 
-// read is file's text, stdin's for "-".
-func read(cwd, file string, stdin io.Reader) (string, error) {
-	if file == "-" {
-		data, err := io.ReadAll(stdin)
-		return string(data), err
-	}
-	data, err := fsx.ReadRegular(fsx.Abs(cwd, file))
-	return string(data), err
-}
-
 // nameOf is the name a draft from file is written under. The hooks read a
-// deliverable as Markdown, and measure a scratch report by its name.
+// deliverable as Markdown, and pick a scratch report by its name. One that
+// names no kind is read as a report.
 func nameOf(kind, file string) string {
 	name := filepath.Base(file)
 	if !strings.EqualFold(filepath.Ext(name), ".md") {
 		name = "draft.md"
 	}
-	if kind == config.KindScratch && !hooks.MeasuredReport(name) {
+	if kind == config.KindScratch && !hooks.KnownReport(name) {
 		name = "explore-" + name
 	}
 	return name
@@ -139,6 +130,7 @@ var (
 	handbackCheck = hook.NamedCheck{Name: "guard-handback", Check: hooks.GuardHandback}
 	postCheck     = hook.NamedCheck{Name: "guard-connector", Check: hooks.GuardConnector}
 	sizeCheck     = hook.NamedCheck{Name: "check-size", Check: hooks.CheckSize}
+	compressCheck = hook.NamedCheck{Name: "check-compress", Check: hooks.CheckCompress}
 	citeCheck     = hook.NamedCheck{Name: "check-citations", Check: hooks.CheckCitations}
 )
 
@@ -147,26 +139,30 @@ func (d drafted) calls() []call {
 	switch d.kind {
 	case config.KindPlan:
 		return []call{
-			d.write(project.PlanDir(d.paths, d.cwd), slopCheck),
-			{tool: "ExitPlanMode", input: map[string]any{"plan": d.text, "planFilePath": d.name}, checks: []hook.NamedCheck{sizeCheck, citeCheck}},
+			d.write(filepath.Join(project.PlanDir(d.paths, d.cwd), draftDir), slopCheck),
+			{tool: "ExitPlanMode", input: map[string]any{"plan": d.text, "planFilePath": d.name}, checks: []hook.NamedCheck{sizeCheck, citeCheck, compressCheck}},
 		}
 	case config.KindReport:
 		return []call{{tool: "SubagentHandback", input: map[string]any{"message": d.text}, checks: []hook.NamedCheck{handbackCheck, sizeCheck}}}
 	case config.KindScratch:
-		return []call{d.write(d.paths.ScratchHome(), slopCheck, sizeCheck)}
+		// The hooks read a report only at the root of a scratch folder.
+		return []call{d.write(filepath.Join(d.paths.ClaudeDir, draftDir, ".claude", "scratch"), slopCheck, sizeCheck, compressCheck)}
 	}
 	input := map[string]any{"text": d.text}
 	return []call{
 		// A post may go to GitHub, the one place the hook looks for attribution.
 		{tool: postTool(d.cfg, "github"), input: input, checks: []hook.NamedCheck{postCheck}, rule: "ai-attribution"},
-		{tool: postTool(d.cfg, "draft"), input: input, checks: []hook.NamedCheck{postCheck, sizeCheck}},
+		{tool: postTool(d.cfg, "draft"), input: input, checks: []hook.NamedCheck{postCheck, sizeCheck, compressCheck}},
 	}
 }
 
-// write is a Write of the draft below dir, to a file that isn't there, so each
-// of its lines counts as new.
+// draftDir names a folder that isn't there.
+const draftDir = ".kit-draft"
+
+// write is a Write of the draft in dir, where no file is, so each of its lines
+// counts as new.
 func (d drafted) write(dir string, checks ...hook.NamedCheck) call {
-	return call{tool: "Write", input: map[string]any{"file_path": filepath.Join(dir, ".kit-draft", d.name), "content": d.text}, checks: checks}
+	return call{tool: "Write", input: map[string]any{"file_path": filepath.Join(dir, d.name), "content": d.text}, checks: checks}
 }
 
 // postTool is the name of server's connector tool that cfg reads as one that

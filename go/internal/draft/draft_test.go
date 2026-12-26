@@ -75,7 +75,7 @@ var realCall = map[string]struct {
 		t.Helper()
 		path := filepath.Join(p.root, ".claude/plans/plan-x.md")
 		write := p.sent(t, "Write", map[string]any{"file_path": path, "content": text}, slopCheck)
-		exit := p.sent(t, "ExitPlanMode", map[string]any{"plan": text, "planFilePath": path}, sizeCheck, citeCheck)
+		exit := p.sent(t, "ExitPlanMode", map[string]any{"plan": text, "planFilePath": path}, sizeCheck, citeCheck, compressCheck)
 		return strings.Trim(write+"\n\n"+exit, "\n")
 	}},
 	config.KindReport: {"report.md", func(t *testing.T, p place, text string) string {
@@ -84,22 +84,25 @@ var realCall = map[string]struct {
 	}},
 	config.KindScratch: {"debug-x.md", func(t *testing.T, p place, text string) string {
 		t.Helper()
-		return p.sent(t, "Write", map[string]any{"file_path": filepath.Join(p.root, ".claude/scratch/debug-x.md"), "content": text}, slopCheck, sizeCheck)
+		return p.sent(t, "Write", map[string]any{"file_path": filepath.Join(p.root, ".claude/scratch/debug-x.md"), "content": text}, slopCheck, sizeCheck, compressCheck)
 	}},
 	config.KindPost: {"post.md", func(t *testing.T, p place, text string) string {
 		t.Helper()
-		return p.sent(t, postTool(p.cfg, "draft"), map[string]any{"text": text}, postCheck, sizeCheck)
+		return p.sent(t, postTool(p.cfg, "draft"), map[string]any{"text": text}, postCheck, sizeCheck, compressCheck)
 	}},
 }
 
+// top is a short top, which a plan and a scratch report need: 11 words.
+const top = "# Counts\n\n- **Result:** It works.\n- **Decide:** none\n- **Risks:** none\n- **Numbers:** 4 steps\n\n"
+
 func TestDraftSaysWhatTheHooksWould(t *testing.T) {
 	t.Parallel()
-	const tell, cited = "The cache plays a crucial role in the gate's speed.\n", "The loader is at src/gone.go:9.\n"
+	const tell, cited = "The cache plays a crucial role in the gate's speed.\n", top + "The loader is at src/gone.go:9.\n"
 	long := strings.Repeat("The gate reads one file for each step it runs.\n", 500)
-	blocked := map[string]string{"a tell": tell, "too long": long, "all three": tell + cited + long}
+	blocked := map[string]string{"a tell": top + tell, "too long": long, "all three": cited + tell + long}
 	passed := map[string]string{
-		"clean": "The gate reads src/a.go:1 once.\n", "empty": "", "blank": "\n\n",
-		"an allowed tell": "<!-- unslop: allow a quoted line -->\n" + tell, "a tell in a fence": "```text\n" + tell + "```\n",
+		"clean": top + "The gate reads src/a.go:1 once.\n", "empty": "", "blank": "\n\n",
+		"an allowed tell": top + "<!-- unslop: allow a quoted line -->\n" + tell, "a tell in a fence": top + "```text\n" + tell + "```\n",
 	}
 	for _, kind := range config.Kinds {
 		call := realCall[kind]
@@ -128,6 +131,9 @@ func TestDraftSaysWhatTheHooksWould(t *testing.T) {
 			check(name, text, false)
 		}
 		check("a bad citation", cited, kind == config.KindPlan)
+		// An agent's hand-back is never held to the reading check.
+		check("a long list", top+strings.Repeat("- one\n", 8), kind != config.KindReport)
+		check("no short top", "One thing changed.\n", kind == config.KindPlan || kind == config.KindScratch)
 	}
 }
 
@@ -150,9 +156,9 @@ func TestDraftNotesABadCitationTheHooksPass(t *testing.T) {
 	t.Parallel()
 	p := newPlace(t)
 	for _, kind := range []string{config.KindReport, config.KindScratch, config.KindPost} {
-		code, stdout, _ := p.run("The loader is at src/gone.go:9.\n", kind, "-")
+		code, stdout, _ := p.run(top+"The loader is at src/gone.go:9.\n", kind, "-")
 		if code != 0 || !strings.HasPrefix(stdout, "note: 1 citation(s) in the draft that don't resolve\n") ||
-			!strings.Contains(stdout, "src/gone.go:9") || !strings.Contains(stdout, "\n"+kind+": passes, 5 words of ") {
+			!strings.Contains(stdout, "src/gone.go:9") || !strings.Contains(stdout, "\n"+kind+": passes, 16 words of") {
 			t.Errorf("%s: exit %d,\n%s", kind, code, stdout)
 		}
 	}
@@ -166,9 +172,33 @@ func TestDraftCountsTheWords(t *testing.T) {
 		t.Errorf("exit %d, %q", code, stdout)
 	}
 	p.cfg.SizeBudgets = config.SizeBudgets{}
+	long := top + strings.Repeat("## Part\n\nOne two three four five six seven eight nine.\n\n", 900)
 	for _, kind := range config.Kinds {
-		if code, stdout, _ := p.run(strings.Repeat("word ", 9000), kind, "-"); code != 0 || stdout != kind+": passes, 9000 words, no budget\n" {
+		if code, stdout, _ := p.run(long, kind, "-"); code != 0 || stdout != kind+": passes, 9011 words, no budget\n" {
 			t.Errorf("%s with no budget: exit %d, %q", kind, code, stdout)
+		}
+	}
+}
+
+// The hooks hold a scratch file to a report's checks by its name. A name that
+// says nothing is read as a report.
+func TestDraftReadsAScratchFileAsTheHooksDo(t *testing.T) {
+	t.Parallel()
+	const hard = "- a\n- b\n- c\n- d\n- e\n- f\n- g\n- h\n"
+	for name, sentBack := range map[string]bool{
+		"explore-x.md": true, "impact-x.md": true, "notes.md": true,
+		"runbook-x.md": false, "pr-description-x.md": false, "tickets-x.md": false, "brainstorm-x.md": false, "prompt-x.md": false, "unslop-x.md": false,
+	} {
+		p := newPlace(t)
+		testutil.Put(t, p.root, "drafts/"+name, hard)
+		if name != "notes.md" {
+			reason := p.sent(t, "Write", map[string]any{"file_path": filepath.Join(p.root, ".claude/scratch", name), "content": hard}, compressCheck)
+			if (reason != "") != sentBack {
+				t.Fatalf("%s: the hook said %q", name, reason)
+			}
+		}
+		if code, stdout, _ := p.run("", "scratch", "drafts/"+name); (code == 1) != sentBack {
+			t.Errorf("%s: exit %d, want a send-back %v:\n%s", name, code, sentBack, stdout)
 		}
 	}
 }

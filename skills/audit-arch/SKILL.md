@@ -25,7 +25,7 @@ Load the report-format skill and follow its Run section. With no target, take th
 1. Read what the project says it is: its CLAUDE.md, the README's architecture section, `docs/adr/` (or wherever `.adr-dir` points), and any architecture or layering test (`rg -l 'layer|import.*(allow|forbid)' -g '*_test.*'`).
 2. The C4 model: `kit code-graph model-dir <target>` prints its folder. When it holds `c4-*.mmd` files, run `kit code-graph check-c4 <model dir> <raw> <root>` after Evidence step 2. A pass: judge against it too. Problems: name them as one `warning`, say the model is stale, and judge without it.
 3. None of these exist: judge the structure on its own, and add one `info` finding that the project states no architecture, pointing at `/code-visual` to draw one.
-4. The report's TL;DR names the sources it judged against.
+4. The TL;DR's Result names the sources the report judged against.
 
 ## Evidence
 

@@ -45,7 +45,7 @@ With a prior report, each of its gaps is reclassified the way `/audit-verify` cl
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir readiness <scope-slug>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the verdict in place of the health word: `go`, `go with: <gaps>`, or `no-go: <gap>`.
+- The TL;DR's Result opens with the verdict in place of the health word: `go`, `go with: <gaps>`, or `no-go: <gap>`.
 - A Dependencies table, one row per dependency, with its failure modes and what the launch does in each.
 - Each finding names its area, its evidence (`file:line`, or the connector's field and value), and its source.
 - The PRR's capacity and performance areas aren't covered; the Scope line says so.

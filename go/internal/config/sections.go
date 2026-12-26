@@ -108,11 +108,14 @@ type ChatBundle struct {
 var SlopSurfaces = []string{"file", "commit", "pr", "report", "chat", "ui"}
 
 // Connectors are the verbs go/internal/connector reads an MCP tool's name
-// by, and CodeFields, the input fields that hold code, not prose.
+// by, and CodeFields, the input fields that hold code, not prose. RawFields
+// hold text no one reads as it's written, such as a query, which CheckCompress
+// passes over too.
 type Connectors struct {
 	WriteVerbs []string `yaml:"write_verbs"`
 	ReadVerbs  []string `yaml:"read_verbs"`
 	CodeFields []string `yaml:"code_fields"`
+	RawFields  []string `yaml:"raw_fields"`
 	PathFields []string `yaml:"path_fields"`
 	// PathServers are the MCP servers whose tools touch local files, by
 	// name, alone or as a plugin server's last part.
@@ -341,11 +344,14 @@ type Slop struct {
 	BlockTiers []int       `yaml:"block_tiers"`
 	Skip       []string    `yaml:"skip"`
 	Density    SlopDensity `yaml:"density"`
-	Rules      []SlopRule  `yaml:"rules"`
+	// Waste are words to cut, no tells, which check-compress and kit compress
+	// count.
+	Waste SlopDensity `yaml:"waste"`
+	Rules []SlopRule  `yaml:"rules"`
 }
 
-// SlopDensity flags a text once it holds at least Min tier 3 hits and at
-// least Threshold of them per PerWords prose words.
+// SlopDensity flags a text once it holds at least Min hits, tier 3's or
+// waste words, and at least Threshold of them per PerWords prose words.
 type SlopDensity struct {
 	PerWords  int      `yaml:"per_words"`
 	Threshold int      `yaml:"threshold"`

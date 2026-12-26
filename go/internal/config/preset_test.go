@@ -80,9 +80,9 @@ func TestReplyLengthPicksTheModesTargetsAndSlackTheirAllowance(t *testing.T) {
 	}{
 		{"a named mode", "reply_length: moderate\nreply_slack: 25%\n", 100, 300, 50, ""},
 		{"none is no slack", "reply_length: terse\nreply_slack: none\n", 40, 150, 40, ""},
-		{"unset is terse at 50%", "", 40, 150, 60, ""},
-		{"an unknown mode warns and is terse", "reply_length: chatty\n", 40, 150, 60, "reply_length"},
-		{"an unknown slack warns and is 50%", "reply_slack: lots\n", 40, 150, 60, "reply_slack"},
+		{"unset is no target, at 50%", "", 0, 0, 60, ""},
+		{"an unknown mode warns and is no target", "reply_length: chatty\n", 0, 0, 60, "reply_length"},
+		{"an unknown slack warns and is 50%", "reply_length: terse\nreply_slack: lots\n", 40, 150, 60, "reply_slack"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := presetPaths(t, replyModes+tc.keys, "")
@@ -102,15 +102,15 @@ func TestReplyLengthPicksTheModesTargetsAndSlackTheirAllowance(t *testing.T) {
 }
 
 func TestABadPickerValueWarns(t *testing.T) {
-	for key, value := range map[string]string{"step_pause": "sometimes", "receipt": "never"} {
+	for key, value := range map[string]string{"step_pause": "sometimes", "receipt": "never", "easy_read": "harsh"} {
 		t.Run(key, func(t *testing.T) {
 			p := presetPaths(t, key+": "+value+"\n", "")
 			cfg, warnings, err := Load(p)
 			if err != nil || len(warnings) != 1 || !strings.Contains(warnings[0].Err.Error(), key) {
 				t.Fatalf("err=%v warnings=%v", err, warnings)
 			}
-			if cfg.Pause() != "step" || cfg.ReceiptOnFailures() {
-				t.Errorf("Pause() = %q, ReceiptOnFailures() = %v, want the step and all defaults", cfg.Pause(), cfg.ReceiptOnFailures())
+			if cfg.Pause() != "step" || cfg.ReceiptOnFailures() || cfg.Reading() != "standard" {
+				t.Errorf("Pause() = %q, ReceiptOnFailures() = %v, Reading() = %q, want the step, all, and standard defaults", cfg.Pause(), cfg.ReceiptOnFailures(), cfg.Reading())
 			}
 		})
 	}

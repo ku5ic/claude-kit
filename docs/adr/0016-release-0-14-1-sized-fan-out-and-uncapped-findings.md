@@ -8,6 +8,8 @@ Accepted
 
 Amends [15. Release 0.14: rules that survive a compaction, and a closed retro loop](0015-release-0-14-rules-that-survive-a-compaction-and-a-closed-retro-loop.md)
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-1-sized-fan-out-and-uncapped-findings`, each named where it's used.

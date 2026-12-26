@@ -233,9 +233,9 @@ func TestInjectContext(t *testing.T) {
 	t.Run("the chat reply target is stated once, unless it's off", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
-		e.kitYML("reply_limits:\n  modes: {terse: {chat: 25}}\n")
+		e.kitYML("reply_length: terse\nreply_limits:\n  modes: {terse: {chat: 25}}\n")
 		e.inject("s1", "").Has(t, "Reply target: 25 words (terse), fenced code excluded")
-		e.kitYML("reply_limits:\n  modes: {terse: {chat: 0}}\n")
+		e.kitYML("reply_length: terse\nreply_limits:\n  modes: {terse: {chat: 0}}\n")
 		e.inject("s1", "").Lacks(t, "Reply target")
 	})
 	t.Run("the main session gets the moments and their commands, unless it resumes with them", func(t *testing.T) {

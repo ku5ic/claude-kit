@@ -41,13 +41,13 @@ Stack specifics come from the stack's pattern skill.
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir contract <scope-slug>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the bump in place of the health word: `patch`, `minor`, or `major: <the change that forces it>`. Under `0.y.z`, it says the class is advice.
+- The TL;DR's Result opens with the bump in place of the health word: `patch`, `minor`, or `major: <the change that forces it>`. Under `0.y.z`, it says the class is advice.
 - A Changes table with the change, its class, its evidence (the checker's line, or `file:line` on each side), and its consumers.
 - A major change is a `failure` when the project's version or commit doesn't say major, else `info`. A behavioral change is a `warning`. A change that is both takes the higher.
 
 ## Reply
 
-The report path and the bump line.
+The report path and the TL;DR's Result.
 
 ## Stop
 

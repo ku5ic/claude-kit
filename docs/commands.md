@@ -90,7 +90,7 @@ Nothing is posted until you run `/pr-publish` on a draft you've read.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------- |
 | `/brainstorm` | Thinks a change over with you, one question at a time, and keeps short notes a plan can start from. Claude never starts it by itself | You know something should change, but not what |
 | `/deps`       | Merges Dependabot or Renovate PRs and reconciles the host's security alerts                                                          | Dependency PRs and alerts have piled up        |
-| `/unslop`     | Rewrites AI tells and filler in a file, a diff, or pasted text                                                                       | A text reads like it was generated             |
+| `/unslop`     | Rewrites AI tells, filler, and hard-to-read parts in a file, a diff, or pasted text, and lists each fact it left out                 | A text is hard to read, or reads generated     |
 
 ## Agents
 

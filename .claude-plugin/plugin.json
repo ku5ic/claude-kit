@@ -47,6 +47,13 @@
       "options": ["default", "none", "25%", "50%", "100%"],
       "default": "default"
     },
+    "easy_read": {
+      "type": "string",
+      "title": "Kit: easy reading",
+      "description": "When a plan, a scratch report, or a post goes back to Claude for being hard to read. standard: when over 1 in 5 sentences are packed, or at a paragraph past 60 words, a list past 7 items, or 300 words with no heading. light: when over 1 in 4 are packed. strict: as standard, at 1 in 10. Each but off also sends back a plan or report with no short top, and a rewrite that lost a fact, and names what was hard to read in a chat reply on the next prompt. off: none of it. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "light", "standard", "strict", "off"],
+      "default": "default"
+    },
     "precedence": {
       "type": "boolean",
       "title": "Kit: rules take precedence",

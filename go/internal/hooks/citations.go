@@ -2,7 +2,6 @@ package hooks
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
@@ -65,15 +64,10 @@ func reportCitations(h *hook.Hook, root, text string) error {
 
 // planCitations denies a plan with broken citations once per text.
 func planCitations(h *hook.Hook, root string) error {
-	p := h.Payload
-	text := p.String(hook.KeyInputPlan)
-	bad := cite.Broken(root, text)
-	if len(bad) == 0 {
-		return nil
+	plan, _ := sendingOf(h)
+	if bad := cite.Broken(root, plan.text()); len(bad) > 0 {
+		denyOnce(h, plan.marker(h, cache.Cites), plan.text(), citesMessage(plan.where, bad, plan.retry), "citations")
 	}
-	plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-	marker := h.Paths.SessionFile(cache.Cites, p.SessionID(), "plan", plan)
-	denyOnce(h, marker, text, citesMessage("the plan "+plan, bad, "call ExitPlanMode again"), "citations")
 	return nil
 }
 

@@ -3,11 +3,14 @@
 ```markdown
 # <project>: visual tour
 
-Root: <root>. <files>, <language mix>. Window: <since> to <date>. Raw data in `<raw folder>`. Model: `<arch>/`, <reused | updated: what changed | created>.
+Root: <root>. Window: <since> to <date>. Raw data in `<raw folder>`. Model: `<arch>/`, <reused | updated: what changed | created>.
 
 ## TL;DR
 
-<3 bullets: what this is, the one part to understand first, where the risk sits>
+- **Result:** <what this project is>
+- **Decide:** <the one part to understand first>
+- **Risks:** <where the risk sits>
+- **Numbers:** <files>, <language mix>
 
 ---
 

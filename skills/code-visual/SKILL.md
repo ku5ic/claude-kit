@@ -97,7 +97,7 @@ Root: <root> at <short HEAD hash>, <date>. Written by /code-visual from the `c4-
 
 ## Reply
 
-Report path, `<arch>/README.md`, the TL;DR's first bullet, one next action.
+Report path, `<arch>/README.md`, the TL;DR's Result, one next action.
 
 ## Scope
 

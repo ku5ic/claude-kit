@@ -33,7 +33,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir from-design <design-slug>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the coverage in place of the health word: `<covered> covered, <extend> to extend, <compose> to compose, <new> new, <omitted> states omitted`.
+- The TL;DR's Result says in one sentence whether the repo covers the design, in place of the health word. Its Numbers are the coverage: `<covered> covered, <extend> to extend, <compose> to compose, <new> new, <omitted> states omitted`.
 - A Mapping table with the design element, its result, the repo component or token, and the files it would touch.
 - A Missing tokens table with the design value and the nearest existing token.
 - A Questions for the designer section, one line per omitted state and one line for the unknowns from `reference/states-and-gaps.md`, with no severity. Contrast, target size, label, and icon-name gaps stay findings.

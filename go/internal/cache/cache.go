@@ -33,6 +33,7 @@ const (
 	Claims       = "claims"
 	Cites        = "cites"
 	Size         = "size"
+	Compress     = "compress"
 	Stack        = "stack"
 	StopReports  = "stop-reports"
 	StopRead     = "stop-read"
@@ -79,6 +80,7 @@ var Dirs = []Dir{
 	{Claims, "claim-check marker(s)", 1},
 	{Cites, "citation-check marker(s)", 1},
 	{Size, "size-check marker(s)", 1},
+	{Compress, "reading-check record(s)", 1},
 	{Stack, "stack report(s)", 30},
 	{Tokens, "design token index(es)", 30},
 	{Packages, "found package list(s)", 1},

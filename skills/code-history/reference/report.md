@@ -3,13 +3,16 @@
 ```markdown
 # <Component>: how we got here
 
-Component: [path](link) <N> commits, <M> PRs, <first month> to <last month>. Raw descriptions in `digest.md`.
+Component: [path](link). Raw descriptions in `digest.md`.
 
 ---
 
 ## TL;DR
 
-<at most 3 bullets: what shapes today's code>
+- **Result:** <what shapes today's code>
+- **Decide:** <the promise still open that matters most, and who to ask, or `none`>
+- **Risks:** <the class of bug that keeps coming back>
+- **Numbers:** <N> commits, <M> PRs, <first month> to <last month>
 
 ---
 

@@ -67,6 +67,7 @@ var entries = map[string]func(*hook.Hook) int{
 	"subagent-slop":     single("subagent-slop", SubagentSlop),
 	"chat-slop":         single("chat-slop", ChatSlop),
 	"chat-claims":       single("chat-claims", ChatClaims),
+	"chat-compress":     single("chat-compress", ChatCompress),
 	"log-skills":        single("log-skills", LogSkills),
 	"log-denied":        single("log-denied", LogDenied),
 	"sanitize-output":   single("sanitize-output", SanitizeOutput),
@@ -88,6 +89,7 @@ var entries = map[string]func(*hook.Hook) int{
 	"bash-baseline": single("bash-baseline", BashBaseline),
 	// cmd/kit reads the post's text and where from the command; args name them.
 	"check-post":     single("check-post", func(h *hook.Hook) error { return CheckPost(h, h.Args[0], h.Args[1]) }),
+	"bash-reports":   single("bash-reports", func(h *hook.Hook) error { return CheckBashReports(h, h.Args) }),
 	"edit-seen":      single("edit-seen", MarkEditSeen),
 	"inject-context": single("inject-context", InjectContext),
 	"compact-note":   single("compact-note", CompactNote),
@@ -106,11 +108,12 @@ var entries = map[string]func(*hook.Hook) int{
 			hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 	"connector-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "guard-connector", Check: GuardConnector}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
+		return hook.Run(h, hook.NamedCheck{Name: "guard-connector", Check: GuardConnector}, hook.NamedCheck{Name: "check-size", Check: CheckSize},
+			hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 	"plan-dispatch": func(h *hook.Hook) int {
 		return hook.Run(h, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
-			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims}, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges})
+			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims}, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges})
 	},
 	"subagent-dispatch": func(h *hook.Hook) int {
 		return hook.Run(h, hook.NamedCheck{Name: "subagent-slop", Check: SubagentSlop}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},

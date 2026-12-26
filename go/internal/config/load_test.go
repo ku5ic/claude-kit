@@ -62,7 +62,7 @@ func TestRealKitYMLLoadsCleanly(t *testing.T) {
 
 func TestOverlayMergesMapsAndAppendsSequences(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nreply_limits:\n  modes: {terse: {chat: 40}}\n  write: {commit: 50}\n")
+	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nreply_length: terse\nreply_limits:\n  modes: {terse: {chat: 40}}\n  write: {commit: 50}\n")
 	overlay := write(t, dir, "over.yml", "protected_branches: [develop]\nlog_max_lines: 7\nreply_limits:\n  write: {pr: 80}\n")
 	cfg, warnings, err := Load(Paths{Base: base, Overlay: overlay})
 	if err != nil || len(warnings) > 0 {

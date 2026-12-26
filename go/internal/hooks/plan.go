@@ -169,9 +169,15 @@ func pauseOf(h *hook.Hook) string {
 // planCritic is the agent GuardPlan wants run on a plan before approval.
 const planCritic = "kit:plan-critic"
 
-// criticAsk opens GuardPlan's deny, which verify-claims looks for so a plan
-// doesn't wait on two agents at once.
+// criticAsk opens GuardPlan's deny.
 const criticAsk = "the " + planCritic + " agent hasn't reviewed"
+
+// criticPending is whether GuardPlan just asked for plan-critic's run. The
+// plan changes after that run, so check-compress and verify-claims wait.
+func criticPending(h *hook.Hook) bool {
+	_, reason := h.Decision()
+	return strings.Contains(reason, criticAsk)
+}
 
 // GuardPlan sends ExitPlanMode back once when no plan-critic ran after the
 // plan was written this session, so a plan whose sections contradict each

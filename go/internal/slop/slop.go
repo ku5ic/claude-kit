@@ -44,6 +44,15 @@ type Hit struct {
 	Note  bool
 }
 
+// String is h without its line: the tier, the rule, the match, and the fix.
+func (h Hit) String() string {
+	s := fmt.Sprintf("T%d %s %q", h.Tier, h.Rule, h.Match)
+	if h.Fix != "" {
+		s += " -> " + h.Fix
+	}
+	return s
+}
+
 // Result is a scan's hits, in line order. Tier 3 hits are in Hits only when
 // Dense: on its own a tier 3 word is noise, a cluster is the signal.
 type Result struct {
@@ -80,12 +89,8 @@ func New(cfg *config.Config) *Detector {
 			d.rules = append(d.rules, rule{r, re})
 		}
 	}
-	if len(s.Density.Words) > 0 && !slices.Contains(cfg.DisabledRules, "slop-vocabulary") {
-		quoted := make([]string, len(s.Density.Words))
-		for i, w := range s.Density.Words {
-			quoted[i] = regexp.QuoteMeta(w)
-		}
-		d.words = regexp.MustCompile(`(?i)\b(?:` + strings.Join(quoted, "|") + `)\b`)
+	if !slices.Contains(cfg.DisabledRules, "slop-vocabulary") {
+		d.words = phrases(s.Density.Words)
 	}
 	return d
 }
@@ -226,16 +231,54 @@ func (d *Detector) Scan(segs []Segment, surface string) Result {
 		}
 	}
 	res := Result{}
-	if words > 0 && d.density.PerWords > 0 {
-		res.Score = float64(len(dense)) * float64(d.density.PerWords) / float64(words)
-	}
-	if len(dense) > 0 && len(dense) >= d.density.Min && res.Score >= float64(d.density.Threshold) {
-		res.Dense = true
+	if res.Score, res.Dense = pileUp(d.density, len(dense), words); res.Dense {
 		hits = append(hits, dense...)
 	}
 	slices.SortStableFunc(hits, func(a, b Hit) int { return a.Line - b.Line })
 	res.Hits = hits
 	return res
+}
+
+// Waste is each slop.waste word in segs, none until they pile up past its
+// limits.
+func Waste(cfg *config.Config, segs []Segment) []Hit {
+	pattern := phrases(cfg.Slop.Waste.Words)
+	if pattern == nil {
+		return nil
+	}
+	var hits []Hit
+	words := 0
+	for _, seg := range segs {
+		words += len(strings.Fields(seg.Text))
+		for _, m := range pattern.FindAllString(seg.Text, -1) {
+			hits = append(hits, Hit{Line: seg.Line, Rule: "waste", Match: m, Fix: "cut it, or say it shorter"})
+		}
+	}
+	if _, over := pileUp(cfg.Slop.Waste, len(hits), words); !over {
+		return nil
+	}
+	return hits
+}
+
+// phrases matches any of words whole, in any case; nil with none.
+func phrases(words []string) *regexp.Regexp {
+	if len(words) == 0 {
+		return nil
+	}
+	quoted := make([]string, len(words))
+	for i, w := range words {
+		quoted[i] = regexp.QuoteMeta(w)
+	}
+	return regexp.MustCompile(`(?i)\b(?:` + strings.Join(quoted, "|") + `)\b`)
+}
+
+// pileUp is how many of hits there are per d.PerWords words, and whether that
+// and their count reach d's limits.
+func pileUp(d config.SlopDensity, hits, words int) (score float64, over bool) {
+	if words > 0 && d.PerWords > 0 {
+		score = float64(hits) * float64(d.PerWords) / float64(words)
+	}
+	return score, hits > 0 && hits >= d.Min && score >= float64(d.Threshold)
 }
 
 // applies reports whether r scans a segment on surface: a raw UI line only

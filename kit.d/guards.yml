@@ -256,6 +256,11 @@ connectors:
     save, add, set, respond, react, merge, move, delete, remove, trash, batch, generate, execute, use]
   read_verbs: [get, read, search, list, fetch, query, find, view, lookup, resolve, describe, whoami]
   code_fields: [code]
+  # Input fields whose text no one reads as it's written: a query, a
+  # diagram's source, or the text an edit has to match. check-compress never
+  # asks Claude to split one.
+  raw_fields: [old_text, old_str, old_string, oldText, old_content, find, query, sql, graphql, jql, cql, filter, formula, expression,
+    mermaid, mermaidSyntax, mermaid_syntax, diagram, script, function, command, css, html, svg, selector, pattern, regex]
   # Input fields that name a local file, which get guard-edit's path rules
   # on the tools of the servers path_servers names, and on any server when
   # the value starts with ~, /, or ./: a remote server's relative path (a

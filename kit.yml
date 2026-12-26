@@ -192,9 +192,16 @@ on_edit:
     note: "shellcheck {file}"
 
 # Each value is described in .claude-plugin/plugin.json userConfig.reply_length
-# and userConfig.reply_slack.
-reply_length: terse
+# and userConfig.reply_slack. explanatory is no target: a reply is held to how
+# it reads instead (go/internal/hooks/chat.go).
+reply_length: explanatory
 reply_slack: 50%
+
+# How strictly check-compress and kit compress hold a text to how it reads:
+# light, standard, strict, or off. Each is described in
+# .claude-plugin/plugin.json userConfig.easy_read, and its limits are in
+# go/internal/compress.
+easy_read: standard
 
 # Chat reply word targets (skills/kit-rules/reference/output.md section 0), set per prompt by the
 # reply-length hook, which corrects a reply past target plus reply_slack

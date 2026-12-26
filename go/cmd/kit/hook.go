@@ -54,9 +54,11 @@ var hookChecks = map[string]hook.Check{
 	"verify-claims":           hooks.VerifyClaims,
 	"check-citations":         hooks.CheckCitations,
 	"check-size":              hooks.CheckSize,
+	"check-compress":          hooks.CheckCompress,
 	"subagent-slop":           hooks.SubagentSlop,
 	"chat-slop":               hooks.ChatSlop,
 	"chat-claims":             hooks.ChatClaims,
+	"chat-compress":           hooks.ChatCompress,
 	"log-skills":              hooks.LogSkills,
 	"log-denied":              hooks.LogDenied,
 	"sanitize-output":         hooks.SanitizeOutput,
@@ -98,11 +100,11 @@ var registry = map[string]hookDef{
 	"log-skills":        {events: []string{"PostToolUse", "UserPromptExpansion"}},
 	"log-denied":        {events: []string{"PermissionDenied"}},
 	"plan-mode-context": {events: []string{"PostToolUse"}},
-	"prompt-dispatch":   {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-claims"}},
+	"prompt-dispatch":   {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-compress", "chat-claims"}},
 	// stop-checks runs before review-report and scan-commits: the first block
 	// ends a run, and stop-checks skips a retried Stop, which the other two
 	// still gate.
-	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report", "scan-commits"}},
+	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-compress", "chat-claims", "stop-checks", "review-report", "scan-commits"}},
 	"inject-context":          {events: []string{"SessionStart"}},
 	"compact-note":            {events: []string{"PreCompact"}},
 	"inject-subagent-context": {events: []string{"SubagentStart"}},
@@ -114,6 +116,7 @@ var registry = map[string]hookDef{
 	"review-pick":             {},
 	"chat-slop":               {},
 	"chat-claims":             {},
+	"chat-compress":           {},
 	"stop-checks":             {},
 	"turn-tree":               {},
 	"mark-commits":            {},
@@ -121,11 +124,12 @@ var registry = map[string]hookDef{
 	"guard-plan":              {},
 	// verify-claims runs last, so a cheap guard's block saves its model run.
 	"handback-dispatch":  {events: []string{"PreToolUse"}, steps: []string{"guard-handback", "check-size", "check-citations", "verify-claims"}},
-	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"check-size", "check-citations", "guard-plan", "verify-claims", "plan-changes"}},
-	"connector-dispatch": {events: []string{"PreToolUse"}, steps: []string{"guard-connector", "check-size", "verify-claims"}},
+	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"check-size", "check-citations", "guard-plan", "check-compress", "verify-claims", "plan-changes"}},
+	"connector-dispatch": {events: []string{"PreToolUse"}, steps: []string{"guard-connector", "check-size", "check-compress", "verify-claims"}},
 	"subagent-dispatch":  {events: []string{"SubagentStop"}, steps: []string{"subagent-slop", "check-size", "check-citations", "verify-claims"}},
 	"check-citations":    {},
 	"check-size":         {},
+	"check-compress":     {},
 	"guard-handback":     {},
 	"guard-connector":    {},
 	"subagent-slop":      {},
@@ -239,8 +243,7 @@ func bashSteps() []string {
 	return append(names, "guard-bash-writes", "bash-baseline", "mark-commits", "skills-nudge", "bash-post")
 }
 
-// bashPost is check-size and verify-claims on what a Bash command posts
-// through gh or glab. hooks and bashguard share a layer, so the two meet here.
+// bashPost is hooks.CheckPost on what a Bash command posts through gh or glab. hooks and bashguard share a layer, so the two meet here.
 func bashPost(h *hook.Hook) error {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
 		return nil

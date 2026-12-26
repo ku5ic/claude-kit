@@ -17,9 +17,10 @@ Generated: <ISO timestamp> Scope: <file, component, or module> Stack: <the langu
 
 ## TL;DR
 
-- **<Health word>.** <counts by severity, e.g. "2 failures, 3 warnings">
-- <the one thing to act on first, with its location>
-- <one bullet for each further thing the reader must act on: a risk, or a runtime check to run>
+- **Result:** <health word>. <what the run found, in one sentence>
+- **Decide:** <what to act on first, with its location, then anything else the reader must decide>
+- **Risks:** <what goes wrong if nothing changes, and a runtime check still to run>
+- **Numbers:** <counts by severity, e.g. "2 failures, 3 warnings">
 
 ---
 
@@ -55,7 +56,7 @@ A finding's parts: its severity and problem (the heading), its location (the fir
 
 The reader skims and may stop after the TL;DR. This section holds for every report, including a skill's own template.
 
-- The TL;DR comes first and holds everything the reader must act on, unless a skill's template sets its own bullet count.
+- The TL;DR comes first and holds everything the reader must act on, because many readers stop there. Its four labels, Result, Decide, Risks, and Numbers, stay in that order in every report, and a part with nothing to say holds `none`, because a gap then shows. A part with several points lists them under its label.
 - One idea per bullet, at most two lines. A paragraph follows `skills/kit-rules/reference/output.md` section 1.
 - A heading says what's in the section ("Cache misses on every request"), never a label like "Issue 1".
 - `---` between top-level sections.
@@ -69,7 +70,7 @@ The reader skims and may stop after the TL;DR. This section holds for every repo
 
 - Severity is one of `failure` (a defect or violation that should not ship), `warning` (a smell that compounds with other findings), `info` (a hardening opportunity or note, not a defect). Nothing else. A consumer may narrow a level's meaning for its domain, never add one.
 - Sort findings by severity, failures first.
-- If a section would be empty, omit it. Do not leave placeholder text.
+- If a section after the TL;DR would be empty, omit it. Do not leave placeholder text.
 - No emoji. ASCII decoration: `skills/kit-rules/reference/change.md` section 5.
 - Where a report goes: `skills/kit-rules/reference/output.md` section 3.
 - Does not govern `write-*` or `pr-*` output (commit messages, release notes, stakeholder summaries, PR descriptions, review comments); those have their own formats per `skills/kit-rules/reference/output.md`.
@@ -118,11 +119,11 @@ An `audit-*` report, `/audit-verify`'s aside, says what it read, because a clean
 - The total is the files of the target that the audit's checks apply to, from `kit code-graph files <directory>`, or from the audit's own list when it makes one. Generated files don't count.
 - A file counts as read when it was read to the end. A scanner's pass over it isn't a read.
 - The Scope line ends with `Read: <n> of <total> files`.
-- When files are left, a `## Not read` section after Findings lists them, each with the reason. Past 20, it gives each directory with its count, and the full list goes in the raw folder.
+- When files are left, a `## Not read` section after Findings lists them, each with the reason. Past 7, a table gives each directory with its count and reason, and the full list goes in the raw folder.
 
 ## Health word
 
-The TL;DR's first bullet opens with one of:
+The TL;DR's Result opens with one of:
 
 - `clean` (no findings)
 - `minor` (only info)

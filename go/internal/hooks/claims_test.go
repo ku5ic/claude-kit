@@ -413,7 +413,7 @@ func TestVerifyClaimsInsideASubagentUsesItsTranscript(t *testing.T) {
 func TestVerifyClaimsRunsOnlyAfterTheCheapGuards(t *testing.T) {
 	t.Parallel()
 	report := func(k *sandbox, text string) map[string]any {
-		return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "explore-x-20261110-1200.md"), "content": "# Explore\n\n" + text})
+		return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "explore-x-20261110-1200.md"), "content": easyTop + text})
 	}
 	for _, tc := range []struct {
 		hook string

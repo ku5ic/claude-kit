@@ -51,6 +51,9 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | How task bodies and CI steps are read | `go/internal/classify` |
 | Finding AI tells in text, and the `unslop: allow` marker | `go/internal/slop` |
 | What an AI tell is and how to rewrite one, in prose and in UI | `skills/slop-patterns` |
+| What makes a text hard to read, its limits, a short top's labels, and which facts a rewrite dropped | `go/internal/compress` |
+| When a hard-to-read text is sent back | `go/internal/hooks/compress.go`; which scratch reports need a short top, `toppedReports` in `go/internal/hooks/scratchreport.go` |
+| Which plan, scratch report, or post a tool call sends, for every check on it | `go/internal/hooks/sending.go` |
 | An AI tool's attribution in git or GitHub text | `go/internal/attribution`, its patterns in `kit.d/guards.yml` `attribution:` |
 | What edit weakens a check: a skipped or focused test, a silenced linter, lost assertions | `go/internal/weaken`, its patterns in `kit.d/guards.yml` `weakened_checks:` |
 | A package an add verb or a new import names that may not exist | `go/internal/pkgcheck`, its registry lookups in `kit.d/guards.yml` `package_lookups:` |
@@ -86,7 +89,7 @@ Every behavior the kit applies everywhere has exactly one owner, listed below. B
 | Release and version-bump policy, and a release split into a stack | `CONTRIBUTING.md`, Pull requests and releases |
 | Mermaid syntax, config, and files whose charts a viewer renders at once | `skills/mermaid-patterns` |
 | zsh quoting traps in a one-off command | `skills/bash-patterns/reference/quoting.md` |
-| A `pr-*` draft's header | `skills/pr-publish/SKILL.md`, Draft header |
+| A `pr-*` draft's header, and its check before the user reads it | `skills/pr-publish/SKILL.md`, Draft header and Draft check |
 | Where the architecture model lives, and its fingerprint | `go/internal/codegraph`, `kit.yml` `architecture_dir:`; its layout, `skills/code-visual/SKILL.md` |
 | What kind a file is, and its lines, complexity, commits, and fix commits | `go/internal/codegraph/files.go`; the ranking's limits, `skills/code-visual/reference/hotspots.md` |
 | Which files import or use a given file, in every language, and which tests reach it | `go/internal/codegraph` `Importers` and `Reach`; `kit blast-radius` and `kit about` only print them |

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// `kit hook reply-length` wiring, on the real kit.yml (chat 40): the
+// `kit hook reply-length` wiring, on the real kit.yml with terse (chat 40): the
 // ceiling set on UserPromptSubmit, the reply measured at Stop without
 // printing, and an overrun corrected in the next prompt's context. The
 // targets and word counts are tested in process, in internal/hooks.
@@ -14,6 +14,7 @@ func TestReplyLength(t *testing.T) {
 	t.Run("a reply within its allowance passes; one past it is corrected on the next prompt, once", func(t *testing.T) {
 		t.Parallel()
 		k := New(t)
+		k.Overlay("reply_length: terse\n")
 		prompt := func(text string) Result {
 			return k.Hook("reply-length", map[string]any{"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt": text})
 		}

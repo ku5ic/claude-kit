@@ -37,7 +37,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 To the path `kit scratch-dir improve <window or slug>` prints, per the report-format skill's Readability section and Rules:
 
-- TL;DR: how many proposals of each kind, the one to decide first, and the window with its session and report counts.
+- TL;DR, by the report-format skill's labels. Decide is the proposal to decide first. Numbers are how many proposals of each kind, and the window with its session and report counts.
 - Proposals, most sessions first, in the shape of [reference/proposals.md](reference/proposals.md).
 - Follow-ups due, from step 7.
 - Rejected, one line each: the change considered, its quotes as `path:line`, its session count, and what it failed.
