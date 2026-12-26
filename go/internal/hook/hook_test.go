@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -362,16 +363,47 @@ func TestRunWithinAsksWhenTheChecksRunLate(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			h, stdout, stderr := newHook(t, `{"tool_input":{"command":"ls"}}`)
-			if got := RunWithin(h, limit, tc.checks...); got != tc.status {
+			marked := false
+			if got := RunWithin(h, limit, func(*Hook) { marked = true }, tc.checks...); got != tc.status {
 				t.Errorf("status %d, want %d", got, tc.status)
 			}
 			out := stdout.String() + stderr.String()
 			if tc.has == "" && out != "" || !strings.Contains(out, tc.has) {
 				t.Errorf("output %q, want %q", out, tc.has)
 			}
+			if late := tc.name == "a guard that never ends"; marked != late {
+				t.Errorf("onLate ran = %v, want %v", marked, late)
+			}
 			if tc.name == "a guard that never ends" && !strings.Contains(out, "still checking this command after 0.05 seconds") {
 				t.Errorf("the ask doesn't say why: %s", out)
 			}
+		})
+	}
+}
+
+// Whatever onLate does, the ask still goes out, well before the 300 seconds
+// that end the hook.
+func TestRunWithinAsksWhenOnLateFails(t *testing.T) {
+	t.Parallel()
+	for name, onLate := range map[string]func(release <-chan struct{}){
+		"it panics":     func(<-chan struct{}) { panic("boom") },
+		"it never ends": func(release <-chan struct{}) { <-release },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				release := make(chan struct{})
+				defer close(release)
+				h, stdout, _ := newHook(t, `{"tool_input":{"command":"ls"}}`)
+				start := time.Now()
+				status := RunWithin(h, time.Minute, func(*Hook) { onLate(release) }, NamedCheck{"stuck", func(*Hook) error { <-release; return nil }}, NamedCheck{"last", func(*Hook) error { return nil }})
+				if took := time.Since(start); took > 3*time.Minute {
+					t.Errorf("the ask took %v", took)
+				}
+				if status != 0 || !strings.Contains(stdout.String(), `"permissionDecision":"ask"`) {
+					t.Errorf("status %d, output %q", status, stdout)
+				}
+			})
 		})
 	}
 }

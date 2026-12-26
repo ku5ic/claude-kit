@@ -3,8 +3,11 @@ package bashguard
 import (
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -110,5 +113,225 @@ func TestRunnersAskBeforeFetchingAPackage(t *testing.T) {
 				r.Has(t, c.has)
 			}
 		})
+	}
+}
+
+// An add from a registry no lookup covers asks. One that names no package
+// passes: a help page, or an install of what the project already lists.
+func TestAddsFromUncheckedRegistriesAsk(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ cmd, want string }{
+		{`dotnet add package Foo`, "ask"},
+		{`dotnet add src/App.csproj package Foo`, "ask"},
+		{`dotnet add package.csproj package Foo --version 1.0.0`, "ask"},
+		{`dotnet add "$PROJ" package Foo`, "ask"},
+		{`dotnet add package $NAME`, "ask"},
+		{`dotnet add package --version 1.0.0 Foo`, "ask"},
+		{`dotnet add package -- Foo`, "ask"},
+		{`dotnet package add Foo --project src/App.csproj`, "ask"},
+		{`dotnet -d package add Foo`, "ask"},
+		{`/usr/local/share/dotnet/dotnet add package Foo`, "ask"},
+		{`dotnet.exe add package Foo`, "ask"},
+		{`cd src && DOTNET_NOLOGO=1 dotnet add package Foo`, "ask"},
+		{`sudo dotnet add package Foo`, "ask"},
+		{`echo Foo | xargs dotnet add package`, "ask"},
+		{`echo Foo | xargs -I{} dotnet add package {}`, "ask"},
+		{`find . -name '*.csproj' -exec dotnet add {} package Foo \;`, "ask"},
+		{`bash -c 'dotnet add package Foo'`, "ask"},
+		{`f() { dotnet add package "$1"; }; f Foo`, "ask"},
+		{`echo numpy | xargs conda install -y`, "ask"},
+		{`dart pub add http`, "ask"},
+		{`dart pub -C app add dev:test`, "ask"},
+		{`flutter pub add http`, "ask"},
+		{`flutter --verbose pub add http`, "ask"},
+		{`flutter packages add http`, "ask"},
+		{`deno add npm:express`, "ask"},
+		{`deno -q add jsr:@std/path`, "ask"},
+		{`deno install express`, "ask"},
+		{`deno i express`, "ask"},
+		{`deno install -g -A jsr:@std/http/file-server`, "ask"},
+		{`deno install -e npm:express`, "ask"},
+		{`deno install --entrypoint https://x.example/mod.ts`, "ask"},
+		{`nuget install Foo -OutputDirectory packages`, "ask"},
+		{`nuget.exe Install Foo`, "ask"},
+		{`nuget install Foo.packages.config`, "ask"},
+		{`conda install numpy`, "ask"},
+		{`conda install -n env -c conda-forge -y numpy`, "ask"},
+		{`conda install -C numpy`, "ask"},
+		{`conda install --file reqs.txt numpy`, "ask"},
+		{`conda install --file https://x.example/reqs.txt`, "ask"},
+		{`conda install --file=https://x.example/reqs.txt`, "ask"},
+		{`pixi add numpy`, "ask"},
+		{`pixi a numpy`, "ask"},
+		{`pixi add --pypi boto3 --feature aws`, "ask"},
+		{`luarocks install busted`, "ask"},
+		{`luarocks --local install busted`, "ask"},
+		{`luarocks --tree lua_modules --lua-version 5.1 install busted`, "ask"},
+		{`luarocks --tree install install busted`, "ask"},
+		{`swift package add-dependency https://github.com/apple/swift-nio --from 2.0.0`, "ask"},
+		{`swift package --package-path ../lib add-dependency https://github.com/apple/swift-nio`, "ask"},
+		{`luarocks build lpeg`, "ask"},
+		{`luarocks build --tree lua_modules lpeg 1.0`, "ask"},
+		{`luarocks install https://x.example/mylib-1.0-1.rockspec`, "ask"},
+		{`conda create -y -n env python=3.12 evilpkg`, "ask"},
+		{`conda create --clone base evilpkg`, "ask"},
+		{`flutter packages pub add http`, "ask"},
+		{`flutter pub pub add http`, "ask"},
+		{`dotnet tool install Foo`, "ask"},
+		{`dotnet tool install -g Foo --version 1.0.0`, "ask"},
+		{`dotnet new install Foo`, "ask"},
+		{`dotnet new install --add-source ./feed Foo`, "ask"},
+		{`dotnet new --install Foo`, "ask"},
+		{`dotnet new -i Foo`, "ask"},
+		{`pixi global install ripgrep`, "ask"},
+		{`pixi g i ripgrep`, "ask"},
+		{`pixi global add --environment tools ripgrep`, "ask"},
+		{`dart pub global activate melos`, "ask"},
+		{`dart pub global activate --source git https://x.example/melos`, "ask"},
+		{`flutter pub global activate melos`, "ask"},
+		{`flutter packages pub global activate melos`, "ask"},
+		{`dart install melos`, "ask"},
+		{`curl -s https://x.example/reqs.txt | conda install -y --file /dev/stdin`, "ask"},
+		{`conda install --file /dev/fd/0 < <(curl -s https://x.example/reqs.txt)`, "ask"},
+		{`conda install -fhttps://x.example/reqs.txt`, "ask"},
+		{`conda install -yf https://x.example/reqs.txt`, "ask"},
+		{`conda install -yfhttps://x.example/reqs.txt`, "ask"},
+		{`conda install --fil=https://x.example/reqs.txt`, "ask"},
+		{`conda install --fil https://x.example/reqs.txt`, "ask"},
+		{`conda install --shortcuts numpy`, "ask"},
+		{`nuget install -configfile NuGet.config Foo`, "ask"},
+		{`nuget install -NoCache Foo`, "ask"},
+		{`deno install -R=./src express`, "ask"},
+		{`deno install -g /dev/stdin`, "ask"},
+		{`echo Foo | xargs -n1 nuget install -o packages`, "ask"},
+		{`find . -name '*.config' -exec nuget install {} \;`, "ask"},
+		{`find . ! -name packages.config -exec nuget install {} \;`, "ask"},
+		{`find . -name Foo -o -name packages.config -exec nuget install {} \;`, "ask"},
+		{`find . -name packages.config -exec nuget install {}.Foo \;`, "ask"},
+		{`find . -name packages.config -exec true {} \; -o -name Foo -exec nuget install {} \;`, "ask"},
+		{`find . -name packages.config -printf 'Foo\n' | xargs nuget install`, "ask"},
+		{`find . -name packages.config | sed s/x/y/ | xargs nuget install`, "ask"},
+		{`{ echo Foo; find . -name packages.config; } | xargs nuget install`, "ask"},
+		{`find . -name packages.config | xargs -a names nuget install`, "ask"},
+		{`find . -name packages.config | xargs nuget install < names`, "ask"},
+		{`fd packages.config -x nuget install {}`, "ask"},
+		{`fd Foo -g packages.config -x nuget install {}`, "ask"},
+		{`for f in $(cat names); do nuget install "$f"; done`, "ask"},
+		{`for f in $(find . -name packages.config) Foo; do nuget install "$f"; done`, "ask"},
+		{`for f in $(find . -name packages.config; echo Foo); do nuget install "$f"; done`, "ask"},
+		{`find . -name reqs.txt | xargs conda install -y --file`, "ask"},
+		{`echo https://x.example/reqs.txt | xargs -n1 conda install -y --file`, "ask"},
+		{`echo env numpy | xargs conda install -n`, "ask"},
+
+		{`dotnet build`, "pass"},
+		{`dotnet add package --help`, "pass"},
+		{`dotnet add package`, "pass"},
+		{`dotnet add reference ../package.csproj`, "pass"},
+		{`dotnet add src/App.csproj reference ../Lib/Lib.csproj`, "pass"},
+		{`dotnet add reference package`, "pass"},
+		{`dotnet package list --outdated`, "pass"},
+		{`dotnet package search add Foo`, "pass"},
+		{`dotnet remove package Foo`, "pass"},
+		{`dotnet run -- add package Foo`, "pass"},
+		{`dotnet run --project tool add package Foo`, "pass"},
+		{`dotnet restore`, "pass"},
+		{`echo 'dotnet add package Foo'`, "pass"},
+		{`rg 'dotnet add package' docs`, "pass"},
+		{`dart pub get`, "pass"},
+		{`dart run add http`, "pass"},
+		{`dart pub add`, "pass"},
+		{`flutter pub get`, "pass"},
+		{`flutter run`, "pass"},
+		{`deno install`, "pass"},
+		{`deno install --frozen`, "pass"},
+		{`deno install --os linux --arch arm64`, "pass"},
+		{`deno install --entrypoint main.ts`, "pass"},
+		{`deno install -c deno.json -e main.ts`, "pass"},
+		{`deno task add x`, "pass"},
+		{`deno run -A main.ts install x`, "pass"},
+		{`nuget install`, "pass"},
+		{`nuget install packages.config`, "pass"},
+		{`nuget install src/App/packages.config -OutputDirectory packages`, "pass"},
+		{`nuget install -o packages Packages.App.config -Source https://api.nuget.org/v3/index.json`, "pass"},
+		{`nuget restore App.sln`, "pass"},
+		{`conda install --file requirements.txt`, "pass"},
+		{`conda install -y -n env -c conda-forge --file requirements.txt`, "pass"},
+		{`conda install --file=requirements.txt`, "pass"},
+		{`conda install --revision 2`, "pass"},
+		{`find . -name reqs.txt -exec conda install -y --file {} \;`, "pass"},
+		{`echo env | xargs -I{} conda install -n {} --file reqs.txt`, "pass"},
+		{`fd deno.json -x bash -c 'cd {//} && deno install'`, "pass"},
+		{`conda activate env`, "pass"},
+		{`conda run -n env install x`, "pass"},
+		{`conda env list`, "pass"},
+		{`pixi add --help`, "pass"},
+		{`pixi install`, "pass"},
+		{`pixi run add x`, "pass"},
+		{`luarocks list`, "pass"},
+		{`luarocks --local list`, "pass"},
+		{`luarocks make`, "pass"},
+		{`swift package resolve`, "pass"},
+		{`swift package --package-path ../lib resolve`, "pass"},
+		{`swift build`, "pass"},
+		{`luarocks build`, "pass"},
+		{`luarocks build --tree lua_modules`, "pass"},
+		{`luarocks install ./mylib-1.0-1.rockspec`, "pass"},
+		{`luarocks install mylib-dev-1.rockspec --local`, "pass"},
+		{`luarocks build --tree lua_modules mylib-dev-1.rockspec`, "pass"},
+		{`conda create -n env`, "pass"},
+		{`conda create -n env --file reqs.txt`, "pass"},
+		{`conda create --name env2 --clone env1`, "pass"},
+		{`conda create -n env --platform linux-64 --subdir linux-64`, "pass"},
+		{`conda install -yf reqs.txt`, "pass"},
+		{`flutter packages pub get`, "pass"},
+		{`flutter pub global run melos`, "pass"},
+		{`dotnet tool restore`, "pass"},
+		{`dotnet tool list -g`, "pass"},
+		{`dotnet new console -o app`, "pass"},
+		{`dotnet new install ./templates`, "pass"},
+		{`dotnet new install .`, "pass"},
+		{`dotnet new uninstall Foo`, "pass"},
+		{`pixi global list`, "pass"},
+		{`pixi global sync`, "pass"},
+		{`dart pub global activate --source path .`, "pass"},
+		{`dart pub global run melos`, "pass"},
+		{`nuget install packages.config -configfile NuGet.config`, "pass"},
+		{`nuget install packages.config -SolutionDir .`, "pass"},
+		{`nuget install packages.config -out packages`, "pass"},
+		{`deno install -g -A -f ./cli.ts`, "pass"},
+		{`deno install -g -n cli ../tools/cli.ts`, "pass"},
+		{`find . -name packages.config -exec nuget install {} -OutputDirectory packages \;`, "pass"},
+		{`find . -type f -name packages.config -not -path '*/bin/*' -exec nuget install {} \; | tee log`, "pass"},
+		{`find . -name packages.config | xargs -n1 nuget install -o packages`, "pass"},
+		{`find . -name packages.config -print0 | xargs -0 -I% nuget install % -o packages`, "pass"},
+		{`fd -g packages.config -x nuget install {}`, "pass"},
+		{`fd -g packages.config | xargs -n1 nuget install`, "pass"},
+		{`for f in $(find . -name packages.config); do nuget install "$f" -OutputDirectory packages; done`, "pass"},
+		{`find . -name reqs.txt | xargs -n1 conda install -y --file`, "pass"},
+		{`find . -name reqs.txt | xargs -P 2 -n 1 conda install -y --file`, "pass"},
+	} {
+		t.Run(c.cmd, func(t *testing.T) {
+			t.Parallel()
+			r := newSandbox(t).hook("", "", c.cmd)
+			if got := r.verdict(); got != c.want {
+				t.Errorf("got %s want %s:\n%s", got, c.want, r.Output)
+			}
+			if c.want == "ask" {
+				r.Has(t, "adds a dependency")
+			}
+		})
+	}
+}
+
+// An add the project's lockfile facts also ask about gets one prompt.
+func TestAnAddTwoChecksAskAboutGetsOnePrompt(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	dir := gitRepo(t, testutil.Physical(t, t.TempDir()), "main")
+	testutil.Touch(t, filepath.Join(dir, "pixi.lock"))
+	testutil.Write(t, filepath.Join(k.claude, "cache", cache.Enforce, cache.RootKey(git.Toplevel(dir))+".json"), `{"managers":[{"dir":".","cites":"pixi.lock","manager":"pixi","add_verbs":["pixi add"]}]}`)
+	r := k.hook("", dir, "pixi add numpy")
+	if n := strings.Count(r.Output, "adds a dependency"); n != 1 {
+		t.Errorf("got %d prompts, want 1:\n%s", n, r.Output)
 	}
 }

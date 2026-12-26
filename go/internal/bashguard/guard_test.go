@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -328,6 +329,10 @@ func TestGuardBash(t *testing.T) {
 			{`cd .claude/scratch/new || cd docs; echo x > out.txt`, `out.txt`},
 			{`(cd .claude/scratch/new || cd docs; echo x > out.txt)`, `out.txt`},
 			{`cd .claude/scratch/new || cd .claude/scratch; echo x > mine.txt`, `mine.txt`},
+			// A function's body starts where its call does, and may move on.
+			{`t() { echo "$1" > out.txt; }; cd .claude/scratch; cd ../..; t a`, `out.txt`},
+			{`cd .claude/scratch; t() { cd ../..; echo "$1" > out.txt; }; t a`, `out.txt`},
+			{`cd .claude/scratch/new; t() { echo "$1" > mine.txt; }; t a`, `mine.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -343,6 +348,9 @@ func TestGuardBash(t *testing.T) {
 			`S=.claude/scratch/p; (cd $S && git diff > p.diff)`,
 			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
 			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
+			// So does what a function's call or an xargs writes there.
+			`cd .claude/scratch/new; t() { node a "$@" > out.txt; }; t --x`,
+			`cd .claude/scratch/new; ls | xargs -I{} sh -c 'cat {} > all.txt'`,
 			`mkdir -p .claude/scratch/new && cd .claude/scratch/new; node a > out.txt`,
 			`(cd .claude/scratch 2>/dev/null || cd ~/repo-feat/.claude/scratch; echo x | tee b.json)`,
 			`cd .claude/scratch/new || cd .claude/scratch; echo x > out.txt`,
@@ -1329,5 +1337,344 @@ func wantRm(t *testing.T, cwd, cmd, want string) {
 	r := newSandbox(t).hook("", cwd, strings.ReplaceAll(cmd, "ROOT", filepath.Dir(kitYML)))
 	if got := r.verdict(); got != want {
 		t.Errorf("got %s want %s: %s\n%s", got, want, cmd, r.Output)
+	}
+}
+
+// Deleting a startup file or a file in .git asks, by each command and spelling
+// that a write to one is known by. OUT holds the startup files ZDOTDIR and
+// XDG_CONFIG_HOME moved, and SCR is the project's scratch.
+func TestDeletingAProtectedFileAsks(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	repo := gitRepo(t, filepath.Join(k.home, "repo"), "main")
+	out := testutil.Physical(t, t.TempDir())
+	k.startup = map[string]string{"ZDOTDIR": out + "/zsh", "XDG_CONFIG_HOME": out + "/xdg"}
+	scratch := filepath.Join(repo, ".claude", "scratch")
+	for _, file := range []string{
+		k.home + "/.zshrc", k.home + "/.config/fish/conf.d/a.fish", k.home + "/.config/gh/x", out + "/zsh/.zshrc", out + "/xdg/fish/config.fish",
+		repo + "/package-lock.json", repo + "/go.sum", repo + "/a.txt", repo + "/src/config", scratch + "/r/.git/config", scratch + "/r/a.txt",
+	} {
+		testutil.Write(t, file, "a\n")
+	}
+	if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(repo, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	// protected is an ask for this rule, and ask one for another.
+	for want, cmds := range map[string][]string{
+		"protected": {
+			`rm ~/.zshrc`,
+			`rm -f "$HOME/.zshrc"`,
+			`rm -- ${HOME}/.bashrc`,
+			`rm a.txt ~/.zshrc`,
+			`rm ~/.zshrc.zwc`,
+			`rm ~/.config/fish/conf.d/a.fish`,
+			`unlink ~/.zshrc`,
+			`rm .git/index.lock`,
+			`rm -f .git/index.lock && git status`,
+			`rm ./.git/hooks/pre-commit`,
+			`unlink .git/config`,
+			`rm src/../.git/config`,
+			`rm ~//.zshrc ~/./.bashrc`,
+			`rm ~/".zsh"rc`,
+			`rm "$PWD/.git/config"`,
+			`rm "$(git rev-parse --show-toplevel)/.git/index.lock"`,
+			`rm linked/config`,
+			// By each way the name is given.
+			`cd .git && rm config`,
+			`cd .git/hooks; rm pre-commit`,
+			`cd ~ && rm .zshrc`,
+			`F=~/.zshrc; rm "$F"`,
+			`G=.git; rm $G/config`,
+			`F=".git/config a.txt"; rm $F`,
+			`for f in config HEAD; do rm ".git/$f"; done`,
+			`rm "$X/.git/config"`,
+			`rm ~/.zsh*`,
+			`rm .git/*.lock`,
+			`rm .g*/config`,
+			`rm {a.txt,.git/config}`,
+			`f() { rm "$1"; }; f ~/.zshrc`,
+			// Where a variable moved it.
+			`rm OUT/zsh/.zshrc`,
+			`rm "$ZDOTDIR/.zshrc"`,
+			`rm ${ZDOTDIR}/.zshrc`,
+			`D=$ZDOTDIR; rm "$D/.zshrc"`,
+			`unlink OUT/xdg/fish/config.fish`,
+			`mv "$ZDOTDIR/.zshrc" /tmp/x`,
+			// By each way the command is run.
+			`command rm ~/.zshrc`,
+			`sudo rm ~/.zshrc`,
+			`/bin/rm ~/.zshrc`,
+			`\rm ~/.zshrc`,
+			`grm ~/.zshrc`,
+			`exec rm ~/.zshrc`,
+			`timeout 5 nohup rm ~/.zshrc`,
+			`trap 'rm ~/.zshrc' EXIT`,
+			`echo "$(rm ~/.zshrc)"`,
+			`env rm ~/.zshrc`,
+			`sudo -D .git rm config`,
+			`busybox rm ~/.zshrc`,
+			`R=rm; $R ~/.zshrc`,
+			`sh -c 'rm ~/.zshrc'`,
+			"bash <<'EOF'\nrm .git/config\nEOF",
+			`true && (rm .git/config)`,
+			`echo a | xargs rm .git/config`,
+			`echo a | xargs -I{} unlink .git/config`,
+			`echo a | xargs -I{} rm ".git/{}"`,
+			// An mv takes its sources away.
+			`mv ~/.zshrc /tmp/x`,
+			`mv -f ~/.zshrc ~/.zshrc.bak`,
+			`mv -t /tmp .git/config`,
+			`mv -t /tmp ~/.zshrc a.txt`,
+			`mv --target-directory=/tmp a.txt .git/config`,
+			`mv .git/config /tmp/x`,
+			`mv a.txt .git/hooks /tmp`,
+			`mv ~/.zshrc{,.bak}`,
+			`find . -name config -exec mv {} /tmp \;`,
+			// A folder takes what's in it along.
+			`mv .git /tmp/x`,
+			`mv .git/ .git.bak`,
+			`mv src/../.git /tmp/x`,
+			`mv .g* /tmp`,
+			`mv ~/.config/fish /tmp/x`,
+			`mv ~/.config/* /tmp/x`,
+			`mv ~/.config /tmp/x`,
+			// A write in a scratch repo's .git blocks, so a delete there asks.
+			`rm SCR/r/.git/config`,
+			`cd SCR/r && rm -r .git/hooks`,
+			`S=$(mktemp -d); rm "$S/r/.git/config"`,
+		},
+		// What asked or blocked before this rule keeps its own.
+		"ask": {
+			`rm -rf .git`,
+			`rm -r .git/hooks`,
+			`fd -H zshrc ~ -x rm`,
+			`rsync --remove-source-files ~/.zshrc /tmp/x`,
+		},
+		"block": {
+			`rm -rf ~`,
+			`mv ~ /tmp/x`,
+			`mv a.txt ~/.zshrc`,
+			`mv -t /tmp ~/.zshrc`,
+			`find . -name config -delete`,
+			`find ~ -name .zshrc -exec rm {} \;`,
+			`echo .git/config | xargs rm -f`,
+		},
+		"pass": {
+			`rm package-lock.json`,
+			`rm go.sum`,
+			`unlink go.sum`,
+			`mv package-lock.json /tmp/x`,
+			`rm a.txt`,
+			`rm src/config`,
+			`rm *.txt`,
+			`rm -f ~/.zcompdump ~/.zsh_history`,
+			`rm ~/.zshrc.bak`,
+			`rm .gitignore .github/workflows/x.yml`,
+			`rm "$F"`,
+			`F=$(ls | head -1); rm -f "$F"`,
+			`mv a.txt b.txt`,
+			`mv * ../new/`,
+			`mv src ../src`,
+			`mv ../repo ../repo2`,
+			`mv linked linked2`,
+			`mv dotgit .git`,
+			`rmdir .git/empty`,
+			`echo 'rm ~/.zshrc'`,
+			`git commit -m "rm .git/index.lock" --dry-run`,
+			`grep "mv ~/.zshrc" a.txt`,
+			`mv ~/.config/gh /tmp/gh`,
+			`mv a.txt ~`,
+			`ls .git ~/.zshrc`,
+			`cp ~/.zshrc /tmp/x`,
+			`cat .git/config`,
+			`ls | xargs rm`,
+			`find . -name '*.txt' -exec mv {} /tmp \;`,
+			`rm -rf SCR/r`,
+			`rm -rf SCR/r/.git`,
+			`rm SCR/r/a.txt`,
+			`mv SCR/r SCR/s`,
+			`mv SCR/r/.git SCR/r/dotgit`,
+			`export HOME=$(mktemp -d); rm ~/.zshrc`,
+			`HOME=/tmp/h; rm ~/.config/x`,
+		},
+	} {
+		for _, cmd := range cmds {
+			t.Run(cmd, func(t *testing.T) {
+				t.Parallel()
+				r := k.hook("", repo, strings.NewReplacer("OUT", out, "SCR", scratch).Replace(cmd))
+				got := r.verdict()
+				if got == "ask" && strings.Contains(r.Output, "startup file or a file in .git") {
+					got = "protected"
+				}
+				if got != want {
+					t.Errorf("got %s, want %s\n%s", got, want, r.Output)
+				}
+			})
+		}
+	}
+}
+
+// Where the guard can't read the folder a command writes in, a name that is
+// protected in some folder asks, and any other passes.
+func TestAWriteInAFolderTheGuardCantReadAsks(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for want, cmds := range map[string][]string{
+		"ask": {
+			// From a command's output, by a cd or in the path itself.
+			`cd $(echo ~); cp a .zshrc`,
+			"cd `echo ~`; cp a .zshrc",
+			`cd "$(echo ~)" && cp a .zshrc`,
+			`D=$(echo ~); cp a $D/.zshrc`,
+			`cp a "$(dirname "$X")/.zshrc"`,
+			`(cd $(echo ~); cp a .zshrc)`,
+			`env -C "$(echo ~)" cp a .zshrc`,
+			`pushd $(echo ~); cp a .zshrc`,
+			// From a builtin that fills a variable.
+			`D=/tmp; read D < f; cd $D; cp a .zshrc`,
+			`D=/tmp; read D < f; cp a $D/.zshrc`,
+			`D=/tmp; printf -v D %s ~; cd $D; cp a .zshrc`,
+			// From a variable the command never sets, or one set from it.
+			`cd $X; cp a .zshrc`,
+			`cp a "$X/.zshrc"`,
+			`D=$X; cp a "$D/.zshrc"`,
+			`N=.zshrc; cp a "$X/$N"`,
+			// From an argument of the shell or of a function.
+			`set -- ~; cd $1; cp a .zshrc`,
+			`f() { cd $1; cp a .zshrc; }; f $(echo ~)`,
+			`f() { cd $1; }; f $(echo ~); cp a .zshrc`,
+			`f() { cd "${1:-~}"; }; f; cp a .zshrc`,
+			// From a cd in a function the command calls.
+			`f() { cd $(echo ~); }; cd /tmp; f; cp a .zshrc`,
+			`f() { cd $(echo ~); }; cd /tmp; F=f; $F; cp a .zshrc`,
+			// From a default.
+			`D=${X:-~}; cd $D; cp a .zshrc`,
+			`cp a ${X:-${Y:-~}}/.zshrc`,
+			// From a folder above or below one of those.
+			`cd $X; cd ..; cp a .zshrc`,
+			`cd "$X/.."; cp a .zshrc`,
+			`cd $X; cp a b/../.zshrc`,
+			`cd $X; cp a fish/config.fish`,
+			`cd $X; cp a conf.d/b.fish`,
+			// Every way to write.
+			`echo x > "$X/.zshrc"`,
+			`cd $X; sed -i s/a/b/ .zshrc`,
+			`cp .zshrc "$X"`,
+			`cd $X; cp /tmp/.zshrc .`,
+			`cp -t "$X" .zshrc`,
+			// The other protected names, and one the guard can't read.
+			`cd $X; cp a pnpm-lock.yaml`,
+			`cd $X; cp a config`,
+			`cd $X; cp a hooks/post-commit`,
+			`cd $X; cp a $Y`,
+			// By a command whose name a variable holds.
+			`C=cp; $C a "$X/.zshrc"`,
+			`C='cp -f'; $C a "$X/.zshrc"`,
+			`C=tee; echo x | "$C" "$X/.zshrc"`,
+			// Into the folder above one the guard can't read.
+			`cp .zshrc "$X/../"`,
+			`cp .zshrc "$X/.."`,
+			`cp -t "$X/.." .zshrc`,
+			`cd $X; cd "$PWD/../.."; cp a .zshrc`,
+			`cd $X; cd "${PWD}/../.."; cp a .zshrc`,
+			// From an argument that one function passes on to another.
+			`f() { g "${1:-~}"; }; g() { cd "$1"; }; cd /tmp; f; cp a .zshrc`,
+			// From a PWD or a HOME the command gave a value.
+			`PWD=$X; cp a "$PWD/.zshrc"`,
+			`PWD=$(echo ~); cp a "$PWD/.zshrc"`,
+			`read PWD < f; cp a "$PWD/.zshrc"`,
+			`HOME=$X; cp a "$HOME/pnpm-lock.yaml"`,
+			`cp a "$X/$Y"`,
+			`echo x > $X`,
+			// In what another command runs.
+			`find . -name '*.go' -exec sh -c 'cp a.go "$(dirname "$1")/pnpm-lock.yaml"' _ {} \;`,
+			// A read, of a name that is a credential's.
+			`cd $(echo ~/.aws); cat credentials`,
+			`cat "$X/.aws/credentials"`,
+			`cd $X && cat < .netrc`,
+			`cat "$X/.ssh/work"`,
+		},
+		"pass": {
+			`cd "$X" && cp a.go b.go`,
+			`cp a.go "$X/b.go"`,
+			`echo x > "$X/out.log"`,
+			`echo x > "$X/$Y.log"`,
+			`for f in a.go b.go; do cp $f "$X/$f"; done`,
+			`cp a "$X/src/.zshrc"`,
+			// The folder is one the guard knows.
+			`S=$(mktemp -d); cd "$S" && cp a b`,
+			`S=$(mktemp -d); cp a "$S/.zshrc"`,
+			`cd "$(kit scratch-dir)/x" && cat a.json`,
+			`cd "$(kit scratch-dir)/x" && cp a config`,
+			`cd "$(git rev-parse --show-toplevel)" && cp a config`,
+			`cp a "$PWD/config"`,
+			`cp a "$(dirname "$(command -v x)")/b"`,
+			`cd $X; cd /tmp; cp a .zshrc`,
+			`D=/tmp; cd $D; cp a .zshrc`,
+			`f() { cd "$1" && cp a b; }; f /tmp`,
+			`f() { cd "$1" && cp a .zshrc; }; f /tmp`,
+			`f() { cd "$1"; }; f /tmp; cp a config`,
+			`f() { cp a "$1/config"; }; f /tmp`,
+			`f() { g "$1/x"; }; g() { cd "$1"; }; f /tmp; cp a config`,
+			`C=cp; $C a.go "$X/b.go"`,
+			`cp a.go "$X/../"`,
+			`cd /tmp; cd "$PWD/../.."; cp a config`,
+			`PWD=/tmp; cp a "$PWD/config"`,
+			`HOME=$(mktemp -d); cp a "$HOME/config"`,
+			`D=$HOME/x; HOME=$(mktemp -d); cp a "$D/config"`,
+			// A read whose name is no credential's.
+			`cd "$X" && cat a.go`,
+			`cat "$X"/*`,
+			`cat "$X"`,
+			`cat "$X/.ssh/known_hosts"`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := k.hook("", "", cmd).verdict(); got != want {
+				t.Errorf("%s: got %s want %s", cmd, got, want)
+			}
+		}
+	}
+}
+
+// A folder the guard can read is judged as if the command named it, a cd in a
+// called function or a variable one sets included.
+func TestAFolderACalledFunctionLeadsToIsRead(t *testing.T) {
+	t.Parallel()
+	home := testutil.Physical(t, t.TempDir())
+	for want, cmds := range map[bool][]string{
+		true: {
+			`f() { cd ~; }; cd /tmp; f; cp a .zshrc`,
+			`f() { g; }; g() { cd ~; }; cd /tmp; f; cp a .zshrc`,
+			`f() { cd ~; }; cd /tmp; F=f; $F; cp a .zshrc`,
+			`f() { cd "$1"; }; cd /tmp; f ~; cp a .zshrc`,
+			`f() { g "$1"; }; g() { cd "$1"; }; cd /tmp; f ~; cp a .zshrc`,
+			`f() { cd "$2"; }; cd /tmp; f x ~; cp a .zshrc`,
+			`f() { D=~; cd $D; }; cd /tmp; f; cp a .zshrc`,
+			`f() { D=~; }; D=/tmp; F=f; $F; cp a $D/.zshrc`,
+			`f() { [ -n "$X" ] && local D; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { if x; then local D; fi; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { g "$1/.."; }; g() { cd "$1"; }; cd /tmp; f ~/a; cp a .zshrc`,
+			`f() { g "$1/.."; }; g() { h "$1/.."; }; h() { cd "$1"; }; cd /tmp; f ~/a/b; cp a .zshrc`,
+			`C=cp; cd ~; $C a .zshrc`,
+			`C='cp -f'; cd ~; $C a .zshrc`,
+			`cd ~/a; cd "$PWD/.."; cp a .zshrc`,
+			`cd ~; cp a "$PWD/.zshrc"`,
+		},
+		false: {
+			`f() { cd /tmp; }; f && cp a b`,
+			`f() { cd "$1"; }; cd /; f /tmp; cp a .zshrc`,
+			`f() { local D; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { local D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { cd ~; }; cd /tmp; f | cat; cp a .zshrc`,
+			`C=cp; cd /tmp; $C a .zshrc`,
+			`cd ~; cd "$PWD/.."; cp a .zshrc`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := slices.Contains(WriteTargets(cmd, home, "/tmp", ""), filepath.Join(home, ".zshrc")); got != want {
+				t.Errorf("%s: writes the startup file %v, want %v", cmd, got, want)
+			}
+		}
 	}
 }

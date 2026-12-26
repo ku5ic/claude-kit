@@ -334,7 +334,8 @@ func (st *state) texts(w Word) (out []string, ok bool) {
 
 // folders is each folder w may name, and more than maxPlaces in all when the
 // guard can't tell every one. An unset variable leaves cd $D to go home, and one with
-// a quote in the word, cd "$D", to stay.
+// a quote in the word, cd "$D", to stay. A word that may hold text the guard can't
+// read counts as written too, since its $ says so.
 func (st *state) folders(w Word) []string {
 	unset := "~"
 	if strings.ContainsAny(w.Raw, `"'`) {
@@ -347,6 +348,9 @@ func (st *state) folders(w Word) []string {
 	}
 	if slices.ContainsFunc(out, st.mayVanish) {
 		out = append(slices.DeleteFunc(out, func(text string) bool { return strings.TrimSpace(text) == "" }), unset)
+	}
+	if st.unread(w) && !slices.Contains(out, w.Value) {
+		out = append(out, w.Value)
 	}
 	return out
 }

@@ -144,7 +144,7 @@ func prunesAll(words []string) bool {
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs, c.fetchesPackage} {
+	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs, c.fetchesPackage, c.addsUnchecked} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -181,16 +181,15 @@ func (c *command) reads() error {
 	if err := c.globsSensitive(named); err != nil {
 		return err
 	}
-	whole := c.archived()
-	if err := c.readsSensitive(whole); err != nil {
+	whole, searched := c.archived(), c.st.foldersNamed(c.searched())
+	if err := c.readsSensitive(slices.Concat(whole, searched)); err != nil {
 		return err
 	}
-	for _, w := range c.naming(c.args, c.treeOperands()) {
-		whole = append(whole, c.st.everywhere(w.Value)...)
-	}
+	whole = slices.Concat(whole, searched, c.st.foldersNamed(c.naming(c.args, c.treeOperands())))
 	if slices.ContainsFunc(whole, func(p string) bool { return guard.HoldsCredential(c.st.cfg, c.st.home, p) }) {
 		return c.block(guard.ReadBlock, "sensitive-read")
 	}
+	c.asksWideSearch(searched)
 	return nil
 }
 
@@ -217,13 +216,14 @@ func (c *command) destructive() error {
 // commandChecks are the checks for one command name; any other name gets
 // the shell, mkfs.*, and package-manager checks.
 var commandChecks = map[string]func(*command) error{
-	"cd":    func(c *command) error { c.cd(); return nil },
-	"pushd": func(c *command) error { c.cd(); return nil },
-	"popd":  func(c *command) error { c.cd(); return nil },
-	"rm":    (*command).rm,
-	"mv":    (*command).mv,
-	"ln":    (*command).ln,
-	"rsync": (*command).rsync,
+	"cd":     func(c *command) error { c.cd(); return nil },
+	"pushd":  func(c *command) error { c.cd(); return nil },
+	"popd":   func(c *command) error { c.cd(); return nil },
+	"rm":     (*command).rm,
+	"unlink": (*command).unlink,
+	"mv":     (*command).mv,
+	"ln":     (*command).ln,
+	"rsync":  (*command).rsync,
 	"dd": func(c *command) error {
 		// dd with no of= writes only to stdout, as in dd if=bin skip=N | strings,
 		// so it's a reader of its if= file.

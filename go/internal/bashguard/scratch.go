@@ -56,26 +56,28 @@ var inertBuiltins = nameSet(":", "[", "break", "cd", "continue", "dirs", "echo",
 // anything, or a quoted scratch variable, with a path after it with no ..
 // only when it can't be empty there, since an empty S makes "$S/x" /x.
 func (st *state) scratchOperand(w Word) bool {
-	return st.scratchWord(w, func(rest string) bool { return rest == "" })
+	return st.scratchWord(w, false, func(rest string) bool { return rest == "" })
 }
 
-// scratchDir is scratchOperand for a cd's operand, where S may be empty: the
-// cost is then one stray file (looseWrite).
+// scratchDir is scratchOperand for a folder a command works in, a cd's operand
+// or an archive's, where S may be empty: the cost is then one stray file
+// (looseWrite). A link there is followed, so it must stay in scratch.
 func (st *state) scratchDir(w Word) bool {
-	return w.Value != "-" && st.scratchWord(w, func(string) bool { return true })
+	return w.Value != "-" && st.scratchWord(w, true, func(string) bool { return true })
 }
 
-// scratchWord is scratchOperand with the caller's say on where "$S" and
-// the path rest after it may have an empty S.
-func (st *state) scratchWord(w Word, mayBeEmpty func(rest string) bool) bool {
+// scratchWord is scratchOperand with the caller's say on whether a link at its
+// end counts by where it leads, and on where "$S" and the path rest after it may
+// have an empty S.
+func (st *state) scratchWord(w Word, followLast bool, mayBeEmpty func(rest string) bool) bool {
 	quoted := strings.HasPrefix(w.Raw, `"`) && strings.HasSuffix(w.Raw, `"`)
 	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && !strings.Contains(m[4], "..") && st.scratchVar(m[1]+m[2], 1) &&
 		(mayBeEmpty(m[4]) || st.nonEmpty(m[1]+m[2], m[3] != "", st.at)) {
 		path, fresh := st.varPath(m[1]+m[2], 1)
-		return fresh || path != "" && st.h.Paths.InScratch(path+m[4], false)
+		return fresh || path != "" && st.h.Paths.InScratch(path+m[4], followLast)
 	}
 	v := st.pinWords([]Word{w})[0].Value
-	return !varRef.MatchString(v) && (quoted || !strings.Contains(v, "$")) && st.scratchTarget(v, false)
+	return !varRef.MatchString(v) && (quoted || !strings.Contains(v, "$")) && st.scratchTarget(v, followLast)
 }
 
 // cdPwd is a value that prints a variable's directory with its links

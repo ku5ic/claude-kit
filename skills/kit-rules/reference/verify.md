@@ -2,7 +2,9 @@
 
 What must happen before a change is called done. This file is the one definition of "done" and "verify".
 
-- After an edit, run nothing, because a second run only repeats what the hook shows. The Stop hook checks the edited files and shows its receipt.
+- Check each change once, when it's done, because a run after every edit repeats the same work. A plan step is one change, checked at its end. A change outside a plan gets the same one check.
+- Leave the linter and the edited files' tests to the Stop hook, because a run of your own only repeats it. It runs when the turn ends and shows its receipt. Run them yourself only before a commit made during the turn, once.
+- While building, run only the one test the edit is for, by name, because the rest runs once at the end.
 - Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/reference/writing-code.md`, Adding behavior or fixing a bug), because first green is never done. Then name in one line what it changed.
 - Before calling a change done that guards something, parses a command, or handles auth, secrets, or outside input, attack it yourself, because a fix for one reported form leaves the other forms open. A fix for a review finding counts too. List every other form that reaches the same result and every ordinary use the change could break, run them as one table, then fix the cause they share in one pass. A form the code can't tell apart asks or blocks, because a silent pass leaves the next form open.
 - At the end of a plan, or when the user asks, run `/code-review --max-findings all` (section 1), because its hook runs the full gate.
@@ -11,7 +13,6 @@ What must happen before a change is called done. This file is the one definition
 - At the same moment, give a change with observable behavior (a response, output, an exit code, data written, a side effect) the runtime pass (section 2), because tests don't show the change works for its users.
 - When the user asks for the full gate on its own, run `kit run-checks`, because a run that can take minutes waits for the ask.
 - Never repeat a gate verdict in a reply, because the user already saw it. Act on a FAIL.
-- A targeted test while developing is fine, because it skips the minutes a full run can take.
 - A pure refactor that doesn't touch UI is covered by the existing tests, because tests assert the behavior but not a screen's look.
 
 ## 1. Self-review (`/code-review`)

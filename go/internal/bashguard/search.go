@@ -33,12 +33,13 @@ type search struct {
 // A test the guard reads has the texts its pattern may be, and globs, those
 // with the home folder in place. One it doesn't read has none. base is whether
 // it reads the file's name alone, fold whether in any letter case, and loose
-// whether its globs only come near what it means. regexes are a -regex pattern
-// as written.
+// whether its globs only come near what it means. regexes are what a -regex
+// pattern may be, and level the depth a -depth <n> asks for, 0 for none.
 type findTest struct {
 	op                string
 	texts, globs      []string
-	regexes           []string
+	regexes           []findRegex
+	level             int
 	base, fold, loose bool
 }
 
@@ -68,18 +69,12 @@ var (
 	findOperators = map[string]string{"(": "(", ")": ")", "!": "!", "-not": "!", "-o": "-o", "-or": "-o", ",": ",", "-prune": "-prune"}
 )
 
-// regexGlob reads a -regex pattern's common forms as the glob they mean. What
-// that glob matches, the pattern surely does only when it is an exactRegex.
-var regexGlob = strings.NewReplacer(".*", "*", ".+", "*", "[^/]*", "*", "[^/]+", "*", `\`, "")
-
-var exactRegex = regexp.MustCompile(`^(?:\.\*|\\\.|[^][*+?(){}|^$\\])*$`)
-
 // searchOf reads a find with args, up to the -exec that r is.
 func (w *writeWalk) searchOf(args []Word, r execRun) search {
 	roots, words := startsOf(args)
 	globals := args[:len(args)-len(words)]
 	run := len(r.options) - len(globals) - 1
-	s := search{depth: -1, inDir: r.options[len(r.options)-1].Value == "-execdir"}
+	s := search{depth: -1, inDir: strings.HasSuffix(r.options[len(r.options)-1].Value, "dir")}
 	s.follows = slices.ContainsFunc(args, func(o Word) bool { return findFollow.MatchString(o.Value) })
 	s.late = slices.ContainsFunc(globals, func(o Word) bool { return findDepth.MatchString(o.Value) })
 	for _, root := range roots {
@@ -131,7 +126,14 @@ func (s *search) other(words []Word) int {
 	n := findArgs(words)
 	s.unread = s.unread || n < 0
 	s.late = s.late || n == 0 && findLate[words[0].Value]
-	s.tests = append(s.tests, findTest{})
+	t := findTest{}
+	if n == 1 && words[0].Value == "-depth" {
+		// One with a sign means more or less than it.
+		if level, err := strconv.ParseUint(words[1].Value, 10, 31); err == nil {
+			t.level = int(level)
+		}
+	}
+	s.tests = append(s.tests, t)
 	return max(n, 0)
 }
 
@@ -174,15 +176,15 @@ func (w *writeWalk) patternTest(op string, word Word) findTest {
 		texts: w.texts(word),
 	}
 	for i, text := range t.texts {
-		if strings.HasSuffix(op, "regex") {
-			t.regexes = append(t.regexes, text)
-			t.loose = t.loose || !exactRegex.MatchString(text)
-			text = regexGlob.Replace(text)
-			t.texts[i] = text
-		}
 		glob := text
 		if !word.literal || strings.HasPrefix(word.Raw, "~") {
 			glob = guard.ExpandHome(w.st.writeHome(), text)
+		}
+		if strings.HasSuffix(op, "regex") {
+			t.regexes = append(t.regexes, readRegex(glob, t.fold))
+			t.loose = t.loose || !exactRegex.MatchString(glob)
+			text, glob = regexGlob.Replace(text), regexGlob.Replace(glob)
+			t.texts[i] = text
 		}
 		if t.fold {
 			glob = strings.ToLower(glob)
@@ -392,6 +394,7 @@ const (
 
 // visit is a find's reading of its tests for one file, at the one it's at.
 type visit struct {
+	roots  []string
 	tests  []findTest
 	at     int
 	file   string
@@ -402,7 +405,7 @@ type visit struct {
 // reaches is whether a find with s runs its -exec on file, and whether it
 // surely stays out of file, a folder.
 func (s search) reaches(file string, as fileKind) (reached truth, pruned bool) {
-	v := &visit{tests: s.tests, file: file, as: as}
+	v := &visit{roots: s.roots, tests: s.tests, file: file, as: as}
 	reached, closed := v.group(true)
 	if s.unread || closed {
 		return maybe, false
@@ -455,37 +458,4 @@ func (v *visit) one(t findTest, live bool) (is truth, open bool) {
 		return yes, false
 	}
 	return v.test(t), false
-}
-
-// test is whether v's file passes t.
-func (v *visit) test(t findTest) truth {
-	if v.as == anyDepth && !t.base {
-		return maybe
-	}
-	file := v.file
-	if t.base {
-		file = path.Base(file)
-	}
-	if t.fold {
-		file = strings.ToLower(file)
-	}
-	hits := 0
-	for _, glob := range t.globs {
-		// A pattern's * may stand for more than a ?, [, or \* here lets through.
-		if strings.ContainsAny(glob, "$`") || v.as != onDisk && strings.ContainsAny(glob, `?[\`) {
-			return maybe
-		}
-		if bashglob.Match(glob, file) {
-			hits++
-		}
-	}
-	switch {
-	case t.loose || len(t.globs) == 0:
-		return maybe
-	case hits == len(t.globs):
-		return yes
-	case hits == 0 && v.as == onDisk:
-		return no
-	}
-	return maybe
 }

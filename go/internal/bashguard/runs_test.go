@@ -21,9 +21,9 @@ func cpuTime(t *testing.T) time.Duration {
 	return time.Duration(use.Utime.Nano() + use.Stime.Nano())
 }
 
-// What find -exec, xargs, or fd -x runs blocks where the same command
-// typed alone does. Only blocks count: one that would ask still passes, and
-// nothing in it changes what the guard says of the rest of the line.
+// What find -exec, xargs, or fd -x runs blocks or asks where the same command
+// typed alone does, and nothing in it changes what the guard says of the rest
+// of the line.
 func TestRunCommandsAreChecked(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
@@ -32,6 +32,11 @@ func TestRunCommandsAreChecked(t *testing.T) {
 		"block": {
 			`find . -exec sh -c "rm -rf ~" \;`,
 			`find . -execdir rm {} \;`,
+			`find . -ok rm {} \;`,
+			`find . -okdir rm {} \;`,
+			`find . -ok sh -c 'rm -rf ~' \;`,
+			`C='rm -rf ~'; ls | xargs -I{} sh -c "$C"`,
+			`P=~/.zshrc; ls | xargs -I{} sh -c "cp {} $P"`,
 			`find . -exec /bin/rm {} +`,
 			`find . -exec sudo rm {} \;`,
 			`find . -exec ls {} \; -exec sh -c "rm -rf ~" \;`,
@@ -79,6 +84,65 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			"vagrant ssh <<'EOF'\nls | xargs rm -rf\nEOF",
 			fmt.Sprintf(`find %s -name x -execdir rm {} +`, root),
 		},
+		"ask": {
+			// Each of these asks when typed alone.
+			`git branch | xargs -n1 git branch -D`,
+			`ls | xargs git push`,
+			`ls | xargs git commit -m x`,
+			`find . -name x -exec git commit -m x {} \;`,
+			`ls | xargs $EDITOR`,
+			`ls | xargs -I{} sh -c 'git push origin {}'`,
+			`ls | xargs -I{} xargs git push`,
+			`ls | xargs -I{} sh -c 'ls | xargs git push'`,
+			`ls | sudo xargs git push`,
+			// An rm of what the search finds.
+			`fd -x rm`,
+			`fd foo -x rm {}`,
+			`fd foo -X rm`,
+			`fd foo --exec=rm`,
+			`fdfind foo -x /bin/rm`,
+			`find . -exec sh -c 'rm "$1"' _ {} \;`,
+			`find . -exec sh -c 'rm {}' \;`,
+			`find . -exec sh -c 'for f; do rm "$f"; done' _ {} +`,
+			`find . -exec sh -c 'for f in "$@"; do rm -- "$f"; done' _ {} +`,
+			`ls | xargs -I{} sh -c 'rm -f "{}"'`,
+			`fd -x sh -c 'rm {}'`,
+			// The input or the file found names the command.
+			`cat cmds | xargs -I{} sh -c '{}'`,
+			`cat cmds | xargs -I% sh -c 'cd /tmp && % x'`,
+			`cat cmds | xargs -I{} {}`,
+			`find . -name '*.sh' -exec {} \;`,
+			`fd -x {}`,
+			`fd -x sh -c './{/} a'`,
+			// Whatever stands for the file.
+			`ls | xargs -I% sh -c 'rm %'`,
+			`ls | xargs -I % sh -c 'rm %'`,
+			`ls | xargs -I FILE sh -c 'rm -f "FILE"'`,
+			`ls | xargs -0I% sh -c 'rm %'`,
+			`ls | xargs --replace=% sh -c 'rm %'`,
+			`ls | xargs --replace sh -c 'rm {}'`,
+			`ls | xargs -i sh -c 'rm {}'`,
+			`ls | xargs -J% sh -c 'rm "$1"' _ %`,
+			`fd -x sh -c 'rm {/}'`,
+			`fd -x sh -c 'rm {//}/x'`,
+			`fd -x sh -c 'rm {.}.o'`,
+			`fd -x sh -c 'rm {/.}.o'`,
+			`fd -x unlink`,
+			`find . -exec unlink {} \;`,
+			`find . -exec sh -c 'unlink "$1"' _ {} \;`,
+			// A string the guard can't read.
+			`ls | xargs -I{} sh -c "$CMD {}"`,
+			`ls | xargs -I{} sh -c "$(cat x.sh)"`,
+			`C=ls; read C; ls | xargs -I{} sh -c "$C {}"`,
+			`find . -exec sh -c "$CMD" \;`,
+			`fd -x bash -c "$CMD"`,
+			`ls | xargs fish -c 'ls'`,
+			// parallel quotes in its own way.
+			`parallel git push origin ::: a b`,
+			`ls | parallel rm -rf`,
+			`parallel < cmds.txt`,
+			`sudo parallel ls ::: a`,
+		},
 		"pass": {
 			// From real sessions.
 			`find . -exec sh -c 'echo "=== $1"; cat "$1"' _ {} \;`,
@@ -91,14 +155,15 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			`fd -e ts . src -E '*.test.*' -x wc -l`,
 			`git ls-files '*.sh' | xargs bash -n`,
 			`ls | xargs rm`,
-			// Each of these asks when typed alone.
-			`git branch | xargs -n1 git branch -D`,
+			// It asks only in a repo, as a file written there does.
 			`ls | xargs -I{} sh -c "jq . {} > {}.out"`,
-			`ls | xargs git push`,
-			`ls | xargs git commit -m x`,
-			// A string the guard can't read stays unread.
+			// A string is read through its variables.
 			`B=main; ls | xargs -I{} sh -c "git show $B:{}"`,
-			`ls | xargs fish -c 'ls'`,
+			`ls | xargs -I{} sh -c "x=\$(basename {}); echo \$x"`,
+			// Nothing here deletes a file the search found.
+			`find . -exec sh -c 'rm -f /tmp/lock' \;`,
+			`find . -exec sh -c 't=$(mktemp); cat {} > "$t"; rm "$t"' \;`,
+			`parallel --version`,
 			// What runs inside leaves the rest of the line alone.
 			`S=$(mktemp -d); ls "$S" | xargs -I{} sh -c "read a < {}"; rm -rf "$S"`,
 			`S=$(mktemp -d); find . -exec sh -c 'S=/; cd /' \; ; rm -rf "$S"`,
@@ -122,11 +187,11 @@ func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 	k := newSandbox(t)
 	repo := gitRepo(t, filepath.Join(k.home, "repo"), "main")
 	for cmd, want := range map[string]string{
-		`git branch -r --merged | xargs -n1 git push origin --delete`: "pass",
-		`echo feature | xargs git push origin`:                        "pass",
-		`echo feature | xargs -I{} git push origin {}`:                "pass",
-		`fd -t d -x git push origin`:                                  "pass",
-		`find . -name '*.md' -exec git push origin {} \;`:             "pass",
+		`git branch -r --merged | xargs -n1 git push origin --delete`: "ask",
+		`echo feature | xargs git push origin`:                        "ask",
+		`echo feature | xargs -I{} git push origin {}`:                "ask",
+		`fd -t d -x git push origin`:                                  "ask",
+		`find . -name '*.md' -exec git push origin {} \;`:             "ask",
 		`echo x | xargs git push origin main`:                         "block",
 		`echo x | xargs -I{} git push`:                                "block",
 		`echo x | xargs --replace git push origin`:                    "block",
@@ -162,6 +227,15 @@ func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
 	}
 }
 
+// aThousand is format once for each number below a thousand.
+func aThousand(format string) string {
+	var out strings.Builder
+	for i := range 1000 {
+		fmt.Fprintf(&out, format, i)
+	}
+	return out.String()
+}
+
 // Reading a command's variables costs a bounded amount of work, however they
 // build on each other and however many words name them, so a block behind it
 // still lands before the hook's timeout.
@@ -173,6 +247,8 @@ func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
 		"values that grow at each depth": grows + "; cat $d",
 		"many such words":                grows + "; cat" + strings.Repeat(" $d", 10),
 		"many such nested commands":      grows + "; find ." + strings.Repeat(` -exec cat $d \;`, 10),
+		"many of two values, repeated":   aThousand(`V%[1]d=a; [ -n "$X" ] && V%[1]d=b; `) + "cp" + strings.Repeat(" "+aThousand("$V%[1]d"), 2),
+		"a few, in many words":           `for a in x y; do for b in x y; do for c in ` + words + "; do cp" + strings.Repeat(" $a$b$c", 1000) + "; done; done; done",
 		"many references in two loops":   "for a in " + words + "; do for b in " + words + `; do cat "` + strings.Repeat("$a$b", 100) + `"; done; done`,
 	} {
 		start := cpuTime(t)
@@ -205,12 +281,8 @@ func TestLongFindPatternsStayFast(t *testing.T) {
 func TestAThousandVariablesStayFast(t *testing.T) {
 	k := newSandbox(t)
 	for _, line := range []string{"V%[1]d=/tmp/%[1]d; echo \"$V%[1]d\"\n", "V%[1]d=/tmp/%[1]d; rm \"$V%[1]d/x\"\n", "V%[1]d=/tmp/%[1]d && cat \"$V%[1]d\" &&\n"} {
-		var cmd strings.Builder
-		for i := range 1000 {
-			fmt.Fprintf(&cmd, line, i)
-		}
 		start := cpuTime(t)
-		if got := k.hook("", t.TempDir(), cmd.String()+"rm -rf ~").verdict(); got != "block" {
+		if got := k.hook("", t.TempDir(), aThousand(line)+"rm -rf ~").verdict(); got != "block" {
 			t.Errorf("%q: got %s want block", line, got)
 		}
 		if took := cpuTime(t) - start; took > 3*time.Second {

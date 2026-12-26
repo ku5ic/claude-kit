@@ -2,6 +2,7 @@ package bashguard
 
 import (
 	"iter"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +22,14 @@ type nameIndex struct {
 	splits bool
 	// values are what the command's bare assignments give each name.
 	values map[string][]string
+	// sets is values with where each is given, and fills the segments with a
+	// call that may give a variable text the command doesn't show.
+	sets  map[string][]setAt
+	fills []int
+	// hidden are the names given a value the parser leaves out: an array's
+	// words, a default assigned as it's expanded (${D:=x}), or what a for with
+	// no words takes.
+	hidden map[string]bool
 	// unseen is true when the command may set a name it doesn't spell.
 	unseen bool
 }
@@ -39,12 +48,25 @@ func (st *shellVars) names() *nameIndex {
 
 // indexNames is the nameIndex of cmd, parsed as segs.
 func indexNames(cmd string, segs []Segment) *nameIndex {
-	x := &nameIndex{uses: map[string]nameUse{}, spelled: map[string]int{}, from: map[string]bool{}, looped: map[string]bool{}, values: map[string][]string{}}
+	x := &nameIndex{uses: map[string]nameUse{}, spelled: map[string]int{}, from: map[string]bool{}, looped: map[string]bool{}, values: map[string][]string{}, sets: map[string][]setAt{}, hidden: map[string]bool{}}
 	x.spell(cmd)
 	x.count(blankWritten(cmd, segs))
-	for _, seg := range segs {
+	for i, seg := range segs {
 		for name, value := range assigned(seg) {
 			x.values[name] = append(x.values[name], value)
+			adds := slices.ContainsFunc(seg.Calls, func(c Call) bool { return slices.Contains(c.appends, name) })
+			x.sets[name] = append(x.sets[name], setAt{at: i, value: value, adds: adds})
+		}
+		for _, call := range seg.Calls {
+			if call.takes != nil {
+				value := strings.Join(values(call.takes.words), " ")
+				x.sets[call.takes.name] = append(x.sets[call.takes.name], setAt{at: i, value: value, adds: value == ""})
+				// With no words, it takes the shell's parameters.
+				x.hidden[call.takes.name] = x.hidden[call.takes.name] || len(call.takes.words) == 0
+			}
+		}
+		if slices.ContainsFunc(seg.Calls, func(c Call) bool { return c.fillsSome() }) {
+			x.fills = append(x.fills, i)
 		}
 	}
 	x.unseen = arithAssigns(cmd) || x.setsUnseen(segs)
@@ -65,6 +87,10 @@ func (x *nameIndex) spell(cmd string) {
 			loop = to
 		}
 		x.splits = x.splits || name == "IFS"
+		array, expands := strings.TrimPrefix(cmd[to:], "+"), strings.HasSuffix(cmd[:from], "{")
+		if strings.HasPrefix(array, "=(") || expands && strings.HasPrefix(strings.TrimPrefix(cmd[to:], ":"), "=") {
+			x.hidden[name] = true
+		}
 		if value, ok := strings.CutPrefix(cmd[to:], "="); ok {
 			x.spelled[name]++
 			if inner := leadingRef(value); inner != "" {

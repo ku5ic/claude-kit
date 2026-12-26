@@ -25,13 +25,22 @@ func (st *state) looseWrite(op, target string) {
 	}
 	var loose bool
 	if st.lost {
-		loose = !st.afterScratchCd(target)
+		loose = !st.lastMoved().afterScratchCd(target)
 	} else {
 		loose = st.inWorktree() && !st.tracked(target)
 	}
 	if loose {
 		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" <scratchpad>/"+baseName(target)+". "+scratchpadIs+", else $(mktemp -d). Confirm only if this file belongs in the project tree.", "loose-write")
 	}
+}
+
+// lastMoved is the state whose cd the shell last followed, st or one around it.
+// A function's body runs where its call does.
+func (st *state) lastMoved() *state {
+	for len(st.moves) == 0 && st.outer != nil {
+		st = st.outer
+	}
+	return st
 }
 
 // afterScratchCd is whether a write to target follows a cd to scratch and,
@@ -234,9 +243,14 @@ func (st *state) expandPwd(p string) string {
 	if st.lost || st.cwd == "" {
 		return p
 	}
+	return pwdRead(p, st.cwd)
+}
+
+// pwdRead is p with a leading $PWD, in any of its spellings, read as cwd.
+func pwdRead(p, cwd string) string {
 	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
 		if fsx.Within(pwd, p) {
-			return st.cwd + p[len(pwd):]
+			return cwd + p[len(pwd):]
 		}
 	}
 	return p

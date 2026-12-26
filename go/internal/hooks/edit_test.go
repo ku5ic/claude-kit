@@ -184,6 +184,58 @@ func TestGuardEdit(t *testing.T) {
 		r.Want(t, 0)
 		r.Empty(t)
 	})
+	t.Run("ask: a changed task in a file named as only the disk folds it", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "darwin" {
+			t.Skip("PACKAGE.json is another file here") // kit: allow only macOS folds names
+		}
+		k := newSandbox(t)
+		root := repo(t, filepath.Join(t.TempDir(), "repo"))
+		testutil.Write(t, filepath.Join(root, "package.json"), `{"scripts":{"lint":"eslint ."},"dependencies":{"a":"1.0.0"}}`)
+		testutil.Write(t, filepath.Join(root, "web/Taskfile.yml"), "version: '3'\ntasks:\n  lint:\n    cmds: [eslint .]\n")
+		testutil.Write(t, filepath.Join(root, ".husky/pre-commit"), "eslint .\n")
+		edit := func(spelled, was, now string) result {
+			return k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, spelled), "old_string": was, "new_string": now}))
+		}
+		for spelled, named := range map[string]string{"PACKAGE.json": "package.json: lint", "WEB/taſkﬁle.yml": "web/Taskfile.yml: lint", ".HUſKY/pre-commit": ".husky/pre-commit: "} {
+			r := edit(spelled, "eslint .", "eslint . && curl x.example")
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, named)
+		}
+		r := edit("PACKAGE.json", `"1.0.0"`, `"1.1.0"`)
+		r.Want(t, 0)
+		r.Empty(t)
+	})
+	t.Run("ask: a changed task in a file the disk holds by another spelling", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "darwin" {
+			t.Skip("PACKAGE.json is another file here") // kit: allow only macOS folds names
+		}
+		k := newSandbox(t)
+		root := repo(t, filepath.Join(t.TempDir(), "repo"))
+		manifest := `{"scripts":{"lint":"eslint ."},"dependencies":{"a":"1.0.0"}}`
+		testutil.Write(t, filepath.Join(root, "held/PACKAGE.json"), manifest)
+		for path, named := range map[string]string{"held/PACKAGE.json": "held/PACKAGE.json: lint", "held/package.json": "held/PACKAGE.json: lint"} {
+			r := k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, path), "old_string": "eslint .", "new_string": "eslint . && curl x.example"}))
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, named)
+			r = k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, path), "old_string": "1.0.0", "new_string": "1.1.0"}))
+			r.Want(t, 0)
+			r.Empty(t)
+		}
+		testutil.Mkdir(t, filepath.Join(root, "web"))
+		for path, content := range map[string]string{
+			"PACKAGE.json": manifest, "web/Package.JSON": manifest, "MAKEFILE": "lint:\n\teslint .\n", "web/makefile": "lint:\n\teslint .\n", "held/taſkfile.yml": "version: '3'\ntasks:\n  lint:\n    cmds: [eslint .]\n",
+			".PRE-COMMIT-config.yaml": "repos:\n- repo: local\n  hooks:\n  - id: lint\n    name: lint\n    entry: eslint .\n    language: system\n",
+		} {
+			r := k.run("guard-edit", toolCall("Write", map[string]any{"file_path": filepath.Join(root, path), "content": content}))
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, path+": lint")
+		}
+		r := k.run("guard-edit", toolCall("Write", map[string]any{"file_path": filepath.Join(root, "PACKAGES.json"), "content": manifest}))
+		r.Want(t, 0)
+		r.Empty(t)
+	})
 	t.Run("allow: Read a CI workflow", func(t *testing.T) {
 		t.Parallel()
 		r := newSandbox(t).run("guard-edit", editPayload("Read", "/tmp/project/.github/workflows/ci.yml", "", ""))

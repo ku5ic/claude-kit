@@ -79,12 +79,13 @@ func stubGitleaks(t *testing.T, dir, script string) (restore func()) {
 // holding the logs and the overlay, as `kit hook` sees them.
 type sandbox struct {
 	t          *testing.T
-	home       string // $HOME, and the cwd of a run that names none
-	claude     string // $HOME/.claude
-	transcript string // transcript_path of each run; none when ""
-	shell      string // $SHELL of each run; bash when ""
-	root       string // the plugin root of each run; the checkout when ""
-	event      string // hook_event_name of each run; none when ""
+	home       string            // $HOME, and the cwd of a run that names none
+	claude     string            // $HOME/.claude
+	transcript string            // transcript_path of each run; none when ""
+	shell      string            // $SHELL of each run; bash when ""
+	root       string            // the plugin root of each run; the checkout when ""
+	event      string            // hook_event_name of each run; none when ""
+	startup    map[string]string // config.StartupVars of each run; none when nil
 }
 
 func newSandbox(t *testing.T) *sandbox {
@@ -185,6 +186,7 @@ func (k *sandbox) run(check hook.NamedCheck, session, cwd, cmd string) result {
 		Stderr:  &out,
 		Home:    k.home,
 		Shell:   k.shell,
+		Startup: k.startup,
 	}
 	status := hook.Run(h, check)
 	return result{status, out.String()}

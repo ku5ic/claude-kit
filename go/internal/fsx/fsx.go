@@ -10,6 +10,7 @@ import (
 	"iter"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -217,6 +218,36 @@ func resolvedDir(path string) string {
 		return filepath.Join(dir, filepath.Base(path))
 	}
 	return ResolvedParent(filepath.Clean(path))
+}
+
+// OnDisk is rel, a path from root, with each name as its folder lists it: a disk
+// that folds case opens package.json as PACKAGE.json too. A name that isn't
+// there stays as written.
+func OnDisk(root, rel string) string {
+	path := ""
+	for name := range strings.SplitSeq(rel, "/") {
+		path = filepath.Join(path, listedName(filepath.Join(root, path), name))
+	}
+	return path
+}
+
+// listedName is name as dir lists the file it opens, name itself when nothing is
+// there or dir can't be read.
+func listedName(dir, name string) string {
+	entries, _ := os.ReadDir(dir)
+	if slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == name }) {
+		return name
+	}
+	opened, err := os.Lstat(filepath.Join(dir, name))
+	if err != nil {
+		return name
+	}
+	for _, e := range entries {
+		if held, err := e.Info(); err == nil && os.SameFile(opened, held) {
+			return e.Name()
+		}
+	}
+	return name
 }
 
 // Rel is path relative to root, "." for root itself.

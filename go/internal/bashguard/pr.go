@@ -2,6 +2,7 @@ package bashguard
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -117,7 +118,7 @@ func hostTexts(cmd, home, cwd, shell string) []prText {
 func newHostCall(w walked, home string) hostCall {
 	// call.start is an offset into seg.src, which for a heredoc fed to a
 	// shell is that body, not cmd.
-	return hostCall{tool: w.name, args: values(w.call.Words[w.i+1:]), call: w.call, before: w.seg.src[:min(w.call.start, len(w.seg.src))], home: home, cwd: w.cwd, dir: w.cwd}
+	return hostCall{tool: w.name, args: values(w.call.Words[w.i+1:]), call: w.call, seg: w.seg, before: w.seg.src[:min(w.call.start, len(w.seg.src))], home: home, cwd: w.cwd, dir: w.cwd}
 }
 
 // prText is one piece of PR text a gh or glab call posts: where it comes from, and
@@ -125,12 +126,13 @@ func newHostCall(w walked, home string) hostCall {
 type prText struct{ where, text, unread string }
 
 // hostCall reads the text a gh, glab, or git call gives: inline, from a file
-// under dir, or from its stdin (a heredoc or a < file under cwd). args are the
+// under dir, or from its stdin (a heredoc, its own or piped to it, or a < file under cwd). args are the
 // words after the tool's name, and before is the command ahead of the call.
 type hostCall struct {
 	tool           string
 	args           []string
 	call           Call
+	seg            Segment // the one call is in
 	before         string
 	home, cwd, dir string
 }
@@ -207,14 +209,15 @@ func (s hostCall) read(where, file string) prText {
 		case s.call.otherFD || len(s.call.Heredocs)+len(s.call.Inputs) > 1:
 			t.unread = "its redirects don't say which one is stdin"
 			return t
-		case s.call.builtHere:
-			t.unread = "an expansion builds the text"
-			return t
 		case len(s.call.Heredocs) > 0:
 			t.text = s.call.Heredocs[0]
+			if s.call.builtHere {
+				t.unread = builtText
+			}
 			return t
 		case len(s.call.Inputs) == 0:
-			t.unread = unreadStdin
+			t, _ = s.piped()
+			t.where = where
 			return t
 		}
 		file, dir = s.call.Inputs[0].Value, s.cwd
@@ -223,39 +226,57 @@ func (s hostCall) read(where, file string) prText {
 	return t
 }
 
-// inputJSON is the PR text fields of the JSON request body --input reads.
+// inputJSON is the PR text fields, at any depth, of the JSON request body
+// --input reads. An expansion in another field's value leaves them readable, and
+// one in a field's name may name any of them.
 func (s hostCall) inputJSON(file string) []prText {
 	t := s.read(s.tool+" api --input", file)
-	if t.unread != "" {
+	if t.unread != "" && t.unread != builtText {
 		return []prText{t}
 	}
 	var fields map[string]any
 	if json.Unmarshal([]byte(t.text), &fields) != nil {
 		return []prText{{where: t.where, unread: "the input isn't a JSON object"}}
 	}
+	built := func(text string) string {
+		if t.unread == builtText && expansion.MatchString(text) {
+			return builtText
+		}
+		return ""
+	}
 	var out []prText
-	for _, key := range prKeys {
-		if text, ok := fields[key].(string); ok {
-			out = append(out, prText{where: s.tool + " api --input " + key, text: text})
+	var collect func(value any)
+	collect = func(value any) {
+		switch v := value.(type) {
+		case []any:
+			for _, item := range v {
+				collect(item)
+			}
+		case map[string]any:
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				if built(key) != "" {
+					out = append(out, prText{where: t.where, unread: builtText})
+				}
+				if text, ok := v[key].(string); ok && slices.Contains(prKeys, key) {
+					out = append(out, prText{where: s.tool + " api --input " + key, text: text, unread: built(text)})
+				}
+				collect(v[key])
+			}
 		}
 	}
+	collect(fields)
 	return out
 }
 
-// inline is a flag value's text: a "$(cat <<EOF ... EOF)" value's body, a
-// "$(cat <file>)" value's file as read reads it, or unread when any other
-// expansion builds it ($BODY, backticks, $(cat f) beside other text).
+// inline is a flag value's text: inlineText, or a "$(cat <file>)" value's file
+// as read reads it.
 func (s hostCall) inline(where, value string) prText {
-	if body, ok := catHeredoc(value); ok {
-		return prText{where: where, text: body}
-	}
 	if m := catFile.FindStringSubmatch(value); m != nil {
 		return s.read(where, m[1])
 	}
-	if expansion.MatchString(value) {
-		return prText{where: where, unread: "an expansion builds the text"}
-	}
-	return prText{where: where, text: value}
+	t := inlineText(s.call.Words, value)
+	t.where = where
+	return t
 }
 
 var (

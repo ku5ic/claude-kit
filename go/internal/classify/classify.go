@@ -290,7 +290,7 @@ type Span struct{ From, To int }
 func ExecSpans(words []string) []Span {
 	switch words[0] {
 	case "find":
-		return execSpans(words, func(w string) bool { return w == "-exec" || w == "-execdir" }, true)
+		return execSpans(words, func(w string) bool { return slices.Contains([]string{"-exec", "-execdir", "-ok", "-okdir"}, w) }, true)
 	case "fd", "fdfind":
 		return execSpans(words, fdExec.MatchString, false)
 	case "xargs":

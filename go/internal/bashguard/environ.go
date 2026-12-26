@@ -1,9 +1,18 @@
 package bashguard
 
 import (
+	"cmp"
+	"errors"
 	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/hook"
 )
 
 // envChange is one change to a child process's environment: clear drops every
@@ -203,12 +212,7 @@ func assigned(seg Segment) map[string]string {
 		for _, a := range assigns {
 			name, value, _ := strings.Cut(a, "=")
 			if !call.decl {
-				value = pinRefs.ReplaceAllStringFunc(value, func(ref string) string {
-					if now, ok := set[strings.Trim(ref, "${}")]; ok {
-						return now
-					}
-					return ref
-				})
+				value = replaceVars(value, set)
 				if !slices.Contains(call.appends, name) {
 					set[name] = value
 				}
@@ -217,4 +221,178 @@ func assigned(seg Segment) map[string]string {
 		}
 	}
 	return vars
+}
+
+// envValue is what one variable may hold where a command runs: texts is each
+// value the command gives it, "" for one set to nothing, unread whether it may
+// hold another, and exported whether the command may pass it on.
+type envValue struct {
+	texts            []string
+	unread, exported bool
+}
+
+// inEnv is what variable name may hold in the environment c runs with.
+func (c *command) inEnv(name string) envValue {
+	st := c.st
+	v := envValue{exported: st.exported[name] || slices.ContainsFunc(st.exports[name], func(e exporting) bool { return e.on })}
+	if _, held := st.holding(name, st.segs[st.at]); held || v.exported {
+		v.texts, v.unread = st.mayBe(st.at, name, "", refDepth), st.unreadName(name)
+		if !st.blank(name, st.at) {
+			v.texts = slices.DeleteFunc(v.texts, func(text string) bool { return text == "" })
+		}
+	}
+	for _, env := range c.env {
+		if env.clear || slices.Contains(env.unset, name) {
+			v = envValue{}
+		}
+		for _, a := range env.set {
+			set, value, _ := strings.Cut(a, "=")
+			if set != name {
+				continue
+			}
+			texts, unread := st.readings(st.at, value), st.unreadText(value, st.unreadName)
+			if slices.Contains(env.appends, name) {
+				texts, unread = appended(v.texts, texts), unread || v.unread
+			}
+			v = envValue{texts: texts, unread: unread, exported: true}
+		}
+	}
+	return v
+}
+
+// managerOff are the values that make each hook manager run no hook.
+var managerOff = map[string][]string{"HUSKY": {"0"}, "LEFTHOOK": {"0", "false"}}
+
+// hooksSkipped blocks a git command in the -C folder dir whose environment turns
+// the repo's hooks off, and asks when it may, or when it skips some.
+func (c *command) hooksSkipped(dir string) error {
+	for _, name := range []string{"HUSKY", "LEFTHOOK"} {
+		v := c.inEnv(name)
+		if !v.exported {
+			continue
+		}
+		if slices.ContainsFunc(v.texts, func(text string) bool { return slices.Contains(managerOff[name], text) }) {
+			if err := c.block("HUSKY=0 or LEFTHOOK=0 skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
+				return err
+			}
+		}
+		if v.unread {
+			c.st.ask("guard-bash can't read what "+name+" holds here, and 0 skips the repo's hooks; confirm it", "hook-skip")
+		}
+	}
+	if v := c.inEnv("SKIP"); v.exported && (v.unread || slices.ContainsFunc(v.texts, func(text string) bool { return text != "" })) {
+		c.st.ask("SKIP makes pre-commit skip the hooks it names; confirm it", "hook-skip")
+	}
+	for _, name := range []string{"GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"} {
+		if err := c.configSkipsHooks(name, dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// configSkipsHooks blocks when the file that variable name puts in place of
+// git's own config sets core.hooksPath, and asks when it may or when
+// the variable may not reach git. An empty one asks where it drops the user's
+// own core.hooksPath, outside scratch.
+func (c *command) configSkipsHooks(name, dir string) error {
+	v := c.inEnv(name)
+	repo := c.st.gitFolder(dir)
+	inScratch := func() bool { return c.st.placed(dir) && c.st.h.Paths.IsScratch(cmp.Or(git.Toplevel(repo), repo)) }
+	if v.unread {
+		c.st.askUnreadConfig(name)
+	}
+	for _, text := range v.texts {
+		if text == "" || text == os.DevNull {
+			if name == "GIT_CONFIG_GLOBAL" && c.st.ownHooks() && !inScratch() {
+				c.st.ask(name+" drops your own git config, and with it the hooks its core.hooksPath names; confirm it", "hook-skip")
+			}
+			continue
+		}
+		switch sets, read := c.st.setsHooksPath(text, repo); {
+		case sets && v.exported:
+			if err := c.block(name+" names a config that sets core.hooksPath, which skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
+				return err
+			}
+		case sets:
+			c.st.ask(name+" names a config that sets core.hooksPath, which skips the repo's hooks if the variable is already exported; confirm it", "hook-skip")
+		case !read:
+			c.st.askUnreadConfig(name)
+		}
+	}
+	return nil
+}
+
+func (st *state) askUnreadConfig(name string) {
+	st.ask("guard-bash can't read the git config "+name+" names, which may skip the repo's hooks; confirm it", "hook-skip")
+}
+
+// setsHooksPath is whether the git config file sets core.hooksPath for repo.
+// read is false when the guard can't tell what git finds in it: the command may
+// write it, or its path is relative, which git reads from more than one folder.
+func (st *state) setsHooksPath(file, repo string) (sets, read bool) {
+	path := st.abs(st.expandPwd(file))
+	if strings.ContainsAny(path, "$`"+tooLong) || !fsx.IsFile(path) || st.mayWrite(path) {
+		return false, false
+	}
+	f, err := os.Open(path) // git calls a file it can't open one without the key
+	if err != nil {
+		return false, false
+	}
+	defer f.Close()
+	if !fsx.IsDir(repo) {
+		repo = "" // the command makes it first
+	}
+	_, err = git.Output(repo, "config", "--file", path, "--includes", "--get", "core.hooksPath")
+	exit, failed := errors.AsType[*exec.ExitError](err)
+	unset := failed && exit.ExitCode() == 1
+	return err == nil, err == nil || unset && filepath.IsAbs(st.expandPwd(st.expand(file)))
+}
+
+// mayWrite is whether the whole command writes path, or a file the guard can't
+// name.
+func (st *state) mayWrite(path string) bool {
+	h := st.h
+	target := resolveDir(h.Home, "/", path)
+	return slices.ContainsFunc(WriteTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell), func(written string) bool {
+		return strings.ContainsAny(written, "$`") || resolveDir(h.Home, "/", written) == target
+	})
+}
+
+// setsOwnHooks is whether the user's global git config sets core.hooksPath.
+func setsOwnHooks() bool {
+	_, err := git.Output("", "config", "--global", "--includes", "--get", "core.hooksPath")
+	return err == nil
+}
+
+// configOpts are git config's options.
+var configOpts = gitFlags{
+	valued:     "f",
+	longValued: []string{"--file", "--blob", "--type", "--default", "--comment", "--url", "--value"},
+	long:       []string{"--unset", "--unset-all", "--add", "--replace-all", "--rename-section", "--remove-section"},
+}
+
+// writesHooksPath is whether a git config call sets or unsets core.hooksPath,
+// or renames or removes the section it's in.
+func writesHooksPath(args []string) bool {
+	if configReads(args) {
+		return false
+	}
+	verb := ""
+	var operands []string
+	configOpts.walk(args, func(opt, value string) {
+		switch {
+		case opt == "":
+			operands = append(operands, value)
+		case slices.Contains(configOpts.long, opt):
+			verb = strings.TrimPrefix(opt, "--")
+		}
+	})
+	if verb == "" && len(operands) > 0 && slices.Contains([]string{"set", "unset", "rename-section", "remove-section"}, operands[0]) {
+		verb, operands = operands[0], operands[1:]
+	}
+	if strings.HasSuffix(verb, "-section") {
+		return slices.ContainsFunc(operands, func(section string) bool { return strings.EqualFold(section, "core") })
+	}
+	return len(operands) > 0 && strings.EqualFold(operands[0], "core.hooksPath") && (verb != "" || len(operands) > 1)
 }

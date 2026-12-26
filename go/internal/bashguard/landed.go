@@ -4,12 +4,14 @@ import (
 	"cmp"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
@@ -25,21 +27,35 @@ import (
 // gains. The turn-tree hook clears the marks, so a commit the user makes
 // between turns is never charged to Claude.
 func MarkCommits(h *hook.Hook) error {
-	p := h.Payload
-	if p.Err != nil || p.String(hook.KeyToolName) != "Bash" || h.DryRun {
-		return nil
-	}
-	if markedReadOnly(h) {
-		return nil
-	}
-	cmd := p.String(hook.KeyInputCommand)
-	dirs := []string{resolveDir(h.Home, "/", p.Cwd())}
-	segs, _ := parseAll(cmd, h.Shell)
-	for _, c := range pinnedCalls(h, cmd, segs).calls {
-		if c.repo != "" {
-			dirs = append(dirs, c.repo)
+	markCommits(h, func(cmd string) []string {
+		segs, _ := parseAll(cmd, h.Shell)
+		var dirs []string
+		for _, c := range pinnedCalls(h, cmd, segs).calls {
+			if c.repo != "" {
+				dirs = append(dirs, c.repo)
+			}
 		}
+		return dirs
+	})
+	return nil
+}
+
+// MarkLate is MarkCommits for a command the guards ran out of time on. It
+// never parses the command, since that may be what took the time.
+func MarkLate(h *hook.Hook) {
+	markCommits(h, func(cmd string) []string { return textDirs(cmd, h.Home, h.Payload.Cwd()) })
+}
+
+// markCommits marks the repo h's command runs in and each of named, the
+// directories its git calls name.
+func markCommits(h *hook.Hook, named func(cmd string) []string) {
+	p := h.Payload
+	if p.Err != nil || p.String(hook.KeyToolName) != "Bash" || h.DryRun || markedReadOnly(h) {
+		return
 	}
+	dirs := append([]string{resolveDir(h.Home, "/", p.Cwd())}, named(p.String(hook.KeyInputCommand))...)
+	slices.Sort(dirs[1:]) // the repo it runs in stays first, for a mark cut short
+	dirs = slices.Compact(dirs)
 	for _, dir := range dirs {
 		mark := commitMark(h, cache.RootKey(dir))
 		if mark == "" || fsx.IsFile(mark) {
@@ -47,7 +63,57 @@ func MarkCommits(h *hook.Hook) error {
 		}
 		markDir(mark, dir, dirs)
 	}
-	return nil
+}
+
+// textWord and textGap are a shell word and the space before one, as text.
+const (
+	textWord = `(?:[^\s"'\\;&|<>()]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+`
+	textGap  = `(?:[ \t]|\\\n)+`
+)
+
+var (
+	// movesText is git and the options before its subcommand, or a cd or pushd
+	// with its options and folder.
+	movesText = regexp.MustCompile(`\bgit(?:` + textGap + `(?:-[Cc]` + textGap + textWord + `|-` + textWord + `))+` +
+		`|\b(?:cd|pushd)(?:` + textGap + `-` + textWord + `)*` + textGap + textWord)
+	textWords = regexp.MustCompile(textWord)
+	// quoting is each quoted part of a word, its text in a group.
+	quoting = regexp.MustCompile(`'([^']*)'|"((?:[^"\\]|\\.)*)"|\\(.)`)
+)
+
+// textDirs is each directory a git -C, a cd, or a pushd in cmd names, run from
+// cwd, read from the text alone. One an expansion other than ~ or $HOME names is
+// left out. Text doesn't show where a subshell ends, so a name is read from the
+// last cd's folder, or from cwd when only that has it.
+func textDirs(cmd, home, cwd string) []string {
+	var dirs []string
+	at := cwd
+	for _, call := range movesText.FindAllString(cmd, -1) {
+		words := textWords.FindAllString(call, -1)
+		for i, w := range words {
+			words[i] = quoting.ReplaceAllString(w, "$1$2$3")
+		}
+		isGit := words[0] == "git"
+		name := words[len(words)-1]
+		if isGit {
+			_, _, name = classify.GitSubcommand(words[1:])
+		}
+		if name == "" || strings.HasPrefix(name, "-") {
+			continue
+		}
+		dir, fromCwd := resolveDir(home, at, name), resolveDir(home, cwd, name)
+		if !fsx.IsDir(dir) && (fsx.IsDir(fromCwd) || slices.Contains(dirs, fromCwd)) {
+			dir = fromCwd
+		}
+		if strings.ContainsAny(dir, "$`") {
+			continue
+		}
+		dirs = append(dirs, dir)
+		if !isGit {
+			at = dir
+		}
+	}
+	return dirs
 }
 
 // markedReadOnly is whether the bash guard marked h's command as one that

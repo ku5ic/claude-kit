@@ -111,20 +111,24 @@ func HoldsCredential(cfg *config.Config, home, path string) bool {
 	})
 }
 
+// below is file's path from the first of folders it's in.
+func below(folders []string, file string) (rest string, ok bool) {
+	for _, folder := range folders {
+		// By its slashes: a name's spellings differ in length.
+		past := strings.Count(strings.TrimSuffix(folder, "/"), "/") + 1
+		if parts := strings.SplitN(file, "/", past+1); fsx.Within(FoldCase(folder), FoldCase(file)) && len(parts) > past {
+			return parts[past], true
+		}
+	}
+	return "", false
+}
+
 // Listed is each file under root, an absolute folder, that cfg protects by its
-// path from home, a startup file or a credential, as its path from root. whole
-// is false when root is in a folder of credentials with more than listedLimit
-// files, so some are missing.
+// path, a startup file or a credential, as its path from root. whole is false
+// when root is in a folder of credentials with more than listedLimit files, so
+// some are missing.
 func Listed(cfg *config.Config, home, root string) (files []string, whole bool) {
 	roots := []string{filepath.Clean(root), fsx.PhysicalPath(filepath.Clean(root))}
-	below := func(folders []string, file string) (string, bool) {
-		for _, folder := range folders {
-			if fsx.Within(FoldCase(folder), FoldCase(file)) && len(file) > len(folder) {
-				return strings.TrimPrefix(file[len(folder):], "/"), true
-			}
-		}
-		return "", false
-	}
 	add := func(file string) {
 		for _, name := range []string{file, targetParent(file)} {
 			if rest, ok := below(roots, name); ok {
@@ -134,13 +138,17 @@ func Listed(cfg *config.Config, home, root string) (files []string, whole bool) 
 	}
 	whole = true
 	for _, entry := range slices.Concat(cfg.RCFiles, cfg.SensitivePaths) {
-		rest, ok := strings.CutPrefix(entry, "~/")
-		if !ok {
+		file := filepath.Clean(entry)
+		if rest, ok := strings.CutPrefix(entry, "~/"); ok {
+			file = filepath.Join(home, rest)
+		} else if !filepath.IsAbs(entry) {
 			continue
 		}
-		file := filepath.Join(home, rest)
-		if !strings.HasSuffix(rest, "/") {
+		if !strings.HasSuffix(entry, "/") {
 			add(file)
+			if compiled := file + ".zwc"; fsx.IsFile(compiled) {
+				add(compiled)
+			}
 			continue
 		}
 		from := physicalTarget(file)
@@ -256,7 +264,7 @@ func matchSensitive(cfg *config.Config, home, path string, holds bool) bool {
 func entryMatches(entry, home string, forms []string, holds bool) bool {
 	rest, ok := strings.CutPrefix(entry, "~/")
 	if !ok {
-		return slices.ContainsFunc(forms, func(f string) bool { return bashglob.Match(strings.ToLower(entry), strings.ToLower(filepath.Base(f))) })
+		return slices.ContainsFunc(forms, func(f string) bool { return bashglob.Match(foldName(entry), foldName(filepath.Base(f))) })
 	}
 	target := filepath.Join(home, rest)
 	isDir := strings.HasSuffix(rest, "/")
@@ -272,14 +280,22 @@ func entryMatches(entry, home string, forms []string, holds bool) bool {
 	return false
 }
 
-// FoldCase is path, or a glob for one, lowercased where foldsCase, to compare
-// with another.
+// FoldCase is path, or a glob for one, as foldName folds it where foldsCase, to
+// compare with another.
 func FoldCase(path string) string {
 	if foldsCase {
-		return strings.ToLower(path)
+		return foldName(path)
 	}
 	return path
 }
+
+// foldName is name in lower case, each character of plainLetters by the letters
+// it stands for.
+func foldName(name string) string { return plainLetters.Replace(strings.ToLower(name)) }
+
+// plainLetters are the lower-case characters APFS reads as plain ones, found by
+// trying each: TestFoldCaseKnowsEachCharacterTheDiskFolds.
+var plainLetters = strings.NewReplacer("ß", "ss", "ſ", "s", "ﬀ", "ff", "ﬁ", "fi", "ﬂ", "fl", "ﬃ", "ffi", "ﬄ", "ffl", "ﬅ", "st", "ﬆ", "st")
 
 // namesSensitive is true when glob picks out a credential file by name,
 // whatever its case: a
@@ -302,9 +318,9 @@ func namesSensitive(cfg *config.Config, glob string) bool {
 	return slices.ContainsFunc(alts, func(alt string) bool {
 		base := alt[strings.LastIndex(alt, "/")+1:]
 		generic := strings.Trim(base, "*?") == ""
-		base = strings.ToLower(base)
+		base = foldName(base)
 		return slices.ContainsFunc(cfg.SensitivePaths, func(entry string) bool {
-			entry = strings.ToLower(entry)
+			entry = foldName(entry)
 			return !strings.HasPrefix(entry, "~/") && !strings.HasPrefix(entry, "!") && (bashglob.Match(entry, base) || !generic && bashglob.Match(base, entry))
 		})
 	})
@@ -335,16 +351,41 @@ var (
 	targetParent   = oncePer(fsx.ResolvedParent)
 )
 
+// OutsideHome is whether entry, one of rc_files, isn't a path from home: it's
+// absolute, or starts with a "$NAME" as config's AddStartupPlaces writes it.
+func OutsideHome(entry string) bool {
+	return strings.HasPrefix(entry, "/") || strings.HasPrefix(entry, "$")
+}
+
+// rcPlaces is entry, one of rc_files, by each path that names it.
+func rcPlaces(homes []string, entry string) []string {
+	if OutsideHome(entry) {
+		entry = filepath.Clean(entry)
+		return []string{entry, targetParent(entry)}
+	}
+	places := make([]string, len(homes))
+	for i, home := range homes {
+		places[i] = filepath.Join(home, strings.TrimPrefix(entry, "~/"))
+	}
+	return places
+}
+
+// bracedVar is a ${NAME} that opens a path.
+var bracedVar = regexp.MustCompile(`^\$\{(\w+)\}`)
+
 // IsRCFile is true when path, by any of its names, is a shell startup file
-// under home per rc_files, or in a folder entry of it. The file one links
-// to, in a dotfiles repo, is none: that's where the edit belongs.
+// per rc_files, or in a folder entry of it, or the .zwc zsh runs in place of
+// one. The file one links to, in a dotfiles repo, is none: that's where the
+// edit belongs.
 func IsRCFile(cfg *config.Config, home, path string) bool {
-	names, homes := fsx.Names(ExpandHome(home, path)), targetNames(home)
+	names, homes := fsx.Names(bracedVar.ReplaceAllString(ExpandHome(home, path), "$$$1")), targetNames(home)
+	for i, name := range names {
+		names[i] = strings.TrimSuffix(FoldCase(name), ".zwc")
+	}
 	return slices.ContainsFunc(cfg.RCFiles, func(entry string) bool {
-		return slices.ContainsFunc(homes, func(home string) bool {
-			rc := FoldCase(filepath.Join(home, strings.TrimPrefix(entry, "~/")))
+		return slices.ContainsFunc(rcPlaces(homes, entry), func(place string) bool {
+			rc := FoldCase(place)
 			return slices.ContainsFunc(names, func(name string) bool {
-				name = FoldCase(name)
 				return name == rc || strings.HasSuffix(entry, "/") && fsx.Within(rc, name)
 			})
 		})

@@ -28,7 +28,8 @@ type hookDef struct {
 	events []string
 	steps  []string
 	run    func(*hook.Hook) int
-	// timed asks when the steps before the last outlast guardLimit.
+	// timed marks the command's repos and asks when the steps before the
+	// last outlast guardLimit.
 	timed bool
 }
 
@@ -198,6 +199,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 		Stderr:  e.stderr,
 		Home:    e.home,
 		Shell:   e.shell,
+		Startup: e.startup,
 	}
 	if limit := hookTimeout(e.paths.Root, name, h.Payload.String(hook.KeyHookEventName), h.Payload.String(hook.KeyToolName)); limit > 0 {
 		git.SetDeadline(start.Add(limit - hookMargin))
@@ -206,7 +208,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 	case def.run != nil:
 		return def.run(h)
 	case def.timed:
-		return hook.RunWithin(h, guardLimit, namedChecks(name, def.steps)...)
+		return hook.RunWithin(h, guardLimit, bashguard.MarkLate, namedChecks(name, def.steps)...)
 	}
 	return hook.Run(h, namedChecks(name, def.steps)...)
 }

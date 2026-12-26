@@ -66,6 +66,7 @@ func (c *collector) heredoc(src string, r *syntax.Redirect, cl *Call) {
 		body = body[:nl]
 	}
 	cl.Heredocs = append(cl.Heredocs, body)
+	cl.builtHere = cl.builtHere || r.Word != nil && heredocExpands(wordOf(src, r.Word).Raw, body)
 	// zsh and bash 3.2 end a heredoc where the substitution that opened it
 	// ends, and run the lines after; bash 5 reads them as its body.
 	outlived := c.substEnd > 0 && int(r.Hdoc.Pos().Offset()) >= c.substEnd
@@ -149,22 +150,29 @@ func (s staged) lang(own syntax.LangVariant) syntax.LangVariant {
 // isSource is whether name runs a file in the shell itself.
 func isSource(name string) bool { return name == "source" || name == "." }
 
-// readsStdin is whether c, an interpreter or source, takes its script from
-// stdin: it names none, or names stdin's own file.
+// readsStdin is whether c, an interpreter or source, takes code from stdin:
+// it names no script, or names stdin's own file.
 func (c *command) readsStdin() bool {
-	script, inline := c.script()
-	return !inline && (script == "" || c.name == "su" || stdinFiles[unquote(script)])
+	sure, _ := c.sources()
+	return sure.stdin
 }
 
 // piped is what the calls before a point in a pipeline print: a download,
-// anything a shell would run unchecked, or a heredoc.
-type piped struct{ fetched, fed, heredoc bool }
+// anything a shell would run unchecked, or the body of a heredoc. printed is
+// each echo or printf among them that spells out what it prints.
+type piped struct {
+	fetched, fed  bool
+	docs, printed []string
+}
 
 // add is p and what s prints.
 func (p piped) add(st *state, s staged) piped {
 	c := s.command()
-	p.heredoc = p.heredoc || len(s.Heredocs) > 0
-	p.fetched = p.fetched || fetchers[c.name] || slices.ContainsFunc(slices.Concat(c.args, s.Inputs), func(w Word) bool { return st.fetches(w.Raw) })
+	p.docs = append(p.docs, s.Heredocs...)
+	if spelled := !slices.ContainsFunc(c.args, func(w Word) bool { return !w.literal }); spelled && (c.name == "echo" || c.name == "printf") {
+		p.printed = append(p.printed, c.name+" "+rawWords(c.args))
+	}
+	p.fetched = p.fetched || st.callsAny([]Call{s.Call}, fetchers) || slices.ContainsFunc(slices.Concat(c.args, s.Inputs), func(w Word) bool { return st.fetches(w.Raw) })
 	p.fed = p.fed || c.name != "" && c.name != "cd" && !catsHeredoc(c.name, c.args, s.Heredocs)
 	return p
 }
@@ -194,7 +202,8 @@ func (st *state) pipeToShell(flow []staged) error { return st.eachPiped(flow, st
 
 // pipedInto blocks s when what the pipeline before it feeds it runs as code:
 // fetched content into an interpreter, any output into a root shell or a
-// shell reading stdin, or a heredoc into fish.
+// shell reading stdin, or a heredoc into fish. It asks when fetched content may
+// be the script, by an option the guard doesn't know.
 func (st *state) pipedInto(s staged, in piped) error {
 	c := s.command()
 	if c.name == "" {
@@ -203,8 +212,11 @@ func (st *state) pipedInto(s staged, in piped) error {
 	if in.fetched && s.runsFetched() {
 		return st.h.Block(fetchedCode, "pipe-to-shell")
 	}
+	if _, maybe := c.sources(); in.fetched && maybe.stdin {
+		st.askUnknownOption(c.name)
+	}
 	if c.name == "fish" {
-		in.fed = in.fed || in.heredoc || len(s.Heredocs) > 0
+		in.fed = in.fed || len(in.docs) > 0 || len(s.Heredocs) > 0
 	}
 	if in.fed && (startsRootShell(s.Words) || (runsC(c.name) || isSource(c.name)) && c.readsStdin()) {
 		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
@@ -220,7 +232,7 @@ func (s staged) runsFetched() bool {
 	if interprets(c.name) && !s.nested || rootShell(s.Words[:lead(s.Words)+1]) {
 		return true
 	}
-	return (interprets(c.name) || isSource(c.name)) && c.readsStdin()
+	return c.readsStdin()
 }
 
 // catsHeredoc is true for a cat whose only input is its heredoc: no file
@@ -259,6 +271,9 @@ func (st *state) runsDownloaded(word Word) bool {
 				slices.ContainsFunc(call.Heredocs, func(body string) bool { return st.runsFetcher("x=" + body) }))
 		}
 		for _, flow := range seg.flows {
+			if !slices.ContainsFunc(flow, func(s staged) bool { return fills(s, name) }) {
+				continue
+			}
 			_ = st.eachPiped(flow, func(s staged, in piped) error {
 				found = found || in.fetched && fills(s, name)
 				return nil

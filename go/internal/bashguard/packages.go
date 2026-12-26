@@ -135,11 +135,16 @@ func (c *command) dependencyAdd(verbs []string, dir, root string) error {
 					return c.block(p+" isn't on its registry\n"+layout.KV("do", "check the name before adding it"), "pkg-missing")
 				}
 			}
-			c.st.ask("this adds a dependency; skills/kit-rules/reference/workflow.md section 2 asks before installing: confirm the package", "package-add")
+			c.st.askPackageAdd()
 			return nil
 		}
 	}
 	return nil
+}
+
+// askPackageAdd asks before a command adds a package.
+func (st *state) askPackageAdd() {
+	st.ask("this adds a dependency; skills/kit-rules/reference/workflow.md section 2 asks before installing: confirm the package", "package-add")
 }
 
 // addOperands is the operands of words after an add verb, minus the word

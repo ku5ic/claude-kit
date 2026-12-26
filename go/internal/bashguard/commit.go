@@ -52,8 +52,12 @@ func CheckCommit(h *hook.Hook) error {
 	pin := pinnedCalls(h, cmd, segs)
 	texts := commitTexts(h, cmd, commits, pin)
 	ok := approval(h, cmd, segs, unparsed, pin, commits, texts)
-	if err := checkMessages(h, cmd, texts, func(top string) []carry { return carried(h, cmd, segs, pin, top) }); err != nil {
+	unread, err := checkMessages(h, cmd, texts, func(top string) []carry { return carried(h, cmd, segs, pin, top) })
+	if err != nil {
 		return err
+	}
+	if unread && slices.ContainsFunc(pin.calls, func(c commit) bool { return c.sub == "push" && c.start > commits[0].start }) {
+		h.Ask("guard-commit can't read all this commit takes beforehand, so the secret scan runs only after the command, when the commit is already on the remote", "git-push")
 	}
 	if !<-ok {
 		h.Ask("skills/kit-rules/reference/workflow.md section 1: the current prompt doesn't ask for a commit, and no earlier reply showed this message; confirm only if the user asked for it", "commit-approval")
@@ -104,27 +108,29 @@ func approval(h *hook.Hook, cmd string, segs []Segment, unparsed bool, pin pinne
 // checkMessages scans what the commits carry once per repo, the command for
 // a wall of text, then each message. The secret scan comes first: it must
 // not depend on whether -m used a quoted message. carries is carried, for
-// the repo at top.
-func checkMessages(h *hook.Hook, cmd string, texts []commitText, carries func(top string) []carry) error {
+// the repo at top, and unread is scanStaged's, for any repo.
+func checkMessages(h *hook.Hook, cmd string, texts []commitText, carries func(top string) []carry) (unread bool, err error) {
 	scanned, d := map[string]bool{}, detector(h)
 	for i, t := range texts {
 		// gitleaks reads only the diff under the directory it's given.
 		if top := cmp.Or(git.Toplevel(t.repo), t.repo); !scanned[top] {
 			scanned[top] = true
-			if err := scanStaged(h, top, carries); err != nil {
-				return err
+			missed, err := scanStaged(h, top, carries)
+			if err != nil {
+				return false, err
 			}
+			unread = unread || missed
 		}
 		if i == 0 {
 			if err := wallOfText(h, cmd); err != nil {
-				return err
+				return false, err
 			}
 		}
 		if err := checkMessage(h, d, t); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return unread, nil
 }
 
 // checkMessage blocks a message with AI tells, one that can't be read,
@@ -297,41 +303,44 @@ func commitMsg(h *hook.Hook, msg, repo string) string {
 
 // scanStaged runs gitleaks on what each commit in the repo at top will
 // carry: the index as it is for the first, unless the command surely stages
-// more before it, then a copy with what the command stages by then.
-func scanStaged(h *hook.Hook, top string, carries func(top string) []carry) error {
+// more before it, then a copy with what the command stages by then. unread is
+// whether a commit may take something the scan couldn't read, which
+// ScanCommits then reads once it lands.
+func scanStaged(h *hook.Hook, top string, carries func(top string) []carry) (unread bool, err error) {
 	gitleaks, err := kittool.Path("gitleaks")
 	if err != nil {
-		return nil
+		return false, nil
 	}
 	// gitleaks exits 1, a leak's code, on a path it can't stat. A missing
 	// repo dir has nothing staged: the command makes it, or git fails.
 	if !fsx.IsDir(top) {
-		return nil
+		return true, nil
 	}
 	commits := carries(top)
 	if len(commits) == 0 || len(commits[0].adds) == 0 || slices.ContainsFunc(commits, func(c carry) bool { return c.unsure }) {
 		if err := scanIndex(h, gitleaks, top, ""); err != nil {
-			return err
+			return false, err
 		}
 	}
+	unread = len(commits) == 0 || slices.ContainsFunc(commits, func(c carry) bool { return c.unread })
 	if !slices.ContainsFunc(commits, func(c carry) bool { return len(c.adds) > 0 }) {
-		return nil
+		return unread, nil
 	}
 	index, remove, err := git.TempIndex(top)
 	if err != nil {
-		return scanIndex(h, gitleaks, top, "")
+		return true, scanIndex(h, gitleaks, top, "")
 	}
 	defer remove()
 	for _, c := range commits {
 		if len(c.adds) == 0 {
 			continue
 		}
-		stage(index, c.adds)
+		unread = stage(index, c.adds) || unread
 		if err := scanIndex(h, gitleaks, top, index); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return unread, nil
 }
 
 // scanIndex blocks a leak in the staged diff of the repo at top, of the

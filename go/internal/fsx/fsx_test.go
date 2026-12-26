@@ -163,3 +163,33 @@ func TestNamesFollowsEachLink(t *testing.T) {
 		}
 	}
 }
+
+// OnDisk names what's there as its folder lists it, by any spelling the disk
+// opens, and leaves the rest as written.
+func TestOnDiskNamesAFileAsItsFolderListsIt(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	put(t, filepath.Join(root, "web", "Taskfile.yml"))
+	put(t, filepath.Join(root, "b.json"))
+	if err := os.Symlink("b.json", filepath.Join(root, "a.json")); err != nil {
+		t.Fatal(err)
+	}
+	spellings := map[string]string{
+		"web/Taskfile.yml": "web/Taskfile.yml",
+		"a.json":           "a.json",
+		"web/NEW.json":     "web/NEW.json",
+		"new/Dir/x":        "new/Dir/x",
+		"../Other/x":       "../Other/x",
+		".":                ".",
+	}
+	if SameDir(filepath.Join(root, "web"), filepath.Join(root, "WEB")) {
+		spellings["WEB/taſkﬁle.YML"] = "web/Taskfile.yml"
+		spellings["WEB/NEW.json"] = "web/NEW.json"
+		spellings["A.JSON"] = "a.json"
+	}
+	for spelled, want := range spellings {
+		if got := OnDisk(root, spelled); got != want {
+			t.Errorf("OnDisk(%q) = %q, want %q", spelled, got, want)
+		}
+	}
+}

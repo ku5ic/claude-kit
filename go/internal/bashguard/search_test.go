@@ -45,10 +45,17 @@ func TestAFindReachesTheFilesFindPrints(t *testing.T) {
 		{"-type f -name '*.go'", false},
 		{"-type d", true},
 		{"! -type d -path '*/hooks/*'", true},
-		{"-regex '.*it/hooks/.*'", true},
-		{"-not -regex '.*it/hooks/.*' -name '*e*'", true},
+		{"-regex '.*it/hooks/.*'", false},
+		{"-not -regex '.*it/hooks/.*' -name '*e*'", false},
 		{"-not -regex './src/[a-d]*' -path './src/*'", true},
 		{"-not -regex './.gi[a-t]*/hooks/.*' -name '*e*'", true},
+		{"-regex './.\\.go'", false},
+		{"-regex './s.*/.*o*d'", false},
+		{"-iregex '.*/B.MD'", false},
+		{"-regex '.*/\\(src\\)/a.go'", true},
+		{"-not -regex '.*\\.\\(go\\|md\\)'", true},
+		{"-depth 2 -name '*.go'", false},
+		{"! -depth 1 -name '*.go'", false},
 		{"-newer '!' -name '*.go'", true},
 		{"-type f -size -9k -mtime -9 ! -empty -name '*.go'", true},
 		{"-exec echo + '!' ';' -name '*.go'", true},
@@ -67,8 +74,8 @@ func TestAFindReachesTheFilesFindPrints(t *testing.T) {
 			find := exec.CommandContext(t.Context(), "sh", "-c", "find . -mindepth 1 "+c.tests+" -print"+closing)
 			find.Dir = dir
 			printed, err := find.Output()
-			if err != nil && strings.Contains(c.tests, ",") {
-				t.Skip(err) // kit: allow only GNU find has a ","
+			if err != nil && (strings.Contains(c.tests, ",") || strings.Contains(c.tests, "-depth ")) {
+				t.Skip(err) // kit: allow only GNU find has a ",", and only BSD's a -depth <n>
 			}
 			if err != nil {
 				t.Fatal(err)

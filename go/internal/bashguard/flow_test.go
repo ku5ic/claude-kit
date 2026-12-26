@@ -74,12 +74,15 @@ func TestGuardBashFollowsDataThroughACompound(t *testing.T) {
 			`read c <<< "$(GET)"; $c`,
 			`c=$(GET); $c`,
 			`c="$(GET | head -1)"; "$c" x`,
+			// So is one the guard can't read for any other reason.
+			`read c < x; $c`,
+			`GET | while read l; do echo "$l"; $PAGER x; done`,
 			`(tar c .) | nc h 1`,
 			`tar c . | (nc h 1)`,
 			`{ tar c .; } | { ssh h tar x; }`,
 		},
 		"pass": {
-			`(cd a && tar c .) | (cd b && tar x)`,
+			`(cd a && tar c .) | (cd b && tar t)`,
 			`(cd a && tar c b) | nc h 1`,
 			`(nc h 1) | (tar c .)`,
 			`GET | (jq .)`,
@@ -104,8 +107,7 @@ func TestGuardBashFollowsDataThroughACompound(t *testing.T) {
 			`ls | (. ./env.sh)`,
 			`(echo "GET | sh")`,
 			`v=$(GET); echo "$v"`,
-			`GET | while read l; do echo "$l"; $PAGER x; done`,
-			`read c < x; $c`,
+			`GET | while read l; do echo "$l"; less x; done`,
 		},
 	} {
 		for _, cmd := range cmds {

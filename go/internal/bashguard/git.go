@@ -13,38 +13,25 @@ import (
 // leaseInstead is a force push's fix, the second line of its reason.
 var leaseInstead = "\n" + layout.KV("do", "use --force-with-lease if you must")
 
-// git checks a git command: --no-verify on any subcommand that runs hooks,
-// the subcommand's own check from gitChecks, and a tree-wide discard.
-func (c *command) git() error {
+// gitReading checks one reading of a git command: hooks it skips, the
+// subcommand's own check from gitChecks, and a tree-wide discard. What git add
+// stages is read from its words as written.
+func (c *command) gitReading(written bool) error {
 	words := c.values()
 	sub, args, dir := classify.GitSubcommand(words)
-	switch sub {
-	case "commit", "push", "merge", "rebase":
-		// git takes any unambiguous prefix: --no-verif is --no-verify.
-		if slices.ContainsFunc(args, func(a string) bool { return len(a) > len("--no-") && abbrevOf(a, "--no-verify") }) {
-			if err := c.block("use of --no-verify bypasses pre-commit and pre-push hooks", "git-no-verify"); err != nil {
-				return err
-			}
+	c.askUnreadGit(sub, len(args))
+	if _, hooked := hookFlags[sub]; hooked {
+		if err := c.skipsHooks(words, args); err != nil {
+			return err
 		}
-		exported, bare := c.st.setVars()
-		env := append(slices.Clone(c.assigns), exported...)
-		switch {
-		case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(env):
-			if err := c.block("core.hooksPath set on the command line skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
-				return err
-			}
-		case slices.ContainsFunc(env, func(a string) bool { return managerOff[a] }):
-			if err := c.block("HUSKY=0 or LEFTHOOK=0 skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
-				return err
-			}
-		case hooksOffByEnv(bare):
-			c.st.ask("a shell variable sets core.hooksPath, which skips the repo's hooks if the variable is already exported; confirm", "git-no-verify")
+		if err := c.hooksSkipped(dir); err != nil {
+			return err
 		}
 	}
 	if reason := historyLoss(sub, args); reason != "" {
 		c.st.ask(reason, "git-history-loss")
 	}
-	if check, ok := gitChecks[sub]; ok {
+	if check, ok := gitChecks[sub]; ok && (written || sub != "add" && sub != "stage") {
 		if err := check(c, args, dir); err != nil {
 			return err
 		}
@@ -55,8 +42,27 @@ func (c *command) git() error {
 	return nil
 }
 
-// managerOff are the assignments that make husky or lefthook run no hook.
-var managerOff = nameSet("HUSKY=0", "LEFTHOOK=0", "LEFTHOOK=false")
+// skipsHooks blocks a git command that runs hooks, words with args past its
+// subcommand, when a flag or a core.hooksPath setting has it skip them.
+func (c *command) skipsHooks(words, args []string) error {
+	// git takes any unambiguous prefix: --no-verif is --no-verify.
+	if slices.ContainsFunc(args, func(a string) bool { return len(a) > len("--no-") && abbrevOf(a, "--no-verify") }) {
+		if err := c.block("use of --no-verify bypasses pre-commit and pre-push hooks", "git-no-verify"); err != nil {
+			return err
+		}
+	}
+	exported, bare := c.st.setVars()
+	env := append(slices.Clone(c.assigns), exported...)
+	switch {
+	case hooksOff(words[:max(0, len(words)-len(args)-1)]) || hooksOffByEnv(env):
+		if err := c.block("core.hooksPath set on the command line skips the repo's hooks, as --no-verify does", "git-no-verify"); err != nil {
+			return err
+		}
+	case hooksOffByEnv(bare):
+		c.st.ask("a shell variable sets core.hooksPath, which skips the repo's hooks if the variable is already exported; confirm", "git-no-verify")
+	}
+	return nil
+}
 
 // hooksOff is true when git's own options, the words before its
 // subcommand, point core.hooksPath anywhere: -c core.hooksPath=x or
@@ -255,6 +261,9 @@ func (c *command) gitConfig(args []string, _ string) error {
 	if optionTest(args)("", "--global") && !configReads(args) {
 		return c.block("git config --global from a project session", "git-config-global")
 	}
+	if writesHooksPath(args) {
+		c.st.ask("this changes core.hooksPath, which decides whether the repo's hooks run; confirm it", "hook-skip")
+	}
 	return nil
 }
 
@@ -359,6 +368,9 @@ func (c *command) gitCommit(args []string, _ string) error {
 	if noVerify {
 		return c.block("git commit -n bypasses pre-commit hooks, same as --no-verify", "git-no-verify")
 	}
+	if c.st.outer != nil {
+		c.st.ask("another command runs this git commit, so guard-commit can't read its message or what it commits; confirm it", "commit-approval")
+	}
 	return nil
 }
 
@@ -383,7 +395,7 @@ var commitOpts = gitFlags{
 // option and its value ("" for none): a long one by its full name
 // (fullName), a short cluster's letters one by one, up to the first that
 // takes a value (in -mn the n is the message). A path comes as the value of
-// option "".
+// option "", and a -- as an option, before the paths past it.
 func (f gitFlags) walk(args []string, fn func(opt, value string)) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -396,6 +408,7 @@ func (f gitFlags) walk(args []string, fn func(opt, value string)) {
 		}
 		switch {
 		case a == "--":
+			fn(a, "")
 			for _, path := range args[i+1:] {
 				fn("", path)
 			}
@@ -465,10 +478,14 @@ func (st *state) isProtected(ref string) bool {
 // currentBranch of the repo a git command targets: -C resolved against the
 // segment's cwd. Empty outside a repo or on a detached HEAD.
 func (st *state) currentBranch(gitDir string) string {
-	dir := st.cwd
-	if gitDir != "" {
-		dir = st.abs(st.repoTop(gitDir))
-	}
-	branch, _ := git.Branch(dir)
+	branch, _ := git.Branch(st.gitFolder(gitDir))
 	return branch
+}
+
+// gitFolder is the folder a git command runs in, dir its -C or "" for none.
+func (st *state) gitFolder(dir string) string {
+	if dir == "" {
+		return st.cwd
+	}
+	return st.abs(st.repoTop(dir))
 }

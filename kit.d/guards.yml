@@ -2,8 +2,8 @@
 
 # Startup files each shell runs by itself: a direct write is blocked, and the
 # dotfiles repo is the source. An entry ending in "/" is a folder whose files
-# all run. A shell told to look elsewhere (ZDOTDIR, ENV, XDG_CONFIG_HOME)
-# needs its own entry in the overlay.
+# all run. The places ZDOTDIR, XDG_CONFIG_HOME, XDG_DATA_HOME, ENV, and BASH_ENV
+# name are added by AddStartupPlaces in go/internal/config/config.go.
 rc_files:
   # sh, dash, ksh, and bash
   - "~/.profile"

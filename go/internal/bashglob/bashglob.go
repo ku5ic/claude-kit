@@ -94,9 +94,10 @@ func toRegexp(pattern string) (*regexp.Regexp, error) {
 			b.WriteString(".")
 		case '\\':
 			if i+1 < len(pattern) {
-				i++
+				_, width := utf8.DecodeRuneInString(pattern[i+1:])
+				b.WriteString(regexp.QuoteMeta(pattern[i+1 : i+1+width]))
+				i += width
 				escaped = true
-				b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
 			} else {
 				b.WriteString(`\\`)
 			}
@@ -109,7 +110,9 @@ func toRegexp(pattern string) (*regexp.Regexp, error) {
 			fmt.Fprintf(&b, "[%s]", class)
 			i += end
 		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
+			_, width := utf8.DecodeRuneInString(pattern[i:])
+			b.WriteString(regexp.QuoteMeta(pattern[i : i+width]))
+			i += width - 1
 		}
 	}
 	b.WriteString(`)\z`)

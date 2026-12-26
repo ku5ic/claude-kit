@@ -1,8 +1,11 @@
 package bashguard
 
 import (
+	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/bashglob"
@@ -196,7 +199,7 @@ func yqFiles(args []string) []string {
 }
 
 // patchFiles is the file patch changes, its first operand, its -o file, and
-// its -r file of rejects. The files a diff names itself aren't in the command.
+// its -r file of rejects. unnamed.patch checks the ones its diff names.
 func patchFiles(args []string) []string {
 	ops := operandsPast(args, patchOptions)
 	return slices.Concat(optionValues(args, patchOptions, "-o", "--output"), optionValues(args, patchOptions, "-r", "--reject-file"), ops[:min(1, len(ops))])
@@ -244,4 +247,90 @@ func longList(seg Segment) bool {
 			return !ok
 		})
 	})
+}
+
+var (
+	// diffHeader is a line of a diff that names a file, past the spaces or
+	// dashes a mail may put before it.
+	diffHeader = regexp.MustCompile(`(?m)^[ \t]*(?:- )*(?:--- |\+\+\+ |\*\*\* |Index: |(?:rename|copy) (?:from|to) |diff (--git) )[ \t]*([^\r\n]+)`)
+	// encodedMail opens a mail whose diff isn't plain text.
+	encodedMail = regexp.MustCompile(`(?im)^content-transfer-encoding:[ \t]*(?:base64|quoted-printable)`)
+	slashes     = regexp.MustCompile(`/+`)
+)
+
+// diffFiles is each file name the headers of a diff hold, none for a diff with no
+// header or in an encoded mail.
+func diffFiles(text string) []string {
+	if encodedMail.MatchString(text) {
+		return nil
+	}
+	var out []string
+	for _, m := range diffHeader.FindAllStringSubmatch(text, -1) {
+		if m[1] != "" {
+			out = append(out, gitNames(m[2])...)
+			continue
+		}
+		out = append(out, headerNames(m[2])...)
+	}
+	return unique(out)
+}
+
+// gitNames is the names in the rest of a diff --git line: the same one twice
+// but for its first part, unless header lines after it name both.
+func gitNames(rest string) []string {
+	if strings.Contains(rest, `"`) {
+		return quotedNames(rest)
+	}
+	if mid := len(rest) / 2; rest[mid] == ' ' {
+		return []string{rest[:mid], rest[mid+1:]}
+	}
+	return strings.Fields(rest)
+}
+
+// quotedNames is each name in rest, which git quotes as C does.
+func quotedNames(rest string) []string {
+	var out []string
+	for rest = strings.TrimSpace(rest); rest != ""; rest = strings.TrimSpace(rest) {
+		quoted, err := strconv.QuotedPrefix(rest)
+		if err != nil {
+			name, after, _ := strings.Cut(rest, " ")
+			out, rest = append(out, name), after
+			continue
+		}
+		// An escape Go doesn't know leaves the name as written.
+		name, err := strconv.Unquote(quoted)
+		if err != nil {
+			name = strings.Trim(quoted, `"`)
+		}
+		out, rest = append(out, name), rest[len(quoted):]
+	}
+	return out
+}
+
+// headerNames is the names a header line's rest may give: up to its tab, which
+// a date follows, and with no tab, up to its first space too.
+func headerNames(rest string) []string {
+	if strings.HasPrefix(rest, `"`) {
+		return quotedNames(rest)[:1]
+	}
+	name, _, dated := strings.Cut(rest, "\t")
+	name = strings.TrimSpace(name)
+	if first, _, spaced := strings.Cut(name, " "); spaced && !dated {
+		return []string{name, first}
+	}
+	return []string{name}
+}
+
+// stripped is name with n leading parts dropped, or its last part when it has
+// no more than n. Below zero, it's each name that dropping some leaves.
+func stripped(name string, n int) []string {
+	parts := slashes.Split(name, -1)
+	if n >= 0 {
+		return []string{path.Join(parts[min(n, len(parts)-1):]...)}
+	}
+	out := []string{name}
+	for i := range parts {
+		out = append(out, path.Join(parts[i:]...))
+	}
+	return out
 }

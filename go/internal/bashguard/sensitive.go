@@ -19,12 +19,13 @@ import (
 
 // readsSensitive blocks when any of paths, in any directory the shell may be
 // in, is a credential file outside scratch. nil when none is, or when sensitive-read
-// is disabled, so the caller carries on.
+// is disabled, so the caller carries on. It asks about one that may be.
 func (c *command) readsSensitive(paths []string) error {
 	for _, p := range paths {
 		if slices.ContainsFunc(c.st.everywhere(p), c.st.credential) {
 			return c.block(guard.ReadBlock, "sensitive-read")
 		}
+		c.st.askUnreadRead(p)
 	}
 	return nil
 }
@@ -66,11 +67,12 @@ func zshOperator(word string) bool {
 	return len(word) > 2 && strings.Contains(word[1:len(word)-1], "~")
 }
 
+// quotedPart is a part of a word's source the shell takes as text.
+var quotedPart = regexp.MustCompile(`(?s)\\.|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"`)
+
 // quotesMasked is raw, a word's source, with each quoted part read as a
 // plain character: g/".e"#nv is g/_#nv, whose # still counts.
-func quotesMasked(raw string) string {
-	return dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(raw, "_"), "_")
-}
+func quotesMasked(raw string) string { return quotedPart.ReplaceAllString(raw, "_") }
 
 // globsSensitive blocks a read of an unquoted glob the shell expands into a
 // credential file. The files it matches now, in any directory the shell may
@@ -79,8 +81,7 @@ func quotesMasked(raw string) string {
 // too (cat .e*).
 func (c *command) globsSensitive(words []Word) error {
 	for _, a := range words {
-		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(quotesMasked(a.Raw))
-		if !glob {
+		if !globs(a) {
 			continue
 		}
 		hits, ok := c.st.expandGlob(a.Value)
@@ -89,6 +90,11 @@ func (c *command) globsSensitive(words []Word) error {
 		}
 	}
 	return nil
+}
+
+// globs is whether the shell may expand w into the names of files.
+func globs(w Word) bool {
+	return !w.literal && strings.ContainsAny(w.Value, wildcards+listOpen) || zshOperator(quotesMasked(w.Raw))
 }
 
 // knowsDir is whether the guard can list the directory path starts from:
@@ -103,6 +109,7 @@ func (st *state) knowsDir(path string) bool {
 // the shell expands. A leading ~/ or $HOME/ is the home directory. A name
 // holding a zsh extendedglob operator (# ^ ~, which a .zshrc can turn on)
 // counts as *, any file in its directory, since the guard doesn't read them.
+// A wildcard before the last "/" is followed as shellNames does.
 // ok is false when hits may miss a file: the cwd a relative glob starts from
 // is lost or isn't a directory (cd "$X"), a directory can't be read, the glob
 // starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too
@@ -111,14 +118,15 @@ func (st *state) knowsDir(path string) bool {
 func (st *state) expandGlob(glob string) (hits []string, ok bool) {
 	otherHome := strings.HasPrefix(glob, "~") && !strings.HasPrefix(glob, "~/")
 	glob = st.expand(glob)
-	if otherHome || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
+	if otherHome || strings.ContainsAny(glob, "$`()") {
 		return nil, false
 	}
 	alts, ok := bashglob.Braces(glob)
 	if !ok {
 		return nil, false
 	}
-	ok = st.knowsDir(glob)
+	loose := strings.Contains(glob, "[") || strings.Contains(glob, "**")
+	ok = !loose && st.knowsDir(glob)
 	bases := map[string][]string{} // each directory's patterns, so it's listed once
 	for _, alt := range alts {
 		for _, path := range st.everywhere(alt) {
@@ -126,7 +134,12 @@ func (st *state) expandGlob(glob string) (hits []string, ok bool) {
 			if zshOperator(base) {
 				base = "*"
 			}
-			bases[dir] = append(bases[dir], strings.ToLower(base))
+			if !loose && base != "" && !wildFolder(dir) {
+				bases[dir] = append(bases[dir], strings.ToLower(base))
+				continue
+			}
+			names, _ := st.shellNames(dir + base)
+			hits, ok = append(hits, names...), false
 		}
 	}
 	for dir, patterns := range bases {
@@ -136,13 +149,13 @@ func (st *state) expandGlob(glob string) (hits []string, ok bool) {
 	return hits, ok
 }
 
+// wildFolder is whether dir holds a wildcard or a zsh extendedglob operator.
+func wildFolder(dir string) bool { return zshOperator(dir) || strings.ContainsAny(dir, "*?") }
+
 // matching is each file in dir one of patterns, in lower case, matches; ok is
-// false when dir holds a wildcard or can't be read. A dir that doesn't exist
-// has none: the shell passes the pattern as written, a name no file has.
+// false when dir can't be read. A dir that doesn't exist has none: the shell
+// passes the pattern as written, a name no file has.
 func matching(dir string, patterns []string) (hits []string, ok bool) {
-	if strings.ContainsAny(dir, "*?#^~") {
-		return nil, false
-	}
 	entries, err := os.ReadDir(dir)
 	for _, e := range entries {
 		if slices.ContainsFunc(patterns, func(p string) bool { return bashglob.Match(p, strings.ToLower(e.Name())) }) {
@@ -282,21 +295,15 @@ func (c *command) naming(words []Word, ops []string) []Word {
 }
 
 // treeOperands are the operands command c reads whole when they name a
-// directory: what a recursive search or copy takes in, and a zip's files
-// (a tar's are archived). rg --files prints only names.
+// directory: what a recursive search, a copy, or an mv takes in, and a zip's
+// or a tar's files (a tar's after a -C are archived).
 func (c *command) treeOperands() []string {
 	args := c.values()
-	switch c.name {
-	case "rg":
-		if slices.Contains(args, "--files") {
-			return nil
-		}
+	if c.searchesTree() {
 		return c.readOperands()
-	case "grep", "egrep", "fgrep", "git":
-		if grepsTree(c.name, args) {
-			return c.readOperands()
-		}
-	case "cp":
+	}
+	switch c.name {
+	case "cp", "mv":
 		return sources(args)
 	case "rsync", "ditto":
 		if ops, _, _, _ := rsyncArgs(c.args); len(ops) > 1 {
@@ -304,6 +311,10 @@ func (c *command) treeOperands() []string {
 		}
 	case "zip":
 		return nonOptions(args)
+	case "tar":
+		if creates(args) {
+			return nonOptions(args)
+		}
 	}
 	return nil
 }

@@ -19,15 +19,25 @@ func (c *command) gitAdd(args []string, dir string) error {
 		defer func(was dirs) { c.st.dirs = was }(c.st.dirs)
 		c.st.cwd, c.st.lost = here, false
 	}
-	named := nonOptions(args)
+	dir = c.st.repoTop(c.st.expandPwd(dir))
+	has := optionTest(args)
+	// -u and -p take only files git tracks, and -n stages nothing.
+	sweeps := !has("unp", "--update", "--dry-run", "--patch")
+	named, specs, unread := c.addPaths(args, dir, sweeps)
 	i := slices.IndexFunc(named, func(p string) bool {
 		return guard.IsSensitive(c.st.cfg, c.st.home, c.st.abs(unquote(p)))
 	})
 	var file string
-	if i >= 0 {
+	switch {
+	case unread != "":
+		c.st.ask("git add takes its paths from a list guard-bash can't read ("+unread+"), so it could stage a credential file unseen; confirm what the list holds", "git-add-credential")
+	case i >= 0:
 		file = named[i]
-	} else {
-		file = c.looseCredential(c.args[len(c.args)-len(args):], dir)
+	case sweeps && (len(named) > 0 || has("A", "--all")):
+		var listed bool
+		if file, listed = c.looseCredential(specs, len(named) == 0, dir, has("f", "--force")); !listed {
+			c.st.ask("guard-bash can't list what this git add takes, so it could stage a credential file unseen; confirm the files it stages", "git-add-credential")
+		}
 	}
 	if file != "" {
 		c.st.ask("git add stages "+file+", a credential file, and a commit would carry it into history; confirm it belongs in the repo", "git-add-credential")
@@ -36,46 +46,58 @@ func (c *command) gitAdd(args []string, dir string) error {
 }
 
 // looseCredential is the first untracked credential file, from the repo's
-// top, that git add with args, run in dir, would sweep in; "" for none, or
-// where the guard can't tell. With -f, one git ignores counts too.
-func (c *command) looseCredential(args []Word, dir string) string {
-	dir = c.st.repoTop(c.st.expandPwd(dir))
+// top, that git add with specs, or with all the whole tree, run in dir, would
+// sweep in; "" for none, or where the guard can't tell. With force, one git
+// ignores counts too. listed is false when git can't list the files, though it
+// may still add them.
+func (c *command) looseCredential(specs []string, all bool, dir string, force bool) (file string, listed bool) {
 	if !c.st.placed(dir) {
-		return ""
+		return "", true
 	}
 	dir = fsx.PhysicalPath(filepath.Clean(c.st.abs(dir)))
-	has := optionTest(values(args))
-	// -u and -p take only files git tracks, and -n stages nothing.
-	if has("unp", "--update", "--dry-run", "--patch") {
-		return ""
-	}
-	specs := c.pathspecs(args)
-	if len(specs) == 0 && (len(nonOptions(values(args))) > 0 || !has("A", "--all")) {
-		return ""
-	}
 	top, list, done := c.st.listRoot(dir)
 	defer done()
 	if top == "" {
-		return ""
+		return "", true
 	}
-	if len(specs) == 0 {
-		dir = top
+	refused := func(spec string) bool { return spec == "" || outside(top, dir, spec) }
+	// Only some shells match .. with .*, and git refuses one above the repo, so
+	// what a word expands to there is left out.
+	if slices.ContainsFunc(c.args, func(w Word) bool { return !w.literal }) {
+		specs = slices.DeleteFunc(specs, refused)
+	}
+	switch {
+	case all || len(specs) > maxSpecs || len(strings.Join(specs, " ")) > maxSpecBytes:
+		dir, specs = top, nil
+	case len(specs) == 0:
+		return "", true
 	}
 	list = append(list, "ls-files", "-z", "--full-name", "--others")
-	if !has("f", "--force") {
+	if !force {
 		list = append(list, "--exclude-standard")
 		for _, pattern := range c.st.ignoredFirst(top) {
 			list = append(list, "--exclude="+pattern)
 		}
 	}
-	// A failed listing leaves the add to git, which would fail as well.
-	files, _ := git.Paths(dir, append(append(list, "--"), specs...)...)
+	files, err := git.Paths(dir, append(append(list, "--"), specs...)...)
 	for _, f := range files {
 		if guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, filepath.Join(top, f)) {
-			return f
+			return f, true
 		}
 	}
-	return ""
+	return "", err == nil || slices.ContainsFunc(specs, refused)
+}
+
+// outside is whether git add, run in dir, refuses spec as out of the repo at
+// top: a relative one by its text alone, though it may lead back in, and an
+// absolute one past its symlinks too.
+func outside(top, dir, spec string) bool {
+	if filepath.IsAbs(spec) {
+		return !slices.ContainsFunc([]string{filepath.Clean(spec), fsx.ResolvedParent(spec)}, func(name string) bool {
+			return fsx.Within(guard.FoldCase(top), guard.FoldCase(name))
+		})
+	}
+	return fsx.Within(top, dir) && fsx.Within("..", filepath.Join(fsx.Rel(top, dir), spec))
 }
 
 // optionTest reports whether args, up to a "--", hold one of the long
@@ -102,9 +124,6 @@ func (st *state) listRoot(dir string) (top string, list []string, done func()) {
 		return top, nil, func() {}
 	}
 	empty, remove := emptyRepo()
-	if empty == "" {
-		return "", nil, func() {}
-	}
 	return made, []string{"--git-dir=" + empty, "--work-tree=" + made}, remove
 }
 
@@ -142,9 +161,13 @@ func (st *state) ignoredFirst(top string) []string {
 // runs: it's at itself, it always runs, or every joint from the head of its
 // list through at is &&. a || b && c runs c without b.
 func surelyRan(segs []Segment, i, at int) bool {
-	if seg := segs[i]; i == at || !seg.conditional && seg.loop == 0 {
-		return true
-	}
+	seg := segs[i]
+	return i == at || !seg.conditional && seg.loop == 0 || andedOn(segs, i, at)
+}
+
+// andedOn is whether every joint from the head of segment i's list through at
+// is &&.
+func andedOn(segs []Segment, i, at int) bool {
 	for head := i - 1; head >= 0; head-- {
 		if seg := segs[head]; !seg.subshell && !seg.conditional {
 			return andChain(segs, head, at)
@@ -252,33 +275,18 @@ func initTarget(args []string) string {
 }
 
 // emptyRepo is an empty repo standing in for one a git init will make, since
-// git lists files only for a repo; "" when it can't be made. remove deletes
-// it.
+// git lists files only for a repo; "", which git refuses to list for, when it
+// can't be made. remove deletes it.
 func emptyRepo() (dir string, remove func()) {
 	dir, err := os.MkdirTemp("", "kit-git-add-")
 	if err != nil {
-		return "", nil
+		return "", func() {}
 	}
 	remove = func() { _ = os.RemoveAll(dir) }
 	if _, err := git.Output(dir, "init", "-q", "--bare"); err != nil {
-		remove()
-		return "", nil
+		return "", remove
 	}
 	return dir, remove
-}
-
-// pathspecs are the operands among args as git gets them. One the shell
-// still has to expand is left out: git would read * as every file, dotfiles
-// included, where the shell passes only the others.
-func (c *command) pathspecs(args []Word) []string {
-	var out []string
-	for _, w := range nonOptionsOf(c.st.pinWords(args), func(w Word) string { return w.Value }) {
-		spec := c.st.expand(c.st.expandPwd(w.Value))
-		if passed(w, spec) {
-			out = append(out, spec)
-		}
-	}
-	return out
 }
 
 // passed is whether git gets w, expanded as spec, as it's written, with

@@ -58,7 +58,7 @@ func (c *collector) branching(src string, node syntax.Node) {
 			c.fns++
 			c.fn = c.fns
 		}
-		c.imply(Call{defines: funcNames(v)})
+		c.imply(Call{defines: funcNames(v), body: src[v.Body.Pos().Offset():v.Body.End().Offset()]})
 		c.inBlock(func() { c.stmt(src, v.Body) })
 		if outer {
 			c.fn = 0

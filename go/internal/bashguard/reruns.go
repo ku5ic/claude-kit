@@ -37,10 +37,12 @@ func addAssigned(vars map[string][]string, seg Segment) {
 }
 
 // setAt is a value that segment at gives a variable, or that it unsets it.
+// adds is whether the variable keeps what it held, as += has it.
 type setAt struct {
 	at    int
 	value string
 	unset bool
+	adds  bool
 }
 
 // calls is what a function's body may find set at a call, which may come after
@@ -48,19 +50,21 @@ type setAt struct {
 // body, by its id, times how often it may run, and sets each value the command
 // gives a name, in order.
 // ids are the functions each name may call, by their ids, and bodies the
-// segments of each that run in the shell that calls it.
+// segments of each that run in the shell that calls it. sources are the bodies
+// as the command writes them, by the names each has.
 type calls struct {
 	starts, times map[int]int
 	sets          map[string][]setAt
 	ids           map[string][]int
 	bodies        map[int][]int
+	sources       map[string][]string
 }
 
 // callsIn reads segs for calls; none when they hold no function. A variable set
 // for a single command counts, since that may be a call. A local ends with its
 // function, so its unset doesn't.
 func callsIn(segs []Segment) calls {
-	c := calls{map[int]int{}, callTimes(segs), map[string][]setAt{}, map[string][]int{}, map[int][]int{}}
+	c := calls{map[int]int{}, callTimes(segs), map[string][]setAt{}, map[string][]int{}, map[int][]int{}, map[string][]string{}}
 	for i, seg := range segs {
 		if _, ok := c.starts[seg.fn]; !ok && seg.fn != 0 {
 			c.starts[seg.fn] = i
@@ -71,6 +75,7 @@ func callsIn(segs []Segment) calls {
 		for _, call := range seg.Calls {
 			for _, name := range call.defines {
 				c.ids[name] = append(c.ids[name], seg.fn)
+				c.sources[name] = append(c.sources[name], call.body)
 			}
 		}
 		if len(c.starts) == 0 {
@@ -112,35 +117,45 @@ func setIn(seg Segment) map[string][]string {
 	return vars
 }
 
-// calledBy is each segment, in order, of the functions that segment i of segs
-// calls, and of those they call.
-func (c calls) calledBy(segs []Segment, i int) []int {
+// calledBy is each segment, in order, of the functions that from calls, by a
+// variable that holds the name too, and of those they call.
+func (st *shellVars) calledBy(from Segment) []int {
+	c := st.calls
 	if len(c.ids) == 0 {
 		return nil
 	}
 	var out []int
-	seen := map[int]bool{segs[i].fn: segs[i].fn != 0}
+	seen := map[int]bool{from.fn: from.fn != 0}
 	var add func(seg Segment)
 	add = func(seg Segment) {
 		for _, call := range seg.Calls {
-			at := lead(call.Words)
-			if at >= len(call.Words) {
-				continue
-			}
-			for _, id := range c.ids[call.Words[at].Value] {
+			for _, id := range st.functionsOf(seg, call) {
 				if seen[id] {
 					continue
 				}
 				seen[id] = true
 				for _, j := range c.bodies[id] {
-					add(segs[j])
+					add(st.segs[j])
 					out = append(out, j)
 				}
 			}
 		}
 	}
-	add(segs[i])
+	add(from)
 	return out
+}
+
+// functionsOf is each function that call, one of seg's, may call, by its id.
+func (st *shellVars) functionsOf(seg Segment, call Call) []int {
+	at := lead(call.Words)
+	if at >= len(call.Words) {
+		return nil
+	}
+	ids := slices.Clone(st.calls.ids[call.Words[at].Value])
+	for _, fields := range st.varFields(seg, call.Words[at]) {
+		ids = append(ids, st.calls.ids[fields[0]]...)
+	}
+	return ids
 }
 
 // trackCalled records what each variable may hold once the functions that the
@@ -163,16 +178,16 @@ func (st *shellVars) trackCalled(i int) {
 }
 
 // setByCall is what the functions that the i-th segment calls set, less what
-// each makes its own, and the names in the order they're set.
+// each surely makes its own first, and the names in the order they're set.
 func (st *shellVars) setByCall(i int) (names []string, sets map[string][]setAt) {
 	type local struct {
 		fn   int
 		name string
 	}
-	own := map[local]bool{}
+	own := map[local][]int{} // the segments that make each its function's
 	sets = map[string][]setAt{}
 	add := func(fn int, name string, set setAt) {
-		if own[local{fn, name}] {
+		if slices.ContainsFunc(own[local{fn, name}], func(at int) bool { return at == set.at || st.ran(at, set.at) }) {
 			return
 		}
 		if sets[name] == nil {
@@ -180,11 +195,11 @@ func (st *shellVars) setByCall(i int) (names []string, sets map[string][]setAt) 
 		}
 		sets[name] = append(sets[name], set)
 	}
-	for _, j := range st.calls.calledBy(st.segs, i) {
+	for _, j := range st.calledBy(st.segs[i]) {
 		seg := st.segs[j]
 		for _, call := range seg.Calls {
 			for _, name := range call.owns {
-				own[local{seg.fn, name}] = true
+				own[local{seg.fn, name}] = append(own[local{seg.fn, name}], j)
 			}
 		}
 		for name, values := range setIn(seg) {

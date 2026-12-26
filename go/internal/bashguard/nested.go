@@ -26,14 +26,18 @@ const maxFrom = 64
 // runs adds what r, a command that a find, xargs, or fd called name runs in
 // one of ds with env, writes. args is every word after that name.
 func (w *writeWalk) runs(name string, args []Word, r execRun, ds []dirs, env []envChange) {
-	commands, places := [][]Word{r.words}, [][]dirs{ds}
+	// Check asks about a -c string that can't be read.
+	readings, _ := w.st.scripts(r.words)
+	commands, places := slices.Clone(readings), [][]dirs{ds}
 	if name == "find" {
 		s := w.searchOf(args, r)
 		if s.inDir {
 			places = slices.AppendSeq(places, slices.Chunk(w.searched(s, ds), maxFrom))
 		}
 		for _, file := range w.files(s) {
-			commands = append(commands, filled(r.words, file))
+			for _, words := range readings {
+				commands = append(commands, filled(words, file))
+			}
 		}
 	}
 	for _, words := range commands {
@@ -57,11 +61,17 @@ func (w *writeWalk) run(words []Word, ds []dirs, env []envChange) {
 	if !ok {
 		return
 	}
-	st := &state{dirs: w.st.dirs}
+	st := &state{dirs: w.st.dirs, h: w.st.h, outer: w.st}
 	inherit(&st.shellVars, cmd, p.segs)
-	child := &writeWalk{places: places{ds: slices.Clone(ds)}, st: st, seen: w.seen, shell: w.shell, nested: true, limits: w.limits}
+	w.child(st, ds, p.unparsed)
+}
+
+// child adds what the command st is readied for writes in one of ds. unparsed is
+// whether part of it couldn't be read.
+func (w *writeWalk) child(st *state, ds []dirs, unparsed bool) {
+	child := &writeWalk{places: places{ds: slices.Clone(ds)}, st: st, seen: w.seen, shell: w.shell, nested: true, limits: w.limits, each: w.each}
 	child.walk()
-	w.full = w.full || child.full || p.unparsed
+	w.full = w.full || child.full || unparsed
 	w.out = append(w.out, child.out...)
 }
 

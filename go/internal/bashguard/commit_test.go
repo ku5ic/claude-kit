@@ -1,14 +1,17 @@
 package bashguard
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
@@ -99,7 +102,16 @@ func TestGuardCommitBlocksAnUnreadMessage(t *testing.T) {
 		"git commit -m \"$(cat <<'EOF'\nfix: y\nEOF\n)\"":           0,
 		`git commit -F msg.txt`:                                     0,
 		`git commit -m "fix: costs \$5"`:                            0,
-		`git commit --amend --no-edit`:                              0,
+		// The shell expands none of these, so each is the message.
+		`git commit -m "fix: read \$BODY"`:            0,
+		`git commit -m 'fix: read $BODY'`:             0,
+		"git commit -m 'fix: read `x`'":               0,
+		`git commit -m'fix: read $BODY'`:              0,
+		`git commit --message='fix: read $BODY'`:      0,
+		`git commit -m 'fix: x' -m "It read \$BODY."`: 0,
+		`git commit -m 'fix: $BODY' -m "$BODY"`:       2,
+		`git commit -m "fix: \$A and $B"`:             2,
+		`git commit --amend --no-edit`:                0,
 	} {
 		t.Run(cmd, func(t *testing.T) {
 			t.Parallel()
@@ -109,6 +121,144 @@ func TestGuardCommitBlocksAnUnreadMessage(t *testing.T) {
 				r.Has(t, "can't read the commit message", "rule  unread-text")
 			}
 		})
+	}
+}
+
+// An unquoted heredoc holding an expansion can't be read, as -m "$BODY" can't.
+// One with a quoted delimiter, or whose $ and backticks are all escaped, can.
+func TestGuardCommitBlocksAHeredocAnExpansionBuilds(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for cmd, status := range map[string]int{
+		"git commit -F - <<EOF\nfix: $BODY\nEOF":                          2,
+		"git commit -F - <<EOF\nfix: ${BODY}\nEOF":                        2,
+		"git commit -F - <<EOF\nfix: $(cat notes.md)\nEOF":                2,
+		"git commit -F - <<EOF\nfix: `cat notes.md`\nEOF":                 2,
+		"git commit -F - <<EOF\nfix: \\\\$BODY\nEOF":                      2,
+		"git commit -F - <<EOF\nfix: $\\\nBODY\nEOF":                      2,
+		"git commit -F - <<EOF\nfix: \\\nEOF\n$BODY\nEOF":                 2,
+		"git commit -F - <<-EOF\n\tfix: $BODY\n\tEOF":                     2,
+		"git commit -F - << EOF\nfix: $BODY\nEOF":                         2,
+		"git commit -aF - <<EOF\nfix: $BODY\nEOF":                         2,
+		"git commit --file=- <<EOF\nfix: $BODY\nEOF":                      2,
+		"git commit -F /dev/stdin <<EOF\nfix: $BODY\nEOF":                 2,
+		"git commit \\\n  -F - <<EOF\nfix: $BODY\nEOF":                    2,
+		"<<EOF git commit -F -\nfix: $BODY\nEOF":                          2,
+		"cat <<EOF | git commit -F -\nfix: $BODY\nEOF":                    2,
+		"cat <<-EOF | git commit -F -\n\tfix: $BODY\n\tEOF":               2,
+		"cat <<EOF | git commit -F -\nfix: \\\nEOF\n$BODY\nEOF":           2,
+		"git commit -F - <<E\\\nOF\nfix: $BODY\nEOF":                      2,
+		"cat <<EOF | (git commit -F -)\nfix: $BODY\nEOF":                  2,
+		"(git commit -F -) <<EOF\nfix: $BODY\nEOF":                        2,
+		"cat > f <<'A' && cat <<B | git commit -F -\nx\nA\nfix: $BODY\nB": 2,
+		"cat <<'A' <<B | git commit -F -\nfix: x\nA\nfix: $BODY\nB":       2,
+		"bash <<'X'\ngit commit -F - <<EOF\nfix: $BODY\nEOF\nX":           2,
+		"git commit -m \"$(cat <<EOF\nfix: $BODY\nEOF\n)\"":               2,
+		"git commit -m \"$(cat <<-EOF\n\tfix: $BODY\n\tEOF\n)\"":          2,
+		"git commit -m $(cat <<EOF\nfix: $BODY\nEOF\n)":                   2,
+		"git commit --message=\"$(cat <<EOF\nfix: $BODY\nEOF\n)\"":        2,
+		"git commit -m 'fix: y' -m \"$(cat <<EOF\n$BODY\nEOF\n)\"":        2,
+		"git commit -m \"$(cat <<'EOF'\nfix: y\nEOF\necho \"$BODY\")\"":   2,
+		"git commit -m \"$(cat \"$FILE\" - <<'EOF'\nfix: y\nEOF\n)\"":     2,
+		// Each commit's own heredoc, not the command's first.
+		"git commit -F - <<'EOF'\nfix: a\nEOF\ngit add b\ncat <<EOF | git commit -F -\nfix: $BODY\nEOF": 2,
+		"cat <<'A' | git commit -F -\nfix: a\nA\ncat <<B | git commit -F -\nfix: $BODY\nB":              2,
+		"git commit -F - <<'A' && cat <<B | git commit -F -\nfix: a\nA\nfix: $BODY\nB":                  2,
+		"cat > d <<'X'\ngit commit -F - <<'A'\nfix: a\nA\nX\ncat <<B | git commit -F -\nfix: $BODY\nB":  2,
+		"{ cat <<A; cat <<'B'; } | git commit -F -\nfix: $BODY\nA\nReads b.\nB":                         2,
+		"cat <<A <<'B' | git commit -F -\nfix: $BODY\nA\nfix: b\nB":                                     2,
+		"git commit -F - <<EOF\nfix: $@ $*\nEOF":                                                        2,
+		"git commit -m \"$(cat <<EOF\\\n\nfix: $BODY\nEOF\n)\"":                                         2,
+		"git commit -m \"$(cat <<EOF\\\n | fmt -w 72\nfix: $BODY\nEOF\n)\"":                             2,
+		"git commit -m \"$(cat <<'A'\nfix: a\nA\n)\n\n$(cat <<B\n$BODY\nB\n)\"":                         2,
+		// Never closed, so it doesn't parse: heredocBody reads it.
+		"git commit -m \"$(cat <<EOF\nfix: $BODY\n)\"": 2,
+
+		"git commit -F - <<'EOF'\nfix: $BODY\nEOF":                                       0,
+		"git commit -F - <<\"EOF\"\nfix: $BODY\nEOF":                                     0,
+		"git commit -F - <<\\EOF\nfix: $BODY\nEOF":                                       0,
+		"git commit -F - <<E\"O\"F\nfix: $BODY\nEOF":                                     0,
+		"git commit -F - <<-'EOF'\n\tfix: $BODY\n\tEOF":                                  0,
+		"cat <<'EOF' | git commit -F -\nfix: \\\nEOF\necho $BODY":                        0,
+		"cat <<EOF | git commit -F -\nfix: \\\\\nEOF\necho $BODY":                        0,
+		"cat <<'EOF' | git commit -F -\nfix: $BODY\nEOF":                                 0,
+		"cat <<E\"O\"F | git commit -F -\nfix: $BODY\nEOF":                               0,
+		"cat <<E\\OF | git commit -F -\nfix: $BODY\nEOF":                                 0,
+		"git commit -m \"$(cat <<'EOF'\nfix: $BODY\nEOF\n)\"":                            0,
+		"git commit -m \"$(cat <<\"EOF\"\nfix: $BODY\nEOF\n)\"":                          0,
+		"git commit -m \"$(cat <<\\EOF\nfix: $BODY\nEOF\n)\"":                            0,
+		"git commit -m \"$(cat <<E\"O\"F\nfix: $BODY\nEOF\n)\"":                          0,
+		"git commit -m \"$(cat <<'EOF'\nfix: $BODY\n)\"":                                 0,
+		"git commit -F - <<EOF\nfix: y\nEOF":                                             0,
+		"git commit -F - <<EOF\nfix: \\$BODY and \\`x\\` and $5 and 5$\nEOF":             0,
+		"git commit -F - <<EOF\nfix: \\\\\\$BODY\nEOF":                                   0,
+		"cat <<EOF | git commit -F -\nfix: \\$BODY costs $5\nEOF":                        0,
+		"git commit -m \"$(cat <<EOF\nfix: \\$BODY and \\`x\\` and $5\nEOF\n)\"":         0,
+		"git commit -m \"$(cat <<'A'\nfix: a $X\nA\n)\n\n$(cat <<'B'\nReads $Y.\nB\n)\"": 0,
+		"git commit -m \"$(cat <<'A'\nfix: a\nA\n)\" -m \"$(cat <<'B'\nReads b.\nB\n)\"": 0,
+		"git commit -m \"fix: a\n\n$(cat <<'B'\nReads $Y.\nB\n)\"":                       0,
+		"git commit -m \"$(cat <<'EOF' | fmt -w 72\nfix: a $X\nEOF\n)\"":                 0,
+		"cat - <<'EOF' | tee msg.txt | git commit -F -\nfix: read $X\nEOF":               0,
+		"{ cat <<'A'; cat <<'B'; } | git commit -F -\nfix: a $X\nA\nReads b.\nB":         0,
+		// The expansion is in another command's heredoc.
+		"cat > doc.md <<'X'\ngit commit -F - <<EOF\n$BODY\nEOF\nX\ngit add doc.md\ncat <<'EOF' | git commit -F -\ndocs: show the heredoc\nEOF": 0,
+		"cat > f <<EOF && git commit -F - <<'MSG'\n$BODY\nEOF\nfix: y\nMSG":                                                                    0,
+		"cat > f <<EOF && cat <<'MSG' | git commit -F -\n$BODY\nEOF\nfix: y\nMSG":                                                              0,
+		"cat > f <<EOF\n$BODY\nEOF\ngit commit -m 'fix: y'":                                                                                    0,
+		"git commit -m 'fix: y' && cat > f <<EOF\n$BODY\nEOF":                                                                                  0,
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			t.Parallel()
+			r := k.commit("", cmd)
+			r.Want(t, status)
+			if status == 2 {
+				r.Has(t, "can't read the commit message: an expansion builds the message", "rule  unread-text")
+			}
+		})
+	}
+}
+
+// A command that adds to a heredoc's text or changes it leaves what the guard
+// read short of the message, whatever a $ in its own script means.
+func TestGuardCommitBlocksAHeredocAnotherCommandChanges(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for _, cmd := range []string{
+		"git commit -m \"$(cat <<'EOF' | awk '{print $NF}'\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF' | sed s/a/b/\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF'\nfix: a\nEOF\ngit log -1 --format=%b\n)\"",
+		"git commit -m \"$(cat <<'EOF' && cat notes.md\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(cat notes.md - <<'EOF'\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF' | cat - notes.md\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(cat <<'EOF' | fmt notes.md\nfix: a\nEOF\n)\"",
+		"git commit -m \"$(tr a b <<'EOF'\nfix: a\nEOF\n)\"",
+		"cat <<'EOF' | sed '/^<<<<<<< HEAD/d' | git commit -F -\nfix: read $X\nEOF",
+		"cat notes.md - <<'EOF' | git commit -F -\nfix: a\nEOF",
+		"{ cat <<'EOF'; cat notes.md; } | git commit -F -\nfix: a\nEOF",
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			t.Parallel()
+			r := k.commit("", cmd)
+			r.Want(t, 2)
+			r.Has(t, "can't read the commit message: another command or file adds to the heredoc or changes it", "rule  unread-text")
+		})
+	}
+}
+
+// Heredocs that never close each run to the end of the command, so reading
+// every one of them would take minutes.
+func TestHeredocBodyReadsAnUnclosedHeredocOnce(t *testing.T) {
+	t.Parallel()
+	lines := strings.Repeat("fix: a line of text\n", 20_000)
+	for _, cmd := range []string{
+		"cat " + strings.Repeat("<<A ", 3_000) + "| git commit -F -\n" + lines,
+		"git commit -m x\n" + strings.Repeat("git commit; cat <<A\n", 20_000),
+	} {
+		start := time.Now()
+		heredocBody(cmd)
+		if took := time.Since(start); took > 2*time.Second {
+			t.Errorf("%.40s: took %v", cmd, took)
+		}
 	}
 }
 
@@ -596,6 +746,11 @@ func TestGuardCommitScansWhatTheCommandStages(t *testing.T) {
 		{"unstaged by restore before the add", `git restore --staged . && git add config.js` + msg, "config.js", true},
 		{"the stash only listed", `git stash list && git add config.js` + msg, "config.js", true},
 		{"--all cut short", `git add --al` + msg, "config.js", true},
+		{"-A beside --chmod's mode", `git add -A --chmod +x` + msg, "config.js", true},
+		{"named by -N, then commit -am", `git add -N config.js && git commit -am "feat: add foo"`, "config.js", true},
+		{"every file by -AN, then commit -am", `git add -A --intent-to-add && git commit -am "feat: add foo"`, "config.js", true},
+		{"named by -N, then a commit of other files", `git add -N config.js && git add clean.js` + msg, "config.js", false},
+		{"named by a dry -N, then commit -am", `git add -nN config.js; git commit -am "feat: add foo"`, "config.js", false},
 		{"--update cut short", `git add --upd` + msg, "tracked.js", true},
 		{"commit --all cut short", `git commit --al -m "feat: add foo"`, "tracked.js", true},
 		{"a file written before an add naming others", `printf x > notes.txt && git add notes.txt config.js` + msg, "config.js", true},
@@ -710,6 +865,91 @@ func TestGuardCommitScansTheIndexEachCommitSees(t *testing.T) {
 				t.Errorf("blocked = %v, want %v:\n%s", got, c.block, r.Output)
 			}
 		})
+	}
+}
+
+// A push in the same command sends the commit before the scan that reads all
+// of it, so the prompt says so. A commit the first scan read adds nothing.
+func TestGuardCommitWarnsWhenAPushOutrunsTheScan(t *testing.T) {
+	t.Parallel()
+	const warning = "when the commit is already on the remote"
+	const send = ` && git commit -m x && git push`
+	base := gitRepo(t, testutil.Physical(t, t.TempDir()), "feat")
+	testutil.Put(t, base, "tracked.js", "clean")
+	testutil.Put(t, base, "old.js", "clean")
+	testutil.Git(t, base, "add", "-A")
+	testutil.GitID(t, base, "commit", "-qm", "base")
+	testutil.Put(t, base, "a.js", "clean")
+	for _, c := range []struct {
+		name, cmd string
+		warns     bool
+	}{
+		{"a wildcard", `git add *.js` + send, true},
+		{"a file the command writes", `echo x > new.js && git add new.js` + send, true},
+		{"a written file a folder add covers", `echo x > sub/new.js; git add .` + send, true},
+		{"a written file under git's own glob", `echo x > new.js; git add '*.js'` + send, true},
+		{"a file a script makes, after a ;", `./gen.sh; git add out.js; git commit -m x; git push`, true},
+		{"a file a script makes, after &&", `./gen.sh && git add out.js a.js` + send, true},
+		{"an ignore file changed first", `echo x >> .gitignore && git add a.js` + send, true},
+		{"an interactive add", `git add -p` + send, true},
+		{"a list of paths", `git add --pathspec-from-file=list` + send, true},
+		{"an interactive commit", `git commit -p -m x && git push`, true},
+		{"a wildcard on the commit", `git commit -m x -- *.js && git push`, true},
+		{"GIT_DIR set", `export GIT_DIR=.git; git add a.js` + send, true},
+		{"a patch put in the index", `git apply --index p.diff` + send, true},
+		{"a patch put only in the index", `git apply --cached p.diff` + send, true},
+		{"a patch merged into the index", `git apply -3 p.diff` + send, true},
+		{"a stash popped", `git stash pop` + send, true},
+		{"a stash applied", `git stash apply --index` + send, true},
+		{"a stash popped before an add", `git stash pop && git add a.js` + send, true},
+		{"a file from a tree", `git checkout HEAD~1 -- old.js` + send, true},
+		{"a file from a tree without a --", `git checkout HEAD old.js` + send, true},
+		{"a file restored into the index from a tree", `git restore --source=HEAD~1 --staged old.js` + send, true},
+
+		{"a patch put only on disk", `git apply p.diff` + send, false},
+		{"a stash made", `git stash; git commit --allow-empty -m x && git push`, false},
+		{"a branch checked out", `git checkout feat` + send, false},
+		{"a branch made from another", `git checkout -B feat HEAD` + send, false},
+		{"a file from the index", `git checkout -- old.js` + send, false},
+		{"files from the index", `git checkout old.js tracked.js` + send, false},
+		{"a patch after the commit", `git add a.js && git commit -m x && git apply --index p.diff && git push`, false},
+		{"a named file", `git add a.js` + send, false},
+		{"every file", `git add -A` + send, false},
+		{"what's staged already", `git commit -m x && git push`, false},
+		{"tracked files", `git commit -am x && git push`, false},
+		{"a written file no add names", `echo x > notes.txt; git add a.js` + send, false},
+		{"a file removed first", `rm old.js && git add -A` + send, false},
+		{"a dry run", `git add -n *.js; git commit -m x && git push`, false},
+		{"no push", `git add *.js && git commit -m x`, false},
+		{"a push before the commit", `git push; git add *.js && git commit -m x`, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r := newSandbox(t).commit(copyRepo(t, base), c.cmd)
+			r.Want(t, 0)
+			if got := strings.Contains(r.Output, warning); got != c.warns {
+				t.Errorf("warned = %v, want %v:\n%s", got, c.warns, r.Output)
+			}
+		})
+	}
+}
+
+// The warning joins the push's own prompt.
+func TestBashGuardsWarnOfALateScanInOnePrompt(t *testing.T) {
+	t.Parallel()
+	repo := gitRepo(t, testutil.Physical(t, t.TempDir()), "feat")
+	var out strings.Builder
+	k := newSandbox(t)
+	raw, err := json.Marshal(map[string]any{"tool_name": "Bash", "cwd": repo, "tool_input": map[string]any{"command": `git add *.js && git commit -m x && git push`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &hook.Hook{Payload: hook.ParsePayload(raw), Paths: k.paths(), Stdout: &out, Stderr: &out, Home: k.home}
+	hook.Run(h, hook.NamedCheck{Name: "guard-bash", Check: Check}, hook.NamedCheck{Name: "guard-commit", Check: CheckCommit})
+	r := result{Output: out.String()}
+	r.Has(t, "confirm the destination", "when the commit is already on the remote")
+	if n := strings.Count(r.Output, `"permissionDecision":`); n != 1 {
+		t.Errorf("%d prompts, want 1:\n%s", n, r.Output)
 	}
 }
 

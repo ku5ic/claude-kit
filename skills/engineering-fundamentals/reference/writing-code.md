@@ -5,8 +5,8 @@
 Test first, one behavior at a time. A pure refactor has no red step, since the existing tests guard it.
 
 1. **Red.** Write the smallest test for the next behavior, before the code, and run it. It has to fail on its assertion. A failure from setup, an import, or a compile error proves nothing yet. For a bug, this test is the reproduction.
-2. **Green.** Write the least code that makes it pass, and run it with its neighbors. No cleanup yet.
-3. **Refactor.** Required, since first green is never done. Re-read what green added against `skills/kit-rules/reference/change.md` sections 4, 8, 9, and 10. Improve its shape with the tests unchanged, and run them after each move. Say what the pass changed, or why nothing needed to.
+2. **Green.** Write the least code that makes it pass, and run that one test. No cleanup yet.
+3. **Refactor.** Required, since first green is never done. Re-read what green added against `skills/kit-rules/reference/change.md` sections 4, 8, 9, and 10. Improve its shape with the tests unchanged. They run once, when the change is done. Say what the pass changed, or why nothing needed to.
 4. Then the next behavior.
 
 <!-- chat: skip -->

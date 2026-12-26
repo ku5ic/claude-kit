@@ -231,7 +231,12 @@ func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
 		return nil
 	}
 	rel, err := filepath.Rel(root, filepath.Join(dir, filepath.Base(path)))
-	if err != nil || !sources.Reads(rel) {
+	if err != nil {
+		return nil
+	}
+	rel = fsx.OnDisk(root, rel)
+	manifest := gateFile(rel)
+	if manifest == "" {
 		return nil
 	}
 	before, after, ok := written(h.Payload, path)
@@ -239,10 +244,30 @@ func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
 		return nil
 	}
 	var out []string
-	for _, name := range sources.ChangedTasks(cfg, rel, before, after) {
+	for _, name := range sources.ChangedTasks(cfg, manifest, before, after) {
 		out = append(out, filepath.ToSlash(rel)+": "+name)
 	}
 	return out
+}
+
+// gateFile is rel as the gates spell a file they read, "" for one they don't.
+// Where the disk folds case they open a makefile, or a MAKEFILE, as Makefile,
+// the first spelling they try.
+func gateFile(rel string) string {
+	folded := guard.FoldCase(rel)
+	for _, provider := range sources.TaskProviders {
+		for _, manifest := range provider.Manifests {
+			if dir, ok := strings.CutSuffix("/"+folded, "/"+guard.FoldCase(manifest)); ok {
+				return strings.TrimPrefix(dir+"/"+manifest, "/")
+			}
+		}
+	}
+	for _, name := range []string{rel, folded} {
+		if sources.Reads(name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // GuardSkills blocks edits of mapped file types until the patterns skill

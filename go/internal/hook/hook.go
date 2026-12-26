@@ -45,6 +45,8 @@ type Hook struct {
 	Now     func() time.Time
 	Home    string // $HOME, read once by the caller so checks never read it
 	Shell   string // the shell the Bash tool runs in, found once by the caller
+	// Startup is config.StartupVars, read once by the caller.
+	Startup map[string]string
 	// DryRun skips every log write: kit explain and kit draft evaluate
 	// without leaving a trace in guards.jsonl.
 	DryRun bool
@@ -82,6 +84,7 @@ func (h *Hook) Config() *config.Config {
 		cfg, warnings, err := sources.LoadConfig(h.Paths)
 		h.warnings = warnings
 		if err == nil {
+			cfg.AddStartupPlaces(h.Home, h.Startup)
 			h.cfg = cfg
 		} else {
 			w := baseNotLoaded(h.Paths.Base, warnings, err)

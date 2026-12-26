@@ -33,6 +33,12 @@ func TestMatchReadsAPatternAsBashDoes(t *testing.T) {
 		{"a***c", "abc", true},
 		{`\**`, "*a", true},
 		{`\**`, "a", false},
+		{"*ü*", "aüb", true},
+		{"*ü*", "a\u00c3b", false},
+		{`*\ü*`, "aüb", true},
+		{`*\ü*`, "aub", false},
+		{"[ü].go", "ü.go", true},
+		{"ü?", "üé", true},
 	}
 	for _, c := range cases {
 		if got := Match(c.pattern, c.s); got != c.want {

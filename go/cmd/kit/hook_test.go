@@ -110,12 +110,18 @@ func swapChecks(t *testing.T, fakes map[string]hook.Check) {
 // runHook runs `kit hook name` on payload, with a throwaway kit home.
 func runHook(t *testing.T, name, payload string) (int, string) {
 	t.Helper()
+	return runHookIn(t, filepath.Join(tmp(t), ".claude"), name, payload)
+}
+
+// runHookIn is runHook with claude as Claude's config dir, for hooks that
+// leave each other files there.
+func runHookIn(t *testing.T, claude, name, payload string) (int, string) {
+	t.Helper()
 	var out strings.Builder
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	claude := filepath.Join(tmp(t), ".claude")
 	e := &env{paths: config.Paths{Root: root, ClaudeDir: claude, Base: filepath.Join(root, "kit.yml"), Overlay: filepath.Join(claude, "none.yml")},
 		stdout: &out, stderr: &out}
 	return cmdHook(e, []string{name}, strings.NewReader(payload)), out.String()
@@ -157,6 +163,41 @@ func TestBashDispatchAsksWhenItsGuardsRunLate(t *testing.T) {
 	swapChecks(t, map[string]hook.Check{"guard-commit": func(*hook.Hook) error { select {} }})
 	if status, out := runHook(t, "bash-dispatch", payload); status != 0 || !strings.Contains(out, `"permissionDecision":"ask"`) {
 		t.Errorf("a guard that never ends: status %d, output:\n%s", status, out)
+	}
+}
+
+// A commit in a command no guard finished reading is scanned once it lands.
+// gitleaks goes on PATH, which is the process's, so this isn't parallel.
+func TestBashEditsScansACommitThatOutranTheGuards(t *testing.T) {
+	saved := guardLimit
+	guardLimit = 50 * time.Millisecond
+	t.Cleanup(func() { guardLimit = saved })
+	swapChecks(t, map[string]hook.Check{
+		"guard-bash":   func(*hook.Hook) error { select {} },
+		"bash-edits":   func(*hook.Hook) error { return nil },
+		"bash-reports": func(*hook.Hook) error { return nil },
+	})
+	bin := t.TempDir()
+	testutil.FakeTool(t, filepath.Join(bin, "gitleaks"), filepath.Join(bin, "calls"), "exit 1")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	repo, claude := tmp(t), filepath.Join(tmp(t), ".claude")
+	testutil.Git(t, repo, "init", "-q")
+	testutil.GitID(t, repo, "commit", "-q", "--allow-empty", "-m", "base")
+	payload := func(event string) string {
+		raw, err := json.Marshal(map[string]any{"hook_event_name": event, "session_id": "s1", "cwd": repo, "tool_name": "Bash", "tool_input": map[string]any{"command": "git commit -am x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	if status, out := runHookIn(t, claude, "bash-dispatch", payload("PreToolUse")); status != 0 || !strings.Contains(out, `"permissionDecision":"ask"`) {
+		t.Fatalf("before the command: status %d, output:\n%s", status, out)
+	}
+	testutil.Put(t, repo, "config.js", "a secret")
+	testutil.Git(t, repo, "add", "-A")
+	testutil.GitID(t, repo, "commit", "-qm", "x")
+	if status, out := runHookIn(t, claude, "bash-edits", payload("PostToolUse")); status != 2 || !strings.Contains(out, "gitleaks flagged a secret in a commit") {
+		t.Errorf("after the command: status %d, output:\n%s", status, out)
 	}
 }
 

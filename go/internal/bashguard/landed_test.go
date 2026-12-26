@@ -232,6 +232,83 @@ func runLanded(t *testing.T, k *sandbox, repo, cmd string) result {
 	return k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", repo, cmd)
 }
 
+// A mark made from the command's text alone covers the repo it runs in and
+// each folder a git -C names, so what lands there is scanned.
+func TestMarkLateFindsTheReposACommandNames(t *testing.T) {
+	t.Parallel()
+	const flood = 200 << 10
+	for name, cmd := range map[string]string{
+		"the repo it runs in":            `git add . && git commit -m x`,
+		"a folder":                       `git -C OTHER commit -m x`,
+		"a relative folder":              `git -C '../a repo' commit -m x`,
+		"a folder quoted in part":        `git -C ..'/a repo'/"" commit -m x`,
+		"a folder with an escaped space": `git -C ../a\ repo commit -m x`,
+		"a folder under home":            `git -C "$HOME/a repo" commit -m x`,
+		"a folder under ~":               `git -C ~/a\ repo commit -m x`,
+		"options before it":              `git --no-pager -c user.name="a b" -C OTHER commit -m x`,
+		"options after it":               `/usr/bin/git -C OTHER --no-pager commit -m x`,
+		"a line continuation":            "git \\\n  -C OTHER commit -m x",
+		"a script":                       `bash -c "git -C '../a repo' commit -m x"`,
+		"after a call with no folder":    `git status; git -C OTHER commit -m x`,
+		"a line that doesn't parse":      `echo "$(( && git -C OTHER commit -m x`,
+		"a cd":                           `cd OTHER && git add . && git commit -m x`,
+		"a pushd":                        `pushd ../a\ repo; git commit -m x`,
+		"a cd with options":              `builtin cd -P -- OTHER && git commit -m x`,
+		"a cd in a subshell":             `(cd ~/'a repo' && git commit -m x)`,
+		"a cd and then another":          `cd .. && cd 'a repo' && git commit -m x`,
+		"a cd after one in a subshell":   `(cd /tmp && ls); cd '../a repo' && git commit -m x`,
+		"a git -C after a cd":            `cd .. && git -C 'a repo' commit -m x`,
+		"a cd on the next line":          "true\ncd OTHER\ngit commit -m x",
+		"a cd named many times":          strings.Repeat("(cd made && ls); ", flood/20) + `cd OTHER && git commit -m x`,
+		"the last of many":               strings.Repeat("git add 'a file' && ", flood/20) + `git -C OTHER commit -m x`,
+		"a folder named many times":      strings.Repeat("git -C OTHER add a && ", flood/80) + `git -C OTHER commit -m x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			here, other := gitRepo(t, filepath.Join(k.home, "here"), "main"), gitRepo(t, filepath.Join(k.home, "a repo"), "main")
+			lands := other
+			if name == "the repo it runs in" {
+				lands = here
+			}
+			testutil.GitID(t, lands, "commit", "-q", "--allow-empty", "-m", "base")
+			cmd = strings.ReplaceAll(cmd, "OTHER", `"`+other+`"`)
+			start := time.Now()
+			k.run(lateMark, "s1", here, cmd).Want(t, 0)
+			if took := time.Since(start); took > 5*time.Second {
+				t.Errorf("the mark took %v", took)
+			}
+			testutil.Put(t, lands, "config.js", leakToken)
+			testutil.Git(t, lands, "add", "-A")
+			testutil.GitID(t, lands, "commit", "-qm", "leak")
+			r := k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", here, cmd)
+			r.Want(t, 2)
+			r.Has(t, lands+": ")
+		})
+	}
+}
+
+// A repo the command makes has nothing to mark yet, however often it's named.
+func TestMarkLateCoversARepoTheCommandMakes(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	here, made := gitRepo(t, filepath.Join(k.home, "here"), "main"), filepath.Join(k.home, "made")
+	cmd := "git init " + made + strings.Repeat(" && git -C "+made+" add a", 5000)
+	start := time.Now()
+	k.run(lateMark, "s1", here, cmd).Want(t, 0)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the mark took %v", took)
+	}
+	gitRepo(t, made, "main")
+	testutil.Put(t, made, "config.js", leakToken)
+	testutil.Git(t, made, "add", "-A")
+	testutil.GitID(t, made, "commit", "-qm", "leak")
+	k.run(hook.NamedCheck{Name: "scan-commits", Check: ScanCommits}, "s1", here, cmd).Want(t, 2)
+}
+
+// lateMark is MarkLate as a check.
+var lateMark = hook.NamedCheck{Name: "mark-commits", Check: func(h *hook.Hook) error { MarkLate(h); return nil }}
+
 // The scan runs unasked after every command, in whatever repo it was in.
 func TestScanCommitsRunsNoProgramTheRepoNames(t *testing.T) {
 	repo, ran := testutil.HostileRepo(t)

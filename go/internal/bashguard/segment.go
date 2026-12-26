@@ -38,8 +38,10 @@ type Call struct {
 	// appends are the names Assigns adds to with +=, each listed there as if
 	// it were set to what it adds.
 	appends []string
-	// defines is the names of the function whose body the call starts.
+	// defines is the names of the function whose body the call starts, and body
+	// that body's source.
 	defines []string
+	body    string
 	// plainValues are the source spans of Assigns' values the shell takes
 	// as written.
 	plainValues [][2]int
@@ -49,8 +51,8 @@ type Call struct {
 	// Heredocs are the raw bodies of this command's here-documents and
 	// here-strings.
 	Heredocs []string
-	// builtHere is true when an expansion builds one of those here-strings,
-	// and otherFD when a redirect reads into or from another descriptor.
+	// builtHere is true when an expansion builds one of those, and otherFD
+	// when a redirect reads into or from another descriptor.
 	builtHere, otherFD bool
 	// Exports are the names an export declares, with a value or without.
 	Exports []string

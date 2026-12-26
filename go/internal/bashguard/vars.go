@@ -390,6 +390,10 @@ func keepsPrefix(decl *syntax.DeclClause, a *syntax.Assign) bool {
 
 // declOpaque is Call.declOpaque for decl.
 func declOpaque(decl *syntax.DeclClause) bool {
+	opaque := "ni"
+	if decl.Variant.Value == "export" && !slices.ContainsFunc(decl.Args, func(a *syntax.Assign) bool { return !a.Naked }) {
+		opaque = "i" // export -n NAME only ends the export
+	}
 	if slices.ContainsFunc(decl.Assigns, func(a *syntax.Assign) bool { return keepsPrefix(decl, a) }) {
 		return true
 	}
@@ -401,7 +405,7 @@ func declOpaque(decl *syntax.DeclClause) bool {
 		if a.Value != nil {
 			lit = a.Value.Lit()
 		}
-		if !strings.HasPrefix(lit, "-") && !strings.HasPrefix(lit, "+") || strings.ContainsAny(lit[1:], "ni") {
+		if !strings.HasPrefix(lit, "-") && !strings.HasPrefix(lit, "+") || strings.ContainsAny(lit[1:], opaque) {
 			return true
 		}
 	}

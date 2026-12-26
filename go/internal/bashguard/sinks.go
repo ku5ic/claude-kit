@@ -35,7 +35,7 @@ func (st *state) dirToNetwork(seg Segment) {
 			}
 			dir = st.firstWholeDir(ops[:len(ops)-1])
 		case name == "tar" && creates(args) || name == "zip":
-			if !runsAny(seg.Calls[ci+1:], networkSinks) && !st.sentOn(call) {
+			if !st.callsAny(seg.Calls[ci+1:], networkSinks) && !st.sentOn(call) {
 				continue
 			}
 			dir = st.firstWholeDir(nonOptions(args))
@@ -52,7 +52,9 @@ func (st *state) sentOn(call Call) bool {
 	return slices.ContainsFunc(st.segs, func(seg Segment) bool {
 		return slices.ContainsFunc(seg.flows, func(flow []staged) bool {
 			at := slices.IndexFunc(flow, func(s staged) bool { return s.start == call.start && s.end == call.end })
-			return at >= 0 && slices.ContainsFunc(flow[at:], func(s staged) bool { return s.stage > flow[at].stage && networkSinks[s.command().name] })
+			return at >= 0 && slices.ContainsFunc(flow[at:], func(s staged) bool {
+				return s.stage > flow[at].stage && st.callsAny([]Call{s.Call}, networkSinks)
+			})
 		})
 	})
 }
@@ -62,6 +64,14 @@ func runsAny(calls []Call, names map[string]bool) bool {
 	return slices.ContainsFunc(calls, func(c Call) bool {
 		i := lead(c.Words)
 		return i < len(c.Words) && names[commandName(c.Words[i].Value)]
+	})
+}
+
+// callsAny is whether one of calls runs a command in names, or calls a function
+// that does.
+func (st *state) callsAny(calls []Call, names map[string]bool) bool {
+	return runsAny(calls, names) || slices.ContainsFunc(calls, func(c Call) bool {
+		return slices.ContainsFunc(st.programsOf(c), func(name string) bool { return names[name] })
 	})
 }
 

@@ -218,12 +218,18 @@ func (c *command) ln() error {
 // mv blocks moving the home directory or the root away; a destination
 // there is fine, and so is moving everything here somewhere else.
 func (c *command) mv() error {
-	moved := sources(c.values())
+	from := sources(c.values())
+	var moved []Word
 	for _, w := range c.args {
-		if slices.Contains(moved, w.Value) && slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] || c.st.holdsHome(v) }) {
+		if !slices.Contains(from, w.Value) {
+			continue
+		}
+		if slices.ContainsFunc(c.held(w), func(v string) bool { return homeOrRoot[v] || c.st.holdsHome(v) }) {
 			return c.block("mv of the home directory or root moves everything in it", "mv-home")
 		}
+		moved = append(moved, w)
 	}
+	c.takesProtected(moved)
 	return nil
 }
 
@@ -241,10 +247,93 @@ func (c *command) rm() error {
 	if force && broad {
 		return c.block("rm with recursive force against root, home, or cwd", "rm-recursive")
 	}
-	if recursive && (c.st.linksBefore(c.st.at) || !c.st.allScratch(nonOptionsOf(c.args, func(w Word) string { return w.Value }))) {
+	c.rmHanded()
+	if recursive && (c.st.linksBefore(c.st.at) || !c.st.allScratch(c.operandWords())) {
 		c.st.ask("rm -r deletes a directory tree; confirm the path", "rm-recursive")
 	}
+	c.takesProtected(c.operandWords())
 	return nil
+}
+
+func (c *command) unlink() error {
+	c.rmHanded()
+	c.takesProtected(c.operandWords())
+	return nil
+}
+
+// operandWords is operands with each as its word.
+func (c *command) operandWords() []Word {
+	return nonOptionsOf(c.args, func(w Word) string { return w.Value })
+}
+
+// takesProtected asks when one of gone, the operands c deletes or moves away,
+// is a startup file or a file in .git, by the names a write to it is known by.
+func (c *command) takesProtected(gone []Word) {
+	for _, word := range gone {
+		for _, path := range c.namedBy(word) {
+			if guard.IsRCFile(c.st.cfg, c.st.home, path) || guard.InGitDir(fsx.Names(path)) || c.name == "mv" && c.movesProtected(word, path) {
+				c.st.ask(c.name+" takes away "+path+", a startup file or a file in .git; confirm the path", "protected-delete")
+				return
+			}
+		}
+	}
+}
+
+// namedBy is each path word may name, absolute, and as written when it starts
+// with a variable that moves a startup file, which IsRCFile knows by name.
+func (c *command) namedBy(word Word) []string {
+	w := c.walkFrom(c.st.may.ds)
+	w.words = []Word{word}
+	w.write(w.ds, word.Value)
+	var paths []string
+	for _, f := range w.out {
+		paths = append(paths, f.written)
+	}
+	for _, value := range c.held(word) {
+		if strings.HasPrefix(value, "$") && !knownFolder.MatchString(value) {
+			paths = append(paths, value)
+		}
+	}
+	return paths
+}
+
+// movesProtected is whether folder, which word names, is a .git outside scratch
+// or holds a startup file. A hidden one that a leading wildcard matches counts
+// for neither, since the shell leaves it out unless an option says so.
+func (c *command) movesProtected(word Word, folder string) bool {
+	hidden := strings.HasPrefix(filepath.Base(folder), ".") && strings.ContainsAny(filepath.Base(word.Value)[:1], "*?[")
+	switch {
+	case hidden || c.st.scratchOperand(word):
+		return false
+	case guard.InGitDir([]string{folder + "/"}):
+		return true
+	case !fsx.IsDir(folder) || c.linksHome(word, folder):
+		return false
+	}
+	files, _ := guard.Listed(c.st.cfg, c.st.home, folder)
+	return slices.ContainsFunc(files, func(name string) bool {
+		file := folder + "/" + name
+		return fsx.IsFile(file) && guard.IsRCFile(c.st.cfg, c.st.home, file)
+	})
+}
+
+// linksHome is whether folder, which word names, is a link to the home folder or
+// to one that holds it, so an mv takes the link alone.
+func (c *command) linksHome(word Word, folder string) bool {
+	entered := slices.ContainsFunc(c.held(word), func(v string) bool { return dirRefs[v[strings.LastIndex(v, "/")+1:]] })
+	return !entered && fsx.IsLink(folder) && c.st.holdsHome(folder+"/")
+}
+
+// dirRefs are the last names of a path that lead through a link at its end.
+var dirRefs = nameSet("", ".", "..")
+
+// rmHanded asks about an rm or unlink in a -c string that another command runs,
+// when it removes the file that command hands it.
+func (c *command) rmHanded() {
+	if c.st.script && slices.ContainsFunc(c.args, func(w Word) bool { return c.st.marked(w.Value) || c.st.unread(w) }) ||
+		slices.ContainsFunc(c.args, c.st.passesAll) {
+		c.st.ask("this runs "+c.name+" on each file another command hands it; confirm which files those are", "rm-recursive")
+	}
 }
 
 // rmFlag is true when v is an rm option holding any of letters, or the long
@@ -293,9 +382,11 @@ var linkers = nameSet("ln")
 // linksBefore is true when an ln in the command can run before or beside
 // segment at. A link it makes isn't on disk yet for scratchTarget to
 // follow. A segment in a loop, a function body, a branch that may not run,
-// or a subshell (one backgrounded with & included) can follow any ln.
+// or a subshell (one backgrounded with & included) can follow any ln. One that
+// only && joins to what's before it runs in its place.
 func (st *state) linksBefore(at int) bool {
-	anywhere := st.segs[at].loop != 0 || st.segs[at].conditional || st.segs[at].subshell
+	seg := st.segs[at]
+	anywhere := seg.loop != 0 || seg.subshell || seg.conditional && (seg.fn != 0 || !andedOn(st.segs, at, at))
 	for i, seg := range st.segs {
 		if i > at && !anywhere {
 			break

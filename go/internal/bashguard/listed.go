@@ -3,7 +3,6 @@ package bashguard
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -86,28 +85,8 @@ func (w *writeWalk) names(s search, file string, direct bool) bool {
 	}
 	return direct || slices.ContainsFunc(s.tests, func(t findTest) bool {
 		if len(t.regexes) > 0 {
-			return slices.ContainsFunc(t.regexes, func(pattern string) bool { return matchesRegex(pattern, file) })
+			return slices.ContainsFunc(t.regexes, func(r findRegex) bool { return r.mayMatch(file) })
 		}
 		return len(t.globs) > 0 && (&visit{file: file}).test(t) != no
 	})
-}
-
-// swapEscapes makes a basic regular expression, in which \( groups and ( is
-// text, an extended one, or the other way round.
-var swapEscapes = strings.NewReplacer(`\\`, `\\`, `\(`, "(", `\)`, ")", `\|`, "|", `\{`, "{", `\}`, "}", `\+`, "+", `\?`, "?",
-	"(", `\(`, ")", `\)`, "|", `\|`, "{", `\{`, "}", `\}`)
-
-// gnuAnchors are the anchors only GNU's find reads, as Go writes them.
-var gnuAnchors = strings.NewReplacer(`\\`, `\\`, "\\`", `\A`, `\'`, `\z`, `\<`, `\b`, `\>`, `\b`)
-
-// matchesRegex is whether pattern, as a find with or without -E reads it,
-// matches file, or is one the guard can't read.
-func matchesRegex(pattern, file string) bool {
-	pattern = gnuAnchors.Replace(pattern)
-	for _, form := range []string{pattern, swapEscapes.Replace(pattern)} {
-		if re, err := regexp.Compile(`(?is)\A(?:` + form + `)\z`); err != nil || re.MatchString(file) {
-			return true
-		}
-	}
-	return false
 }

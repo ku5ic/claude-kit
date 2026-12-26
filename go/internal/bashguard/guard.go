@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -40,12 +41,37 @@ type state struct {
 	// partial is true for a command another one runs, whose last words
 	// xargs or find adds only when it runs.
 	partial bool
+	// outer is the state of the command that runs this one, nil for none, and
+	// script whether it runs this one as a shell's -c string.
+	outer  *state
+	script bool
+	// marks are the texts that command puts its input in place of.
+	marks []string
+	// called is the function whose body this is, "" for none, body that with
+	// its arguments in place, and callsLeft how much more text the guard reads
+	// for calls in the whole command.
+	called string
+	body   string
+	// defers is whether a function's parameters count as read, since each call
+	// of it is checked with them.
+	defers    bool
+	callsLeft *int
+	// copies are the bodies zsh's functions gives each name, programs what the
+	// functions that each call may run do, and feeds what reaches each call. Each
+	// is nil until it's asked for.
+	copies   map[string][]string
+	programs map[callAt][]string
+	feeds    map[callAt][]*feed
 	// moves are the cds so far, for lastMove.
 	moves []move
 	// ran is where each segment so far runs, as here reads it.
 	ran []string
 	// may is every directory the segment being checked may run in.
 	may places
+	// ownHooks is whether the user's global git config sets core.hooksPath.
+	ownHooks func() bool
+	// changes is kept in the outermost state.
+	changes changes
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the
@@ -88,7 +114,7 @@ func Check(h *hook.Hook) error {
 		return nil
 	}
 	session := resolveDir(home, "/", h.Payload.Cwd())
-	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}, may: places{ds: []dirs{{home: home, cwd: session}}}}
+	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}, may: places{ds: []dirs{{home: home, cwd: session}}}, callsLeft: new(maxCallText), ownHooks: sync.OnceValue(setsOwnHooks)}
 	// The raw command, not norm: <<- strips tabs only, and norm would turn a
 	// tab-indented terminator into spaces that no longer close the heredoc.
 	p := parseFull(cmd, h.Shell)
@@ -110,6 +136,7 @@ func (st *state) checkSegments() error {
 		st.at = i
 		st.enter(st.segs, i)
 		st.may.enter(st.segs, i)
+		st.may.enterBody(seg.fn)
 		st.ran = append(st.ran, st.here())
 		if err := st.segment(seg); err != nil {
 			return err
@@ -244,16 +271,20 @@ func withoutQuotedHeredocs(cmd string) string {
 	return strings.Join(out, "")
 }
 
-// rcRedirect matches a > or >> into a shell rc file under home.
+// rcRedirect matches a > or >> into a shell rc file, under home or not.
 func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
 	alts := make([]string, 0, len(cfg.RCFiles))
 	for _, rc := range cfg.RCFiles {
-		alts = append(alts, regexp.QuoteMeta(strings.TrimPrefix(rc, "~/")))
+		alt := regexp.QuoteMeta(strings.TrimPrefix(rc, "~/"))
+		if !guard.OutsideHome(rc) {
+			alt = `(\$HOME|\$\{HOME\}|~|` + regexp.QuoteMeta(home) + `)/` + alt
+		}
+		alts = append(alts, alt)
 	}
 	if len(alts) == 0 {
 		return nil
 	}
-	return regexp.MustCompile(`>+[[:space:]]*(\$HOME|\$\{HOME\}|~|` + regexp.QuoteMeta(home) + `)/(` + strings.Join(alts, "|") + `)([[:space:]]|$)`)
+	return regexp.MustCompile(`>+[[:space:]]*(` + strings.Join(alts, "|") + `)(\.zwc)?([[:space:]]|$)`)
 }
 
 // resolveDir resolves dir (relative, or under ~ or $HOME) against base,
@@ -287,21 +318,28 @@ const fetchedCode = "piping network content into an interpreter"
 
 // runsDownload blocks an interpreter, source, or . whose script is a
 // download in a process substitution, bash <(curl x), or, with no script,
-// whose input is one, bash < <(curl x).
+// whose input is one, bash < <(curl x). It asks when only an option the guard
+// doesn't know tells whether it is.
 func (c *command) runsDownload() error {
-	if !interprets(c.name) && !isSource(c.name) {
-		return nil
-	}
-	files := c.startFiles()
-	if c.readsStdin() {
-		files = append(files, values(c.inputs)...)
-	} else if script, _ := c.script(); script != "" {
-		files = append(files, script)
-	}
-	if slices.ContainsFunc(files, c.st.fetches) {
+	sure, maybe := c.sources()
+	sure.files = append(sure.files, c.startFiles()...)
+	if c.fetchesAny(sure) {
 		return c.block(fetchedCode, "pipe-to-shell")
 	}
+	if c.fetchesAny(maybe) {
+		c.st.askUnknownOption(c.name)
+	}
 	return nil
+}
+
+// fetchesAny is whether one of from, the sources c runs, is a download.
+func (c *command) fetchesAny(from codeSources) bool {
+	return slices.ContainsFunc(from.files, func(file string) bool { return c.st.fetches(file) || c.st.fetchesURL(file) }) || from.stdin && slices.ContainsFunc(values(c.inputs), c.st.fetches)
+}
+
+// askUnknownOption asks about name, an interpreter that a download reaches.
+func (st *state) askUnknownOption(name string) {
+	st.ask(name+" has an option guard-bash doesn't know, so it may run what this downloads; confirm it", "computed-command")
 }
 
 // processSubstitution is whether word is one, <(...) or zsh's =(...).
@@ -314,9 +352,10 @@ func (st *state) fetches(word string) bool {
 	return processSubstitution(word) && st.runsFetcher(strings.TrimSuffix(word[2:], ")"))
 }
 
-// runsFetcher is whether src, shell source, runs a fetcher.
+// runsFetcher is whether src, shell source, runs a fetcher. A write walk, whose
+// state has no hook, only asks what's written.
 func (st *state) runsFetcher(src string) bool {
-	return slices.ContainsFunc(parseSource(src, st.h.Shell).segs, func(seg Segment) bool { return runsAny(seg.Calls, fetchers) })
+	return st.h != nil && slices.ContainsFunc(parseSource(src, st.h.Shell).segs, func(seg Segment) bool { return st.callsAny(seg.Calls, fetchers) })
 }
 
 // segment runs the per-command checks on every command of a pipeline.
@@ -340,63 +379,11 @@ func (st *state) segment(seg Segment) error {
 		if runsString(call.Words) {
 			return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 		}
+		st.askUnreadWrite(call)
 		if err := st.call(seg, ci, call); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-// maxChecks caps the commands checked for every value their names may expand to,
-// so a loop of such names can't outlast the hook. Past it, Check asks.
-const maxChecks = 1 << 13
-
-// call checks one command of seg, the ci-th, once per value its name may
-// expand to; a plain name is checked once.
-func (st *state) call(seg Segment, ci int, call Call) error {
-	start := lead(call.Words)
-	if start >= len(call.Words) {
-		// A redirect with no command still reads its input: x=$(<.env).
-		return (&command{st: st, inputs: call.Inputs}).reads()
-	}
-	if from, moved, _ := runsFrom([]dirs{st.dirs}, call.Words, st.folders); moved {
-		was, may := st.dirs, st.may.ds
-		defer func() { st.dirs, st.may.ds = was, may }()
-		// Where it runs is only a guess for a check that passes a path.
-		st.dirs = from[0]
-		st.lost = true
-		mayRun, _, full := runsFrom(may, call.Words, st.folders)
-		st.may.ds, st.may.full = mayRun, st.may.full || full
-	}
-	// $(echo rm) -rf ~ names its command only at runtime, as does
-	// sh <<< "$(echo rm -rf ~)" once its body is parsed.
-	if raw := call.Words[start].Raw; strings.Contains(raw, "$(") || strings.Contains(raw, "`") {
-		st.ask("the command name comes from a substitution, so guard-bash can't check it; confirm it", "computed-command")
-	}
-	if st.runsDownloaded(call.Words[start]) {
-		st.ask("the command name comes from a download, so guard-bash can't check it; confirm it", "computed-command")
-	}
-	expansions := st.varFields(seg, call.Words[start])
-	if len(expansions) == 0 {
-		expansions = [][]string{nil}
-	}
-	plain := command{
-		st: st, name: commandName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs, heredocs: call.Heredocs,
-		rest: seg.Rest(ci, start), alone: !seg.piped() && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
-		assigns: call.runsWith(), env: call.envFor(len(call.Words)),
-	}
-	for _, fields := range expansions {
-		if len(expansions) > 1 {
-			st.checked++
-		}
-		if st.checked > maxChecks {
-			*st.refsCut = true
-			break
-		}
-		c := plain.as(fields)
-		if err := c.check(); err != nil {
-			return err
-		}
+		st.unnamedWrites(seg, call)
 	}
 	return nil
 }
