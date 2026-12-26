@@ -387,7 +387,9 @@ func runsNothing(repo string) bool {
 	lines, err := git.Lines(repo, "config", "--includes", "--list", "--name-only", "--show-scope")
 	return err == nil && !slices.ContainsFunc(lines, func(line string) bool {
 		scope, key, _ := strings.Cut(line, "\t")
-		return scope != "system" && scope != "global" && !plainRepoKeys.MatchString(key)
+		// git.Command sets this one on its own command line.
+		ours := scope == "command" && key == "core.fsmonitor"
+		return scope != "system" && scope != "global" && !ours && !plainRepoKeys.MatchString(key)
 	})
 }
 
@@ -399,7 +401,7 @@ func initFirst(segs []Segment, calls []commit, c commit) (int, bool) {
 		// A pipeline exits with its last call's status: "git init | true"
 		// hides a failed init.
 		// ! makes a failed init succeed, so the commit runs anyway.
-		if init.sub != "init" || init.seg < 0 || init.seg >= c.seg || init.elsewhere || !init.placed() || !sameDir(init, c) || len(segs[init.seg].Calls) != 1 || inverted(segs[init.seg]) {
+		if init.sub != "init" || init.seg < 0 || init.seg >= c.seg || init.elsewhere || !init.placed() || !sameDir(init, c) || segs[init.seg].piped() || inverted(segs[init.seg]) {
 			continue
 		}
 		if andChain(segs, init.seg, c.seg) || standalone(segs[init.seg]) && errexit(segs[:init.seg]) {
@@ -434,7 +436,7 @@ func freshTemp(h *hook.Hook, segs []Segment, c commit, init int) bool {
 	}
 	st := newState(h, h.Payload.String(hook.KeyInputCommand), segs, c.cwd)
 	st.reach(init)
-	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, func(string) bool { return false })
+	return mktempDir(st.sure[m[1]+m[2]]) && st.scratchWord(*c.dir, false, func(string) bool { return false })
 }
 
 // andChain is true when segment to runs only if segment from succeeded:

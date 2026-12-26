@@ -25,7 +25,7 @@ Every analyst reads the case file first, follows its context-safety rules, uses 
 ## Rule fires
 
 - Every `guards.jsonl` line for this session, grouped by rule, with its count and the turns it fired in.
-- Hook lines injected into the transcript that name a rule or a ceiling (a reply over its word ceiling, a required skill), and whether the next turn followed them.
+- Hook lines injected into the transcript that name a rule (a reply that was hard to read, a required skill), and whether the next turn followed them.
 - A rule that fired many times in one turn is a loop. Report the first and last line.
 - The lines that are no rule's block: a `compacted` event in `skills.jsonl` (the rules gate re-armed), an `auto-denied` event in `guards.jsonl` (auto mode refused a call), and each `plan-changes` hold, with what the next turn did.
 

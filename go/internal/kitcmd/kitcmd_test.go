@@ -32,7 +32,9 @@ func TestUsageLayout(t *testing.T) {
 }
 
 func TestReadOnly(t *testing.T) {
-	if !ReadOnly("scratch-dir") || ReadOnly("run-checks") || ReadOnly("nope") {
-		t.Error("scratch-dir is read-only; run-checks and unknown names aren't")
+	// tokens runs git in the folder it's given, and that repo's config can
+	// name a program for git to run.
+	if !ReadOnly("scratch-dir") || ReadOnly("run-checks") || ReadOnly("tokens") || ReadOnly("nope") {
+		t.Error("scratch-dir is read-only; run-checks, tokens, and unknown names aren't")
 	}
 }

@@ -8,8 +8,8 @@ When Claude finishes a turn, the Stop hook runs the checks your git hooks would 
 
 - **Changed lines only.** A linter blocks on findings in lines Claude changed, so old warnings don't trap it.
 - **Old failures pass.** A failing check whose every failure line also shows when it runs on the git base passes, marked "fails on the git base too".
-- **Your commands, your flags.** Every command is one your project states; `kit explain stop <file>` shows which claim a file and the exact command.
-- **Hands off your files.** A Stop check that changes files fails, is never run again until `kit gates reset`, and `kit gates reset --restore` puts the files back.
+- **Your commands, your flags.** Every command is one your project states; `kit explain stop <file>` shows which claim a file and the exact command. Only `go test` differs here: it runs without `-race` and with `-count=1`, because the race detector and saving results for reuse can each take minutes. The full gate runs it as you wrote it.
+- **Hands off your files.** A Stop check that changes files fails, is never run again until `kit gates reset`, and `kit gates reset --restore` puts the files back. It can't put back a file that a filter in the repo's own config covers, such as one that encrypts, because the kit keeps no copy of its text.
 
 For the whole project, `kit run-checks` runs every quality gate, in every subproject. The `/code-review` hook runs it for you, and Claude runs it when you ask for the gate:
 
@@ -27,7 +27,7 @@ For the whole project, `kit run-checks` runs every quality gate, in every subpro
 
 ## Across a compaction
 
-Before Claude Code compacts a session, the `PreCompact` hook asks its summary to keep three things: the active plan's path and its first open step, the last Stop report, and the files the session edited. The session start after it repeats them. A note past Claude Code's 10,000-character limit loses the file list first, then the report, and the plan line only when it alone doesn't fit.
+Before Claude Code compacts a session, the `PreCompact` hook asks its summary to keep three things: the active plan's path and its first open step, the last Stop run's counts and check names with the path of its full report, and the files the session edited. The session start after it repeats them. What a check printed stays out, because the summary keeps the note word for word. A note past Claude Code's 10,000-character limit loses the file list first, then the check names, and the plan line only when it alone doesn't fit.
 
 ## Project-first tools
 
@@ -37,4 +37,4 @@ A tool the project declares but hasn't installed is skipped with the install com
 
 ## Formatting
 
-Each edited file is formatted by the fixers your git hooks would run on it (pre-commit, lint-staged, lefthook), else by the one formatter your project's config or dependencies state. Two formatters claiming one file (a migration mid-way) means neither runs. A file nothing claims gets `kit.yml` `on_edit`: Markdown is formatted by the first formatter found on PATH.
+Each edited file in the repo the session started in, linked worktrees included, is formatted by the fixers your git hooks would run on it (pre-commit, lint-staged, lefthook), else by the one formatter your project's config or dependencies state. Two formatters claiming one file (a migration mid-way) means neither runs. A file nothing claims gets `kit.yml` `on_edit`: Markdown is formatted by the first formatter found on PATH.

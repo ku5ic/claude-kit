@@ -32,6 +32,36 @@ func TestChatTextMatchesTheGoldens(t *testing.T) {
 	}
 }
 
+// A bundled write skill tells chat where its material comes from: its own
+// note when it has one, else the shared one.
+func TestAWriteSkillGetsAChatNote(t *testing.T) {
+	t.Parallel()
+	const tone = "# /write-x\n\nWrite x.\n\nTone and shape: the rules.\n\n"
+	const own = "In claude.ai chat, the thread is the material.\n\n"
+	for name, tc := range map[string]struct{ file, in, want string }{
+		"with none, the shared one":      {"skills/write-x/SKILL.md", tone + "## Procedure\n", tone + pasteNote + "\n\n## Procedure\n"},
+		"with its own, that one alone":   {"skills/write-x/SKILL.md", tone + "<!-- chat: only\n" + own + "-->\n\n## Procedure\n", tone + own + "## Procedure\n"},
+		"a note on one section isn't it": {"skills/write-x/SKILL.md", tone + "<!-- chat: skip -->\n\n## Context\n\n<!-- chat: end -->\n\n<!-- chat: only\n" + own + "-->\n\n## Output\n", tone + pasteNote + "\n\n" + own + "## Output\n"},
+		"a reference file gets none":     {"skills/write-x/reference/a.md", tone + "## A\n", tone + "## A\n"},
+		"a skill that writes no text":    {"skills/investigate/SKILL.md", tone + "## A\n", tone + "## A\n"},
+		"a mention isn't a note of one":  {"skills/write-x/SKILL.md", tone + "It runs In claude.ai chat, too.\n", tone + pasteNote + "\n\nIt runs In claude.ai chat, too.\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got, errs := (&bundle{}).chatText(tc.file, tc.in, nil)
+			if len(errs) > 0 {
+				t.Fatal(errs)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if _, errs := (&bundle{}).chatText("skills/write-x/SKILL.md", "# /write-x\n\n## Procedure\n", nil); len(errs) == 0 {
+		t.Error("a write skill with no note and no place for one passes")
+	}
+}
+
 func TestMarkers(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct{ in, want string }{

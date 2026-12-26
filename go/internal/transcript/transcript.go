@@ -70,6 +70,9 @@ type Entry struct {
 		Type   string          `json:"type"`
 		Model  string          `json:"model"`
 		Prompt json.RawMessage `json:"prompt"`
+		Origin struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
 	} `json:"attachment"`
 	// Text is the content when it's a plain string; Blocks when it's an array.
 	Text   string  `json:"-"`
@@ -181,6 +184,18 @@ func (e Entry) FromUser() bool {
 // UserTurn is true for a prompt the user wrote: a turn start that no task
 // notification, other session, or compaction summary sent.
 func (e Entry) UserTurn() bool { return e.StartsTurn() && e.FromUser() && !e.CompactSummary }
+
+// Typed is the text the user typed in e, a prompt or a message sent while
+// Claude worked, and whether e is either.
+func (e Entry) Typed() (string, bool) {
+	if e.UserTurn() {
+		return e.PromptText(), true
+	}
+	if a := e.Attachment; a.Type != "queued_command" || a.Origin.Kind != "human" {
+		return "", false
+	}
+	return Block{Content: e.Attachment.Prompt}.ResultText(), true
+}
 
 // PromptText is the entry's text: its string content, or its text blocks joined.
 func (e Entry) PromptText() string {
@@ -363,35 +378,55 @@ func Edits(entries []Entry) []string {
 	return paths
 }
 
+// tailWindow is how much of a transcript's end Tail reads at most.
+const tailWindow = 4 << 20
+
 // Tail is the parsed entries among the last n lines of the transcript,
-// reading only its final 4MB. Line stays 0: the start isn't read.
+// reading back from its end, never past tailWindow. Line stays 0: the start
+// isn't read.
 func Tail(path string, n int) ([]Entry, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	const window = 4 << 20
-	if info, err := f.Stat(); err == nil && info.Size() > window {
-		_, _ = f.Seek(-window, io.SeekEnd) // failing, it reads from the start: slower, same tail
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
 	}
-	var lines [][]byte
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 1024*1024), 64*1024*1024)
-	for scanner.Scan() {
-		lines = append(lines, slices.Clone(scanner.Bytes()))
-	}
-	if err := scanner.Err(); err != nil {
-		// What was read before the error is not the file's tail.
+	lines, err := lastLines(f, info.Size(), n)
+	if err != nil {
 		return nil, err
 	}
 	var entries []Entry
-	for _, line := range lines[max(0, len(lines)-n):] {
+	for _, line := range lines {
 		if e, ok := parse(line); ok {
 			entries = append(entries, e)
 		}
 	}
 	return entries, nil
+}
+
+// lastLines is the last n lines of r's size bytes, from its last tailWindow
+// at most, whose first line may be cut. Each read back is as long as all
+// those before it, so a long tail is copied few times.
+func lastLines(r io.ReaderAt, size int64, n int) ([][]byte, error) {
+	start := max(0, size-tailWindow)
+	var data []byte
+	// One newline more than n, since the bytes before the first may be a part line.
+	for at := size; at > start && bytes.Count(data, []byte("\n")) <= n; {
+		from := max(start, at-max(64<<10, int64(len(data))))
+		chunk := make([]byte, at-from, size-from)
+		if _, err := r.ReadAt(chunk, from); err != nil {
+			return nil, err
+		}
+		data, at = append(chunk, data...), from
+	}
+	if len(data) == 0 {
+		return nil, nil
+	}
+	lines := bytes.Split(bytes.TrimSuffix(data, []byte("\n")), []byte("\n"))
+	return lines[max(0, len(lines)-n):], nil
 }
 
 func parse(line []byte) (Entry, bool) {

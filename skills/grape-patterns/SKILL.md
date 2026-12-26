@@ -1,6 +1,6 @@
 ---
 name: grape-patterns
-description: Grape patterns for params, validators, declared(params), rescue_from and error!, versioning, mounting, and 4.x changes. Load before any edit in a Grape API, however small, and for Grape questions.
+description: Grape endpoints and params. Load before any edit or answer about a Grape API, however small, with ruby-patterns.
 ---
 
 # Grape patterns

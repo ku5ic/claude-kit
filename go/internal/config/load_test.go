@@ -62,8 +62,8 @@ func TestRealKitYMLLoadsCleanly(t *testing.T) {
 
 func TestOverlayMergesMapsAndAppendsSequences(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nreply_limits:\n  modes: {terse: {chat: 40}}\n  write: {commit: 50}\n")
-	overlay := write(t, dir, "over.yml", "protected_branches: [develop]\nlog_max_lines: 7\nreply_limits:\n  write: {pr: 80}\n")
+	base := write(t, dir, "kit.yml", "protected_branches: [main]\nlog_max_lines: 5\nclaims: {model: haiku, timeout: 0}\n")
+	overlay := write(t, dir, "over.yml", "protected_branches: [develop]\nlog_max_lines: 7\nclaims: {timeout: 60}\n")
 	cfg, warnings, err := Load(Paths{Base: base, Overlay: overlay})
 	if err != nil || len(warnings) > 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
@@ -74,8 +74,8 @@ func TestOverlayMergesMapsAndAppendsSequences(t *testing.T) {
 	if cfg.LogMaxLines != 7 {
 		t.Errorf("log_max_lines = %d, want the overlay's 7", cfg.LogMaxLines)
 	}
-	if l := cfg.ReplyLimits; l.Chat != 40 || l.Write["commit"] != 50 || l.Write["pr"] != 80 {
-		t.Errorf("reply_limits = %+v", l)
+	if c := cfg.Claims; c.Model != "haiku" || c.Timeout != 60 {
+		t.Errorf("claims = %+v, want kit.yml's model and the overlay's timeout", c)
 	}
 }
 
@@ -245,31 +245,27 @@ func TestDeniedFlag(t *testing.T) {
 	}
 }
 
-func TestNegativeReplyLimitsWarn(t *testing.T) {
+func TestUnknownClaimKindWarns(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "reply_limits:\n  modes: {terse: {chat: -5, explain: 80}}\n  write: {commit: -1}\nsize_budgets: {plan: 1500, post: -3}\n")
+	base := write(t, dir, "kit.yml", "claims:\n  only: [post, chat, posts]\n")
 	_, warnings, err := Load(Paths{Base: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, w := range warnings {
-		got = append(got, w.Err.Error())
-	}
-	want := `reply_limits: modes.terse.chat is -5; a ceiling is 0 (off) or more|reply_limits: write.commit is -1; a ceiling is 0 (off) or more|size_budgets: post is -3; a budget is 0 (off) or more`
-	if strings.Join(got, "|") != want {
-		t.Errorf("warnings = %q, want %q", got, want)
+	want := `claims: only has "posts"; a kind is one of plan, report, scratch, post, chat`
+	if len(warnings) != 1 || warnings[0].Err.Error() != want {
+		t.Errorf("warnings = %v, want %q", warnings, want)
 	}
 }
 
-func TestUnknownClaimKindWarns(t *testing.T) {
+func TestUnknownRuleNoteMomentWarns(t *testing.T) {
 	dir := t.TempDir()
-	base := write(t, dir, "kit.yml", "claims:\n  only: [post, posts]\n")
+	base := write(t, dir, "kit.yml", "rule_notes:\n  source: [a.md]\n  sources: [b.md]\n")
 	_, warnings, err := Load(Paths{Base: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `claims: only has "posts"; a kind is plan, report, scratch, or post`
+	want := `rule_notes: "sources" is no moment, so its files are never sent; a moment is one of planning, source, markdown, ui, commit, report`
 	if len(warnings) != 1 || warnings[0].Err.Error() != want {
 		t.Errorf("warnings = %v, want %q", warnings, want)
 	}
@@ -397,7 +393,7 @@ func TestDefaultsAndMissingOverlay(t *testing.T) {
 	if err != nil || len(warnings) > 0 {
 		t.Fatalf("err=%v warnings=%v", err, warnings)
 	}
-	if cfg.LogMaxLines != 10000 || cfg.GateTimeout != 90 {
+	if cfg.LogMaxLines != 10000 || cfg.GateTimeout != 180 {
 		t.Errorf("defaults: log_max_lines=%d gate_timeout=%d", cfg.LogMaxLines, cfg.GateTimeout)
 	}
 }
@@ -586,5 +582,20 @@ func TestIsScratch(t *testing.T) {
 		if got := (Paths{ClaudeDir: "/home/u/.config/claude"}).IsScratch(path); got != want {
 			t.Errorf("IsScratch(%q) = %v, want %v", path, got, want)
 		}
+	}
+}
+
+func TestAMissingRuleNoteFileWarns(t *testing.T) {
+	dir := t.TempDir()
+	base := write(t, dir, "kit.yml", "rule_notes:\n  source: [there.md]\n")
+	write(t, dir, "there.md", "x")
+	overlay := write(t, dir, "over.yml", "rule_notes:\n  source: [typo.md]\n")
+	_, warnings, err := Load(Paths{Root: dir, Base: base, Overlay: overlay})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `rule_notes: source names "typo.md", which isn't a file under the kit's root, so it's left out`
+	if len(warnings) != 1 || warnings[0].File != overlay || warnings[0].Err.Error() != want {
+		t.Errorf("warnings = %v, want %q for the overlay", warnings, want)
 	}
 }

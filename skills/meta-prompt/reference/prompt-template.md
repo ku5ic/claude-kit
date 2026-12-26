@@ -21,7 +21,7 @@
 
 ## Output
 
-<What to hand back, its format, and its limits. A prompt for an agent names its report's word budget.>
+<What to hand back, its format, and its limits. A prompt for an agent names what its report must hold.>
 
 ## Constraints
 

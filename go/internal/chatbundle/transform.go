@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/md"
 )
 
@@ -24,6 +24,10 @@ const (
 	markerClose  = "-->"
 )
 
+// pasteNote tells a write skill in chat where its material comes from.
+const pasteNote = "In claude.ai chat, the arguments are the user's message and the material is what they pasted. " +
+	"Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it."
+
 // rulesSkill is the bundled skill a rule's text lives in.
 const rulesSkill = "kit-rules"
 
@@ -32,10 +36,13 @@ const rulesSkill = "kit-rules"
 var claudeCodeKeys = []string{"allowed-tools", "argument-hint", "user-invocable", "disable-model-invocation"}
 
 var (
-	ruleLink    = regexp.MustCompile("`(skills/kit-rules/reference/[a-z]+\\.md)`( sections? ([0-9]+(?:(?:,| and|, and) [0-9]+)*))?")
-	skillLink   = regexp.MustCompile("`skills/([a-z0-9-]+)/(SKILL\\.md|reference/[a-z0-9-]+\\.md)`")
-	number      = regexp.MustCompile(`[0-9]+`)
-	sectionHead = regexp.MustCompile(`^## ([0-9]+)\.`)
+	ruleLink    = lazyre.New("`(skills/kit-rules/reference/[a-z]+\\.md)`( sections? ([0-9]+(?:(?:,| and|, and) [0-9]+)*))?")
+	skillLink   = lazyre.New("`skills/([a-z0-9-]+)/(SKILL\\.md|reference/[a-z0-9-]+\\.md)`")
+	number      = lazyre.New(`[0-9]+`)
+	sectionHead = lazyre.New(`^## ([0-9]+)\.`)
+	writeSkill  = lazyre.New(`^skills/write-[a-z0-9-]+/SKILL\.md$`)
+	chatNote    = lazyre.New(`(?m)^In claude\.ai chat, `)
+	toneLine    = lazyre.New(`(?m)^Tone and shape: .*\n`)
 )
 
 // rule is a rule file once its markers are applied: the title links name it
@@ -55,7 +62,7 @@ func parseRule(text string) (rule, error) {
 		if title, ok := strings.CutPrefix(line.Text, "# "); ok && r.title == "" {
 			r.title = strings.TrimSpace(title)
 		}
-		if m := sectionHead.FindStringSubmatch(line.Text); m != nil {
+		if m := sectionHead().FindStringSubmatch(line.Text); m != nil {
 			r.sections = append(r.sections, m[1])
 		}
 	}
@@ -94,12 +101,21 @@ func (b *bundle) transform(c config.ChatBundle) []error {
 	return errs
 }
 
-// chatText is one file as chat reads it: markers applied, links rewritten,
-// and a skill's frontmatter trimmed.
+// chatText is one file as chat reads it: markers applied, pasteNote in a
+// write skill whose introduction has no note of its own, links rewritten, and a skill's
+// frontmatter trimmed.
 func (b *bundle) chatText(name, text string, rules map[string]rule) (string, []error) {
+	intro, _, _ := strings.Cut(text, "\n## ")
 	text, err := applyMarkers(text)
 	if err != nil {
 		return text, []error{fmt.Errorf("%s: %w", name, err)}
+	}
+	if writeSkill().MatchString(name) && !chatNote().MatchString(intro) {
+		at := toneLine().FindStringIndex(text)
+		if at == nil {
+			return text, []error{fmt.Errorf("%s: no chat note, and no \"Tone and shape:\" line to put the shared one after", name)}
+		}
+		text = text[:at[1]] + "\n" + pasteNote + "\n" + text[at[1]:]
 	}
 	text, errs := b.rewriteLinks(name, text, rules)
 	if path.Base(name) == "SKILL.md" {
@@ -153,21 +169,21 @@ func applyMarkers(text string) (string, error) {
 // own folder to its sandbox. What isn't bundled stays, for lint to report.
 func (b *bundle) rewriteLinks(name, text string, rules map[string]rule) (string, []error) {
 	var errs []error
-	text = ruleLink.ReplaceAllStringFunc(text, func(link string) string {
-		m := ruleLink.FindStringSubmatch(link)
+	text = ruleLink().ReplaceAllStringFunc(text, func(link string) string {
+		m := ruleLink().FindStringSubmatch(link)
 		r, ok := rules[m[1]]
 		if !ok {
 			return link
 		}
-		for _, section := range number.FindAllString(m[3], -1) {
+		for _, section := range number().FindAllString(m[3], -1) {
 			if !slices.Contains(r.sections, section) {
 				errs = append(errs, fmt.Errorf("%s: links %s section %s, which chat doesn't have", name, m[1], section))
 			}
 		}
 		return "the " + rulesSkill + " skill, " + r.title + m[2]
 	})
-	text = skillLink.ReplaceAllStringFunc(text, func(link string) string {
-		m := skillLink.FindStringSubmatch(link)
+	text = skillLink().ReplaceAllStringFunc(text, func(link string) string {
+		m := skillLink().FindStringSubmatch(link)
 		if _, ok := b.files[path.Join("skills", m[1], m[2])]; !ok {
 			return link
 		}

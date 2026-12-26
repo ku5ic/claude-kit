@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -53,13 +54,20 @@ func cmdGates(e *env, args []string) int {
 	}
 	if restore {
 		for _, m := range marks {
-			restored, err := gaterun.Restore(root, m)
+			restored, withheld, err := gaterun.Restore(root, m)
+			if errors.Is(err, gaterun.ErrNoRestorePoint) {
+				fmt.Fprintf(e.stdout, "%s: %v, so what it changed stays: %s\n", m.Label, err, strings.Join(m.Paths, ", "))
+				continue
+			}
 			if err != nil {
 				fmt.Fprintf(e.stderr, "kit gates: restoring what %s changed: %v\n", m.Label, err)
 				return 1
 			}
 			if len(restored) > 0 {
 				fmt.Fprintf(e.stdout, "restored %s\n", strings.Join(restored, ", "))
+			}
+			if len(withheld) > 0 {
+				fmt.Fprintf(e.stdout, "%s: the repo's own filter covers %s, so kit kept no copy, and what it changed stays\n", m.Label, strings.Join(withheld, ", "))
 			}
 		}
 	}

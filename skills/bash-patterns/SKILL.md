@@ -1,6 +1,6 @@
 ---
 name: bash-patterns
-description: Bash and shell patterns for safety flags, quoting, traps, and ShellCheck. Load before any edit to a .sh, .bash, or .zsh file, shebang script, or Makefile recipe, however small, or for shell questions.
+description: Shell patterns. Load before any edit to a shell script or Makefile recipe, however small, or for shell questions.
 ---
 
 # Bash patterns

@@ -33,13 +33,13 @@ Supply-chain checks also follow security-patterns' `reference/practices.md`, and
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir evaluate <package-slug>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the verdict in place of the health word: `adopt`, `adopt with: <condition>`, `don't adopt: <reason>`, or `use <alternative>`.
+- The TL;DR's Result opens with the verdict in place of the health word: `adopt`, `adopt with: <condition>`, `don't adopt: <reason>`, or `use <alternative>`.
 - With several candidates, a table first: one row each, one column per assessment area, each cell a value (a date, a count, a license id, a score).
 - Each finding names the assessment area, its evidence (the API field and value, or the `file:line`), and its source.
 
 ## Reply
 
-The report path and the verdict line.
+The report path and the TL;DR's Result.
 
 ## Stop
 

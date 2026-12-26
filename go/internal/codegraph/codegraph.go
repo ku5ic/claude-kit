@@ -13,6 +13,7 @@ import (
 const usage = `usage: kit code-graph imports <root> > imports.tsv
        kit code-graph deps <root> <imports.tsv> <out dir> [split dir]
        kit code-graph coupling <git log> <imports-resolved.tsv> <root> > coupling.tsv
+       kit code-graph files <root> [since] > files.tsv (since: a git date or all; default 12.months)
        kit code-graph model-dir <repo or subdir>
        kit code-graph fingerprint <deps out dir> > fingerprint.txt
        kit code-graph c4 <deps out dir> <system name> > c4-containers.mmd
@@ -104,8 +105,13 @@ func readLines(file string) ([]string, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return linesOf(f)
+}
+
+// linesOf is r's lines.
+func linesOf(r io.Reader) ([]string, error) {
 	var lines []string
-	scanner := bufio.NewScanner(f)
+	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	for scanner.Scan() {
 		lines = append(lines, scanner.Text())

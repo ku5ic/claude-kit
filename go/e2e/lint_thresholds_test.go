@@ -61,9 +61,9 @@ func TestLintMatchesTheThresholds(t *testing.T) {
 		name      string
 		lint, own int
 	}{
-		{"function size, funlen.lines", lint.Linters.Settings.Funlen.Lines, number(`\| Function size\s+\| over (\d+) lines`)},
-		{"nesting, revive max-control-nesting", toInt(rule("max-control-nesting")), number(`\| Nesting\s+\| conditionals nested deeper than (\d+)`)},
-		{"file size, revive file-length-limit", toInt(fileLimit["max"]), number(`\| File size\s+\| over (\d+) lines`)},
+		{"function size, funlen.lines", lint.Linters.Settings.Funlen.Lines, number(`(?m)^- Function size: over (\d+) lines`)},
+		{"nesting, revive max-control-nesting", toInt(rule("max-control-nesting")), number(`(?m)^- Nesting: conditionals nested deeper than (\d+)`)},
+		{"file size, revive file-length-limit", toInt(fileLimit["max"]), number(`(?m)^- File size: over (\d+) lines`)},
 	} {
 		if c.lint != c.own {
 			t.Errorf("%s: .golangci.yml says %d, metric-thresholds.md %d", c.name, c.lint, c.own)

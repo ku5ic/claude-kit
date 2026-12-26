@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -334,5 +335,75 @@ func TestPayload(t *testing.T) {
 	}
 	if ParsePayload([]byte("not json")).Err == nil || ParsePayload(nil).Err == nil {
 		t.Error("bad payloads must set Err")
+	}
+}
+
+// A guard that outlasts its limit asks: Claude Code lets a call through when
+// its hook times out. The last check has a limit of its own.
+func TestRunWithinAsksWhenTheChecksRunLate(t *testing.T) {
+	t.Parallel()
+	const limit = 50 * time.Millisecond
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	pass := NamedCheck{"pass", func(*Hook) error { return nil }}
+	block := NamedCheck{"block", func(h *Hook) error { return h.Block("no", "r") }}
+	stuck := NamedCheck{"stuck", func(*Hook) error { <-release; return nil }}
+	slow := NamedCheck{"slow", func(h *Hook) error { time.Sleep(3 * limit); h.Ask("from the last check", "r"); return nil }}
+	for _, tc := range []struct {
+		name   string
+		checks []NamedCheck
+		status int
+		has    string
+	}{
+		{"in time", []NamedCheck{pass, pass}, 0, ""},
+		{"a block in time", []NamedCheck{block, stuck}, 2, "BLOCKED no"},
+		{"a guard that never ends", []NamedCheck{pass, stuck, pass}, 0, `"permissionDecision":"ask"`},
+		{"a last check past the limit", []NamedCheck{pass, slow}, 0, "from the last check"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, stdout, stderr := newHook(t, `{"tool_input":{"command":"ls"}}`)
+			marked := false
+			if got := RunWithin(h, limit, func(*Hook) { marked = true }, tc.checks...); got != tc.status {
+				t.Errorf("status %d, want %d", got, tc.status)
+			}
+			out := stdout.String() + stderr.String()
+			if tc.has == "" && out != "" || !strings.Contains(out, tc.has) {
+				t.Errorf("output %q, want %q", out, tc.has)
+			}
+			if late := tc.name == "a guard that never ends"; marked != late {
+				t.Errorf("onLate ran = %v, want %v", marked, late)
+			}
+			if tc.name == "a guard that never ends" && !strings.Contains(out, "still checking this command after 0.05 seconds") {
+				t.Errorf("the ask doesn't say why: %s", out)
+			}
+		})
+	}
+}
+
+// Whatever onLate does, the ask still goes out, well before the 300 seconds
+// that end the hook.
+func TestRunWithinAsksWhenOnLateFails(t *testing.T) {
+	t.Parallel()
+	for name, onLate := range map[string]func(release <-chan struct{}){
+		"it panics":     func(<-chan struct{}) { panic("boom") },
+		"it never ends": func(release <-chan struct{}) { <-release },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				release := make(chan struct{})
+				defer close(release)
+				h, stdout, _ := newHook(t, `{"tool_input":{"command":"ls"}}`)
+				start := time.Now()
+				status := RunWithin(h, time.Minute, func(*Hook) { onLate(release) }, NamedCheck{"stuck", func(*Hook) error { <-release; return nil }}, NamedCheck{"last", func(*Hook) error { return nil }})
+				if took := time.Since(start); took > 3*time.Minute {
+					t.Errorf("the ask took %v", took)
+				}
+				if status != 0 || !strings.Contains(stdout.String(), `"permissionDecision":"ask"`) {
+					t.Errorf("status %d, output %q", status, stdout)
+				}
+			})
+		})
 	}
 }

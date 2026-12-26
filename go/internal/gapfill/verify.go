@@ -28,9 +28,11 @@ func verify(cfg *config.Config, root string, entries []sources.Entry, s store, f
 	r.Managers, r.Dropped = managers(cfg, root, s.Managers)
 	prefixes := make([]string, 0, len(r.Managers))
 	for _, m := range r.Managers {
-		prefixes = append(prefixes, m.RunPrefix)
+		if prefix := runPrefix(m); prefix != "" {
+			prefixes = append(prefixes, prefix)
+		}
 	}
-	resolver := resolve.New(root, "", nil, nil) // only Fetches, which reads neither home nor pins
+	resolver := resolve.New(root, "", nil, nil) // Fetches and States read neither home nor pins
 	at := func(dir string) forms {
 		return forms{cfg: cfg, root: root, dir: filepath.Join(root, dir), prefixes: prefixes, resolver: resolver}
 	}
@@ -218,6 +220,20 @@ func managers(cfg *config.Config, root string, ms []Manager) (kept []Manager, dr
 		kept = append(kept, m)
 	}
 	return kept, dropped
+}
+
+// runPrefixes are the ways a package manager runs a tool of the project
+// besides classify's tool runners.
+var runPrefixes = []string{"yarn", "yarn run", "bun run", "pdm run", "hatch run", "rye run", "pixi run", "pipenv run", "composer exec"}
+
+// runPrefix is m's run prefix without a closing "--", "" for one the kit
+// doesn't know: the manager's name and its prefix are both model output.
+func runPrefix(m Manager) string {
+	prefix := strings.Join(strings.Fields(strings.TrimSuffix(m.RunPrefix, " --")), " ")
+	if !slices.Contains(runPrefixes, prefix) && !slices.Contains(shellcalls.Grammar.ToolRunners, prefix) {
+		return ""
+	}
+	return prefix
 }
 
 // checkManager is an error unless m cites a lockfile in its directory, or

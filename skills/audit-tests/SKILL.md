@@ -13,7 +13,7 @@ Find the tests that cost code and catch nothing: ones that can't fail, ones boun
 
 ## Run
 
-Resolve the target, then work this file's procedure on the resolved target per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section.
 
 The target, first match wins:
 
@@ -32,6 +32,7 @@ The target, first match wins:
    - **Trivial**: covers a pass-through wrapper, a getter or setter, or a framework default (`coverage-and-skip.md`).
 4. A finding comes from reading the test. Quote the lines that make it one of the four kinds.
 5. For a test added or changed since `kit git-base` whose subject also changed, name one runtime check under "Needs a runtime check": the test run alone against the base's code, in a worktree at `"$(kit scratch-dir)/tests-base"` with the branch's test file copied in, using the project's own test command. It touches only that worktree, removed with `git worktree remove --force` after. A test that passes there too caught none of the branch's change.
+6. When the project's manifests or CI already set up a mutation testing tool, name its run on the target's code under "Needs a runtime check". A mutant no test kills is a change to the code that the suite misses.
 
 ## Not a finding
 
@@ -55,9 +56,8 @@ The target, first match wins:
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir tests <target-slug>` prints.
+Write to the path `kit scratch-dir tests <target-slug>` prints.
 
 ## Rules
 
-- Change no test. The report is the only output.
 - A test that passes on the base's code is confirmed as catching nothing only after its runtime check ran.

@@ -22,17 +22,17 @@ func (c *collector) inner(src string, n syntax.Node) {
 			c.stmt(src, v)
 			return false
 		case *syntax.ForClause, *syntax.WhileClause, *syntax.RepeatClause:
-			return c.inLoop(src, v)
+			c.inLoop(src, v)
+			return false
 		case *syntax.Subshell:
 			stmts = v.Stmts
 		case *syntax.CmdSubst:
 			stmts, end = v.Stmts, int(v.End().Offset())
 		case *syntax.ProcSubst:
 			stmts, end = v.Stmts, int(v.End().Offset())
-		case *syntax.FuncDecl:
-			// zsh runs an anonymous function at once, its arguments as $@.
-			c.unparsed = c.unparsed || len(v.Args) > 0
-			return true
+		case *syntax.FuncDecl, *syntax.IfClause, *syntax.CaseClause:
+			c.branching(src, v)
+			return false
 		default:
 			return true
 		}
@@ -46,6 +46,53 @@ func (c *collector) inner(src string, n syntax.Node) {
 	})
 }
 
+// branching collects a function, if, or case, each part of it that may be
+// skipped in a block of its own.
+func (c *collector) branching(src string, node syntax.Node) {
+	switch v := node.(type) {
+	case *syntax.FuncDecl:
+		// zsh runs an anonymous function at once, its arguments as $@.
+		c.unparsed = c.unparsed || len(v.Args) > 0
+		outer := c.fn == 0
+		if outer {
+			c.fns++
+			c.fn = c.fns
+		}
+		c.imply(Call{defines: funcNames(v), body: src[v.Body.Pos().Offset():v.Body.End().Offset()]})
+		c.inBlock(func() { c.stmt(src, v.Body) })
+		if outer {
+			c.fn = 0
+		}
+	case *syntax.IfClause:
+		// Its condition runs whenever it does.
+		c.stmts(src, v.Cond)
+		c.inBlock(func() { c.stmts(src, v.Then) })
+		if v.Else != nil {
+			c.inBlock(func() { c.inner(src, v.Else) })
+		}
+	case *syntax.CaseClause:
+		c.inner(src, v.Word)
+		for _, item := range v.Items {
+			for _, pattern := range item.Patterns {
+				c.inner(src, pattern)
+			}
+			c.inBlock(func() { c.stmts(src, item.Stmts) })
+		}
+	}
+}
+
+// funcNames is each name f declares, since zsh takes more than one.
+func funcNames(f *syntax.FuncDecl) []string {
+	names := make([]string, 0, len(f.Names)+1)
+	if f.Name != nil {
+		names = append(names, f.Name.Value)
+	}
+	for _, name := range f.Names {
+		names = append(names, name.Value)
+	}
+	return names
+}
+
 // isSubst is whether node is a command or process substitution.
 func isSubst(node syntax.Node) bool {
 	switch node.(type) {
@@ -55,12 +102,29 @@ func isSubst(node syntax.Node) bool {
 	return false
 }
 
+// inBlock collects statements that may be skipped together, such as a branch, a
+// loop's body, or the right of an &&, as a block of their own.
+func (c *collector) inBlock(collect func()) {
+	outer := c.blocks
+	c.enterBlock()
+	collect()
+	c.blocks = outer
+}
+
+func (c *collector) enterBlock() {
+	c.blockIDs++
+	c.blocks = append(slices.Clone(c.blocks), c.blockIDs)
+}
+
 // openSubshell enters a subshell with an id of its own, so a walk over
 // the segments can tell where it ends; closeSubshell leaves it.
 func (c *collector) openSubshell() {
 	c.scopeIDs++
 	c.scopes = append(c.scopes, c.scopeIDs)
 	c.subshell++
+	c.outerGates = append(c.outerGates, c.gatedAt)
+	c.gatedAt = c.gated
+	c.enterBlock()
 	c.exitTraps = append(c.exitTraps, nil)
 }
 
@@ -69,57 +133,68 @@ func (c *collector) openSubshell() {
 func (c *collector) closeSubshell() {
 	top := len(c.exitTraps) - 1
 	c.conditional++
+	c.gated++
 	for i := range len(c.exitTraps[top]) {
-		c.parse(c.exitTraps[top][i], c.depth+1)
+		c.inBlock(func() { c.parse(c.exitTraps[top][i], c.depth+1) })
 	}
 	c.conditional--
+	c.gated--
 	c.exitTraps = c.exitTraps[:top]
 	c.scopes = c.scopes[:len(c.scopes)-1]
 	c.subshell--
+	c.blocks = c.blocks[:len(c.blocks)-1]
+	last := len(c.outerGates) - 1
+	c.gatedAt, c.outerGates = c.outerGates[last], c.outerGates[:last]
 }
 
-// inLoop collects an outermost for, while, until, or repeat loop's parts under a
-// loop id of their own, and reports whether the walk should descend: a loop
-// nested in another takes the outer one's id, since the outer pass reruns
-// it too.
-func (c *collector) inLoop(src string, loop syntax.Node) bool {
-	nested := c.loop != 0
-	if !nested {
+// inLoop collects a for, while, until, or repeat loop's parts under a loop id.
+// A loop nested in another takes the outer one's id, since the outer pass
+// reruns it too.
+func (c *collector) inLoop(src string, loop syntax.Node) {
+	outer, forVars := c.loop == 0, c.forVars
+	if outer {
 		c.loops++
 		c.loop, c.loopWords = c.loops, map[string][]string{}
 	}
-	if f, ok := loop.(*syntax.ForClause); ok {
-		c.forWords(src, f)
-	}
-	if nested {
-		return true
-	}
+	var body []*syntax.Stmt
 	switch l := loop.(type) {
 	case *syntax.ForClause:
+		names := c.forWords(src, l)
 		c.inner(src, l.Loop)
-		c.stmts(src, l.Do)
+		c.forVars = slices.Concat(forVars, names)
+		body = l.Do
 	case *syntax.WhileClause:
-		c.stmts(src, append(slices.Clone(l.Cond), l.Do...))
+		c.stmts(src, l.Cond)
+		body = l.Do
 	case *syntax.RepeatClause:
 		c.inner(src, l.Count)
-		c.stmts(src, l.Do)
+		body = l.Do
 	}
-	c.loop, c.loopWords = 0, nil
-	return false
+	c.inBlock(func() { c.stmts(src, body) })
+	c.forVars = forVars
+	if outer {
+		c.loop, c.loopWords = 0, nil
+	}
 }
 
-// forWords records the literal words f's variable takes. zsh's forms, with
+// forWords records the literal words f's variable takes, and returns that
+// variable's name. zsh's forms, with
 // words in parens or more than one variable, ask: 3.14.1 of the parser
 // refused them, and a variable in an argument goes unchecked.
-func (c *collector) forWords(src string, f *syntax.ForClause) {
+func (c *collector) forWords(src string, f *syntax.ForClause) (vars []string) {
 	iter, ok := f.Loop.(*syntax.WordIter)
 	if !ok {
-		return
+		return nil
 	}
 	c.unparsed = c.unparsed || iter.Lparen.IsValid() || len(iter.Names) > 0
 	names := iter.Names
 	if iter.Name != nil {
 		names = []*syntax.Lit{iter.Name}
+	}
+	words := wordsOf(src, iter.Items)
+	for _, name := range names {
+		vars = append(vars, name.Value)
+		c.imply(Call{takes: &loopVar{name.Value, words}})
 	}
 	for _, w := range iter.Items {
 		if !literal(w.Parts) {
@@ -129,6 +204,7 @@ func (c *collector) forWords(src string, f *syntax.ForClause) {
 			c.loopWords[name.Value] = append(c.loopWords[name.Value], wordValue(src, w))
 		}
 	}
+	return vars
 }
 
 // pipeline flattens a | or |& chain (or a lone command, or a redirect
@@ -159,4 +235,18 @@ func pipeline(s *syntax.Stmt) []*syntax.Stmt {
 		return append(left, right...)
 	}
 	return nil
+}
+
+// startsCoproc is whether s is a coproc: a clause in bash, and in zsh, whose
+// parser has none, a word in front of a pipeline.
+func startsCoproc(s *syntax.Stmt) bool {
+	switch cmd := s.Cmd.(type) {
+	case *syntax.CoprocClause:
+		return true
+	case *syntax.CallExpr:
+		return len(cmd.Args) > 0 && cmd.Args[0].Lit() == "coproc"
+	case *syntax.BinaryCmd:
+		return (cmd.Op == syntax.Pipe || cmd.Op == syntax.PipeAll) && startsCoproc(cmd.X)
+	}
+	return false
 }

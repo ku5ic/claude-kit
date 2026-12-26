@@ -3,6 +3,7 @@ package bashguard
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 
@@ -119,6 +120,7 @@ func TestWriteTargets(t *testing.T) {
 		{"sed -e's script is no file", "sed -i -e 's/yarn.lock/package-lock.json/' README.md", []string{at("README.md")}},
 		{"BSD sed -i's empty suffix is no file", "sed -i '' 's/a/b/' go.sum", []string{at("go.sum")}},
 		{"BSD sed's empty suffix after a flag cluster", "sed -Ei '' 's/a/b/' go.sum", []string{at("go.sum")}},
+		{"BSD sed -I edits in place too", "sed -I '' 's/a/b/' go.sum", []string{at("go.sum")}},
 		{"sed -f's script file is no write", "sed -i -e s/a/b/ -f fix.sed a.txt b.txt", []string{at("a.txt"), at("b.txt")}},
 		{"sed --expression= is no file", "sed -i --expression=s/a/b/ a.txt", []string{at("a.txt")}},
 		{"a write after cd lands in the new directory", "cd / && echo x > /tmp/w", []string{"/tmp/w"}},
@@ -127,6 +129,17 @@ func TestWriteTargets(t *testing.T) {
 		{"a nested subshell's cd ends before its parent's write", "(cd wf; (cd /tmp); echo x > a)", []string{at("wf/a")}},
 		{"a backgrounded cd moves nothing after it", "cd wf & echo x > a", []string{at("a")}},
 		{"a cd ending a pipeline moves zsh, not bash: both count", "echo | cd wf; echo x > a", []string{at("a"), at("wf/a")}},
+		{"cp's words come from a variable", `T="a .git/config"; cp $T`, []string{at(".git/config")}},
+		{"cp's option comes from a variable", `T="-t wf"; cp $T a.yml`, []string{at("a.yml"), at("wf/a.yml")}},
+		{"cp's folder comes from a variable", `D=wf; cp a.yml "$D"`, []string{at("wf"), at("wf/a.yml")}},
+		{"a quoted variable is one word", `T="a .git/config"; cp "$T"`, nil},
+		{"sed's flag comes from a variable", `F=-i; sed $F s/a/b/ go.sum`, []string{at("go.sum")}},
+		{"a function's file is the one its call names", `f() { cp a "$1"; }; f .git/config`, []string{at("$1"), at(".git/config")}},
+		{"a function writes where its call sends it, among each folder it may be in", `f() { cd "$1" && cp a go.sum; }; f wf`,
+			[]string{at("go.sum"), at("$1/go.sum"), at("wf/go.sum"), at("$1/wf/go.sum")}},
+		{"a function named by a variable", `f() { echo x > "$1"; }; F=f; $F b`, []string{at("$1"), at("b")}},
+		{"a function that calls another", `g() { tee "$1"; }; f() { g "$1"; }; f b`, []string{at("$1"), at("b")}},
+		{"a function that calls itself ends", `f() { echo x > "$1"; f "$1"; }; f b`, []string{at("$1"), at("b")}},
 		{"a reader writes nothing", "cat .env.example", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,6 +202,7 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`grep -Rn x ~/.aws`,
 			`cp -r ~/.aws /tmp/x`,
 			`cp -rt /tmp/x ~/.aws`,
+			`mv ~/.config/gh dotfiles/gh`,
 			`rsync -a ~/.aws /tmp/x`,
 			`rsync -at ~/.aws/ /tmp/x`,
 			`tar czf x.tgz ~/.aws`,
@@ -203,7 +217,27 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`tar czf x.tgz -C ~ .aws/credentials`,
 			`tar czf x.tgz -C ~/.aws credentials`,
 			`zip -r /tmp/x.zip ~/.aws`,
+			// In each folder the shell may be in.
+			`(cd ~; cat .aws/credentials)`,
+			`(cd ~ && cat .aws/credentials)`,
+			`sh -c 'cd ~; cat .aws/credentials'`,
+			`env -C ~ sh -c 'cat .aws/credentials'`,
+			`x=$(cd ~; cat .aws/credentials)`,
+			`pushd ~; cat .aws/credentials`,
+			`D=~; cd $D; cat .aws/credentials`,
+			`cd ~; false && cd /tmp; cat .aws/credentials`,
+			`(cd ~; sort < .aws/credentials)`,
+			`(cd ~; x=$(<.aws/credentials))`,
+			`(cd ~; cat .aws/cred*)`,
+			`cd ~/notes/a.txt; cd ~; false && cd notes/a.txt; cat .aws/cred*`,
+			`(cd ~/.aws; cat *)`,
+			`(cd ~; grep -r x .aws)`,
+			`(cd ~; tar czf /tmp/x.tgz .aws)`,
+			`(cd ~; tar czf /tmp/x.tgz -C .aws credentials)`,
+			`(cd ~; cp -r .aws /tmp/x)`,
+			`(cd ~; dd if=.aws/credentials)`,
 		},
+		"ask": {`cat ~other/*`, `rg x ~`, `rg x ~/.config`},
 		"pass": {
 			`K=~/.ssh/id_rsa; cat '$K'`,
 			`K=~/.ssh/id_rsa; ls -l "$K"`,
@@ -211,19 +245,20 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`for f in .env; do [ -f $f ] && echo $f; done`,
 			`ls ~/.aws`,
 			`ls ~/.aws/*`,
+			`(cd ~; ls .aws/credentials)`,
+			`(cd ~; cat notes/a.txt)`,
+			`(cd ~/notes; cat *)`,
+			`cd ~; (cd /tmp; cat .aws/credentials)`,
 			`rg --files ~/.aws`,
 			`grep x ~/.aws`,
 			`cp config ~/.aws`,
 			`rsync -a config ~/.aws`,
-			`tar xzf x.tgz -C ~/.aws`,
+			`tar tzf x.tgz -C ~/.aws`,
 			`tar czf x.tgz -C ~ notes`,
 			`tar czf x.tgz .aws -C ~`,
-			`rg x ~`,
-			`rg x ~/.config`,
 			`rg x ~/.dotfiles`,
 			`rg x ~/.cargo`,
 			`rg x ~/.kube`,
-			`mv ~/.config/gh dotfiles/gh`,
 			`D=/tmp; while read l; do echo "$l"; done < <(jq -r ".x | .key" "$D/a.json")`,
 			`D=/tmp; diff <(jq -r ".x | .key" "$D/a.json") b`,
 			`for c in 'cat .env' 'cat x.pem'; do jq -n --arg c "$c" '$c'; done`,
@@ -234,7 +269,6 @@ func TestCredentialReadsByFolderGlobAndVariable(t *testing.T) {
 			`ditto config ~/.aws`,
 			`git grep x ~/.aws`,
 			`cat ~/nosuch/*`,
-			`cat ~other/*`,
 			`while read l; do echo "$l"; done < <(ls *.pem)`,
 		},
 	} {
@@ -267,6 +301,168 @@ func TestZshOperatorsCountOnlyUnquotedInTheSource(t *testing.T) {
 	} {
 		if got := k.hook("", repo, cmd).verdict(); got != want {
 			t.Errorf("got %s want %s: %s", got, want, cmd)
+		}
+	}
+}
+
+// A wildcard folder, the folder a search runs in, and an mv reach a credential
+// as its own path does, and a search from further up asks.
+func TestRoundaboutCredentialReads(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for _, f := range []string{
+		".aws/credentials", ".ssh/id_rsa", ".ssh/known_hosts", ".config/gh/hosts.yml", ".config/kit/a.txt", ".dotfiles/nvim/init.lua",
+		".kube/x", "notes/a.txt", "notes/sub/b.txt",
+	} {
+		testutil.Put(t, k.home, f, "x\n")
+	}
+	if err := os.Symlink(filepath.Join(k.home, ".dotfiles/nvim"), filepath.Join(k.home, ".config/nvim")); err != nil {
+		t.Fatal(err)
+	}
+	// Only macOS reads a name in another letter case.
+	otherCase := "pass"
+	if runtime.GOOS == "darwin" {
+		otherCase = "block"
+	}
+	if got := k.hook("", t.TempDir(), `cat ~/.A*/CREDENTIALS`).verdict(); got != otherCase {
+		t.Errorf("got %s want %s in another letter case", got, otherCase)
+	}
+	for want, cmds := range map[string][]string{
+		"block": {
+			`cat ~/.a*/credentials`,
+			`cat ~/.a?s/cred*`,
+			`cat ~/.[a]ws/credentials`,
+			`cat ~/.aws/[c]redentials`,
+			`cat ~/.a**/credentials`,
+			`cat ~/.{a*,b}/credentials`,
+			`cat $HOME/.a*/credentials`,
+			`cat ~/.c*/g*/hosts.yml`,
+			`cd ~ && cat .a*/credentials`,
+			`D=~/.a*; cat $D/credentials`,
+			`sort < ~/.a*/credentials`,
+			`tar czf x.tgz ~/.a*/credentials`,
+			`rg x ~/.a*/`,
+			`rg x ~/.a*`,
+			`rg x ~/{.aws,notes}/`,
+			`rg x ~/.s*/`,
+			`grep -r x ~/.a*`,
+			`cp -R ~/.a* /tmp/x`,
+			`tar czf x.tgz ~/.a*`,
+			`ag x ~/.aws`,
+			`cd ~/.aws && rg x`,
+			`cd ~/.aws && rg -A 3 x`,
+			`cd ~/.aws && rg -tyaml -e x`,
+			`cd ~/.aws && rg x 2>/dev/null | head -5`,
+			`cd ~/.aws && rg x < /dev/null`,
+			`cd ~/.aws && rg x 3< a`,
+			`cd ~/.aws; R='rg x'; X=1 | $R`,
+			`cd ~/.aws && { rg x; } > /tmp/out`,
+			`cd ~/.aws && grep -r x`,
+			`cd ~/.aws && grep -rn --include '*' x`,
+			`cd ~/.aws && git grep --no-index x`,
+			`git -C ~/.aws grep --no-index x`,
+			`cd ~/.aws && ag x`,
+			`cd ~/.ssh && rg x`,
+			`(cd ~/.aws; rg x)`,
+			`env -C ~/.aws rg x`,
+			`cd ~/.aws && echo a | xargs -I{} rg {}`,
+			`cd ~/.aws && echo a | xargs sh -c 'rg x'`,
+			`mv ~/.aws /tmp/x`,
+			`mv ~/.aws/ /tmp/x`,
+			`mv -t /tmp/x ~/.aws`,
+			`mv ~/.a* /tmp/x`,
+			`cd ~ && mv .aws /tmp/x`,
+		},
+		"ask": {
+			`rg region ~/.config`,
+			`rg region ~/.config/`,
+			`rg region ~/.con*`,
+			`D=~/.config; rg region "$D"`,
+			`rg -A 3 region ~/.config`,
+			`grep -r region ~/.config`,
+			`ag region ~/.config`,
+			`rg x ~`,
+			`rg x /`,
+			`cd ~ && rg x`,
+			`cd ~/.config && grep -r x`,
+			`rg x ~/.config -g '*.yml'`,
+			`rg x ~/.config -g '*.{lua,yml}'`,
+			`rg x ~/.config -g '**/gh/*'`,
+			`rg x ~/.config -g '.config/gh/**'`,
+			`rg x ~/.config -g '!*.lua'`,
+			`rg x ~/.config -g "$G"`,
+			`rg x ~/.config -tyaml`,
+			`rg x ~/.config --type-add 'k:*.yml' -tk`,
+			`rg x ~/.config -Tlua`,
+			`grep -r --include='*.yml' x ~/.config`,
+		},
+		"pass": {
+			`cd ~ && ls | rg foo`,
+			`cd ~ && ls | (rg foo)`,
+			`cd ~ && ls | while read -r f; do rg foo; done`,
+			`cd ~/.aws && ls | rg foo`,
+			`cd ~ && rg foo < notes/a.txt`,
+			`cd ~ && rg foo <<< bar`,
+			`cd ~ && { rg foo; } < notes/a.txt`,
+			`cd ~ && fd txt | xargs rg foo`,
+			`cd ~ && rg foo notes`,
+			`cd ~ && rg --files`,
+			`cd ~ && rg --version`,
+			`cd ~ && rg --type-list`,
+			`cd ~/notes && rg foo`,
+			`rg x ~/.config/nvim`,
+			`cd ~/.config/nvim && rg x`,
+			`rg x ~/.dotfiles`,
+			`rg x ~/.kube`,
+			`rg --files ~/.config`,
+			`ag -g x ~/.config`,
+			`ls -R ~/.config`,
+			`fd x ~/.config`,
+			`find ~/.config -name x`,
+			`rg x ~/.config -g '*.lua'`,
+			`rg x ~/.config --glob='**/*.lua'`,
+			`rg x ~/.config -g '!gh'`,
+			`rg x ~/.config -g '!hosts.yml'`,
+			`rg x ~/.config -tlua`,
+			`rg -nt lua x ~/.config`,
+			`rg x ~/.config -Tyaml`,
+			`grep -r --include='*.lua' x ~/.config`,
+			`grep -r --exclude-dir=gh x ~/.config`,
+			`cat ~/n*/a.txt`,
+			`cat ~/n*/*`,
+			`rg x ~/n*/`,
+			`mv ~/.kube /tmp/x`,
+			`mv ~/notes /tmp/x`,
+			`mv config ~/.aws`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := k.hook("", t.TempDir(), cmd).verdict(); got != want {
+				t.Errorf("got %s want %s: %s", got, want, cmd)
+			}
+		}
+	}
+}
+
+// A search inside the session's project never asks, wherever the project is.
+func TestAWideSearchInTheProjectPasses(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	testutil.Put(t, k.home, ".config/gh/hosts.yml", "x\n")
+	project := gitRepo(t, filepath.Join(k.home, ".config"), "feat")
+	testutil.Mkdir(t, filepath.Join(project, "nvim"))
+	other := gitRepo(t, filepath.Join(k.home, "other"), "feat")
+	for _, c := range []struct{ cwd, cmd, want string }{
+		{project, `grep -r x .`, "pass"},
+		{project, `grep -r x`, "pass"},
+		{filepath.Join(project, "nvim"), `grep -r x ..`, "pass"},
+		{project, `grep -r x ~`, "ask"},
+		{other, `grep -r x`, "pass"},
+		{other, `grep -r x ~/.config`, "ask"},
+		{other, `cd ~/.config && grep -r x`, "ask"},
+	} {
+		if got := k.hook("", c.cwd, c.cmd).verdict(); got != c.want {
+			t.Errorf("got %s want %s in %s: %s", got, c.want, c.cwd, c.cmd)
 		}
 	}
 }

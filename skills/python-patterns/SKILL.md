@@ -1,6 +1,6 @@
 ---
 name: python-patterns
-description: Python patterns for typing, project layout, async, errors, logging, metrics, and packaging. Load before any edit to a .py file or pyproject.toml, however small, and for Python questions.
+description: Python patterns. Load before any edit to a .py file or pyproject.toml, or for Python questions.
 ---
 
 # Python patterns

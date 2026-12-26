@@ -1,6 +1,6 @@
 # Chat replies and subagent reports
 
-Length and shape are `skills/kit-rules/reference/output.md` section 0. The phrases a rule blocks are in SKILL.md, What blocks; this covers the ones no rule sees.
+Length and shape are `skills/kit-rules/reference/output.md` sections 0 and 1. The phrases a rule blocks are in SKILL.md, What blocks; this covers the ones no rule sees.
 
 <!-- chat: skip -->
 

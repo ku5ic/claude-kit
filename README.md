@@ -24,27 +24,27 @@ Works in any repo on macOS and Linux with the defaults in `kit.yml`. It's built 
 
 Each row is a correction round you no longer spend. The mechanism, and every exception, is in [docs/guards.md](docs/guards.md) and [docs/checks.md](docs/checks.md).
 
-| You get                                                         | How                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plans, reports, and posts that state only what Claude read      | Each prompt reminds Claude to verify every claim against the code or source itself, or cut it. With the `strict` preset, a second model checks each claim against the session's tool results and sends back the ones nothing confirms |
-| A plan checked against the repo before you approve it           | `kit:plan-critic` reads it, sending its fact questions to `kit:gatherer` runs in parallel; a changed plan waits for your answer                                                                                                       |
-| One step to review at a time                                    | Claude stops after every plan step, with a review sheet that puts lockfiles, configs, and unplanned files first                                                                                                                       |
-| The say in which review findings get fixed                      | After a `/code-review`, code edits wait until you answer                                                                                                                                                                              |
-| "Done" that means your checks pass                              | Your git hooks' checks run on the files Claude edited. A failure that also shows on the git base doesn't block, and Claude runs the full gate when you ask                                                                            |
-| No old warnings blocking a small edit                           | Linters block only on lines Claude changed                                                                                                                                                                                            |
-| No green bought by skipping a test or silencing a linter        | Blocked unless the line says why (`kit: allow <reason>`). An edit that changes a task your checks run asks first                                                                                                                      |
-| No imports of packages that may not exist                       | Blocked until your manifest declares the package or its registry has it                                                                                                                                                               |
-| Your project's tools, at your project's versions                | Binaries resolve from `node_modules`, `.venv`, `go tool`, and version pins first, and never through `npx` or `pnpm dlx`                                                                                                               |
-| Files formatted by your own fixers and config                   | Each edit runs the fixers your git hooks would run on it                                                                                                                                                                              |
-| No `rm -rf` on the wrong path, no force push to main            | Every command is parsed with a bash parser, through pipelines, `$(...)`, and `sudo` or `env` wrappers. History git can't bring back asks first                                                                                        |
-| `.env`, SSH keys, and cloud and cluster credentials off limits  | Blocked through the file tools, a local file server's MCP tools, and every parsed command. [SECURITY.md](SECURITY.md#known-gaps) lists what parsing can't see                                                                         |
-| Commits without AI signatures or secrets, and only when you ask | Blocked at commit time, with `gitleaks` when installed; your commit-msg hooks check the message                                                                                                                                       |
-| Files, commits, PRs, and posts without AI filler                | Sent back with each line and its fix                                                                                                                                                                                                  |
-| UI that uses only the design tokens your project defines        | An undefined token is blocked                                                                                                                                                                                                         |
-| Your rules ahead of output styles and harness defaults          | A system-prompt section and a reminder on every prompt put the kit's rules first, reply length and the step pause included                                                                                                            |
-| Advice that fits your stack, in subagents too                   | Pattern skills load for the files and dependencies your repo has, and every subagent gets the same rules and repo context                                                                                                             |
-| No `out.log` or downloads in your repo root                     | Temporary files go to `.claude/scratch/`, pruned once a day after 14 days                                                                                                                                                             |
-| A kit bug that never blocks you                                 | A crashing hook fails open, and the session's first one is shown to you                                                                                                                                                               |
+| You get                                                         | How                                                                                                                                                                                                                                                                                       |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plans, reports, and posts that state only what Claude read      | Each prompt reminds Claude to verify every claim against the code or source itself, or cut it. With the `strict` preset, a second model checks each claim against the session's tool results and sends back the ones nothing confirms                                                     |
+| A plan checked against the repo before you approve it           | `kit:plan-critic` reads it, sending its fact questions to `kit:gatherer` runs in parallel; a changed plan waits for your answer                                                                                                                                                           |
+| One step to review at a time                                    | Claude stops after every plan step, with a review sheet that puts lockfiles, configs, and unplanned files first                                                                                                                                                                           |
+| The say in which review findings get fixed                      | After a `/code-review`, code edits wait until you answer                                                                                                                                                                                                                                  |
+| "Done" that means your checks pass                              | Your git hooks' checks run on the files Claude edited. A failure that also shows on the git base doesn't block, and Claude runs the full gate when you ask                                                                                                                                |
+| No old warnings blocking a small edit                           | Linters block only on lines Claude changed                                                                                                                                                                                                                                                |
+| No green bought by skipping a test or silencing a linter        | Asks first unless the line says why (`kit: allow <reason>`), and blocks with the `strict` preset. An edit that changes a task your checks run asks first                                                                                                                                  |
+| No imports of packages that may not exist                       | An import in JavaScript, TypeScript, Go, Rust, or Dart is blocked until your manifest declares the package. In Python and Ruby, one is blocked when nothing installed provides it and its registry has no package by that name. Adding a package its registry doesn't have is blocked too |
+| Your project's tools, at your project's versions                | Binaries resolve from `node_modules`, `.venv`, `go tool`, and version pins first, and never through `npx` or `pnpm dlx`                                                                                                                                                                   |
+| Files formatted by your own fixers and config                   | Each edit runs the fixers your git hooks would run on it                                                                                                                                                                                                                                  |
+| No `rm -rf` on the wrong path, no force push to main            | Every command is parsed as the shell it runs in, bash or zsh, through pipelines, `$(...)`, and `sudo` or `env` wrappers. History git can't bring back asks first                                                                                                                          |
+| `.env`, SSH keys, and cloud and cluster credentials off limits  | Blocked through the file tools, a local file server's MCP tools, and every parsed command. [SECURITY.md](SECURITY.md#known-gaps) lists what parsing can't see                                                                                                                             |
+| Commits without AI signatures or secrets, and only when you ask | Blocked at commit time, with `gitleaks` when installed; your commit-msg hooks check the message                                                                                                                                                                                           |
+| Files, commits, PRs, and posts without AI filler                | Sent back with each line and its fix                                                                                                                                                                                                                                                      |
+| UI that uses only the design tokens your project defines        | An undefined token is blocked                                                                                                                                                                                                                                                             |
+| Your rules ahead of output styles and harness defaults          | A system-prompt section and a reminder on every prompt put the kit's rules first, reply format and the step pause included                                                                                                                                                                |
+| Advice that fits your stack, in subagents too                   | Pattern skills load for the files and dependencies your repo has, and every subagent gets the same rules and repo context                                                                                                                                                                 |
+| No `out.log` or downloads in your repo root                     | Temporary files go to the session's scratchpad, and reports to `.claude/scratch/`, pruned once a day after 14 days                                                                                                                                                                        |
+| A kit bug that never blocks you                                 | A crashing hook fails open, and the session's first one is shown to you                                                                                                                                                                                                                   |
 
 Permission rules alone can't do this. A prefix rule can't tell `git push` from `git push --force origin main`, never sees a command inside a pipeline, and a plugin can't ship deny rules at all. Hooks can.
 
@@ -69,18 +69,19 @@ flowchart LR
 
 Nothing to learn up front. After install:
 
-| When                  | The kit                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| A session starts      | Loads the rules, your stack, your check commands, and the pattern skills that fit                                        |
-| Claude runs a command | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                     |
-| Claude edits a file   | Keeps credential files off limits to every file tool, wants a reason for a skipped test, runs your formatter             |
-| Claude plans          | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                        |
-| A step ends           | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                         |
-| A subagent reports    | Sends back AI tells and an over-long report before Claude reads it                                                       |
-| A `/code-review` ends | Holds code edits until you pick which findings to fix                                                                    |
-| Claude commits        | Blocks AI signatures and secrets; your commit-msg hooks check the message                                                |
-| Claude says done      | Runs your git hooks' checks on what it edited                                                                            |
-| Claude replies        | States the turn's reply target and reminds it to check its claims, and its prose with `slop-patterns` in `global_skills` |
+| When                         | The kit                                                                                                                           |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A session starts             | Loads the rules, your stack, your check commands, and the pattern skills that fit                                                 |
+| Claude starts a kind of work | Sends the few rules it needs: planning, source, docs, UI, commits, and reports                                                    |
+| Claude runs a command        | Blocks the dangerous ones, asks about the ambiguous ones, checks any file it changed                                              |
+| Claude edits a file          | Keeps credential files off limits to every file tool, asks about a skipped test, runs your formatter                              |
+| Claude plans                 | Has plan-critic read it against the repo before you approve; a changed plan waits for your answer                                 |
+| A step ends                  | Hands you a review sheet: lockfiles, configs, markers, and unplanned files first                                                  |
+| A subagent reports           | Sends back AI tells and an over-long report before Claude reads it                                                                |
+| A `/code-review` ends        | Holds code edits until you pick which findings to fix                                                                             |
+| Claude commits               | Blocks AI signatures and secrets; your commit-msg hooks check the message                                                         |
+| Claude says done             | Runs your git hooks' checks on what it edited                                                                                     |
+| Claude replies               | Reminds it to check its claims and to look for the habits behind most AI tells, and names what was hard to read in its last reply |
 
 **Block** means Claude gets the reason and tries another way; you aren't interrupted. **Ask** is a normal permission prompt with the reason in it. Every guard, and which of the two it does: [docs/guards.md](docs/guards.md).
 
@@ -109,38 +110,39 @@ For anything bigger than a one-line fix, the kit holds Claude to five stages. Ea
 
 ## Commands
 
-Only you start a command, by typing it. Each detects your stack, your code host (`gh`, `glab`, or the host's MCP connector), and the tools you've connected, and asks when it can't tell. Every one, with when to use it: [docs/commands.md](docs/commands.md).
+Type a command to start it, or Claude starts it when your request is what its description says. Each detects your stack, your code host (`gh`, `glab`, or the host's MCP connector), and the tools you've connected, and asks when it can't tell. Every one, with when to use it: [docs/commands.md](docs/commands.md).
 
-| Group  | Count | For                                                                                                               | For example                       |
-| ------ | ----- | ----------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Audit  | 15    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes      | `/audit-security`, `/audit-tests` |
-| Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR                  | `/code-impact`, `/code-challenge` |
-| Write  | 11    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets                                        | `/write-adr`, `/write-runbook`    |
-| PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read                 | `/pr-description`, `/pr-review`   |
-| Meta   | 7     | The kit and your sessions: retros on transcripts, changes they support, new pattern skills, rule counts           | `/meta-retro`, `/kit-stats`       |
-| Others | 2     | Dependency PRs and security alerts, and AI tells in a text                                                        | `/deps`, `/unslop`                |
-| Agents | 7     | One job each, with a boundary: the debugger hands the fix back, the tester never changes code to make a test pass | `kit:plan-critic`, `kit:debugger` |
+| Group  | Count | For                                                                                                          | For example                       |
+| ------ | ----- | ------------------------------------------------------------------------------------------------------------ | --------------------------------- |
+| Audit  | 16    | A read-only report, then the read-only checks that need a running system (`tofu plan`, axe), run on your yes | `/audit-security`, `/audit-tests` |
+| Code   | 10    | Understanding a change before making it: impact, history, contracts, a challenge to a plan or PR             | `/code-impact`, `/code-challenge` |
+| Write  | 12    | A document in your project's format: ADRs, RFCs, runbooks, retros, tickets, and articles on any topic        | `/write-adr`, `/write-runbook`    |
+| PR     | 5     | Your PRs and other people's. Nothing is posted until you run `/pr-publish` on a draft you've read            | `/pr-description`, `/pr-review`   |
+| Meta   | 8     | The kit and your sessions: retros on transcripts, changes they support, new skills and commands, rule counts | `/meta-retro`, `/kit-stats`       |
+| Others | 3     | Thinking a change over before a plan, dependency PRs and security alerts, and a text that's hard to read     | `/brainstorm`, `/deps`, `/unslop` |
+| Agents | 7     | One job each, with a boundary: the auditor never applies a fix, the implementer never commits                | `kit:plan-critic`, `kit:auditor`  |
 
 ## Tune it
 
-Eight dials are rows in Claude Code's `/config`, each titled `Kit:`:
+Most ways of working are rows in Claude Code's `/config`, 25 in all. Pick a preset, then switch any one of them on its own:
 
-| Row                        | Choices                            |
-| -------------------------- | ---------------------------------- |
-| Kit: preset                | `standard`, `light`, `strict`      |
-| Kit: step pause            | `step`, `plan`, `off`              |
-| Kit: gate receipt          | `all`, `failures`                  |
-| Kit: reply length          | `terse`, `moderate`, `explanatory` |
-| Kit: reply slack           | `none`, `25%`, `50%`, `100%`       |
-| Kit: rules take precedence | on, off                            |
-| Kit: /kit-stats command    | on, off                            |
-| Kit: subagent rows         | on, off                            |
+| Rows titled     | Switch                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------- |
+| Kit: plan ...   | When Claude pauses, the critic, the closing review, changed plans, and citations       |
+| Kit: review ... | Whether edits wait after a review until you pick what to fix                           |
+| Kit: claims ... | Fact checks on plans, reports, posts, and chat, in any mix                             |
+| Kit: text ...   | Easy reading, AI tells, AI attribution, and ASCII typography                           |
+| Kit: chat ...   | AI tells in replies                                                                    |
+| Kit: code ...   | Pattern skills, weakened checks, design tokens, ADR reminders, and the checks' receipt |
+| The rest        | The preset, scratch cleanup, subagent rows, and whether the kit's rules come first     |
 
-`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
+Safety rules, such as a force push or a credential read, have no row.
+
+`light` means one review per plan, no plan-critic pass, and no skill nudges; `strict` requires pattern skills before the first edit of a file type, checks the claims in plans, reports, and posts, and blocks a skipped test or silenced linter until its line says why. Each also sets Kit: text easy reading to its own name. Every other override goes in `~/.claude/claude-kit.local.yml`: [docs/configuration.md](docs/configuration.md).
 
 ## What it costs
 
-More per turn. The bash hook takes about 25 ms. With the `strict` preset, the claim checker is a Haiku run capped at $1 and 240 seconds (`kit.yml` `claims:`, `presets/strict.yml`); each statement is checked once per session, and a confirmed one that cites a file keeps its verdict in later sessions while HEAD and the file are unchanged. Every block is a turn you wait through.
+More per turn. On this repo, the bash hook takes about 11 ms before a command. After one that can write, checking what it changed takes about 70 ms. With the `strict` preset, the claim checker is a Haiku run capped at $1 and 240 seconds (`kit.yml` `claims:`, `presets/strict.yml`); each statement is checked once per session, and a confirmed one that cites a file keeps its verdict in later sessions while HEAD and the file are unchanged. Every block is a turn you wait through.
 
 ## Requirements
 

@@ -41,7 +41,11 @@ type Resolver struct {
 	home     string
 	managers []string
 	userPins []string
+	goTools  map[goTool]string // each one asked for, "" when it can't run
 }
+
+// goTool is a tool and the go.mod that declares it.
+type goTool struct{ mod, name string }
 
 // binDir is a gitignored directory of binaries and the directory whose
 // commands it serves: node_modules/.bin serves node_modules' parent.
@@ -59,7 +63,7 @@ func New(root, home string, managers, userPins []string) *Resolver {
 		}
 		pins[i] = p
 	}
-	return &Resolver{root: root, bins: sync.OnceValue(func() []binDir { return ignoredBins(root) }), home: home, managers: managers, userPins: pins}
+	return &Resolver{root: root, bins: sync.OnceValue(func() []binDir { return ignoredBins(root) }), home: home, managers: managers, userPins: pins, goTools: map[goTool]string{}}
 }
 
 // ignoredBins are the directories gitignore hides that hold binaries: an
@@ -116,7 +120,7 @@ func (r *Resolver) Bin(dir, name string) Resolution {
 	if res, ok := r.local(dir, name); ok {
 		return res
 	}
-	if path := GoTool(dir, r.root, name); path != "" {
+	if path := r.goTool(dir, name); path != "" {
 		return Resolution{Path: path, Source: GoModTool}
 	}
 	if path := ActiveEnv(r.root, name); path != "" {
@@ -126,6 +130,20 @@ func (r *Resolver) Bin(dir, name string) Resolution {
 		return Resolution{Skip: name + " declared in " + manifest + " but not installed"}
 	}
 	return r.onPath(dir, name)
+}
+
+// States is whether the project itself states name for a command run in dir:
+// it holds the binary, or a manifest declares it, installed or not.
+func (r *Resolver) States(dir, name string) bool {
+	if slices.Contains([]string{Local, GoModTool, Environment}, r.Bin(dir, name).Source) {
+		return true
+	}
+	return !strings.Contains(name, "/") && declared(dir, r.root, name) != ""
+}
+
+// System is whether the operating system ships a program called name.
+func (r *Resolver) System(name string) bool {
+	return slices.ContainsFunc(systemDirs, func(d string) bool { return fsx.IsExecutable(filepath.Join(d, name)) })
 }
 
 // onPath is name from PATH, allowed only when a pin, a toolchain, the

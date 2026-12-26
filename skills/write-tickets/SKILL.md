@@ -45,6 +45,8 @@ A linked ticket or doc is resolved as `skills/investigate` step 0 describes. The
 
 The drafts go to the path `kit scratch-dir tickets <source-slug>` prints, one section per ticket, the parent first when there is one.
 
+Run `kit draft post <drafts path>`, and rewrite what the hooks would send back until the drafts pass, because they read each ticket again when it's posted, after the user's yes.
+
 ## Post (after the user's yes)
 
 1. Ask with AskUserQuestion whether to post, naming the tracker and the ticket count.

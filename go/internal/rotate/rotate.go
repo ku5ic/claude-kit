@@ -1,10 +1,10 @@
 // Package rotate is scratch-rotate: it prunes scratch artifacts past a
-// retention window and trims the kit's JSONL logs.
+// retention window, and finished plans past their own.
 //
 // The project tier deletes files of any extension at any depth, so every
 // scratch-registry.txt line is validated before anything under it is
 // touched: absolute, under $HOME, a real directory named exactly scratch,
-// not a symlink, not a repo. A single bad line would otherwise mean
+// neither it nor its parent a symlink, not a repo. A single bad line would otherwise mean
 // unrecoverable mass deletion. Every deleted path goes to the rotate log.
 package rotate
 
@@ -32,9 +32,8 @@ func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.
 	r := newRotator(paths, dryRun, stdout, stderr)
 	r.pruneScratch(paths.ScratchHome(), n)
 	for _, d := range cache.Dirs {
-		if dir := filepath.Join(paths.CacheDir(), d.Name); fsx.IsDir(dir) {
-			files, _, _ := r.prune(dir, d.Days)
-			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, len(files), d.What, d.Days, dir)
+		if dir := filepath.Join(paths.CacheDir(), d.Name); d.Days != cache.Forever && fsx.IsDir(dir) {
+			fmt.Fprintf(stdout, "scratch-rotate: %s %d %s older than %dd from %s\n", r.pruned, r.pruneState(dir, d.Days), d.What, d.Days, dir)
 		}
 	}
 	r.registry(context.Background(), paths.ScratchRegistry(), home, n)
@@ -42,11 +41,19 @@ func Run(paths config.Paths, home string, n int, dryRun bool, stdout, stderr io.
 }
 
 func newRotator(paths config.Paths, dryRun bool, stdout, stderr io.Writer) *rotator {
-	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", stdout: stdout, stderr: stderr}
+	r := &rotator{now: time.Now(), dryRun: dryRun, log: rotateLog(paths), verb: "deleted", pruned: "pruned", shared: paths.PlansHome(), stdout: stdout, stderr: stderr}
 	if dryRun {
 		r.verb, r.pruned = "would-delete", "would prune"
 	}
 	return r
+}
+
+// pruneState deletes what's expired in dir, a state dir, records it in the
+// rotate log, and returns how much went.
+func (r *rotator) pruneState(dir string, days int) int {
+	expired := slices.DeleteFunc(cache.Expired(dir, days, r.now), func(path string) bool { return !r.dryRun && os.RemoveAll(path) != nil })
+	r.record(expired)
+	return len(expired)
 }
 
 // pruneScratch prunes the files in scratch, the scratch home or a project
@@ -59,6 +66,9 @@ func (r *rotator) pruneScratch(scratch string, n int) {
 	}
 }
 
+// logLines caps the rotate log. It's no JSONL log, which log_max_lines caps.
+const logLines = 10_000
+
 func rotateLog(paths config.Paths) string { return filepath.Join(paths.LogDir(), "scratch-rotate.log") }
 
 func dailyStamp(paths config.Paths) string {
@@ -66,8 +76,9 @@ func dailyStamp(paths config.Paths) string {
 }
 
 // Daily prunes the scratch home and every registered project's scratch at
-// most once a day, past days, printing nothing; the rotate log lists what
-// went. The cache dirs are cache.Prune's, run every session.
+// most once a day, past days, and each project's finished plans, printing
+// nothing; the rotate log lists what went. The cache dirs are cache.Prune's,
+// run every session.
 func Daily(paths config.Paths, home string, days int, now time.Time) {
 	stamp := dailyStamp(paths)
 	if !due(stamp, now) {
@@ -93,7 +104,8 @@ func due(stamp string, now time.Time) bool {
 
 // registry prunes every project scratch dir the registry lists by age
 // alone (project scratch holds test artifacts and POC files of any
-// extension), dropping entries whose directory is gone.
+// extension) and the finished plans beside it, dropping entries whose
+// directory is gone.
 func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 	data, err := os.ReadFile(registry)
 	if err != nil {
@@ -104,9 +116,8 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 		dropping = "would drop"
 	}
 	var keep, stale []string
-	for dir := range strings.SplitSeq(string(data), "\n") {
+	for _, dir := range registered(data) {
 		switch {
-		case dir == "":
 		case !fsx.IsDir(dir):
 			stale = append(stale, dir)
 		case !validScratchDir(dir, home):
@@ -114,6 +125,7 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 			keep = append(keep, dir)
 		default:
 			r.pruneScratch(dir, n)
+			r.prunePlans(dir, home)
 			keep = append(keep, dir)
 		}
 	}
@@ -134,7 +146,7 @@ func (r *rotator) registry(ctx context.Context, registry, home string, n int) {
 	defer unlock()
 	now, err := os.ReadFile(registry)
 	if err == nil {
-		err = writeLines(registry, withAddedSince(string(data), string(now), keep))
+		err = writeLines(registry, withAddedSince(registered(data), registered(now), keep))
 	}
 	if err != nil {
 		fmt.Fprintf(r.stderr, "scratch-rotate: can't rewrite %s: %v\n", registry, err)
@@ -149,6 +161,7 @@ type rotator struct {
 	verb   string // the rotate log's word for a delete
 	pruned string // the output's
 	log    string
+	shared string // the plans folder every project shares
 	stdout io.Writer
 	stderr io.Writer
 }
@@ -310,7 +323,7 @@ func (r *rotator) record(paths []string) {
 	for _, p := range paths {
 		lines.WriteString(prefix + p + "\n")
 	}
-	_ = fsx.Append(r.log, []byte(lines.String()))
+	_ = kitlog.Append(r.log, []byte(lines.String()), logLines)
 }
 
 // isCheckout reports whether dir is a git checkout: a repo or a worktree.
@@ -319,12 +332,13 @@ func isCheckout(dir string) bool {
 	return err == nil
 }
 
-// validScratchDir treats a registry line as untrusted: absolute, no "..",
-// under home, named exactly scratch, a real directory and not a symlink,
-// and not a repository. Under home is judged with links resolved, so a
-// link partway down can't lead out of it.
+// validScratchDir treats a registry line as untrusted: absolute, clean (a
+// ".." or a trailing slash would hide what a check below looks for),
+// under home, named exactly scratch, a real directory, and not a
+// repository, with no symlink there (config.ScratchLinked). Under home is
+// judged with links resolved, so one further up can't lead out of it.
 func validScratchDir(dir, home string) bool {
-	if !strings.HasPrefix(dir, "/") || strings.Contains(dir, "..") || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
+	if !filepath.IsAbs(dir) || dir != filepath.Clean(dir) || home == "" || !underHome(dir, home) || filepath.Base(dir) != "scratch" {
 		return false
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
@@ -332,8 +346,7 @@ func validScratchDir(dir, home string) bool {
 	if err != nil || homeErr != nil || !strings.HasPrefix(resolved, realHome+"/") {
 		return false
 	}
-	info, err := os.Lstat(dir)
-	if err != nil || !info.IsDir() || info.Mode()&fs.ModeSymlink != 0 {
+	if !fsx.IsDir(dir) || config.ScratchLinked(dir) {
 		return false
 	}
 	_, err = os.Lstat(filepath.Join(dir, ".git"))
@@ -348,6 +361,11 @@ func underHome(dir, home string) bool {
 	}
 	realHome, err := filepath.EvalSymlinks(home)
 	return err == nil && strings.HasPrefix(dir, realHome+"/")
+}
+
+// registered is the scratch dirs a registry's data lists, one per line.
+func registered(data []byte) []string {
+	return slices.DeleteFunc(strings.Split(string(data), "\n"), func(dir string) bool { return dir == "" })
 }
 
 // Register adds a project scratch dir to the registry, once, so the
@@ -368,7 +386,7 @@ func Register(ctx context.Context, paths config.Paths, dir string) error {
 	if err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	if slices.Contains(strings.Split(string(data), "\n"), dir) {
+	if slices.Contains(registered(data), dir) {
 		return nil
 	}
 	return fsx.Append(registry, []byte(dir+"\n"))
@@ -428,11 +446,10 @@ func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
 			fmt.Fprintln(stdout, "removed", p)
 		}
 	}
-	for line := range strings.Lines(string(projects)) {
-		if line = strings.TrimSpace(line); line == "" || !fsx.IsDir(line) {
-			continue
+	for _, dir := range registered(projects) {
+		if fsx.IsDir(dir) {
+			fmt.Fprintf(stdout, "left in its repo, delete it yourself: %s\n", dir)
 		}
-		fmt.Fprintf(stdout, "left in its repo, delete it yourself: %s\n", line)
 	}
 	if found == 0 {
 		fmt.Fprintln(stdout, "kit clean: nothing to remove")
@@ -444,11 +461,10 @@ func Clean(paths config.Paths, yes bool, stdout io.Writer) int {
 
 // withAddedSince is keep plus the registry lines in after that before
 // lacked: a project registered while the walk ran.
-func withAddedSince(before, after string, keep []string) []string {
-	old := strings.Fields(before)
-	for line := range strings.Lines(after) {
-		if line = strings.TrimSpace(line); line != "" && !slices.Contains(old, line) && !slices.Contains(keep, line) {
-			keep = append(keep, line)
+func withAddedSince(before, after, keep []string) []string {
+	for _, dir := range after {
+		if !slices.Contains(before, dir) && !slices.Contains(keep, dir) {
+			keep = append(keep, dir)
 		}
 	}
 	return keep

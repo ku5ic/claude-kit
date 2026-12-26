@@ -109,9 +109,12 @@ func lastShown(h *hook.Hook, file, plan, text string) (string, bool) {
 	if cfg == nil {
 		return "", false
 	}
-	for _, dir := range []string{cmp.Or(git.Toplevel(cwd), cwd), filepath.Dir(fsx.Abs(cwd, plan))} {
-		path := fsx.Abs(dir, m[1])
-		if !fsx.Within(dir, path) || guard.IsSensitive(cfg, h.Home, path) {
+	dirs := []string{cmp.Or(git.Toplevel(cwd), cwd), filepath.Dir(fsx.Abs(cwd, plan))}
+	for _, dir := range dirs {
+		// A link counts by where it leads, since the diff goes to scratch.
+		path := fsx.PhysicalPath(fsx.Abs(dir, m[1]))
+		inside := slices.ContainsFunc(dirs, func(d string) bool { return fsx.Within(fsx.PhysicalPath(d), path) })
+		if !inside || guard.IsSensitive(cfg, h.Home, path) {
 			continue
 		}
 		if data, err := os.ReadFile(path); err == nil {
@@ -226,8 +229,8 @@ func lineDelta(was, now []string) (add, del int) {
 // planDiff writes the full diff from was to now to scratch and returns its
 // path, "" when it can't.
 func planDiff(h *hook.Hook, was, now string) string {
-	dir, err := project.ScratchDir(h.Paths, h.Payload.Cwd(), !h.DryRun)
-	if err != nil || h.DryRun {
+	dir := makeScratch(h, h.Payload.Cwd())
+	if dir == "" {
 		return ""
 	}
 	before, after := filepath.Join(dir, "kit-plan-before.md"), filepath.Join(dir, "kit-plan-after.md")
@@ -235,7 +238,7 @@ func planDiff(h *hook.Hook, was, now string) string {
 		return ""
 	}
 	// git diff --no-index exits 1 when the files differ; its output is the diff.
-	diff, _ := git.Output("", "diff", "--no-index", "--no-color", before, after)
+	diff, _ := git.Read("", "diff", "--no-index", "--no-color", before, after)
 	file := filepath.Join(dir, "kit-plan-changes.diff")
 	if diff == "" || fsx.WriteAtomic(file, []byte(diff), 0o600) != nil {
 		return ""

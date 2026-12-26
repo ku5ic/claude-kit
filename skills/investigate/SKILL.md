@@ -60,12 +60,12 @@ In claude.ai chat, the code the user pasted is all you have. Answer from it, cit
 
 <!-- chat: skip -->
 
-2. Delegate fault localization to the debugger agent (subagent_type: kit:debugger, foreground). It has no MCP tools, so its prompt carries fully resolved text, never a link. It follows:
+2. Localize the fault in the main session:
    - Reproduce with the narrowest command; 3 attempts before calling it non-deterministic.
    - `git log -10 --oneline -- <affected paths>`; a commit aligned with onset is the prime suspect.
    - Trace from the entry point to where observed diverges from expected; stop at library boundaries; cap at 10 files.
    - State one hypothesis ("caused by X in file Y at line Z") before checking it.
-   - Probe least-invasive first: read closer, run an existing test, `git bisect`, then one reverted log line or assertion.
+   - Probe least-invasive first: read closer, run an existing test, `git bisect`, then one log line or assertion, reverted before the report.
    - Max 3 hypothesis cycles; if exhausted, report what was ruled out.
 
 <!-- chat: end -->
@@ -121,7 +121,7 @@ Outside plan mode, stop at findings. In plan mode, the findings feed the plan fi
 <!-- chat: skip -->
 
 - Read-only: `skills/kit-rules/reference/workflow.md` section 4, item 1.
-- The exceptions are the debugger's single reverted probe and step 6's post, made after the user's yes.
+- The exceptions are Symptom's single reverted probe and Production step 6's post, made after the user's yes.
 
 <!-- chat: end -->
 

@@ -1,5 +1,6 @@
 # light: fewer stops. Claude pauses once a plan is done, not after each
-# step, plans skip the plan-critic pass, and reading or editing a file names
-# no patterns skill to load.
+# step, plans skip the plan-critic pass, reading or editing a file names
+# no patterns skill to load, and fewer texts go back for being hard to read.
 step_pause: plan
 disabled_rules: [plan-critic, skills-nudge]
+easy_read: light

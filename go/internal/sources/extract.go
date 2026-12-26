@@ -13,11 +13,13 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
@@ -70,7 +72,7 @@ func Decode[T any](file string, unmarshal func([]byte, any) error) T {
 // DecodeErr is Decode with the error that made it the zero T.
 func DecodeErr[T any](file string, unmarshal func([]byte, any) error) (T, error) {
 	var value T
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err == nil {
 		err = unmarshal(data, &value)
 	}
@@ -93,12 +95,40 @@ func readTOML(file string) any {
 }
 
 func readTOMLTable(file string) map[string]any {
-	return Decode[map[string]any](file, toml.Unmarshal)
+	doc, _ := ReadTOML(file)
+	return doc
+}
+
+// tomlState is a TOML file as it was when it was read.
+type tomlState struct {
+	file       string
+	size, time int64
+}
+
+var tomlDocs sync.Map // tomlState -> its document
+
+// ReadTOML is file's document, nil with an error when it can't be read or
+// parsed. An unchanged file is decoded once per process, since one command
+// asks a manifest for several things. No caller may change the document.
+func ReadTOML(file string) (map[string]any, error) {
+	info, err := os.Stat(file)
+	if err != nil {
+		return nil, err
+	}
+	state := tomlState{file, info.Size(), info.ModTime().UnixNano()}
+	if doc, ok := tomlDocs.Load(state); ok {
+		return doc.(map[string]any), nil
+	}
+	doc, err := DecodeErr[map[string]any](file, toml.Unmarshal)
+	if err == nil {
+		tomlDocs.Store(state, doc)
+	}
+	return doc, err
 }
 
 // JSONKeys lists the keys of the object at path, in file order.
 func JSONKeys(file, path string) []string {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return nil
 	}
@@ -152,7 +182,7 @@ func JSONValue(file, path string) string {
 // TOMLKeys lists the keys of the table at path, in file order: task names
 // keep the order the project wrote them in.
 func TOMLKeys(file, path string) []string {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return nil
 	}
@@ -297,7 +327,7 @@ func matchLines(file string, re *regexp.Regexp, name func(string) string) []stri
 // EachLine calls fn for each line of file, or never when the file can't be
 // read, so a caller never acts on half a file.
 func EachLine(file string, fn func(string)) {
-	data, err := os.ReadFile(file)
+	data, err := fsx.ReadRegular(file)
 	if err != nil {
 		return
 	}

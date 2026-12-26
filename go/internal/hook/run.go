@@ -1,13 +1,18 @@
 package hook
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
+	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
 // FailOpen prints the notice for a hook that allows because cause, an
@@ -76,18 +81,94 @@ func (h *Hook) failedOpen(name string, cause any) {
 // notice meant for the user.
 func Run(h *Hook, checks ...NamedCheck) int {
 	for _, c := range checks {
-		b := RunCheck(h, c.Name, c.Check)
-		if b == nil {
-			continue
+		if b := RunCheck(h, c.Name, c.Check); b != nil {
+			return h.blocked(b.Reason)
 		}
-		if h.notices == nil {
-			fmt.Fprintln(h.Stderr, b.Reason)
-			return 2
-		}
-		h.flush(b.Reason)
-		return 0
 	}
 	h.flush("")
+	return 0
+}
+
+// lateLimit is how long RunWithin waits for onLate. With kit hook's
+// guardLimit it stays well inside the timeout in hooks.json.
+const lateLimit = 60 * time.Second
+
+// RunWithin is Run for guards that must answer: when limit passes before the
+// last check starts, it runs onLate for at most lateLimit, then asks, since a
+// hook its own timeout ends lets the call through. The last check keeps to a
+// limit of its own. A run given up on keeps going until the process exits,
+// and prints nothing.
+func RunWithin(h *Hook, limit time.Duration, onLate func(*Hook), checks ...NamedCheck) int {
+	late := &Hook{Name: h.Name, Args: h.Args, Payload: h.Payload, Paths: h.Paths, Stdout: h.Stdout, Stderr: h.Stderr,
+		Now: h.Now, Home: h.Home, Shell: h.Shell, Startup: h.Startup, DryRun: h.DryRun}
+	var stdout, stderr bytes.Buffer
+	h.Stdout, h.Stderr = &stdout, &stderr
+	timer := time.NewTimer(limit)
+	checks = slices.Clone(checks)
+	last := &checks[len(checks)-1]
+	check := last.Check
+	last.Check = func(h *Hook) error {
+		timer.Stop()
+		return check(h)
+	}
+	done := make(chan int, 1)
+	go func() {
+		// A panic here would end the process with 2, which blocks.
+		defer func() {
+			if r := recover(); r != nil {
+				FailOpen(&stderr, h.Name, r)
+				done <- 0
+			}
+		}()
+		done <- Run(h, checks...)
+	}()
+	select {
+	case status := <-done:
+		_, _ = late.Stdout.Write(stdout.Bytes())
+		_, _ = late.Stderr.Write(stderr.Bytes())
+		return status
+	case <-timer.C:
+		// A copy, so an onLate given up on can't touch what the ask prints.
+		given, ran := *late, make(chan struct{})
+		go func() {
+			defer close(ran)
+			defer proc.Recover(nil)
+			onLate(&given)
+		}()
+		select {
+		case <-ran:
+		case <-time.After(lateLimit):
+		}
+		late.Ask(fmt.Sprintf("the kit is still checking this command after %v seconds, so it may hold something no guard has read; confirm it", limit.Seconds()), "guard-timeout")
+		late.flush("")
+		return 0
+	}
+}
+
+// RunAll is Run for a hook whose call already happened, such as a
+// PostToolUse: each check runs, and every block's reason goes back in one.
+func RunAll(h *Hook, checks ...NamedCheck) int {
+	var reasons []string
+	for _, c := range checks {
+		if b := RunCheck(h, c.Name, c.Check); b != nil {
+			reasons = append(reasons, b.Reason)
+		}
+	}
+	if len(reasons) > 0 {
+		return h.blocked(strings.Join(reasons, "\n\n"))
+	}
+	h.flush("")
+	return 0
+}
+
+// blocked ends a run with reason: exit 2, or a JSON decision beside a
+// notice.
+func (h *Hook) blocked(reason string) int {
+	if h.notices == nil {
+		fmt.Fprintln(h.Stderr, reason)
+		return 2
+	}
+	h.flush(reason)
 	return 0
 }
 

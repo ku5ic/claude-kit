@@ -23,6 +23,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
 	"github.com/ku5ic/claude-kit/go/internal/run"
+	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
@@ -40,13 +41,20 @@ func projectOf(cwd, home string) (name, root string, ok bool) {
 }
 
 // InjectContext is the SessionStart hook: <repo-context>,
-// <required-skills>, <suggested-skills>, and <tooling>. The rules come from
-// the kit-rules skill, which RulesGate makes Claude load.
+// <suggested-skills>, and <tooling>, and on a resume <required-skills>, which
+// InjectRules gives on any other start.
 // Plain stdout on SessionStart becomes context. Install problems switch it to
 // one JSON object, since a hook's stdout is either JSON or text, never both:
 // systemMessage shows them to the user, additionalContext carries them and
 // the context to Claude. After a compaction it also rearms the rules gate
-// and repeats the compaction note.
+// and repeats the compaction note. After a compaction or a resume, each rule
+// note is due again.
+//
+// After a compaction, the rules InjectRules and InjectMoreRules print are
+// logged as loaded here: the three run at once, so a line of theirs could land
+// before the rearm's and be voided by it. On any other start they log their
+// own, since bin/kit downloads a missing binary for this hook alone and they
+// may have printed nothing.
 func InjectContext(h *hook.Hook) error {
 	if missing := prerequisites(h.Paths); missing != "" {
 		h.Notify("claude-kit guards fail open until this is fixed. Missing: " + missing)
@@ -54,22 +62,33 @@ func InjectContext(h *hook.Hook) error {
 	}
 	cfg := h.Config()
 	if !h.DryRun {
+		saveSessionStart(h)
 		housekeeping(h, cfg, time.Now())
 	}
 	var out strings.Builder
-	compacted := h.Payload.String(hook.KeySource) == "compact"
-	if cfg != nil && compacted {
+	if cfg != nil && compacted(h) {
 		rearmRulesGate(h, cfg)
+		if h.RuleEnforced("rules-gate") {
+			rooms, _ := splitRules(h, requiredSkills(cfg))
+			for _, room := range rooms {
+				logInjected(h, room.skills)
+			}
+		}
 	}
 	if cfg != nil {
+		if compacted(h) || resumed(h) {
+			forgetNotes(h, cfg)
+		}
 		writeContext(h, cfg, &out)
-		out.WriteString(chatCeiling(cfg.ReplyLimits))
+		if rulesArrive(h) {
+			out.WriteString(commandMoments(h))
+		}
 	}
 	notice, text := installNotice(h), out.String()
 	if notice != "" {
 		text = notice + "\n" + text
 	}
-	if compacted {
+	if compacted(h) {
 		text += compactNote(h, "From before the compaction.", contextRoom-len(text))
 	}
 	if notice == "" {
@@ -81,12 +100,35 @@ func InjectContext(h *hook.Hook) error {
 	return nil
 }
 
+// compacted is whether h runs at the session start after a compaction.
+func compacted(h *hook.Hook) bool { return h.Payload.String(hook.KeySource) == "compact" }
+
+// resumed is whether h runs at the start of a resumed session.
+func resumed(h *hook.Hook) bool { return h.Payload.String(hook.KeySource) == "resume" }
+
+// rulesArrive is whether the rules hooks run on this SessionStart too.
+func rulesArrive(h *hook.Hook) bool {
+	return slices.Contains(ruleSources, h.Payload.String(hook.KeySource))
+}
+
+// commandMoments is hooks/commands.md, which tells the main session which
+// command fits which moment; "" when it can't be read. A subagent isn't
+// given it, since its brief already names its work.
+func commandMoments(h *hook.Hook) string {
+	text, err := os.ReadFile(filepath.Join(h.Paths.Root, "hooks", "commands.md"))
+	if err != nil {
+		return ""
+	}
+	return "\n" + string(text)
+}
+
 // housekeeping prunes the cache, rotates scratch once a day, and drops old
-// restore points in the cwd's repo. Scratch stays while kit.yml or the
-// overlay can't be read, since its scratch_days may be longer.
+// restore points in the cwd's repo. Scratch stays while kit.yml, the overlay,
+// or a /config choice can't be read, since one of them may say to keep it.
 func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
+	enforce.AdoptOldMarks(h.Paths.CacheDir())
 	cache.Prune(h.Paths.CacheDir(), now)
-	if cfg != nil && !cfg.OverlayIgnored && !h.RuleDisabled("scratch-rotate") {
+	if cfg != nil && !cfg.OverlayIgnored && !cfg.OptionsIgnored && !h.RuleDisabled("scratch-rotate") {
 		rotate.Daily(h.Paths, h.Home, cfg.ScratchDays, now)
 	}
 	if top := git.Toplevel(h.Payload.Cwd()); top != "" {
@@ -95,8 +137,8 @@ func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
 }
 
 // installNotice is what the user sees about the install: config warnings,
-// a leftover rules link, and Claude Code's attribution being on; "" for
-// none.
+// a leftover rules link, and Claude Code's attribution being on while the
+// guards block it; "" for none.
 func installNotice(h *hook.Hook) string {
 	var lines []string
 	for _, w := range h.Warnings() {
@@ -109,7 +151,7 @@ func installNotice(h *hook.Hook) string {
 	if len(lines) > 0 {
 		notices = append(notices, "claude-kit install problems:\n"+strings.Join(lines, "\n"))
 	}
-	if file := doctor.AttributionOn(h.Paths, h.Payload.Cwd()); file != "" {
+	if file := doctor.AttributionOn(h.Paths, h.Payload.Cwd()); file != "" && h.RuleEnforced("ai-attribution") {
 		notices = append(notices, "Claude Code's attribution is on ("+file+"): it adds a co-author trailer, a PR footer, and a session link, which the kit's guards then block. "+
 			`Set "attribution": false in your settings, or commit and pr to "" and sessionUrl to false.`)
 	}
@@ -127,11 +169,12 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 	}
 	ctx := stackctx.Build(h.Paths, cfg, name, root, h.Payload.SessionID())
 	if ctx.Report != "" {
-		scratch, _ := project.ScratchDir(h.Paths, root, false)
 		fmt.Fprintf(out, "\n<repo-context>\n%s%sbranch (at session start): %s\ndirty-files (at session start): %s\nscratch: %s\n</repo-context>\n",
-			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), scratch)
+			ctx.Report, skipDirsLine(cfg), branch(root), dirtyCount(root), project.ScratchDir(h.Paths, root))
 	}
-	out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate")))
+	if !rulesArrive(h) {
+		out.WriteString(ctx.RequiredBlock(h.RuleEnforced("rules-gate"), stackctx.ReadReferences))
+	}
 	for _, skill := range ctx.Required {
 		h.Log(kitlog.Skills, kitlog.EventRequiredSkill, "cwd", h.Payload.String(hook.KeyCwd), "skill_file", skill)
 	}
@@ -144,26 +187,18 @@ func writeContext(h *hook.Hook, cfg *config.Config, out *strings.Builder) {
 	out.WriteString(tooling(cfg, enforce.Options{Root: root, CacheDir: h.Paths.CacheDir(), Home: h.Home}))
 }
 
-// agentContext is the subagent counterpart: the resolved scratch path (which
-// overrides the harness's /tmp scratchpad line), then the same repo context
+// agentContext is the subagent counterpart: the resolved scratch path, and what
+// goes there and in the harness's scratchpad, then the same repo context
 // and suggested skills, unlogged. rule is what bashguard lets pass in
-// scratch. InjectSubagentRules gives the required skills.
+// scratch. InjectRules gives the required skills.
 func agentContext(h *hook.Hook, cfg *config.Config, rule string) string {
 	paths, cwd := h.Paths, h.Payload.Cwd()
 	var b strings.Builder
-	if scratch, err := project.ScratchDir(paths, cwd, true); err == nil {
+	if scratch, err := scratchdir.Make(paths, cwd); err == nil {
 		fmt.Fprintf(&b, "<scratch>\npath: %s\n", scratch)
-		b.WriteString("Write every file you produce here - reports, previews, logs, downloads, test artifacts, POC scripts.\n" +
-			`This overrides the "Scratchpad directory" line in your system prompt: use this path, never the /private/tmp session scratchpad.` + "\n" +
-			"Name structured artifacts with `kit scratch-dir <kind> <scope-slug>`, which prints the full path with a real timestamp.\n")
-		if cfg != nil && cfg.SizeBudgets.Report > 0 {
-			budget := cfg.SizeBudgets.Report
-			if limit := cfg.ReplyLimits.Allowance(budget); limit > budget {
-				fmt.Fprintf(&b, "Your report budget is %d words, and it's sent back once past %d, fenced code excluded.\n", budget, limit)
-			} else {
-				fmt.Fprintf(&b, "Your report is sent back once past %d words, fenced code excluded.\n", budget)
-			}
-		}
+		b.WriteString("Write your report, its raw folder, and any draft here, and nothing else.\n" +
+			`Previews, logs, downloads, test artifacts, probes, builds, and worktrees go to the "Scratchpad directory" your system prompt names, else to $(mktemp -d).` + "\n" +
+			"Name a report with `kit scratch-dir <kind> <scope-slug>`, which prints the full path, numbered when one is taken.\n")
 		b.WriteString(rule + "\n</scratch>\n")
 	}
 	if name, root, ok := projectOf(cwd, h.Home); ok {
@@ -194,11 +229,10 @@ func InjectSubagentContext(h *hook.Hook, rule string) error {
 	if cfg == nil {
 		return nil
 	}
-	context := strings.TrimRight(agentContext(h, cfg, rule), "\n")
-	if context == "" {
-		return nil
+	askToCheckClaims(h, "SubagentStart")
+	if context := strings.TrimRight(agentContext(h, cfg, rule), "\n"); context != "" {
+		h.AddContext("SubagentStart", context)
 	}
-	h.AddContext("SubagentStart", context)
 	return nil
 }
 

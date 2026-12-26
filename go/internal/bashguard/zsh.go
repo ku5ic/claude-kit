@@ -12,7 +12,7 @@ import (
 // as zsh, so its glob qualifiers and expansion flags read as written, and
 // every other shell as bash.
 func shellLang(shell string) syntax.LangVariant {
-	if baseName(shell) == "zsh" {
+	if commandName(shell) == "zsh" {
 		return syntax.LangZsh
 	}
 	return syntax.LangBash

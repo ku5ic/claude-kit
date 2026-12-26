@@ -1,6 +1,6 @@
 ---
 name: spring-boot-patterns
-description: Spring Boot patterns for proxies, transactions, config properties, Security, Actuator, and 3.4 to 4.2 upgrades. Load before any edit in a Spring Boot app, however small, and for Spring questions.
+description: Spring Boot beans and controllers. Load before any edit or answer about a Spring Boot app, however small, with the language's patterns.
 ---
 
 # Spring Boot patterns

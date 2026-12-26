@@ -1,10 +1,12 @@
 package run
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -36,6 +38,26 @@ func TestAStopPassIsReportedOnly(t *testing.T) {
 	out := r.stop(r.check("test", "test", "true"))
 	if out.Failed() || !strings.Contains(out.Report(), "PASS test\n") || !strings.HasSuffix(out.Report(), "checks: 1 passed, 0 failed, 0 skipped\n") {
 		t.Errorf("%+v", out)
+	}
+}
+
+// What a compaction may repeat holds no word a check printed, a skip's
+// reason included, and stops where the failures' detail starts.
+func TestVerdictsHoldNoCheckOutput(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	out := r.stop(
+		r.check("lint", "lint", "true"),
+		r.check("test", "test", "echo 'PASS marker'; echo 'checks: marker'; exit 1"),
+		r.check("typecheck", "typecheck", "echo marker; exit 127"),
+	)
+	has(t, out.Report(), "PASS marker\n", "checks: marker\n", "SKIP typecheck (not installed: marker)\n")
+	want := []string{"checks: 1 passed, 1 failed, 1 skipped", "PASS lint", "FAIL test", "SKIP typecheck"}
+	if got := Verdicts(out.Report()); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	if got := Verdicts("no summary\n"); got != nil {
+		t.Errorf("a report with no summary gives %q, want none", got)
 	}
 }
 
@@ -289,12 +311,91 @@ func TestACheckThatChangesFilesBlocksAndIsMarked(t *testing.T) {
 		if m.Label != "lint" || !strings.HasPrefix(m.Ref, refPrefix) {
 			t.Errorf("mark = %+v", m)
 		}
-		if _, err := Restore(r.root, m); err != nil {
+		if _, _, err := Restore(r.root, m); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if data, _ := os.ReadFile(filepath.Join(r.root, "a.ts")); string(data) != "let x\n" {
 		t.Errorf("a.ts = %q after restore", data)
+	}
+}
+
+// What a repo's own filter covers may be a secret, so a restore point holds no
+// copy of it: a check that changes one is still named, and a restore says it
+// can't put it back. a.nb is staged, so the index holds it filtered; b.nb was
+// never added.
+func TestARestoreLeavesWhatAFilterCovers(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	testutil.Git(t, r.root, "config", "filter.strip.clean", "sed /output/d")
+	testutil.Git(t, r.root, "config", "filter.strip.smudge", "cat")
+	const body = "code\noutput\n"
+	r.write(".gitattributes", "*.nb filter=strip\n")
+	r.write("a.nb", body)
+	r.commit()
+	r.write("b.nb", body)
+	past := time.Now().Add(-time.Hour)
+	for _, name := range []string{"a.nb", "b.nb"} {
+		if err := os.Chtimes(filepath.Join(r.root, name), past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	testutil.Git(t, r.root, "update-index", "-q", "--refresh")
+	out := r.stop(r.check("lint", "lint", "echo fixed | tee a.nb > b.nb", "a.nb", "b.nb"))
+	has(t, out.Detail, "changed: a.nb, b.nb;")
+	marks := enforce.Marks(r.cache, r.root)
+	if len(marks) == 0 {
+		t.Fatal("no mark")
+	}
+	for _, m := range marks {
+		restored, withheld, err := Restore(r.root, m)
+		if err != nil || len(restored) != 0 || !slices.Equal(withheld, []string{"a.nb", "b.nb"}) {
+			t.Errorf("restored %q, withheld %q, %v", restored, withheld, err)
+		}
+		for _, name := range withheld {
+			if got := testutil.Read(t, filepath.Join(r.root, name)); got != "fixed\n" {
+				t.Errorf("%s = %q after restore, want it left as it is", name, got)
+			}
+			if held, _ := git.Line(r.root, "cat-file", "blob", m.Ref+":"+name); strings.Contains(held, "code") {
+				t.Errorf("the restore point holds %s", name)
+			}
+		}
+	}
+}
+
+func TestRestorePointsRunNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	now := time.Now()
+	testutil.Put(t, dir, "plain.md", "dirty\n")
+	tree, err := git.RawSnapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := enforce.Mark{Paths: []string{"a.txt", "plain.md"}, Ref: keep(dir, tree, now)}
+	if m.Ref == "" || keep(dir, tree, now.Add(-31*24*time.Hour)) == "" {
+		t.Fatal("no restore point")
+	}
+	testutil.Put(t, dir, "a.txt", "fixed\n")
+	testutil.Put(t, dir, "plain.md", "fixed\n")
+	if _, _, err := Restore(dir, m); err != nil {
+		t.Fatal(err)
+	}
+	if got := testutil.Read(t, filepath.Join(dir, "plain.md")); got != "dirty\n" {
+		t.Errorf("plain.md = %q after restore", got)
+	}
+	PruneRestorePoints(dir, now)
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
+func TestRestoreSaysWhenThePointIsGone(t *testing.T) {
+	t.Parallel()
+	r := newRepo(t, "repo")
+	for _, ref := range []string{"", refPrefix + "1"} {
+		if _, _, err := Restore(r.root, enforce.Mark{Paths: []string{"a.ts"}, Ref: ref}); !errors.Is(err, ErrNoRestorePoint) {
+			t.Errorf("ref %q: %v, want ErrNoRestorePoint", ref, err)
+		}
 	}
 }
 

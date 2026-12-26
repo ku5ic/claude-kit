@@ -24,6 +24,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
@@ -58,7 +59,8 @@ var builtins = []string{"Read", "Grep", "Glob", "WebSearch", "WebFetch", "ToolSe
 
 // Size caps on the evidence, in bytes: per tool input, per tool result, per
 // earlier assistant text, and in all, the oldest dropped first; and on the
-// text to verify, so a page-sized post can't hold its tool call for long.
+// text to verify (within), so a page-sized post can't hold its tool call for
+// long.
 const (
 	inputCap    = 4000
 	resultCap   = 20000
@@ -72,27 +74,27 @@ const (
 const threeWords = `[\pL\pN][\pL\pN'-]*[^\pL\pN?\n]+[\pL\pN][\pL\pN'-]*[^\pL\pN?\n]+[\pL\pN][^?\n]*?`
 
 var (
-	fence = regexp.MustCompile("(?ms)^\\s*(```|~~~).*?^\\s*(```|~~~)")
+	fence = lazyre.New("(?ms)^\\s*(```|~~~).*?^\\s*(```|~~~)")
 	// statement is three or more words ending a sentence with . or !, or a
 	// line with ) or :.
-	statement = regexp.MustCompile(`(?m)` + threeWords + `([.!](\s|$)|[):]$)`)
+	statement = lazyre.New(`(?m)` + threeWords + `([.!](\s|$)|[):]$)`)
 	// item is a list item, table row, or heading of three or more words,
 	// which often ends without punctuation.
-	item = regexp.MustCompile(`(?m)^\s*([-*+]|\d+[.)]|\||#{1,6})\s*[^?\n]*?` + threeWords + `$`)
+	item = lazyre.New(`(?m)^\s*([-*+]|\d+[.)]|\||#{1,6})\s*[^?\n]*?` + threeWords + `$`)
 	// blockStart is a list item, table row, or heading, which starts a line
 	// of its own.
-	blockStart = regexp.MustCompile(`^\s*([-*+]\s|\d+[.)]\s|\||#{1,6}\s)`)
+	blockStart = lazyre.New(`^\s*([-*+]\s|\d+[.)]\s|\||#{1,6}\s)`)
 	// unjoined is a table row or heading, which no next line continues.
-	unjoined = regexp.MustCompile(`^\s*(\||#{1,6}\s)`)
+	unjoined = lazyre.New(`^\s*(\||#{1,6}\s)`)
 )
 
 // prose is text outside its code fences, each line inside a paragraph
 // joined to the one before it, so a wrapped sentence is one statement.
 func prose(text string) string {
 	var lines []string
-	for line := range strings.SplitSeq(fence.ReplaceAllString(text, ""), "\n") {
+	for line := range strings.SplitSeq(fence().ReplaceAllString(text, ""), "\n") {
 		if n := len(lines); n > 0 && strings.TrimSpace(line) != "" && strings.TrimSpace(lines[n-1]) != "" &&
-			!blockStart.MatchString(line) && !unjoined.MatchString(lines[n-1]) {
+			!blockStart().MatchString(line) && !unjoined().MatchString(lines[n-1]) {
 			lines[n-1] += " " + strings.TrimSpace(line)
 			continue
 		}
@@ -106,7 +108,7 @@ func prose(text string) string {
 // and a word or two ("Done.") have nothing to verify.
 func Declarative(text string) bool {
 	p := prose(text)
-	return statement.MatchString(p) || item.MatchString(p)
+	return statement().MatchString(p) || item().MatchString(p)
 }
 
 // Statements is each sentence, list item, and table row of text, outside
@@ -114,7 +116,7 @@ func Declarative(text string) bool {
 func Statements(text string) []string {
 	p := prose(text)
 	var out []string
-	for _, re := range []*regexp.Regexp{item, statement} {
+	for _, re := range []*regexp.Regexp{item(), statement()} {
 		for _, m := range re.FindAllString(p, -1) {
 			if m = strings.TrimSpace(m); !slices.Contains(out, m) {
 				out = append(out, m)
@@ -124,12 +126,33 @@ func Statements(text string) []string {
 	return out
 }
 
+// within is text when it fits in limit bytes, else its statements up to
+// limit, and how many didn't fit.
+func within(text string, limit int) (fits string, left int) {
+	if len(text) <= limit {
+		return text, 0
+	}
+	var b strings.Builder
+	for _, s := range Statements(text) {
+		if b.Len()+len(s)+2 > limit {
+			left++
+			continue
+		}
+		b.WriteString(s + "\n\n")
+	}
+	return strings.TrimSpace(b.String()), left
+}
+
 // Verdict is the verifier's answer: OK when no claim is unsupported. Usage
 // is what the run cost, set on a failed run too.
 type Verdict struct {
 	OK          bool            `json:"ok"`
 	Unsupported []Unsupported   `json:"unsupported"`
 	Usage       claudecli.Usage `json:"-"`
+	// Read is the text the model got, "" for no run, and Unread how many
+	// statements were left out of it to keep it within textCap.
+	Read   string `json:"-"`
+	Unread int    `json:"-"`
 }
 
 // ErrOff is Verify's error when kit.yml turns the verifier off.
@@ -172,7 +195,7 @@ func Verify(cfg *config.Config, root, cacheDir, dir, text, transcriptPath string
 		return transcript.Load(transcriptPath)
 	})
 	// A finding whose evidence the session never touched needs no model.
-	if evidenceField.MatchString(text) {
+	if evidenceField().MatchString(text) {
 		entries, err := load()
 		if err != nil {
 			return Verdict{}, err
@@ -197,6 +220,10 @@ func Verify(cfg *config.Config, root, cacheDir, dir, text, transcriptPath string
 // left, with load's entries, the transcript at transcriptPath: paused after
 // a failed run, else one claude -p run.
 func verifyWithModel(cfg *config.Config, root, cacheDir, dir, text string, load func() ([]transcript.Entry, error), transcriptPath string) (Verdict, error) {
+	text, unread := within(text, textCap)
+	if text == "" {
+		return Verdict{OK: true, Unread: unread}, nil
+	}
 	cool, key := claudecli.NewCooldown(cacheDir, "claims"), verifierKey(cfg)
 	sum := sha256.Sum256([]byte(text))
 	textKey := key + "-" + hex.EncodeToString(sum[:])[:16]
@@ -238,6 +265,7 @@ func verifyWithModel(cfg *config.Config, root, cacheDir, dir, text string, load 
 		_ = cool.Record(time.Now(), failed, nil)
 	} else {
 		_ = cool.Record(time.Now(), nil, []string{key, textKey, timeoutKey})
+		v.Read, v.Unread = text, unread
 	}
 	return v, err
 }
@@ -352,23 +380,23 @@ const schema = `{"type":"object","additionalProperties":false,"required":["ok","
 
 // manyDigits is a number of two digits or more; a single digit is in
 // nearly every result.
-var manyDigits = regexp.MustCompile(`\b\d{2,}\b`)
+var manyDigits = lazyre.New(`\b\d{2,}\b`)
 
 // namedIn is what text names that a tool call or result can show: each
 // backticked span, each path, file:line's path, and SHA outside them, and
 // each number of two digits or more.
 func namedIn(text string) []string {
 	var out []string
-	for _, m := range backticked.FindAllStringSubmatch(text, -1) {
-		out = append(out, lineSuffix.ReplaceAllString(m[1], ""))
+	for _, m := range backticked().FindAllStringSubmatch(text, -1) {
+		out = append(out, lineSuffix().ReplaceAllString(m[1], ""))
 	}
-	for word := range strings.FieldsSeq(backticked.ReplaceAllString(text, " ")) {
+	for word := range strings.FieldsSeq(backticked().ReplaceAllString(text, " ")) {
 		word = strings.Trim(word, `.,;:!()[]"'|-*+#>`)
-		if strings.Contains(word, "/") || citation.MatchString(word) || isSHA(word) {
-			out = append(out, lineSuffix.ReplaceAllString(word, ""))
+		if strings.Contains(word, "/") || citation().MatchString(word) || isSHA(word) {
+			out = append(out, lineSuffix().ReplaceAllString(word, ""))
 		}
 	}
-	return slices.DeleteFunc(append(out, manyDigits.FindAllString(text, -1)...), func(t string) bool { return t == "" })
+	return slices.DeleteFunc(append(out, manyDigits().FindAllString(text, -1)...), func(t string) bool { return t == "" })
 }
 
 // CitedFiles is each regular file under root that text names, by its path

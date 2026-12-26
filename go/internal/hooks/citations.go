@@ -2,8 +2,6 @@ package hooks
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
@@ -56,7 +54,7 @@ func reportCitations(h *hook.Hook, root, text string) error {
 	if !isGatherer(h.Payload) {
 		return nil
 	}
-	return returnReport(h, handbackMarker(h, cache.Cites), text, "citations", mayResend, func() string {
+	return returnReport(h, handbackMarker(h, cache.Cites), text, "citations", func() string {
 		if bad := cite.Broken(root, text); len(bad) > 0 {
 			return citesMessage("your report", bad, sendBack)
 		}
@@ -66,22 +64,10 @@ func reportCitations(h *hook.Hook, root, text string) error {
 
 // planCitations denies a plan with broken citations once per text.
 func planCitations(h *hook.Hook, root string) error {
-	p := h.Payload
-	text := p.String(hook.KeyInputPlan)
-	bad := cite.Broken(root, text)
-	if len(bad) == 0 {
-		return nil
+	plan, _ := sendingOf(h)
+	if bad := cite.Broken(root, plan.text()); len(bad) > 0 {
+		denyOnce(h, plan.marker(h, cache.Cites), plan.text(), citesMessage(plan.where, bad, plan.retry), "citations")
 	}
-	plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-	marker := h.Paths.SessionFile(cache.Cites, p.SessionID(), "plan", plan)
-	sentBack := "sent-back " + textHash(text)
-	if prev, err := os.ReadFile(marker); err == nil && string(prev) == sentBack {
-		return nil
-	}
-	if !markOnce(h, marker, []byte(sentBack), "citations") {
-		return nil
-	}
-	h.Deny(citesMessage("the plan "+plan, bad, "call ExitPlanMode again"), "citations")
 	return nil
 }
 
@@ -92,8 +78,17 @@ func isGatherer(p *hook.Payload) bool {
 	return strings.TrimPrefix(p.String(hook.KeyAgentType), "kit:") == gatherer
 }
 
+// BadCitations is what's said of each citation in text, named where, that
+// doesn't resolve under root, "" when all do.
+func BadCitations(root, text, where string) string {
+	if bad := cite.Broken(root, text); len(bad) > 0 {
+		return citesMessage(where, bad, "")
+	}
+	return ""
+}
+
 // citesMessage names each citation that doesn't resolve and why, at most
-// eight, then what to do.
+// eight, then what to do, and then, when non-empty, what comes after.
 func citesMessage(where string, bad []cite.Problem, then string) string {
 	lines := []string{fmt.Sprintf("%d citation(s) in %s that don't resolve", len(bad), where)}
 	for i, b := range bad {
@@ -103,6 +98,9 @@ func citesMessage(where string, bad []cite.Problem, then string) string {
 		}
 		lines = append(lines, layout.KV(b.Cite, b.Reason))
 	}
-	lines = append(lines, layout.KV("do", "point each at a file:line that exists, or drop it"), layout.KV("then", then))
+	lines = append(lines, layout.KV("do", "point each at a file:line that exists, or drop it"))
+	if then != "" {
+		lines = append(lines, layout.KV("then", then))
+	}
 	return strings.Join(lines, "\n")
 }

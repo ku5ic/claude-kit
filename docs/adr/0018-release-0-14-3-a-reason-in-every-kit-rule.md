@@ -10,6 +10,8 @@ Amends [9. Release 0.10: the engineer in the loop, the rules as a gated skill, a
 
 Amends [6. Release 0.5: hooks run the gates](0006-release-0-5-hooks-run-the-gates.md)
 
+Amended by [19. Release 0.15: deeper audits that run in parallel, and commits scanned after they land](0019-release-0-15-deeper-audits-that-run-in-parallel-and-commits-scanned-after-they-land.md)
+
 ## Context
 
 Sources are the commits on `feat/release-0-14-3-a-reason-in-every-kit-rule`, each named where it's used, and the files they change.

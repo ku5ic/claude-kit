@@ -4,7 +4,6 @@
 package adr
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -25,15 +24,19 @@ var codeSpan = regexp.MustCompile("`([^`\n]+)`")
 const maxDecision = 800
 
 // Dir is root's ADR folder: the one .adr-dir names, else the first of
-// dirs that exists; "" for none.
+// dirs that exists; "" for none. One outside root, by its path or a link,
+// isn't root's.
 func Dir(root string) string {
-	if data, err := os.ReadFile(filepath.Join(root, ".adr-dir")); err == nil {
-		if dir := strings.TrimSpace(string(data)); dir != "" {
-			return filepath.Join(root, dir)
+	inside := func(dir string) bool { return fsx.Within(fsx.Final(root), fsx.Final(dir)) }
+	if data, err := fsx.ReadRegular(filepath.Join(root, ".adr-dir")); err == nil {
+		if name := strings.TrimSpace(string(data)); name != "" {
+			if dir := filepath.Join(root, name); inside(dir) {
+				return dir
+			}
 		}
 	}
 	for _, dir := range dirs {
-		if path := filepath.Join(root, dir); fsx.IsDir(path) {
+		if path := filepath.Join(root, dir); fsx.IsDir(path) && inside(path) {
 			return path
 		}
 	}
@@ -60,21 +63,32 @@ func (a ADR) Cites(rel string) bool {
 	})
 }
 
+// Files is each file in dir that may hold an ADR.
+func Files(dir string) []string {
+	names, _ := filepath.Glob(filepath.Join(dir, "*.md"))
+	return names
+}
+
 // Accepted is the accepted ADRs in dir.
 func Accepted(dir string) []ADR {
-	names, _ := filepath.Glob(filepath.Join(dir, "*.md"))
 	var out []ADR
-	for _, name := range names {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			continue
-		}
-		if a, ok := parseADR(string(data)); ok {
-			a.Path = name
+	for _, file := range Files(dir) {
+		if a, ok := Read(file); ok {
 			out = append(out, a)
 		}
 	}
 	return out
+}
+
+// Read is the ADR in file, false unless it's an accepted one.
+func Read(file string) (ADR, bool) {
+	data, err := fsx.ReadRegular(file)
+	if err != nil {
+		return ADR{}, false
+	}
+	a, ok := parseADR(string(data))
+	a.Path = file
+	return a, ok
 }
 
 // parseADR reads an adr-tools or MADR record: its status from front

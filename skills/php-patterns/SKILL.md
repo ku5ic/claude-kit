@@ -1,6 +1,6 @@
 ---
 name: php-patterns
-description: PHP patterns for strict comparison, unsafe input, sessions, password hashing, and 8.4 to 8.6 changes. Load before any edit to a .php file or composer.json, however small, and for PHP questions.
+description: PHP patterns. Load before any edit to a .php file or composer.json, or for PHP questions.
 ---
 
 # PHP patterns

@@ -1,6 +1,6 @@
 ---
 name: code-host-patterns
-description: GitHub and GitLab CLI and API calls for PRs and MRs, review threads, comments, head refs, and PR templates. Load before any gh or glab call, however small.
+description: GitHub and GitLab CLI and API calls for PRs and MRs. Load before any gh or glab call, however small.
 ---
 
 # Code host patterns

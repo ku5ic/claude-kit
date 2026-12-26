@@ -74,7 +74,7 @@ func Segments(path, before, after string) ([]Segment, []Allow, bool) {
 	var segs []Segment
 	if !code {
 		segs = proseLines(after)
-	} else if segs = commentLines(lines, syn); slices.Contains(uiExts, strings.ToLower(filepath.Ext(path))) {
+	} else if segs = commentLines(lines, syn); IsUI(path) {
 		segs = append(segs, rawLines(lines)...)
 	}
 	segs, allows := finish(lines, segs)
@@ -100,6 +100,11 @@ func reader(path, after string) (syn syntax, code, ok bool) {
 	}
 	syn, ok = byExt[ext]
 	return syn, true, ok
+}
+
+// IsUI is whether path is a file of UI: a component, a page, or a stylesheet.
+func IsUI(path string) bool {
+	return slices.Contains(uiExts, strings.ToLower(filepath.Ext(path)))
 }
 
 // Reads reports whether Segments has a reader for path's type, which the

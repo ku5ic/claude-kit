@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -443,6 +444,18 @@ func TestPlanChanges(t *testing.T) {
 			e.submit(strings.Replace(planV2, "Why.", ref, 1)).Empty(t)
 		}
 	})
+	t.Run("a Replaces file linked out of the repo is never read", func(t *testing.T) {
+		t.Parallel()
+		outside := filepath.Join(t.TempDir(), "notes.md")
+		testutil.Write(t, outside, planV1)
+		e := planChangesSetup(t)
+		plans := filepath.Join(e.proj, ".claude", "plans")
+		testutil.Mkdir(t, plans)
+		if err := os.Symlink(outside, filepath.Join(plans, "plan-old.md")); err != nil {
+			t.Fatal(err)
+		}
+		e.submit(strings.Replace(planV2, "Why.", "Replaces `.claude/plans/plan-old.md`.", 1)).Empty(t)
+	})
 	t.Run("a first submit that says replaces in passing passes", func(t *testing.T) {
 		t.Parallel()
 		e := planChangesSetup(t)
@@ -482,6 +495,19 @@ func TestPlanChanges(t *testing.T) {
 		dispatch(planV1).Allowed(t)
 		dispatch(planV2).Has(t, "plan-changes")
 	})
+}
+
+// A hook starts in the session's repo, so git reads that repo's config.
+func TestPlanChangesDiffRunsNoProgramTheRepoNames(t *testing.T) {
+	e := planChangesSetup(t)
+	t.Chdir(e.proj)
+	ran := filepath.Join(t.TempDir(), "ran")
+	testutil.Git(t, e.proj, "config", "diff.external", "touch '"+ran+"'; true")
+	e.submit(planV1)
+	e.submit(planV2).Denied(t)
+	if exists(ran) {
+		t.Error("ran the repo's diff.external")
+	}
 }
 
 // A plan text the hook can't keep is logged with why, since the next

@@ -44,7 +44,11 @@ func (c *command) packageManager() error {
 	if rest := strings.TrimSpace(c.rest); rest == "--version" || rest == "-v" {
 		return nil
 	}
-	root := repoRoot(c.st.cwd)
+	root, ok := c.st.roots[c.st.cwd]
+	if !ok {
+		root = fsx.RepoRoot(c.st.cwd)
+		c.st.roots[c.st.cwd] = root
+	}
 	if root == "" {
 		return nil
 	}
@@ -126,16 +130,21 @@ func (c *command) dependencyAdd(verbs []string, dir, root string) error {
 				lookups := pkgcheck.NewLookups(c.st.cfg.PackageLookups, dir, root)
 				lookups.CacheDir = c.st.h.Paths.CacheDir()
 				// A flag's value isn't looked up, but still counts above: a
-				// flag listed as taking a value may not take one (pnpm -w).
+				// flag listed as taking a value may not take one in every manager.
 				if p := lookups.FirstMissing(c.name, addOperands(values[after:], valueFlags)); p != "" {
 					return c.block(p+" isn't on its registry\n"+layout.KV("do", "check the name before adding it"), "pkg-missing")
 				}
 			}
-			c.st.ask("this adds a dependency; skills/kit-rules/reference/workflow.md section 2 asks before installing: confirm the package", "package-add")
+			c.st.askPackageAdd()
 			return nil
 		}
 	}
 	return nil
+}
+
+// askPackageAdd asks before a command adds a package.
+func (st *state) askPackageAdd() {
+	st.ask("this adds a dependency; skills/kit-rules/reference/workflow.md section 2 asks before installing: confirm the package", "package-add")
 }
 
 // addOperands is the operands of words after an add verb, minus the word
@@ -180,14 +189,4 @@ func rival(m gapfill.Manager, name string) string {
 		lines = append(lines, layout.KV("dir", strings.Join(m.DirFlags, ", ")))
 	}
 	return strings.Join(lines, "\n")
-}
-
-// repoRoot is the repo holding cwd, found by walking up for .git along the
-// physical path, as git walks it, "" outside one. Not git rev-parse: this
-// runs for every command the switch doesn't name, and an exec costs more.
-func repoRoot(cwd string) string {
-	if dotGit := fsx.FindUp(fsx.PhysicalPath(cwd), "/", ".git"); dotGit != "" {
-		return filepath.Dir(dotGit)
-	}
-	return ""
 }

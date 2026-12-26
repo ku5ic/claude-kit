@@ -23,8 +23,10 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/rotate"
+	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
 )
 
 func cmdHelp(e *env, _ *config.Config, _ []string) int {
@@ -37,18 +39,23 @@ func cmdVersion(e *env, _ *config.Config, _ []string) int {
 	return 0
 }
 
-// cmdCodeGraph reads kit.yml for skip_dirs, which imports and deps leave
-// out, and for model-dir's architecture folder.
+// cmdCodeGraph reads kit.yml for skip_dirs, which imports, deps, and files
+// leave out, files' lockfile names, and model-dir's architecture folder.
 func cmdCodeGraph(e *env, args []string) int {
 	cfg, err := e.config()
 	if err != nil {
 		fmt.Fprintln(e.stderr, "kit:", err)
 		return 1
 	}
-	if len(args) == 0 || args[0] != "model-dir" {
-		return codegraph.Run(args, cfg.SkipDirs, e.stdout, e.stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "model-dir":
+			return codegraph.RunModelDir(cfg.ArchitectureDir, e.home, args[1:], e.stdout, e.stderr)
+		case "files":
+			return codegraph.RunFiles(args[1:], cfg.SkipDirs, cfg.LockfileGlobs, e.stdout, e.stderr)
+		}
 	}
-	return codegraph.RunModelDir(cfg.ArchitectureDir, e.home, args[1:], e.stdout, e.stderr)
+	return codegraph.Run(args, cfg.SkipDirs, e.stdout, e.stderr)
 }
 
 // cmdBundle reads the checkout holding this binary, and kit.yml alone: an
@@ -245,14 +252,14 @@ func cmdADRs(e *env, args []string) int {
 	}
 	for _, a := range adr.Accepted(dir) {
 		if rel == "" || a.Cites(rel) {
-			fmt.Fprintf(e.stdout, "%s\t%s\n", fsx.Rel(root, a.Path), a.Title)
+			fmt.Fprintf(e.stdout, "%s\t%s\n", layout.Path(fsx.Rel(root, a.Path)), layout.PrintableLine(a.Title))
 		}
 	}
 	return 0
 }
 
 func cmdScratchDir(e *env, args []string) int {
-	dir, err := project.ScratchDir(e.paths, e.cwd, true)
+	dir, err := scratchdir.Make(e.paths, e.cwd)
 	if err != nil {
 		fmt.Fprintln(e.stderr, "kit scratch-dir:", err)
 		return 1

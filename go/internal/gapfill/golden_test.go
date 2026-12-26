@@ -129,11 +129,18 @@ func TestGoldenVerdicts(t *testing.T) {
 			}
 		},
 		"lint-staged": func(g golden) {
+			read := 0
 			for _, e := range g.entries {
-				v := g.r.Verdicts[Key(e)]
-				if e.Source == "lint-staged" && strings.Contains(e.Body.Text, "--check") != (v.Role == "check") {
+				if e.Source != "lint-staged" {
+					continue
+				}
+				read++
+				if v := g.r.Verdicts[Key(e)]; strings.Contains(e.Body.Text, "--check") != (v.Role == "check") {
 					g.t.Errorf("%s %q: %+v", e.Name, e.Body.Text, v)
 				}
+			}
+			if read != 3 {
+				g.t.Errorf("%d lint-staged entries read, want 3", read)
 			}
 		},
 		"go-noci": func(g golden) {

@@ -10,9 +10,11 @@ import (
 // (or as whom) another runs: its options that take a separate value, and
 // whether a word after them is its own operand rather than the command.
 // whole is for options that are whole words, never short-option clusters
-// (arch -arm64e isn't -a -r -m -6 -4 -e).
+// (arch -arm64e isn't -a -r -m -6 -4 -e). flags are long options that take
+// no value though they begin one in values: --strip, of --strip-program.
 type wrapperSpec struct {
 	values  []string
+	flags   []string
 	operand func(word string) bool
 	whole   bool
 }
@@ -29,18 +31,20 @@ func numeric(word string) bool {
 func always(string) bool { return true }
 
 // wrappers are the wrappers lead sees through. busybox and toybox run their
-// first word as the applet; flock's first operand is its lock file,
+// first word as the applet; noglob, nocorrect, -, and coproc are zsh's own
+// words, and bash's coproc parses as a clause; flock's first operand is its lock file,
 // taskset's its CPU mask or list, script's (macOS) its log file.
 var (
 	wrappers = map[string]wrapperSpec{
 		"command": {}, "builtin": {}, "nohup": {}, "unbuffer": {}, "busybox": {}, "toybox": {},
+		"noglob": {}, "nocorrect": {}, "-": {}, "coproc": {},
 		"stdbuf":  {values: []string{"-i", "-o", "-e", "--input", "--output", "--error"}},
-		"env":     {values: []string{"-u", "-C", "--unset", "--chdir"}},
+		"env":     {values: []string{"-u", "-C", "-P", "-a", "--unset", "--chdir", "--argv0"}},
 		"exec":    {values: []string{"-a"}},
 		"nice":    {values: []string{"-n", "--adjustment"}},
 		"timeout": {values: []string{"-s", "-k", "--signal", "--kill-after"}, operand: numeric},
 		"ionice":  {values: []string{"-c", "-n", "--class", "--classdata"}},
-		"chrt":    {values: []string{"-p"}, operand: numeric},
+		"chrt":    {values: []string{"-p", "-T", "-P", "-D", "--sched-runtime", "--sched-period", "--sched-deadline"}, operand: numeric},
 		"sudo": {values: []string{"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t",
 			"--user", "--group", "--host", "--prompt", "--close-from", "--chdir", "--chroot", "--command-timeout", "--other-user", "--role", "--type"}},
 		"doas":       {values: []string{"-u", "-a", "-C"}},
@@ -82,7 +86,7 @@ func wrappedBy(words []Word) ([]wrapped, int) {
 		i++
 	}
 	for i+1 < len(words) {
-		name := baseName(words[i].Value)
+		name := commandName(words[i].Value)
 		spec, ok := wrappers[name]
 		if !ok {
 			break
@@ -124,7 +128,7 @@ func takesNextWord(spec wrapperSpec, opt string) bool {
 	if strings.HasPrefix(opt, "--") {
 		// getopt_long takes any unambiguous prefix (sudo --us root); a
 		// value after = is in the word already.
-		if strings.Contains(opt, "=") {
+		if strings.Contains(opt, "=") || slices.Contains(spec.flags, opt) {
 			return false
 		}
 		return slices.ContainsFunc(spec.values, func(long string) bool { return strings.HasPrefix(long, "--") && abbrevOf(opt, long) })
@@ -181,8 +185,8 @@ func rootShell(wrapperWords []Word) bool {
 	elevator := ""
 	for _, w := range wrapperWords {
 		switch v := w.Value; {
-		case baseName(v) == "sudo", baseName(v) == "doas":
-			elevator = baseName(v)
+		case commandName(v) == "sudo", commandName(v) == "doas":
+			elevator = commandName(v)
 		case elevator == "":
 		case v == "--shell", v == "--login":
 			return true

@@ -23,6 +23,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/run"
+	"github.com/ku5ic/claude-kit/go/internal/scratchdir"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
@@ -60,40 +61,6 @@ func StopChecks(h *hook.Hook) error {
 		return err
 	}
 	return stopFiles(h, cfg, turn, cwd, root, deadline)
-}
-
-// planDone holds a stop while a finished plan waits for /code-review since
-// the last code edit (skills/kit-rules/reference/verify.md). On a retry it
-// holds only until a review has launched: the edits since one may be its
-// fixes, which need no second review. A session that can't launch one
-// stops on the second retry, told so. held is whether planDone decided the
-// stop.
-func planDone(h *hook.Hook, walk *planWalk, root string, retry bool) (held bool, err error) {
-	marker := h.Paths.SessionFile(cache.ReviewReport, h.Payload.SessionID(), "plan-done")
-	plan, reviewed := walk.done()
-	if plan == "" || reviewed || retry && walk.launched() {
-		return false, nil
-	}
-	if retry && marker != "" && fsx.IsFile(marker) {
-		_ = os.Remove(marker)
-		h.Notify(fmt.Sprintf("kit plan-done: let through, plan %s is done with no /code-review since the last code edit", fsx.Rel(root, plan)))
-		return true, nil
-	}
-	if marker != "" && !h.DryRun {
-		if retry {
-			_ = fsx.WriteAtomic(marker, nil, 0o600)
-		} else {
-			_ = os.Remove(marker)
-		}
-	}
-	const review = "run it now, or wait for the one running"
-	const fixes = "the edits since are only fixes for that review's findings: say so in one line, no second review (skills/kit-rules/reference/verify.md section 5)"
-	verify := layout.KV("then", "the runtime pass (/verify) when the change has observable behavior")
-	todo := []string{layout.KV("do", review), verify, layout.KV("or", fixes)}
-	if walk.LastReview >= 0 {
-		todo = []string{layout.KV("if", fixes), layout.KV("else", review), verify}
-	}
-	return true, h.Block(fmt.Sprintf("plan %s %s\n", fsx.Rel(root, plan), planDoneHeld)+strings.Join(todo, "\n"), "plan-done")
 }
 
 // stopFiles runs the project's file-scoped checks on the files the turn
@@ -212,12 +179,22 @@ func overrides(cfg *config.Config) []string {
 	return lines
 }
 
+// makeScratch makes cwd's scratch directory and returns it, "" in a dry run
+// or when it can't.
+func makeScratch(h *hook.Hook, cwd string) string {
+	if h.DryRun {
+		return ""
+	}
+	dir, _ := scratchdir.Make(h.Paths, cwd)
+	return dir
+}
+
 // stopDetail writes a failing Stop's full detail (each gate's command,
 // directory, binaries, and output) to scratch, and returns the path; ""
 // when it can't.
 func stopDetail(h *hook.Hook, cwd, detail string) string {
-	dir, err := project.ScratchDir(h.Paths, cwd, !h.DryRun)
-	if err != nil || h.DryRun {
+	dir := makeScratch(h, cwd)
+	if dir == "" {
 		return ""
 	}
 	file := filepath.Join(dir, "kit-stop-failures.txt")
@@ -261,25 +238,6 @@ func passKey(tree string, gates []enforce.Gate) string {
 // and the report.
 const stopBudget = 240 * time.Second
 
-// stopReadVersion is stopRead's shape. Bump it when stopRead or planWalk
-// gains or changes a field: a saved read of another version is dropped and
-// the transcript read whole, so no field needs a zero value that suits an
-// old walk.
-const stopReadVersion = 5
-
-// stopRead is where the last Stop run left the session's transcript: the
-// offset and line past what it read, where the current turn starts, and
-// the plan walk so far.
-type stopRead struct {
-	Version    int       `json:"version"`
-	Path       string    `json:"path"`
-	Offset     int64     `json:"offset"`
-	Line       int       `json:"line"`
-	TurnOffset int64     `json:"turn_offset"`
-	TurnLine   int       `json:"turn_line"`
-	Walk       *planWalk `json:"walk"`
-}
-
 // turnFiles is every file the turn changed, absolute, and the turn-end
 // tree when the turn-start snapshot gave one; none when nothing changed.
 // The snapshot also catches a Bash or subagent edit, and a file committed
@@ -311,46 +269,4 @@ func codeIn(h *hook.Hook, root string) func(string) bool {
 	return func(path string) bool {
 		return fsx.Within(root, fsx.PhysicalPath(path)) && !h.Paths.IsScratch(path)
 	}
-}
-
-// readSession is the transcript's plan walk, and with wantTurn its current
-// turn, reading only what the last run hadn't: the walk from where it
-// stopped, and the turn, when wanted, from its start. A caller that drops
-// the turn reads from the walk's offset, so an edit mid-turn doesn't decode
-// the whole turn again. A different, shorter, or unrecorded transcript is
-// read whole. A read error returns what was read and saves nothing: the
-// hook fails open.
-func readSession(h *hook.Hook, path, root, plansDir string, isCode func(string) bool, wantTurn bool) ([]transcript.Entry, *planWalk) {
-	file := h.Paths.SessionFile(cache.StopRead, h.Payload.SessionID(), cache.RootKey(root))
-	var st stopRead
-	info, statErr := os.Stat(path)
-	if data, err := os.ReadFile(file); err != nil || statErr != nil || json.Unmarshal(data, &st) != nil || st.Version != stopReadVersion || st.Path != path || st.Walk == nil || info.Size() < st.Offset {
-		st = stopRead{Version: stopReadVersion, Path: path, Walk: newPlanWalk()}
-	}
-	st.Walk.bashed, st.Walk.root = bashEdits(h), root
-	var turn []transcript.Entry
-	seen := st.Offset
-	from, fromLine := st.Offset, st.Line
-	if wantTurn {
-		from, fromLine = st.TurnOffset, st.TurnLine
-	}
-	var err error
-	st.Offset, st.Line, err = transcript.EachFrom(path, from, fromLine, func(e transcript.Entry, end int64) {
-		if end > seen {
-			st.Walk.step(h, e, plansDir, isCode)
-		}
-		if e.StartsTurn() {
-			turn, st.TurnOffset, st.TurnLine = nil, end, e.Line
-			return
-		}
-		turn = append(turn, e)
-	})
-	// A failed read keeps the saved state: its offset fell back to the
-	// turn's start, and the walk didn't see what lies past it.
-	if file != "" && !h.DryRun && err == nil {
-		if data, err := json.Marshal(st); err == nil {
-			_ = fsx.WriteAtomic(file, data, 0o600)
-		}
-	}
-	return turn, st.Walk
 }

@@ -3,11 +3,14 @@
 ```markdown
 # <project>: visual tour
 
-Root: <root>. <files>, <language mix>. Window: <since> to <date>. Raw data in `<raw folder>`. Model: `<arch>/`, <reused | updated: what changed | created>.
+Root: <root>. Window: <since> to <date>. Raw data in `<raw folder>`. Model: `<arch>/`, <reused | updated: what changed | created>.
 
 ## TL;DR
 
-<3 bullets: what this is, the one part to understand first, where the risk sits>
+- **Result:** <what this project is>
+- **Decide:** <the one part to understand first>
+- **Risks:** <where the risk sits>
+- **Numbers:** <files>, <language mix>
 
 ---
 
@@ -61,6 +64,6 @@ Activity takes only a Takeaway. Tricky parts holds 3 to 6 findings from the read
 ## Writing rules
 
 - Explain what, why, and the trap. A why comes from code, a commit message or a PR, and one inferred is cut, per `skills/kit-rules/reference/evidence.md` section 1.
-- Readability follows the report-format skill's Readability section. The Takeaway lines alone should tell the story.
+- Readability follows `skills/kit-rules/reference/output.md` section 1 and the report-format skill's Readability section. The Takeaway lines alone should tell the story.
 - Prose and data files (Markdown, JSON, YAML) score 0 complexity and never rank as hotspots. When the busiest area is mostly those, say so in TL;DR.
 - A skipped diagram (no clear flow, a single-module repo) gets one line saying why, not a placeholder.

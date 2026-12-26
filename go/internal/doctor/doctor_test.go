@@ -107,11 +107,6 @@ func TestDoctorLines(t *testing.T) {
 		{"an overlay with an unknown key", func(t *testing.T, i *install) {
 			testutil.Write(t, i.paths.Overlay, "nonsense: 1\n")
 		}, "overlay", []string{"problem", "claude-kit.local.yml", "nonsense"}},
-		{"a kit.yml that can't be read", func(t *testing.T, i *install) {
-			if err := os.Remove(i.paths.Base); err != nil {
-				t.Fatal(err)
-			}
-		}, "overlay", []string{"problem", "kit.yml"}},
 		{"the sandbox on for the user", nil, "sandbox", []string{"info", "on", "settings.json"}},
 		{"the sandbox set nowhere", func(t *testing.T, i *install) {
 			i.user(t, "{"+off+"}")
@@ -152,9 +147,18 @@ func TestDoctorLines(t *testing.T) {
 			testutil.Write(t, i.paths.Base, "tools: [git, no-such-tool-a, no-such-tool-b]\n")
 		}, "tools", []string{"problem", "missing: no-such-tool-a, no-such-tool-b"}},
 		{"scratch gitignored", nil, "scratch", []string{"ok", "gitignored", "repo/.claude/scratch"}},
+		{"attribution on with its rule off", func(t *testing.T, i *install) {
+			i.user(t, "{}")
+			testutil.Write(t, i.paths.Overlay, "disabled_rules: [ai-attribution]\n")
+		}, "attribution", []string{"info", "on (default)", "no guard blocks it"}},
 		{"scratch not gitignored", func(t *testing.T, i *install) {
 			testutil.Put(t, i.repo, ".gitignore", "")
 		}, "scratch", []string{"problem", "not gitignored", "repo/.claude/scratch"}},
+		{"scratch of a repo whose .claude links elsewhere", func(t *testing.T, i *install) {
+			if err := os.Symlink(t.TempDir(), filepath.Join(i.repo, ".claude")); err != nil {
+				t.Fatal(err)
+			}
+		}, "scratch", []string{"ok", "outside a git repo", "claude/scratch"}},
 		{"outside a git repo", func(t *testing.T, i *install) {
 			i.repo = t.TempDir()
 		}, "scratch", []string{"ok", "outside a git repo"}},
@@ -178,14 +182,19 @@ func TestDoctorLines(t *testing.T) {
 	}
 }
 
-// A kit.yml that can't be read names no tools, so none can be missing.
+// A kit.yml that can't be read is the overlay line's problem. It names no
+// tools, so none can be missing.
 func TestDoctorSkipsToolsWithoutAConfig(t *testing.T) {
 	t.Parallel()
 	i := newInstall(t)
 	if err := os.Remove(i.paths.Base); err != nil {
 		t.Fatal(err)
 	}
-	if _, lines := i.run(t); lines["tools"] != "" || lines["scratch"] == "" {
+	code, lines := i.run(t)
+	if overlay := lines["overlay"]; code != 1 || !strings.HasPrefix(overlay, "problem ") || !strings.Contains(overlay, "kit.yml") {
+		t.Errorf("exit %d, overlay line %q", code, overlay)
+	}
+	if lines["tools"] != "" || lines["scratch"] == "" {
 		t.Errorf("lines %v", lines)
 	}
 }

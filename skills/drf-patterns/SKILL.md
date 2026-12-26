@@ -1,6 +1,6 @@
 ---
 name: drf-patterns
-description: Django REST Framework patterns for serializers, viewsets, permissions, and throttling. Load before any edit to a serializer, viewset, or API view, however small, and for DRF questions.
+description: Django REST Framework serializers, viewsets, and API views. Load before any edit or answer about one, however small, with django-patterns.
 ---
 
 # Django REST Framework patterns

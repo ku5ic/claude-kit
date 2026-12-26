@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +12,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/connector"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
@@ -23,7 +20,7 @@ import (
 )
 
 // VerifyClaims holds a text until its claims were checked, so each is
-// checked or labeled before anyone relies on it. A chat reply is never
+// checked or cut before anyone relies on it. A chat reply is never
 // checked; see checkClaims.
 //   - SubagentStop, and PreToolUse for SubagentHandback: a subagent's
 //     report, by the hook's own run against its transcript, once per agent.
@@ -31,8 +28,8 @@ import (
 //     Edit of a scratch report (checkedReports): the hook's own run, sent
 //     back once per plan, tool, or report.
 //
-// It runs last in its dispatcher and skips a call an earlier check denied,
-// so no run is wasted.
+// It runs after its dispatcher's other checks, all but plan-changes, and
+// skips a call an earlier check denied, so no run is wasted.
 func VerifyClaims(h *hook.Hook) error {
 	p := h.Payload
 	if p.Err != nil || earlierDeny(h) {
@@ -89,52 +86,40 @@ func earlierDeny(h *hook.Hook) bool {
 // connector post with the hook's own run.
 func verifyToolInput(h *hook.Hook) error {
 	p := h.Payload
-	tool := p.String(hook.KeyToolName)
-	var kind, text, where, retry, marker string
-	switch {
-	case tool == "SubagentHandback":
+	if p.String(hook.KeyToolName) == "SubagentHandback" {
 		return verifyHandback(h)
-	case tool == "ExitPlanMode":
-		// Claude Code injects the plan's text and path (code.claude.com/docs/en/hooks).
-		plan := filepath.Base(p.String(hook.KeyInputPlanFilePath))
-		kind, text, where, retry = config.KindPlan, p.String(hook.KeyInputPlan), "the plan "+plan, "call ExitPlanMode again"
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "plan", plan)
-		// The plan changes after plan-critic's run, so while that run is
-		// being asked for, nothing.
-		if _, reason := h.Decision(); strings.Contains(reason, criticAsk) {
+	}
+	s, ok := sendingOf(h)
+	if !ok {
+		return nil
+	}
+	marker := s.marker(h, cache.Claims)
+	switch s.kind {
+	case config.KindPlan:
+		if criticPending(h) {
 			return nil
 		}
-	case slices.Contains(filePathTools, tool):
-		path := p.FilePath()
-		if !scratchReport(h, path, checkedReports...) || !atScratchRoot(h.Paths, path) {
+	case config.KindScratch:
+		if !atScratchRoot(h.Paths, p.FilePath()) {
 			return nil
 		}
-		_, after, ok := written(p, path)
-		if !ok {
-			return nil
-		}
-		name := filepath.Base(path)
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "file", name)
 		// After its one send-back a report goes through, and its new
 		// statements are still checked into the ledger for where it goes next.
 		if sentBackBefore(marker) {
-			ledgerPending(h, marker, name, after)
-			_ = unconfirmed(h, config.KindScratch, after, agentTranscript(p), name)
+			ledgerPending(h, marker, s.where, s.text())
+			_ = unconfirmed(h, s.kind, s.text(), agentTranscript(p), s.where)
 			return nil
 		}
-		return verifyOwnRun(h, config.KindScratch, after, name, "write the report again", marker)
-	default:
-		cfg := h.Config()
-		if cfg == nil || !connector.IsWrite(cfg.Connectors, tool) {
-			return nil
-		}
-		kind, text, where, retry = config.KindPost, strings.Join(p.Strings(hook.KeyToolInput, cfg.Connectors.CodeFields...), "\n\n"), "the "+tool+" input", "send it again"
-		marker = h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", tool)
 	}
-	return verifyOwnRun(h, kind, text, where, retry, marker)
+	_, before := h.Decision()
+	err := verifyOwnRun(h, s.kind, s.text(), s.where, s.retry, marker)
+	if _, after := h.Decision(); after != before {
+		skipLost(h, s)
+	}
+	return err
 }
 
-// CheckPost is check-size and verify-claims on text, what a Bash command
+// CheckPost is check-compress and verify-claims on text, what a Bash command
 // posts through gh or glab, read from where. It's held as a connector
 // post's input is. PreToolUse for Bash, last in bash-dispatch.
 func CheckPost(h *hook.Hook, text, where string) error {
@@ -146,15 +131,15 @@ func CheckPost(h *hook.Hook, text, where string) error {
 	if decision, _ := h.Decision(); decision == "deny" {
 		return nil
 	}
-	sizeOnce(h, text, where, "send it again", cfg.SizeBudgets.Post, h.Paths.SessionFile(cache.Size, p.SessionID(), "tool", "Bash"))
+	s := bashPost(text, where)
+	returnHard(h, s)
 	if decision, _ := h.Decision(); decision == "deny" || p.String(hook.KeyAgentType) == claimChecker {
 		return nil
 	}
-	// One marker per destination, so a send-back passes only its rewrite.
-	return verifyOwnRun(h, config.KindPost, text, where, "send it again", h.Paths.SessionFile(cache.Claims, p.SessionID(), "tool", "Bash", textHash(where)[:12]))
+	return verifyOwnRun(h, s.kind, text, where, s.retry, s.marker(h, cache.Claims))
 }
 
-// CheckBashReports is check-size and verify-claims on each scratch report
+// CheckBashReports is check-compress and verify-claims on each scratch report
 // in written, the files a Bash command wrote, as a Write of that report
 // gets them. The command already ran, so a deny becomes a block. PostToolUse
 // for Bash.
@@ -180,7 +165,7 @@ func CheckBashReports(h *hook.Hook, written []string) error {
 			"tool_name": "Write", "tool_input": map[string]any{"file_path": path, "content": string(content)},
 		})
 		sub := subHook(h, "bash-reports", raw)
-		for _, c := range []hook.NamedCheck{{Name: "check-size", Check: CheckSize}, {Name: "verify-claims", Check: VerifyClaims}} {
+		for _, c := range []hook.NamedCheck{{Name: "check-compress", Check: CheckCompress}, {Name: "verify-claims", Check: VerifyClaims}} {
 			if b := hook.RunCheck(sub, c.Name, c.Check); b != nil {
 				reasons = append(reasons, b.Reason)
 				break
@@ -225,57 +210,6 @@ func verifyOwnRun(h *hook.Hook, kind, text, where, retry, marker string) error {
 // claimChecker is the agent whose prompt the hook's own run uses, and
 // whose report needs no check.
 const claimChecker = "kit:claim-checker"
-
-// bashEditsRecord is the session file under cache.Claims listing, one a
-// line, the Bash tool uses whose command changed a file outside scratch and
-// the plan dir, each with those files. transcript.Edits sees only the edit
-// tools.
-const bashEditsRecord = "bash-edits"
-
-// bashEdit is one bashEditsRecord line.
-type bashEdit struct {
-	ID    string   `json:"id"`
-	Files []string `json:"files"`
-}
-
-// recordBashEdit adds the Bash tool use to bashEditsRecord when any of
-// changed is code, outside scratch and the plan dir.
-func recordBashEdit(h *hook.Hook, changed []string) {
-	id := h.Payload.String(hook.KeyToolUseID)
-	code := slices.DeleteFunc(slices.Clone(changed), func(file string) bool { return !isCode(h, file) })
-	if id == "" || h.DryRun || len(code) == 0 {
-		return
-	}
-	line, err := json.Marshal(bashEdit{ID: id, Files: code})
-	if err != nil {
-		return
-	}
-	_ = fsx.Append(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord), append(line, '\n'))
-}
-
-// bashEdits is the session's bashEditsRecord: each Bash tool use's id, and
-// the code files it changed. A line written before the files were recorded
-// is the id alone.
-func bashEdits(h *hook.Hook) map[string][]string {
-	data, _ := os.ReadFile(h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), bashEditsRecord))
-	edits := map[string][]string{}
-	for line := range strings.Lines(string(data)) {
-		var edit bashEdit
-		if json.Unmarshal([]byte(line), &edit) != nil {
-			edit = bashEdit{ID: strings.TrimSpace(line)}
-		}
-		if edit.ID != "" {
-			edits[edit.ID] = edit.Files
-		}
-	}
-	return edits
-}
-
-// isCode is true for a file a claim can be about: outside scratch and the
-// plan dir.
-func isCode(h *hook.Hook, file string) bool {
-	return file != "" && !h.Paths.IsScratch(file) && !fsx.Within(project.PlanDir(h.Paths, h.Payload.Cwd()), file)
-}
 
 // statementKey is a checked statement's line in the session's record.
 func statementKey(s string) string {
@@ -349,6 +283,9 @@ func unconfirmed(h *hook.Hook, kind, text, transcriptPath, where string) []claim
 	}
 	v.Unsupported = recordVerdicts(h, ledger, fresh, decided, v)
 	h.Log(kitlog.Guards, "claims", append([]string{"where", where, "unconfirmed", strconv.Itoa(len(v.Unsupported))}, v.Usage.Pairs()...)...)
+	if v.Unread > 0 {
+		h.Notify(fmt.Sprintf("kit claims: %d statement(s) in %s didn't fit in one check, and are left for its next check", v.Unread, where))
+	}
 	if v.Usage.Runs == 0 {
 		return v.Unsupported
 	}
@@ -392,33 +329,4 @@ func agentTranscript(p *hook.Payload) string {
 		return path
 	}
 	return p.String(hook.KeyTranscriptPath)
-}
-
-// checkedReports are the scratch report kinds whose claims are checked:
-// every skill's and agent's but unslop's, the user's own draft, prompt's,
-// and skill's, a folder of research reports below the scratch root.
-var checkedReports = []string{
-	"explore", "debug", "review", "session", "improve", "deps", "pr-review", "plan-critique", "refresh", "test",
-	"a11y", "arch", "ci", "debt", "doc-drift", "infra", "perf", "security", "slop", "verify",
-	"flags", "readiness", "skills", "tests", "tokens",
-	"challenge", "contract", "evaluate", "from-design", "history", "impact", "migrate", "tour", "visual",
-	"incident", "launch", "pr-description", "pr-reply", "queue", "release-notes", "retro", "rfc", "runbook", "stakeholder", "tickets",
-}
-
-// atScratchRoot is true for a file directly in a scratch dir, where
-// `kit scratch-dir <kind> <slug>` puts a report; a report's raw files sit
-// a level down.
-func atScratchRoot(paths config.Paths, path string) bool {
-	dir := filepath.Dir(filepath.Clean(path))
-	root, ok := paths.ScratchRoot(dir)
-	return ok && root == dir
-}
-
-// scratchReport is true for a report of one of kinds in scratch, the files
-// `kit scratch-dir <kind> <slug>` names, in any case.
-func scratchReport(h *hook.Hook, path string, kinds ...string) bool {
-	base := filepath.Base(path)
-	name := strings.ToLower(strings.TrimSuffix(base, filepath.Ext(base)))
-	return path != "" && h.Paths.IsScratch(path) && strings.EqualFold(filepath.Ext(base), ".md") &&
-		slices.ContainsFunc(kinds, func(kind string) bool { return name == kind || strings.HasPrefix(name, kind+"-") })
 }

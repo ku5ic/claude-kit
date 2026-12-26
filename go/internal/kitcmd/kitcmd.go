@@ -4,6 +4,7 @@
 package kitcmd
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -31,15 +32,21 @@ var Commands = []Command{
 	{Name: "git-base", Args: "[--diff|--log] [base] [flags] [-- paths]", Desc: "the base ref of this checkout, or the diff\nor log against it", Words: []string{"--diff", "--log"}, ReadOnly: true},
 	{Name: "explain", Args: "bash|edit|stop ...", Desc: "why a guard or the Stop hook decides what it\ndoes; logs, blocks, and runs nothing", Words: []string{"bash", "edit", "stop"}},
 	{Name: "adrs", Args: "[path]", Desc: "the accepted ADRs that cite path, or every\naccepted ADR: file, then title (tab-separated)", Path: "file", ReadOnly: true},
+	{Name: "plan", Args: "[file]", Desc: "a plan's next open step, its number, and how many\nare left; with no file, the project's newest\nplan that has one", Path: "file", ReadOnly: true},
+	{Name: "sessions", Args: "<pattern> [--since days] [--tool name] [--all]", Desc: "what past sessions of this project hold that\nmatches a regexp, subagents' included: under\neach file, the line, time, kind, and a short\ncut of the text, the newest 20; --all searches\nevery project's", Words: []string{"--since", "--tool", "--all"}},
+	{Name: "about", Args: "<file>", Desc: "one file in short: its size, history, and rank,\nwho uses it, the tests that reach it, what\nchanges with it, and the ADRs that cite it", Path: "file", ReadOnly: true},
 	{Name: "blast-radius", Args: "<file> [symbol]", Desc: "the files that import <file>", Path: "file", ReadOnly: true},
 	{Name: "read", Args: "git|gh|glab <command> ...", Desc: "run a git log, show, blame, tag -l, rev-parse,\nor ls-files, or a gh or glab view, list, or\nGET api call; refuse any other", Words: []string{"git", "gh", "glab"}, ReadOnly: true},
-	{Name: "code-graph", Args: "imports|deps|coupling|model-dir|fingerprint|c4|check-c4 ...", Desc: "a repo's imports per file, the module edges,\nexternals, and upward imports they make, and\nthe files that change together (TSV); the\narchitecture model's folder, fingerprint,\nC4 skeleton, and its check against the code", Words: []string{"imports", "deps", "coupling", "model-dir", "fingerprint", "c4", "check-c4"}, Path: "dir"},
+	{Name: "code-graph", Args: "imports|deps|coupling|files|model-dir|fingerprint|c4|check-c4 ...", Desc: "a repo's imports per file, the module edges,\nexternals, and upward imports they make,\nthe files that change together, and each file's\nkind, size, complexity, and churn (TSV); the\narchitecture model's folder, fingerprint,\nC4 skeleton, and its check against the code", Words: []string{"imports", "deps", "coupling", "files", "model-dir", "fingerprint", "c4", "check-c4"}, Path: "dir"},
 	{Name: "slop", Args: "[--surface S] <file...|->", Desc: "AI tells in each file, or stdin with\n--surface, by tier; exits 1 when one blocks", Words: []string{"--surface"}, Path: "file", ReadOnly: true},
+	{Name: "draft", Args: "plan|report|scratch|post <file|->", Desc: "what the hooks would say of a text before it's\nsent: its AI tells, its length, and citations\nthat don't resolve; exits 1 when one would\nsend it back", Words: []string{"plan", "report", "scratch", "post"}, ReadOnly: true},
+	{Name: "compress", Args: "[--top] <file|->, or <old> <new>", Desc: "what makes a text hard to read, and its filler;\n--top wants a short top too; with two files, the\nfacts of <old> that <new> lacks; exits 1 when\nit's hard to read or a fact is missing", Words: []string{"--top"}, Path: "file", ReadOnly: true},
 	{Name: "stats", Args: "[--rule r] [--since days] [--unused]", Desc: "per rule, blocks, shadow blocks, and sessions;\nper claim-checker model, its flags and how many\nthe text that went out dropped; and the calls\nauto mode denied (last 30 days);\n--unused lists the rules with no event instead", Words: []string{"--rule", "--since", "--unused"}, ReadOnly: true},
 	{Name: "doctor", Desc: "the binary, overlay, sandbox, attribution, tools,\nand scratch, a line each; exits 1 when one is a\nproblem", ReadOnly: true},
 	{Name: "contrast", Args: "<fg> <bg>", Desc: "the WCAG contrast ratio of two colors, and\nwhich AA and AAA levels it passes", ReadOnly: true},
+	{Name: "tokens", Args: "[root]", Desc: "each design token with its value, theme, place,\nand use count, then the duplicate ones, those\nused and never defined, and each value written\nout that a token holds (TSV)", Path: "dir"},
 	{Name: "bundle", Args: "chat [--check]", Desc: "the claude.ai chat plugin zip, from the kit's\nown files; --check validates and writes nothing", Words: []string{"chat"}},
-	{Name: "scratch-rotate", Args: "[days] [--dry-run]", Desc: "prune old scratch artifacts and caches,\npast scratch_days with no [days];\n0 empties every scratch folder", Words: []string{"--dry-run"}},
+	{Name: "scratch-rotate", Args: "[days] [--dry-run]", Desc: "prune old scratch artifacts and caches,\npast scratch_days with no [days], and\nfinished plans past 14;\n0 empties every scratch folder", Words: []string{"--dry-run"}},
 	{Name: "clean", Args: "[--yes]", Desc: "remove the kit's own logs, caches, and home\nscratch, for an uninstall; lists them without --yes", Words: []string{"--yes"}},
 	{Name: "hook", Args: "<name>", Desc: "run a Claude Code hook; payload on stdin"},
 	{Name: "statusline", Desc: "the statusLine rows; payload on stdin"},
@@ -94,10 +101,12 @@ func writeUsage(b *strings.Builder, c Command) {
 
 // ReadOnly is true for a command a lone call of needs no prompt.
 func ReadOnly(name string) bool {
-	for _, c := range Commands {
-		if c.Name == name {
-			return c.ReadOnly
-		}
-	}
-	return false
+	return slices.ContainsFunc(Commands, func(c Command) bool { return c.Name == name && c.ReadOnly })
+}
+
+// ReadsFile is true for a command that opens a file its arguments name.
+func ReadsFile(name string) bool {
+	return slices.ContainsFunc(Commands, func(c Command) bool {
+		return c.Name == name && (c.Path == "file" || strings.Contains(c.Args, "<file"))
+	})
 }

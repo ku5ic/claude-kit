@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -328,6 +329,10 @@ func TestGuardBash(t *testing.T) {
 			{`cd .claude/scratch/new || cd docs; echo x > out.txt`, `out.txt`},
 			{`(cd .claude/scratch/new || cd docs; echo x > out.txt)`, `out.txt`},
 			{`cd .claude/scratch/new || cd .claude/scratch; echo x > mine.txt`, `mine.txt`},
+			// A function's body starts where its call does, and may move on.
+			{`t() { echo "$1" > out.txt; }; cd .claude/scratch; cd ../..; t a`, `out.txt`},
+			{`cd .claude/scratch; t() { cd ../..; echo "$1" > out.txt; }; t a`, `out.txt`},
+			{`cd .claude/scratch/new; t() { echo "$1" > mine.txt; }; t a`, `mine.txt`},
 		} {
 			r := guardIn(k, repo, c.cmd)
 			r.Want(t, 0)
@@ -343,6 +348,9 @@ func TestGuardBash(t *testing.T) {
 			`S=.claude/scratch/p; (cd $S && git diff > p.diff)`,
 			`S=$(kit scratch-dir); mkdir -p "$S/new"; cd "$S/new"; node a > out.txt`,
 			`cd "$(kit scratch-dir)/new" && F=1; node a > a.json`,
+			// So does what a function's call or an xargs writes there.
+			`cd .claude/scratch/new; t() { node a "$@" > out.txt; }; t --x`,
+			`cd .claude/scratch/new; ls | xargs -I{} sh -c 'cat {} > all.txt'`,
 			`mkdir -p .claude/scratch/new && cd .claude/scratch/new; node a > out.txt`,
 			`(cd .claude/scratch 2>/dev/null || cd ~/repo-feat/.claude/scratch; echo x | tee b.json)`,
 			`cd .claude/scratch/new || cd .claude/scratch; echo x > out.txt`,
@@ -424,6 +432,11 @@ func TestGuardBash(t *testing.T) {
 		base := t.TempDir()
 		repo := guardBashRepo(k, base, "main")
 		guardIn(k, base, "git -C "+filepath.Base(repo)+" push").Want(t, 2)
+	})
+	t.Run("block: git -C to the top of a repo on main, then push", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		guardIn(k, guardBashRepo(k, t.TempDir(), "main"), `git -C "$(git rev-parse --show-toplevel)" push`).Want(t, 2)
 	})
 	t.Run("block: cd into a repo on main, then a bare git push", func(t *testing.T) {
 		t.Parallel()
@@ -511,22 +524,6 @@ func TestGuardBash(t *testing.T) {
 		}
 	})
 
-	t.Run("auto-allow: kit git-base with the flags the kit's skills pass", func(t *testing.T) {
-		for _, cmd := range []string{`kit git-base --diff`, `kit git-base --log -20`, `kit git-base --diff --name-only`, `kit git-base --log --no-merges main`} {
-			if r := guard(shared, cmd); !strings.Contains(r.Output, `"permissionDecision":"allow"`) {
-				t.Errorf("not allowed: %s -> %s", cmd, r.Output)
-			}
-		}
-	})
-	t.Run("no auto-allow: kit git-base with a git flag that writes or runs things", func(t *testing.T) {
-		for _, cmd := range []string{`kit git-base --diff --output=/tmp/x`, `kit git-base --diff --ext-diff`, `kit git-base --log -p --output /tmp/x`} {
-			r := guard(shared, cmd)
-			r.Want(t, 0)
-			if strings.Contains(r.Output, `"allow"`) {
-				t.Errorf("allowed: %s -> %s", cmd, r.Output)
-			}
-		}
-	})
 	t.Run("no decision: kit script followed by another command", func(t *testing.T) {
 		for _, cmd := range []string{`kit scratch-dir; rm x`, `kit scratch-dir | cat`, `kit scratch-dir & rm x`, `kit scratch-dir $(rm x)`, "kit scratch-dir `rm x`", "kit scratch-dir\nrm x"} {
 			r := guard(shared, cmd)
@@ -556,7 +553,8 @@ func TestGuardBash(t *testing.T) {
 		{"pm: a flag's value isn't a package", `pnpm add --filter my-app react`, 0, "adds a dependency", false},
 		{"pm: a package from another registry isn't looked up", `pnpm add --registry https://npm.acme.dev made-up-lib`, 0, "adds a dependency", false},
 		{"pm: a package from another registry, =value form", `pnpm add --registry=https://npm.acme.dev made-up-lib`, 0, "adds a dependency", false},
-		{"pm: a package read as a flag's value still asks", `pnpm add -w made-up-lib`, 0, "adds a dependency", false},
+		{"pm: a package read as a flag's value still asks", `pnpm add --tag made-up-lib`, 0, "adds a dependency", false},
+		{"pm: a package after pnpm's -w is still checked", `pnpm add -w made-up-lib`, 2, "made-up-lib isn't on its registry", false},
 		{"pm: a package after a flag's value is still checked", `pnpm add -F my-app made-up-lib`, 2, "made-up-lib isn't on its registry", false},
 		{"pm: an install from the lockfile passes silently", `pnpm install --frozen-lockfile`, 0, "", true},
 		{"pm: the add verb with only flags passes", `uv --directory services/api add --help`, 0, "", true},
@@ -578,7 +576,7 @@ func TestGuardBash(t *testing.T) {
 			}
 		})
 	}
-	// Bundler, Cargo, and Composer, each with its shipped lookup's command
+	// Bundler, uv, Cargo, and Composer, each with its shipped lookup's command
 	// swapped for a stub that knows one package.
 	type lookupCase struct {
 		name, cmd string
@@ -602,6 +600,23 @@ func TestGuardBash(t *testing.T) {
 				{"pm: bundle add of a gem rubygems doesn't know blocks", `bundle add made_up_gem`, 2, "made_up_gem isn't on its registry"},
 				{"pm: bundle add from a git source isn't looked up", `bundle add made_up_gem --git https://git.acme.dev/x.git`, 0, "adds a dependency"},
 				{"pm: bundle add's version value isn't a gem", `bundle add rails --version 8.1`, 0, "adds a dependency"},
+			},
+		},
+		{
+			"py", "pyproject.toml", "[project]\nname = \"app\"\n", "uv.lock",
+			"curl", `case "$*" in *"/requests/"*) exit 0;; esac; echo "curl: (22) The requested URL returned error: 404"; exit 22`,
+			"pypi", `"https://pypi.org/simple/{pkg}/"]
+      private_cmd: ["true"`,
+			"uv", "uv add",
+			[]lookupCase{
+				{"pm: uv add of a known package asks", `uv add 'requests>=2'`, 0, "adds a dependency"},
+				{"pm: uv add of a package PyPI doesn't know blocks", `uv add 'made-up-pkg[extra]==1.0'`, 2, "made-up-pkg[extra]==1.0 isn't on its registry"},
+				{"pm: uv add from another index isn't looked up", `uv add made-up-pkg --index https://pypi.acme.dev/simple`, 0, "adds a dependency"},
+				{"pm: uv add's group value isn't a package", `uv add --group lint requests`, 0, "adds a dependency"},
+				{"pm: uv add's fork strategy value isn't a package", `uv add --fork-strategy fewest requests`, 0, "adds a dependency"},
+				{"pm: uv add's color value isn't a package", `uv add --color never requests`, 0, "adds a dependency"},
+				{"pm: a flag that takes no value in uv add doesn't hide the package after it", `uv add --no-binary made-up-pkg`, 2, "made-up-pkg isn't on its registry"},
+				{"pm: uv add --editable doesn't hide the package after it", `uv add -e made-up-pkg`, 2, "made-up-pkg isn't on its registry"},
 			},
 		},
 		{
@@ -738,7 +753,7 @@ func TestGuardBash(t *testing.T) {
 		testutil.Git(t, repo, "add", "main_test.go")
 		guardIn(k, repo, "cat >> main_test.go <<'EOF'\nfunc x() {}\nEOF").Empty(t)
 		guardIn(k, repo, `echo x | tee ./main_test.go`).Empty(t)
-		guardIn(k, repo, `echo x > notes.md`).Has(t, "writes into the current directory")
+		guardIn(k, repo, `echo x > notes.md`).Has(t, "writes into the current directory", "<scratchpad>/notes.md", "the scratchpad is the session folder your system prompt names")
 		// A glob in the target is a file name, not a pathspec matching main_test.go.
 		guardIn(k, repo, `echo x > 'main*'`).Has(t, "writes into the current directory")
 	})
@@ -782,6 +797,13 @@ func TestGuardBash(t *testing.T) {
 		r := guard(k, `find . -delete && rm -rf ~`)
 		r.Want(t, 2)
 		r.Has(t, "rm with recursive force", "cmd   find . -delete && rm -rf ~")
+	})
+	t.Run("weaken in disabled_rules stops the ask about rewriting every snapshot, and no other", func(t *testing.T) {
+		k, src := guardBashOverlay(t)
+		guard(k, `pytest --snapshot-update`).Has(t, "rewrites every snapshot")
+		testutil.Write(t, src, "disabled_rules: [weaken]\n")
+		guard(k, `pytest --snapshot-update`).Empty(t)
+		guard(k, `pytest --snapshot-update && rm -rf ~`).Want(t, 2)
 	})
 	t.Run("a disabled rule doesn't end the checks for the rest of the same command", func(t *testing.T) {
 		k, src := guardBashOverlay(t)
@@ -847,7 +869,7 @@ func TestGuardBashExcludesSecretsFromALoneRg(t *testing.T) {
 	}
 	for _, cmd := range []string{"rg -g '*.go' x .", "rg --glob=*.md x", "rg x . && rm y", "cat a | rg x", "rg --pre ./x pat .", "rg --hostname-bin=./x pat .", "rg x . > out.txt", "rg -uu token /etc", "rg secret ~", "rg x ../", "rg -e x -- " + t.TempDir(), "rg -L x .", "rg --follow x .", "rg -ig '.env' x", "rg -uug '*.env' x", `rg -uu token "${HOME%/}/.aws"`, `rg -n foo "$OLDPWD"`, "rg x `pwd`", `rg x $'/etc'`, `rg -n foo "$OLDPWD"''`, "rg secret {~/.aws,.}", "rg x ../*", "rg -z x .", "rg -nz x .", "rg --pre-glob '*.gz' x .", "rg --made-up x .",
 		"rg x . | awk 1", "rg x . | tee f", "rg x . | xargs cat", "rg x . | sort -o out", "rg x . | uniq - out", "rg x . | head notes.md",
-		"rg x . | head < notes.md", "rg x . | head > out", "rg x . | wc --files0-from=list", "rg x . | sort --compress-program=gzip",
+		"rg x . | head < notes.md", "rg x . | head > sub/out", "rg x . | wc --files0-from=list", "rg x . | sort --compress-program=gzip",
 		`rg x . | head -n "$N"`, "rg x . | FOO=1 head", "rg x | rg y", "(rg x . | head)"} {
 		if got, _ := rewritten(cmd); got != "" {
 			t.Errorf("%q was rewritten to %q", cmd, got)
@@ -926,7 +948,21 @@ func TestRmRecursiveOnScratchPasses(t *testing.T) {
 		{`S=$(mktemp -d); N=$'\x53'; C=declare; $C "$N=/"; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; (( $N = 0 )); rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; : $(( $N = 0 )); rm -rf "$S"`, "ask"},
-		{`S=$(mktemp -d); for S in /; do :; done; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); N=$'\x53'; rg '((a)' "$(( $N = 0 ))"; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); N=$'\x53'; eval '(( $N = 0 ))'; rm -rf "$S"`, "block"},
+		// The shell reads quoted text as arithmetic in these.
+		{`S=$(mktemp -d); trap '(( S = 0 ))' DEBUG; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); [ -v 'a[$((S=0))]' ]; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); test -v 'a[((S=0))]'; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); [[ 'a[$((S=0))]' -eq 1 ]]; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); X='((S=0))'; echo $((X)); rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); printf %d '((S=0))'; rm -rf "$S"`, "ask"},
+		{`S=$(mktemp -d); rg() { echo $(($1)); }; rg '((S=0))'; rm -rf "$S"`, "ask"},
+		// A program's pattern is text.
+		{`S=$(mktemp -d); rg '((a)' --no-heading; rm -rf "$S"`, "pass"},
+		{`S=$(mktemp -d); grep -E "((a)" --no-messages x | sed 's/((a//' ; rm -rf "$S"`, "pass"},
+		{`S=$(mktemp -d); git log --format='((%h))'; rm -rf "$S"`, "pass"},
+		{`S=$(mktemp -d); for S in /; do :; done; rm -rf "$S"`, "block"},
 		{`S=$(mktemp -d); cd /tmp && rm -rf "$S"`, "pass"},
 		{`S=$(mktemp -d); C=$'\x53=/'; trap "$C" DEBUG; rm -rf "$S"`, "ask"},
 		{`S=$(mktemp -d); N=$'\x53'; sleep 1 & wait -p "$N"; rm -rf "$S"`, "ask"},
@@ -1044,6 +1080,58 @@ func TestRmRecursiveThroughAScratchLinkAsks(t *testing.T) {
 	}
 }
 
+// A clone can carry a .claude or scratch that links elsewhere, so rm -r or a
+// download below it lands outside the repo. The user's own ~/.claude may be a
+// link.
+func TestAScratchThatLinksElsewhereIsNoScratch(t *testing.T) {
+	t.Parallel()
+	dir := testutil.Physical(t, t.TempDir())
+	link := func(repo, name, target string) string {
+		repo = filepath.Join(dir, repo)
+		testutil.Mkdir(t, filepath.Join(repo, ".git"))
+		testutil.Mkdir(t, filepath.Dir(filepath.Join(repo, name)))
+		if err := os.Symlink(target, filepath.Join(repo, name)); err != nil {
+			t.Fatal(err)
+		}
+		return repo
+	}
+	testutil.Mkdir(t, filepath.Join(dir, "scratch", "x"))
+	claude, scratch := link("a/claude", ".claude", "../.."), link("a/scratch", ".claude/scratch", "../../../scratch")
+	for _, tc := range []struct{ repo, cmd, want string }{
+		{claude, `rm -rf .claude/scratch/x`, "ask"},
+		{claude, `rm -rf .claude/scratch`, "ask"},
+		{claude, `rm -rf ` + claude + `/.claude/scratch/x`, "ask"},
+		{claude, `cd .claude/scratch && rm -rf x`, "ask"},
+		{claude, `S=.claude/scratch; rm -rf "$S/x"`, "ask"},
+		{claude, `rm -rf "$(kit scratch-dir)/x"`, "pass"},
+		{scratch, `rm -rf .claude/scratch/x`, "ask"},
+		{scratch, `rm -rf .claude/scratch/`, "ask"},
+		{claude, `curl -o .claude/scratch/f https://example.com/f`, "block"},
+		{claude, `wget -P .claude/scratch https://example.com/f`, "block"},
+		{claude, `curl https://example.com/f > .claude/scratch/f`, "block"},
+		{claude, `cd .claude/scratch && curl -O https://example.com/f`, "block"},
+		{claude, `curl -o "$(kit scratch-dir)/f" https://example.com/f`, "pass"},
+		{scratch, `curl -o .claude/scratch/f https://example.com/f`, "block"},
+	} {
+		t.Run(filepath.Base(tc.repo)+": "+tc.cmd, func(t *testing.T) {
+			t.Parallel()
+			wantRm(t, tc.repo, tc.cmd, tc.want)
+		})
+	}
+	k := newSandbox(t)
+	if err := os.Rename(k.claude, filepath.Join(k.home, "dotfiles")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("dotfiles", k.claude); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range []string{`rm -rf ~/.claude/scratch/x`, `curl -o ~/.claude/scratch/f https://example.com/f`} {
+		if got := k.hook("", dir, cmd).verdict(); got != "pass" {
+			t.Errorf("the home scratch under a linked ~/.claude: %s, want pass: %s", got, cmd)
+		}
+	}
+}
+
 // A variable the command sets once to a plain scratch path reads as that
 // path, quoted or not, and HOME set so moves ~ and $HOME; anything that
 // could set, split, or glob it unseen keeps the ask. S is the scratch dir.
@@ -1144,7 +1232,8 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{scratch, `(trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
 		{scratch, `(trap 'rm -rf rc' EXIT); cd /tmp`, "pass"},
 		{proj, `cd SCR; (trap 'rm -rf rc' EXIT; cd /tmp)`, "ask"},
-		{scratch, `(S=/tmp; trap 'rm -rf "$S"' EXIT)`, "ask"},
+		// Not /tmp itself: Linux's temp folders are in it, so rm there blocks.
+		{scratch, `(S=/tmp/x; trap 'rm -rf "$S"' EXIT)`, "ask"},
 		{scratch, `(trap 'rm -rf rc' INT; cd /tmp; sleep 9)`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT; cd /tmp"`, "ask"},
 		{scratch, `bash -c "trap 'rm -rf rc' EXIT"`, "pass"},
@@ -1152,11 +1241,53 @@ func TestRmFollowsOnlyACdThatSurelyMoved(t *testing.T) {
 		{proj, "bash <<'EOF'\ncd SCR\nEOF\nrm -rf rc", "ask"},
 		{proj, "bash <<'EOF'\ncd SCR\nrm -rf rc\nEOF", "ask"},
 		{proj, "cat <<'EOF'; rm -rf rc\ncd SCR", "ask"},
+		// source runs the body here, unless it's in a subshell of its own.
+		{scratch, ". /dev/stdin <<X\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{scratch, "{ . /dev/stdin; } <<X\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{scratch, "cat <<X | . /dev/stdin\ncd /tmp\nX\nrm -rf rc", "ask"},
+		{proj, "(. /dev/stdin) <<X\ncd SCR\nX\nrm -rf rc", "ask"},
+		{proj, "cat <<X | . /dev/stdin\ncd SCR\nX\nrm -rf rc", "ask"},
+		{proj, "cat <<X | . /dev/stdin\nS=SCR/x\nX\nrm -rf \"$S\"", "ask"},
+		{scratch, "{ . /dev/stdin; } <<X\nls\nX\nrm -rf rc", "pass"},
 		{proj, `S=SCR/x export S; rm -rf "$S"`, "ask"},
 		{proj, `cd SCR && echo hi & rm -rf rc`, "ask"},
+		{proj, `coproc cd SCR; rm -rf rc`, "ask"},
+		// Each side of a pipe is a subshell, but zsh runs the last one in the
+		// shell itself.
+		{proj, `cd SCR | { cat; }; rm -rf rc`, "ask"},
+		{proj, `{ echo; } | cd SCR; rm -rf rc`, "ask"},
+		{proj, `echo | { cd SCR; }; rm -rf rc`, "ask"},
+		{proj, `{ cd SCR; } | cat; rm -rf rc`, "ask"},
+		{proj, `echo | { { cd SCR; }; echo; }; rm -rf rc`, "ask"},
+		{scratch, `echo | { cd /tmp; }; rm -rf rc`, "ask"},
+		{scratch, `{ cd /tmp; } | cat; rm -rf rc`, "ask"},
+		{scratch, `cd /tmp | { cat; }; rm -rf rc`, "pass"},
+		{scratch, `echo | { ls; }; rm -rf rc`, "pass"},
+		{proj, `{ S=SCR/x; } | cat; rm -rf "$S"`, "ask"},
+		{proj, `echo | { cd SCR && rm -rf rc; }`, "pass"},
+		{proj, `cd SCR; coproc rm -rf rc`, "pass"},
 		{scratch, `pushd /tmp; rm -rf rc`, "ask"},
 		{scratch, `popd; rm -rf rc`, "ask"},
 		{scratch, `cd -P /tmp; rm -rf rc`, "ask"},
+		// Only a plain cd moves this shell.
+		{proj, `sudo cd SCR && rm -rf rc`, "ask"},
+		{proj, `env cd SCR; rm -rf rc`, "ask"},
+		{proj, `! cd SCR && rm -rf rc`, "ask"},
+		{proj, `cd SCR x && rm -rf rc`, "ask"},
+		{proj, `cd /nonexistent || ! cd SCR; rm -rf rc`, "ask"},
+		{proj, `command cd SCR && rm -rf rc`, "pass"},
+		// env and sudo can run a command somewhere else.
+		{proj, `cd SCR && env -C ../.. rm -rf rc`, "ask"},
+		{scratch, `sudo -D ../.. rm -rf rc`, "ask"},
+		{scratch, `env -C ../.. true; rm -rf rc`, "pass"},
+		{scratch, `env -C ../.. sh -c 'rm -rf rc'`, "ask"},
+		{scratch, `sudo -D ../.. sh -c 'rm -rf rc'`, "ask"},
+		{scratch, `env -C ../.. -S 'rm -rf rc'`, "ask"},
+		{scratch, `env -S '-C ../.. rm -rf rc'`, "ask"},
+		{scratch, `env -C ../.. flock l -c 'rm -rf rc'`, "ask"},
+		{scratch, "env -C ../.. bash <<EOF\nrm -rf rc\nEOF", "ask"},
+		{scratch, `env -S 'rm -rf rc'`, "pass"},
+		{scratch, `watch 'cd ../..'; rm -rf rc`, "pass"},
 	} {
 		t.Run(tc.cmd, func(t *testing.T) {
 			t.Parallel()
@@ -1225,22 +1356,341 @@ func wantRm(t *testing.T, cwd, cmd, want string) {
 	}
 }
 
-// A package command's repo is the one git finds: the walk up for .git
-// follows the physical path, as git does, not the link's parents.
-func TestRepoRootWalksThePhysicalPath(t *testing.T) {
+// Deleting a startup file or a file in .git asks, by each command and spelling
+// that a write to one is known by. OUT holds the startup files ZDOTDIR and
+// XDG_CONFIG_HOME moved, and SCR is the project's scratch.
+func TestDeletingAProtectedFileAsks(t *testing.T) {
 	t.Parallel()
-	dir := testutil.Physical(t, t.TempDir())
-	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
-	testutil.Mkdir(t, filepath.Join(a, ".git"))
-	testutil.Mkdir(t, filepath.Join(b, ".git"))
-	testutil.Mkdir(t, filepath.Join(b, "sub"))
-	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
+	k := newSandbox(t)
+	repo := gitRepo(t, filepath.Join(k.home, "repo"), "main")
+	out := testutil.Physical(t, t.TempDir())
+	k.startup = map[string]string{"ZDOTDIR": out + "/zsh", "XDG_CONFIG_HOME": out + "/xdg"}
+	scratch := filepath.Join(repo, ".claude", "scratch")
+	for _, file := range []string{
+		k.home + "/.zshrc", k.home + "/.config/fish/conf.d/a.fish", k.home + "/.config/gh/x", out + "/zsh/.zshrc", out + "/xdg/fish/config.fish",
+		repo + "/package-lock.json", repo + "/go.sum", repo + "/a.txt", repo + "/src/config", scratch + "/r/.git/config", scratch + "/r/a.txt",
+	} {
+		testutil.Write(t, file, "a\n")
+	}
+	if err := os.Symlink(filepath.Join(repo, ".git"), filepath.Join(repo, "linked")); err != nil {
 		t.Fatal(err)
 	}
-	if got := repoRoot(filepath.Join(a, "link")); got != b {
-		t.Errorf("repoRoot through the link = %q, want %q", got, b)
+	// protected is an ask for this rule, and ask one for another.
+	for want, cmds := range map[string][]string{
+		"protected": {
+			`rm ~/.zshrc`,
+			`rm -f "$HOME/.zshrc"`,
+			`rm -- ${HOME}/.bashrc`,
+			`rm a.txt ~/.zshrc`,
+			`rm ~/.zshrc.zwc`,
+			`rm ~/.config/fish/conf.d/a.fish`,
+			`unlink ~/.zshrc`,
+			`rm .git/index.lock`,
+			`rm -f .git/index.lock && git status`,
+			`rm ./.git/hooks/pre-commit`,
+			`unlink .git/config`,
+			`rm src/../.git/config`,
+			`rm ~//.zshrc ~/./.bashrc`,
+			`rm ~/".zsh"rc`,
+			`rm "$PWD/.git/config"`,
+			`rm "$(git rev-parse --show-toplevel)/.git/index.lock"`,
+			`rm linked/config`,
+			// By each way the name is given.
+			`cd .git && rm config`,
+			`cd .git/hooks; rm pre-commit`,
+			`cd ~ && rm .zshrc`,
+			`F=~/.zshrc; rm "$F"`,
+			`G=.git; rm $G/config`,
+			`F=".git/config a.txt"; rm $F`,
+			`for f in config HEAD; do rm ".git/$f"; done`,
+			`rm "$X/.git/config"`,
+			`rm ~/.zsh*`,
+			`rm .git/*.lock`,
+			`rm .g*/config`,
+			`rm {a.txt,.git/config}`,
+			`f() { rm "$1"; }; f ~/.zshrc`,
+			// Where a variable moved it.
+			`rm OUT/zsh/.zshrc`,
+			`rm "$ZDOTDIR/.zshrc"`,
+			`rm ${ZDOTDIR}/.zshrc`,
+			`D=$ZDOTDIR; rm "$D/.zshrc"`,
+			`unlink OUT/xdg/fish/config.fish`,
+			`mv "$ZDOTDIR/.zshrc" /tmp/x`,
+			// By each way the command is run.
+			`command rm ~/.zshrc`,
+			`sudo rm ~/.zshrc`,
+			`/bin/rm ~/.zshrc`,
+			`\rm ~/.zshrc`,
+			`grm ~/.zshrc`,
+			`exec rm ~/.zshrc`,
+			`timeout 5 nohup rm ~/.zshrc`,
+			`trap 'rm ~/.zshrc' EXIT`,
+			`echo "$(rm ~/.zshrc)"`,
+			`env rm ~/.zshrc`,
+			`sudo -D .git rm config`,
+			`busybox rm ~/.zshrc`,
+			`R=rm; $R ~/.zshrc`,
+			`sh -c 'rm ~/.zshrc'`,
+			"bash <<'EOF'\nrm .git/config\nEOF",
+			`true && (rm .git/config)`,
+			`echo a | xargs rm .git/config`,
+			`echo a | xargs -I{} unlink .git/config`,
+			`echo a | xargs -I{} rm ".git/{}"`,
+			// An mv takes its sources away.
+			`mv ~/.zshrc /tmp/x`,
+			`mv -f ~/.zshrc ~/.zshrc.bak`,
+			`mv -t /tmp .git/config`,
+			`mv -t /tmp ~/.zshrc a.txt`,
+			`mv --target-directory=/tmp a.txt .git/config`,
+			`mv .git/config /tmp/x`,
+			`mv a.txt .git/hooks /tmp`,
+			`mv ~/.zshrc{,.bak}`,
+			`find . -name config -exec mv {} /tmp \;`,
+			// A folder takes what's in it along.
+			`mv .git /tmp/x`,
+			`mv .git/ .git.bak`,
+			`mv src/../.git /tmp/x`,
+			`mv .g* /tmp`,
+			`mv ~/.config/fish /tmp/x`,
+			`mv ~/.config/* /tmp/x`,
+			`mv ~/.config /tmp/x`,
+			// A write in a scratch repo's .git blocks, so a delete there asks.
+			`rm SCR/r/.git/config`,
+			`cd SCR/r && rm -r .git/hooks`,
+			`S=$(mktemp -d); rm "$S/r/.git/config"`,
+		},
+		// What asked or blocked before this rule keeps its own.
+		"ask": {
+			`rm -rf .git`,
+			`rm -r .git/hooks`,
+			`fd -H zshrc ~ -x rm`,
+			`rsync --remove-source-files ~/.zshrc /tmp/x`,
+		},
+		"block": {
+			`rm -rf ~`,
+			`mv ~ /tmp/x`,
+			`mv a.txt ~/.zshrc`,
+			`mv -t /tmp ~/.zshrc`,
+			`find . -name config -delete`,
+			`find ~ -name .zshrc -exec rm {} \;`,
+			`echo .git/config | xargs rm -f`,
+		},
+		"pass": {
+			`rm package-lock.json`,
+			`rm go.sum`,
+			`unlink go.sum`,
+			`mv package-lock.json /tmp/x`,
+			`rm a.txt`,
+			`rm src/config`,
+			`rm *.txt`,
+			`rm -f ~/.zcompdump ~/.zsh_history`,
+			`rm ~/.zshrc.bak`,
+			`rm .gitignore .github/workflows/x.yml`,
+			`rm "$F"`,
+			`F=$(ls | head -1); rm -f "$F"`,
+			`mv a.txt b.txt`,
+			`mv * ../new/`,
+			`mv src ../src`,
+			`mv ../repo ../repo2`,
+			`mv linked linked2`,
+			`mv dotgit .git`,
+			`rmdir .git/empty`,
+			`echo 'rm ~/.zshrc'`,
+			`git commit -m "rm .git/index.lock" --dry-run`,
+			`grep "mv ~/.zshrc" a.txt`,
+			`mv ~/.config/gh /tmp/gh`,
+			`mv a.txt ~`,
+			`ls .git ~/.zshrc`,
+			`cp ~/.zshrc /tmp/x`,
+			`cat .git/config`,
+			`ls | xargs rm`,
+			`find . -name '*.txt' -exec mv {} /tmp \;`,
+			`rm -rf SCR/r`,
+			`rm -rf SCR/r/.git`,
+			`rm SCR/r/a.txt`,
+			`mv SCR/r SCR/s`,
+			`mv SCR/r/.git SCR/r/dotgit`,
+			`export HOME=$(mktemp -d); rm ~/.zshrc`,
+			`HOME=/tmp/h; rm ~/.config/x`,
+		},
+	} {
+		for _, cmd := range cmds {
+			t.Run(cmd, func(t *testing.T) {
+				t.Parallel()
+				r := k.hook("", repo, strings.NewReplacer("OUT", out, "SCR", scratch).Replace(cmd))
+				got := r.verdict()
+				if got == "ask" && strings.Contains(r.Output, "startup file or a file in .git") {
+					got = "protected"
+				}
+				if got != want {
+					t.Errorf("got %s, want %s\n%s", got, want, r.Output)
+				}
+			})
+		}
 	}
-	if got := repoRoot(dir); got != "" {
-		t.Errorf("repoRoot outside a repo = %q, want none", got)
+}
+
+// Where the guard can't read the folder a command writes in, a name that is
+// protected in some folder asks, and any other passes.
+func TestAWriteInAFolderTheGuardCantReadAsks(t *testing.T) {
+	t.Parallel()
+	k := newSandbox(t)
+	for want, cmds := range map[string][]string{
+		"ask": {
+			// From a command's output, by a cd or in the path itself.
+			`cd $(echo ~); cp a .zshrc`,
+			"cd `echo ~`; cp a .zshrc",
+			`cd "$(echo ~)" && cp a .zshrc`,
+			`D=$(echo ~); cp a $D/.zshrc`,
+			`cp a "$(dirname "$X")/.zshrc"`,
+			`(cd $(echo ~); cp a .zshrc)`,
+			`env -C "$(echo ~)" cp a .zshrc`,
+			`pushd $(echo ~); cp a .zshrc`,
+			// From a builtin that fills a variable.
+			`D=/tmp; read D < f; cd $D; cp a .zshrc`,
+			`D=/tmp; read D < f; cp a $D/.zshrc`,
+			`D=/tmp; printf -v D %s ~; cd $D; cp a .zshrc`,
+			// From a variable the command never sets, or one set from it.
+			`cd $X; cp a .zshrc`,
+			`cp a "$X/.zshrc"`,
+			`D=$X; cp a "$D/.zshrc"`,
+			`N=.zshrc; cp a "$X/$N"`,
+			// From an argument of the shell or of a function.
+			`set -- ~; cd $1; cp a .zshrc`,
+			`f() { cd $1; cp a .zshrc; }; f $(echo ~)`,
+			`f() { cd $1; }; f $(echo ~); cp a .zshrc`,
+			`f() { cd "${1:-~}"; }; f; cp a .zshrc`,
+			// From a cd in a function the command calls.
+			`f() { cd $(echo ~); }; cd /tmp; f; cp a .zshrc`,
+			`f() { cd $(echo ~); }; cd /tmp; F=f; $F; cp a .zshrc`,
+			// From a default.
+			`D=${X:-~}; cd $D; cp a .zshrc`,
+			`cp a ${X:-${Y:-~}}/.zshrc`,
+			// From a folder above or below one of those.
+			`cd $X; cd ..; cp a .zshrc`,
+			`cd "$X/.."; cp a .zshrc`,
+			`cd $X; cp a b/../.zshrc`,
+			`cd $X; cp a fish/config.fish`,
+			`cd $X; cp a conf.d/b.fish`,
+			// Every way to write.
+			`echo x > "$X/.zshrc"`,
+			`cd $X; sed -i s/a/b/ .zshrc`,
+			`cp .zshrc "$X"`,
+			`cd $X; cp /tmp/.zshrc .`,
+			`cp -t "$X" .zshrc`,
+			// The other protected names, and one the guard can't read.
+			`cd $X; cp a pnpm-lock.yaml`,
+			`cd $X; cp a config`,
+			`cd $X; cp a hooks/post-commit`,
+			`cd $X; cp a $Y`,
+			// By a command whose name a variable holds.
+			`C=cp; $C a "$X/.zshrc"`,
+			`C='cp -f'; $C a "$X/.zshrc"`,
+			`C=tee; echo x | "$C" "$X/.zshrc"`,
+			// Into the folder above one the guard can't read.
+			`cp .zshrc "$X/../"`,
+			`cp .zshrc "$X/.."`,
+			`cp -t "$X/.." .zshrc`,
+			`cd $X; cd "$PWD/../.."; cp a .zshrc`,
+			`cd $X; cd "${PWD}/../.."; cp a .zshrc`,
+			// From an argument that one function passes on to another.
+			`f() { g "${1:-~}"; }; g() { cd "$1"; }; cd /tmp; f; cp a .zshrc`,
+			// From a PWD or a HOME the command gave a value.
+			`PWD=$X; cp a "$PWD/.zshrc"`,
+			`PWD=$(echo ~); cp a "$PWD/.zshrc"`,
+			`read PWD < f; cp a "$PWD/.zshrc"`,
+			`HOME=$X; cp a "$HOME/pnpm-lock.yaml"`,
+			`cp a "$X/$Y"`,
+			`echo x > $X`,
+			// In what another command runs.
+			`find . -name '*.go' -exec sh -c 'cp a.go "$(dirname "$1")/pnpm-lock.yaml"' _ {} \;`,
+			// A read, of a name that is a credential's.
+			`cd $(echo ~/.aws); cat credentials`,
+			`cat "$X/.aws/credentials"`,
+			`cd $X && cat < .netrc`,
+			`cat "$X/.ssh/work"`,
+		},
+		"pass": {
+			`cd "$X" && cp a.go b.go`,
+			`cp a.go "$X/b.go"`,
+			`echo x > "$X/out.log"`,
+			`echo x > "$X/$Y.log"`,
+			`for f in a.go b.go; do cp $f "$X/$f"; done`,
+			`cp a "$X/src/.zshrc"`,
+			// The folder is one the guard knows.
+			`S=$(mktemp -d); cd "$S" && cp a b`,
+			`S=$(mktemp -d); cp a "$S/.zshrc"`,
+			`cd "$(kit scratch-dir)/x" && cat a.json`,
+			`cd "$(kit scratch-dir)/x" && cp a config`,
+			`cd "$(git rev-parse --show-toplevel)" && cp a config`,
+			`cp a "$PWD/config"`,
+			`cp a "$(dirname "$(command -v x)")/b"`,
+			`cd $X; cd /tmp; cp a .zshrc`,
+			`D=/tmp; cd $D; cp a .zshrc`,
+			`f() { cd "$1" && cp a b; }; f /tmp`,
+			`f() { cd "$1" && cp a .zshrc; }; f /tmp`,
+			`f() { cd "$1"; }; f /tmp; cp a config`,
+			`f() { cp a "$1/config"; }; f /tmp`,
+			`f() { g "$1/x"; }; g() { cd "$1"; }; f /tmp; cp a config`,
+			`C=cp; $C a.go "$X/b.go"`,
+			`cp a.go "$X/../"`,
+			`cd /tmp; cd "$PWD/../.."; cp a config`,
+			`PWD=/tmp; cp a "$PWD/config"`,
+			`HOME=$(mktemp -d); cp a "$HOME/config"`,
+			`D=$HOME/x; HOME=$(mktemp -d); cp a "$D/config"`,
+			// A read whose name is no credential's.
+			`cd "$X" && cat a.go`,
+			`cat "$X"/*`,
+			`cat "$X"`,
+			`cat "$X/.ssh/known_hosts"`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := k.hook("", "", cmd).verdict(); got != want {
+				t.Errorf("%s: got %s want %s", cmd, got, want)
+			}
+		}
+	}
+}
+
+// A folder the guard can read is judged as if the command named it, a cd in a
+// called function or a variable one sets included.
+func TestAFolderACalledFunctionLeadsToIsRead(t *testing.T) {
+	t.Parallel()
+	home := testutil.Physical(t, t.TempDir())
+	for want, cmds := range map[bool][]string{
+		true: {
+			`f() { cd ~; }; cd /tmp; f; cp a .zshrc`,
+			`f() { g; }; g() { cd ~; }; cd /tmp; f; cp a .zshrc`,
+			`f() { cd ~; }; cd /tmp; F=f; $F; cp a .zshrc`,
+			`f() { cd "$1"; }; cd /tmp; f ~; cp a .zshrc`,
+			`f() { g "$1"; }; g() { cd "$1"; }; cd /tmp; f ~; cp a .zshrc`,
+			`f() { cd "$2"; }; cd /tmp; f x ~; cp a .zshrc`,
+			`f() { D=~; cd $D; }; cd /tmp; f; cp a .zshrc`,
+			`f() { D=~; }; D=/tmp; F=f; $F; cp a $D/.zshrc`,
+			`f() { [ -n "$X" ] && local D; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { if x; then local D; fi; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { g "$1/.."; }; g() { cd "$1"; }; cd /tmp; f ~/a; cp a .zshrc`,
+			`f() { g "$1/.."; }; g() { h "$1/.."; }; h() { cd "$1"; }; cd /tmp; f ~/a/b; cp a .zshrc`,
+			`C=cp; cd ~; $C a .zshrc`,
+			`C='cp -f'; cd ~; $C a .zshrc`,
+			`cd ~/a; cd "$PWD/.."; cp a .zshrc`,
+			`cd ~; cp a "$PWD/.zshrc"`,
+		},
+		false: {
+			`f() { cd /tmp; }; f && cp a b`,
+			`f() { cd "$1"; }; cd /; f /tmp; cp a .zshrc`,
+			`f() { local D; D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { local D=~; }; D=/tmp; f; cp a $D/.zshrc`,
+			`f() { cd ~; }; cd /tmp; f | cat; cp a .zshrc`,
+			`C=cp; cd /tmp; $C a .zshrc`,
+			`cd ~; cd "$PWD/.."; cp a .zshrc`,
+		},
+	} {
+		for _, cmd := range cmds {
+			if got := slices.Contains(WriteTargets(cmd, home, "/tmp", ""), filepath.Join(home, ".zshrc")); got != want {
+				t.Errorf("%s: writes the startup file %v, want %v", cmd, got, want)
+			}
+		}
 	}
 }

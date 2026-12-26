@@ -50,10 +50,12 @@ func TestMain(m *testing.M) {
 // entries are this package's hooks by `kit hook` name, run as cmd/kit's
 // cmdHook runs them.
 var entries = map[string]func(*hook.Hook) int{
-	"guard-dispatch":    GuardDispatch,
-	"guard-edit":        single("guard-edit", GuardEdit),
-	"guard-skills":      single("guard-skills", GuardSkills),
-	"skills-nudge":      single("skills-nudge", SkillsNudge),
+	"guard-dispatch": GuardDispatch,
+	"guard-edit":     single("guard-edit", GuardEdit),
+	"guard-skills":   single("guard-skills", GuardSkills),
+	"skills-nudge":   single("skills-nudge", func(h *hook.Hook) error { return SkillsNudge(h, h.Args) }),
+	// cmd/kit passes the files a Bash command reads; args name them.
+	"rule-notes":        single("rule-notes", func(h *hook.Hook) error { return RuleNotes(h, h.Args, nil) }),
 	"adr-nudge":         single("adr-nudge", ADRNudge),
 	"guard-slop":        single("guard-slop", GuardSlop),
 	"guard-weaken":      single("guard-weaken", GuardWeaken),
@@ -63,10 +65,10 @@ var entries = map[string]func(*hook.Hook) int{
 	"guard-connector":   single("guard-connector", GuardConnector),
 	"verify-claims":     single("verify-claims", VerifyClaims),
 	"check-citations":   single("check-citations", CheckCitations),
-	"check-size":        single("check-size", CheckSize),
 	"subagent-slop":     single("subagent-slop", SubagentSlop),
 	"chat-slop":         single("chat-slop", ChatSlop),
 	"chat-claims":       single("chat-claims", ChatClaims),
+	"chat-compress":     single("chat-compress", ChatCompress),
 	"log-skills":        single("log-skills", LogSkills),
 	"log-denied":        single("log-denied", LogDenied),
 	"sanitize-output":   single("sanitize-output", SanitizeOutput),
@@ -75,7 +77,7 @@ var entries = map[string]func(*hook.Hook) int{
 	"plan-changes":      single("plan-changes", PlanChanges),
 	"plan-mode-context": single("plan-mode-context", PlanModeContext),
 	"guard-plan":        single("guard-plan", GuardPlan),
-	"reply-length":      single("reply-length", ReplyLength),
+	"prompt-reminders":  single("prompt-reminders", PromptReminders),
 	"review-report":     single("review-report", ReviewReport),
 	"review-notice":     single("review-notice", ReviewNotice),
 	"review-pick":       single("review-pick", ReviewPick),
@@ -88,11 +90,13 @@ var entries = map[string]func(*hook.Hook) int{
 	"bash-baseline": single("bash-baseline", BashBaseline),
 	// cmd/kit reads the post's text and where from the command; args name them.
 	"check-post":     single("check-post", func(h *hook.Hook) error { return CheckPost(h, h.Args[0], h.Args[1]) }),
+	"bash-reports":   single("bash-reports", func(h *hook.Hook) error { return CheckBashReports(h, h.Args) }),
 	"edit-seen":      single("edit-seen", MarkEditSeen),
 	"inject-context": single("inject-context", InjectContext),
 	"compact-note":   single("compact-note", CompactNote),
 	// cmd/kit passes bashguard's ScratchRule; this stands in.
-	"inject-subagent-rules": single("inject-subagent-rules", InjectSubagentRules),
+	"inject-rules":      single("inject-rules", InjectRules),
+	"inject-more-rules": single("inject-more-rules", InjectMoreRules),
 	"inject-subagent-context": single("inject-subagent-context", func(h *hook.Hook) error {
 		return InjectSubagentContext(h, "SCRATCH-RULE")
 	}),
@@ -101,18 +105,19 @@ var entries = map[string]func(*hook.Hook) int{
 		return hook.Run(h, hook.NamedCheck{Name: "rules-gate", Check: RulesGate})
 	},
 	"handback-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "guard-handback", Check: GuardHandback}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
+		return hook.Run(h, hook.NamedCheck{Name: "guard-handback", Check: GuardHandback}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
 			hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 	"connector-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "guard-connector", Check: GuardConnector}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
+		return hook.Run(h, hook.NamedCheck{Name: "guard-connector", Check: GuardConnector},
+			hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 	"plan-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
-			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims}, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges})
+		return hook.Run(h, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
+			hook.NamedCheck{Name: "guard-plan", Check: GuardPlan}, hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims}, hook.NamedCheck{Name: "plan-changes", Check: PlanChanges})
 	},
 	"subagent-dispatch": func(h *hook.Hook) int {
-		return hook.Run(h, hook.NamedCheck{Name: "subagent-slop", Check: SubagentSlop}, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
+		return hook.Run(h, hook.NamedCheck{Name: "subagent-slop", Check: SubagentSlop}, hook.NamedCheck{Name: "check-citations", Check: CheckCitations},
 			hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	},
 }
@@ -128,6 +133,9 @@ type sandbox struct {
 	home   string // $HOME
 	claude string // $HOME/.claude
 	paths  config.Paths
+	// failsOpen is whether the case's runs fail open. A check that crashes
+	// allows, so any other case would read the crash as its answer.
+	failsOpen bool
 }
 
 // newSandbox reads the real kit.yml and rules.
@@ -203,6 +211,9 @@ func (k *sandbox) run(name string, payload any, args ...string) result {
 		Home:    k.home,
 	}
 	status := entry(h)
+	if failed := strings.Contains(stderr.String(), "failing open"); failed != k.failsOpen {
+		k.t.Errorf("%s failed open: %t, want %t; output:\n%s", name, failed, k.failsOpen, merged.String())
+	}
 	return result{status, stdout.String(), stderr.String(), merged.String()}
 }
 

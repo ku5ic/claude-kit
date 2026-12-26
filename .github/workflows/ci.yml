@@ -16,6 +16,8 @@ jobs:
         working-directory: go
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@v7
         with:
@@ -58,10 +60,15 @@ jobs:
           sudo apt-get install -y ripgrep
 
       - name: test
-        run: go test -race ./...
+        run: go test -race -count=1 ./...
+
+      # The race detector slows the guard 7 to 33 times, so the tests that
+      # bound its time, whose names end in Fast, check that only here.
+      - name: test timing
+        run: go test -count=1 -run 'Fast$' ./internal/bashguard
 
       # Not a Go test: go test caches past edits outside the module, and
-      # skills/ and rules/ are outside it.
+      # skills/ is outside it.
       - name: chat bundle
         working-directory: .
         run: KIT_DEV=1 bin/kit bundle chat --check
@@ -72,12 +79,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # A fresh install copies main's hooks.json under the current version and
       # downloads that version's released binary, so shipped Go or hook changes
-      # without a bump pair new hooks with an old binary.
+      # without a bump pair new hooks with an old binary. A PR into a release
+      # branch ships nothing yet.
       - name: shipped change bumps the version
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
@@ -93,7 +102,7 @@ jobs:
       # The release workflow rejects a non-semver version after merge, when
       # installs already see it; catch it on the PR instead.
       - name: plugin version is semver
-        run: jq -re .version .claude-plugin/plugin.json | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+        run: jq -e '.version | test("^[0-9]+[.][0-9]+[.][0-9]+$")' .claude-plugin/plugin.json
 
       - name: shellcheck
         run: shellcheck -x -P SCRIPTDIR bin/kit go/build.sh templates/chat/scan.sh

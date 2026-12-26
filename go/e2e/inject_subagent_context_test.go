@@ -23,16 +23,20 @@ func TestInjectSubagentContext(t *testing.T) {
 			t.Errorf("additionalContext lacks the <scratch> block\n%s", r.Stdout)
 		}
 	})
-	t.Run("the kit's own rules all fit in one hook's context", func(t *testing.T) {
+	t.Run("the kit's own rules all fit in the two start hooks' contexts", func(t *testing.T) {
 		t.Parallel()
 		k := New(t)
 		k.Overlay("global_skills: [slop-patterns, engineering-fundamentals]\n")
-		r := k.Hook("inject-subagent-rules", map[string]any{"session_id": "s1", "agent_id": "a1", "cwd": t.TempDir()})
-		r.Want(t, 0)
-		ctx := startContext(t, r)
-		for _, skill := range []string{"kit-rules", "slop-patterns"} {
-			if !strings.Contains(ctx, `<required-skill name="`+skill+`">`) {
-				t.Errorf("additionalContext lacks the %s skill\n%s", skill, ctx)
+		var both strings.Builder
+		for _, name := range []string{"inject-rules", "inject-more-rules"} {
+			r := k.Hook(name, map[string]any{"hook_event_name": "SubagentStart", "session_id": "s1", "agent_id": "a1", "cwd": t.TempDir()})
+			r.Want(t, 0)
+			both.WriteString(startContext(t, r))
+		}
+		ctx := both.String()
+		for _, skill := range []string{"kit-rules", "slop-patterns", "engineering-fundamentals"} {
+			if n := strings.Count(ctx, `<required-skill name="`+skill+`">`); n != 1 {
+				t.Errorf("the %s skill comes in %d times, want once\n%s", skill, n, ctx)
 			}
 		}
 	})

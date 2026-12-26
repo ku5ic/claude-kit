@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -64,6 +65,31 @@ func TestSanitizeOutput(t *testing.T) {
 		}
 	})
 
+	t.Run("a symlink stays one, and its target keeps its mode", func(t *testing.T) {
+		work := t.TempDir()
+		target := filepath.Join(work, "AGENTS.md")
+		testutil.Write(t, target, "a "+emDash+" b\n")
+		if err := os.Chmod(target, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("AGENTS.md", filepath.Join(work, "CLAUDE.md")); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.Stat(target)
+		sanitize(t, work, "CLAUDE.md", true).Want(t, 0)
+		after, err := os.Stat(target)
+		if err != nil || read(t, target) != "a - b\n" || after.Mode() != before.Mode() {
+			t.Errorf("target: %q, mode %v, want mode %v", read(t, target), after.Mode(), before.Mode())
+		}
+		// Written in place, a reader could see half of it.
+		if os.SameFile(before, after) {
+			t.Error("the target was written in place")
+		}
+		if info, err := os.Lstat(filepath.Join(work, "CLAUDE.md")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Error("the symlink was replaced")
+		}
+	})
+
 	// kit.yml's sanitize_skip: a kept em dash means the path was excluded.
 	for _, tc := range []struct {
 		name, rel string
@@ -75,7 +101,7 @@ func TestSanitizeOutput(t *testing.T) {
 		{"skip: */i18n/* directory is not rewritten", "i18n/en.json", true},
 		{"skip: *.snap file is not rewritten", "foo.snap", true},
 		{"skip: */fixtures/* directory is not rewritten", "fixtures/data.json", true},
-		{"skip: */__snapshots__/* directory is not rewritten", "__snapshots__/x.snap", true},
+		{"skip: */__snapshots__/* directory is not rewritten", "__snapshots__/x.json", true},
 		{"skip: */testdata/* directory is not rewritten", "testdata/x.json", true},
 		{"no false positive: a directory that merely contains 'locales' as a substring is still rewritten", "mylocalesdir/en.json", false},
 		{"no false positive: a .snap.bak file does not match the *.snap extension pattern", "foo.snap.bak", false},

@@ -1,8 +1,6 @@
 package hooks
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,52 +11,30 @@ import (
 	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/md"
+	"github.com/ku5ic/claude-kit/go/internal/planfile"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
-var (
-	// openStep matches an unticked checklist item, the shape skills/kit-rules/reference/workflow.md
-	// section 3 requires a plan's Steps list to take.
-	openStep = regexp.MustCompile(`(?m)^\s*[-*] \[ \]`)
-	// stepsHeading opens that list; the next heading at its level or above ends it.
-	stepsHeading = regexp.MustCompile(`(?m)^##[ \t]+Steps[ \t]*$`)
-	nextHeading  = regexp.MustCompile(`(?m)^#{1,2}[ \t]`)
-)
-
-// steps is the part of a plan its steps are read from: the "## Steps"
-// section, else the whole plan, minus fenced code, whose checkboxes are
-// examples rather than steps.
-func steps(plan []byte) []byte {
-	if loc := stepsHeading.FindIndex(plan); loc != nil {
-		plan = plan[loc[1]:]
-		if next := nextHeading.FindIndex(plan); next != nil {
-			plan = plan[:next[0]]
-		}
-	}
-	var kept []byte
-	for l := range md.Lines(string(plan)) {
-		if l.Kind == md.Prose || l.Kind == md.Front {
-			kept = append(kept, l.Text...)
-		}
-	}
-	return kept
-}
-
-// PlanModeContext keeps plan work to one step per turn, which rule text
+// PlanModeContext states what step_pause means for the turn, which rule text
 // alone did not hold against an "execute autonomously" output style.
 //
-//   - UserPromptSubmit in plan mode: point Claude at investigate.
-//   - PostToolUse on ExitPlanMode: remember the session's plan, ask for
-//     step 1 only. PostToolUse takes context as JSON, not plain stdout.
+//   - PostToolUse on EnterPlanMode: ask for checked claims, and send the
+//     planning note.
+//   - UserPromptSubmit in plan mode: point Claude at investigate, and send
+//     the planning note when the user turned plan mode on.
+//   - PostToolUse on ExitPlanMode: remember the session's plan, and say
+//     whether this turn covers its first step or all of them (approvedPause).
+//     PostToolUse takes context as JSON, not plain stdout.
 //   - UserPromptSubmit otherwise: while that plan has an open step, remind
-//     Claude to do only the next one.
+//     Claude that a turn covers only the next one (openPause).
 //
 // Silent on anything else, a bad payload included.
 func PlanModeContext(h *hook.Hook) error {
@@ -66,9 +42,13 @@ func PlanModeContext(h *hook.Hook) error {
 	if p.Err != nil {
 		return nil
 	}
+	if p.String(hook.KeyToolName) == "EnterPlanMode" {
+		askToCheckClaims(h, "PostToolUse")
+		return sendNote(h, "PostToolUse", config.MomentPlanning)
+	}
 	if p.String(hook.KeyPermissionMode) == "plan" {
-		h.Print("In this project, a plan starts from the investigate skill's findings, and its gatherer questions go to kit:gatherer.\n")
-		return nil
+		h.Print("In this project, a plan starts from the investigate skill's findings, and from a brainstorm's notes when there are any, and its gatherer questions go to kit:gatherer.\n")
+		return sendNote(h, "UserPromptSubmit", config.MomentPlanning)
 	}
 	marker := planFile(h, cache.PlanActive, p.Cwd())
 	if marker == "" {
@@ -94,7 +74,7 @@ func PlanModeContext(h *hook.Hook) error {
 	if err != nil {
 		return nil
 	}
-	if !hasOpenStep(string(plan)) {
+	if !planfile.HasOpenStep(string(plan)) {
 		os.Remove(marker)
 		return nil
 	}
@@ -167,7 +147,7 @@ func activePlan(h *hook.Hook, dir string) (path string, plan []byte) {
 func pickedUp(h *hook.Hook, path string) bool {
 	p := h.Payload
 	return p.String(hook.KeyAgentID) == "" && p.String(hook.KeyPermissionMode) != "plan" &&
-		filepath.Ext(path) == ".md" && fsx.Within(project.PlanDir(h.Paths, p.Cwd()), path) && hasOpenStep(path) &&
+		filepath.Ext(path) == ".md" && fsx.Within(project.PlanDir(h.Paths, p.Cwd()), path) && planfile.HasOpenStep(path) &&
 		!wroteNew(p.String(hook.KeyTranscriptPath), path)
 }
 
@@ -197,9 +177,15 @@ func pauseOf(h *hook.Hook) string {
 // planCritic is the agent GuardPlan wants run on a plan before approval.
 const planCritic = "kit:plan-critic"
 
-// criticAsk opens GuardPlan's deny, which verify-claims looks for so a plan
-// doesn't wait on two agents at once.
+// criticAsk opens GuardPlan's deny.
 const criticAsk = "the " + planCritic + " agent hasn't reviewed"
+
+// criticPending is whether GuardPlan just asked for plan-critic's run. The
+// plan changes after that run, so check-compress and verify-claims wait.
+func criticPending(h *hook.Hook) bool {
+	_, reason := h.Decision()
+	return strings.Contains(reason, criticAsk)
+}
 
 // GuardPlan sends ExitPlanMode back once when no plan-critic ran after the
 // plan was written this session, so a plan whose sections contradict each
@@ -219,15 +205,7 @@ func GuardPlan(h *hook.Hook) error {
 	if marker == "" {
 		return nil
 	}
-	sum := sha256.Sum256([]byte(p.String(hook.KeyInputPlan)))
-	sent := hex.EncodeToString(sum[:])
-	if prev, err := os.ReadFile(marker); err == nil && string(prev) == sent {
-		return nil
-	}
-	if !markOnce(h, marker, []byte(sent), "plan-critic") {
-		return nil
-	}
-	h.Deny(fmt.Sprintf("%s %s\n", criticAsk, plan)+
+	denyOnce(h, marker, p.String(hook.KeyInputPlan), fmt.Sprintf("%s %s\n", criticAsk, plan)+
 		layout.KV("do", "run it before asking for approval")+"\n"+
 		layout.KV("then", "raise each contradiction it finds, between the plan's sections or against the repo, as a question for the user; the same plan passes when ExitPlanMode is called again"), "plan-critic")
 	return nil
@@ -278,37 +256,15 @@ func critiqued(entries []transcript.Entry, plan string) bool {
 	return false
 }
 
-// newestOpenPlan is the most recently modified plan file in the project's
-// plans dir that still has an open step. In the default dir, shared by
-// every project, that is the one ExitPlanMode just wrote.
+// newestOpenPlan is the newest open plan in the project's plans dir. In the
+// default dir, shared by every project, that is the one ExitPlanMode just
+// wrote.
 func newestOpenPlan(h *hook.Hook) string {
 	if h.Config() == nil {
 		return ""
 	}
-	dir := project.PlanDir(h.Paths, h.Payload.Cwd())
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
+	if plans := planfile.OpenPlans(project.PlanDir(h.Paths, h.Payload.Cwd())); len(plans) > 0 {
+		return plans[0]
 	}
-	var best string
-	var bestMod int64
-	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".md" {
-			continue
-		}
-		info, err := entry.Info()
-		if err != nil || info.ModTime().UnixNano() <= bestMod {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		if hasOpenStep(path) {
-			best, bestMod = path, info.ModTime().UnixNano()
-		}
-	}
-	return best
-}
-
-func hasOpenStep(path string) bool {
-	data, err := os.ReadFile(path)
-	return err == nil && openStep.Match(steps(data))
+	return ""
 }

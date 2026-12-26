@@ -16,10 +16,6 @@ Reframe a technical finding or proposal for a non-technical audience.
 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
-<!-- chat: only
-In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
--->
-
 Loading this skill isn't enough. Before the step a row names, read its file.
 
 | Before | Read |
@@ -41,11 +37,11 @@ Write to the path `kit scratch-dir stakeholder <topic-slug>` prints.
 
 <!-- chat: end -->
 
-Plain paragraphs in this order, no headers or labels (`skills/kit-rules/reference/output.md` section 4): [reference/layout.md](reference/layout.md).
+The order and shape are in [reference/layout.md](reference/layout.md).
 
 ## Length guidance
 
-- CEO brief: one screen, read standing up. The topic line, situation, impact, and recommendation, plus the options line only when the CEO has a decision to make.
+- CEO brief: one screen, read standing up. The topic line, recommendation, situation, and impact, plus the options line only when the CEO has a decision to make.
 - PM writeup: enough to act on without a follow-up meeting. Options and their tradeoffs survive; mechanism does not.
 - Client note: as short as the CEO brief on the problem, longer on what happens next and when.
 

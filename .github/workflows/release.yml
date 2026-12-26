@@ -16,6 +16,9 @@ permissions:
   contents: write
   actions: read
   pull-requests: read
+  # attest signs with an OIDC token, then stores what it signed.
+  id-token: write
+  attestations: write
 
 concurrency:
   group: release
@@ -57,15 +60,25 @@ jobs:
           [[ -n "$run_id" ]] || { echo "no ci run for $GITHUB_SHA after 5 minutes"; exit 1; }
           gh run watch "$run_id" --exit-status --interval 10 >/dev/null || { echo "ci on $GITHUB_SHA did not succeed"; exit 1; }
 
+      # No cache: ci's go job saves the one this would restore, after running
+      # an install script from the network.
       - uses: actions/setup-go@v7
         if: steps.pre.outputs.version
         with:
           go-version-file: go/go.mod
-          cache-dependency-path: go/go.sum
+          cache: false
 
       - name: Build
         if: steps.pre.outputs.version
         run: go/build.sh
+
+      # Before Checksum, while the glob matches the binaries alone.
+      # gh attestation verify <binary> --repo ku5ic/claude-kit checks one.
+      - name: Attest
+        if: steps.pre.outputs.version
+        uses: actions/attest@v4
+        with:
+          subject-path: bin/kit-${{ steps.pre.outputs.version }}-*
 
       # bin/kit checks a download against its .sha256 before running it.
       - name: Checksum

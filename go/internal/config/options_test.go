@@ -103,6 +103,34 @@ func TestOnlyTheKitsOneEntryApplies(t *testing.T) {
 	}
 }
 
+func TestTheRunningCopysEntryApplies(t *testing.T) {
+	const (
+		installed = `"kit@market": {"options": {"step_pause": "plan"}}`
+		session   = `"kit@inline": {"options": {"step_pause": "off"}}`
+		on        = `"enabledPlugins": {"kit@market": true}, `
+	)
+	cached := filepath.Join("plugins", "cache", "market", "kit", "1.0.0")
+	for _, tc := range []struct {
+		name, root, enabled, entries, want string
+	}{
+		{"a checkout reads its own over the enabled one", "", on, installed + ", " + session, "off"},
+		{"a checkout reads its own with neither enabled", "", "", installed + ", " + session, "off"},
+		{"a checkout reads its own when it's the only one", "", "", session, "off"},
+		{"a checkout with none of its own reads the installed one", "", on, installed, "plan"},
+		{"the installed copy reads its own", cached, on, installed + ", " + session, "plan"},
+		{"the installed copy reads its own when a project enables it", cached, "", installed + ", " + session, "plan"},
+		{"the installed copy never reads a checkout's", cached, on, session, "step"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := optionPaths(t, "step_pause: step\n", "", `{`+tc.enabled+`"pluginConfigs": {`+tc.entries+`}}`)
+			p.Root = filepath.Join(p.Root, tc.root)
+			if got := loadClean(t, p).StepPause; got != tc.want {
+				t.Errorf("step_pause = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadCacheFollowsSettings(t *testing.T) {
 	p := optionPaths(t, "step_pause: step\n", "", `{}`)
 	if got := loadClean(t, p).StepPause; got != "step" {

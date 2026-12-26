@@ -3,15 +3,37 @@ package config
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 )
 
 type SkillFileRule struct {
 	On     string   `yaml:"on"`
 	Globs  []string `yaml:"globs"`
 	Skills []string `yaml:"skills"`
+}
+
+// Matches is whether r covers path: an "on: basename" rule tests the base
+// name, "on: path" the full path.
+func (r SkillFileRule) Matches(path string) bool {
+	switch r.On {
+	case "basename":
+		path = filepath.Base(path)
+	case "path":
+	default:
+		return false
+	}
+	if bashglob.MatchAny(r.Globs, path) {
+		return true
+	}
+	// An extension's case varies (Main.GO on a case-insensitive disk); a name's doesn't.
+	ext := filepath.Ext(path)
+	lower := strings.ToLower(ext)
+	return lower != ext && bashglob.MatchAny(r.Globs, strings.TrimSuffix(path, ext)+lower)
 }
 
 // DependencyRule gives skills to a project declaring any of Deps.
@@ -86,11 +108,14 @@ type ChatBundle struct {
 var SlopSurfaces = []string{"file", "commit", "pr", "report", "chat", "ui"}
 
 // Connectors are the verbs go/internal/connector reads an MCP tool's name
-// by, and CodeFields, the input fields that hold code, not prose.
+// by, and CodeFields, the input fields that hold code, not prose. RawFields
+// hold text no one reads as it's written, such as a query, which CheckCompress
+// passes over too.
 type Connectors struct {
 	WriteVerbs []string `yaml:"write_verbs"`
 	ReadVerbs  []string `yaml:"read_verbs"`
 	CodeFields []string `yaml:"code_fields"`
+	RawFields  []string `yaml:"raw_fields"`
 	PathFields []string `yaml:"path_fields"`
 	// PathServers are the MCP servers whose tools touch local files, by
 	// name, alone or as a plugin server's last part.
@@ -147,12 +172,20 @@ type Claims struct {
 	Only      []string `yaml:"only"`
 }
 
-// The kinds of text Claims.Only picks from and SizeBudgets limits.
+// The kinds of text Claims.Only picks from.
 const (
 	KindPlan    = "plan"
 	KindReport  = "report"
 	KindScratch = "scratch"
 	KindPost    = "post"
+	KindChat    = "chat"
+)
+
+// Kinds are the kinds a hook can send back before they're sent, and ClaimKinds
+// the ones Claims checks.
+var (
+	Kinds      = []string{KindPlan, KindReport, KindScratch, KindPost}
+	ClaimKinds = slices.Concat(Kinds, []string{KindChat})
 )
 
 // Checks is whether a text of kind gets checked.
@@ -172,8 +205,8 @@ func (c Claims) problems() []error {
 		errs = append(errs, fmt.Errorf("claims: budget_usd is %g; 0 turns the verifier off", c.BudgetUSD))
 	}
 	for _, kind := range c.Only {
-		if !slices.Contains([]string{KindPlan, KindReport, KindScratch, KindPost}, kind) {
-			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is plan, report, scratch, or post", kind))
+		if !slices.Contains(ClaimKinds, kind) {
+			errs = append(errs, fmt.Errorf("claims: only has %q; a kind is one of %s", kind, strings.Join(ClaimKinds, ", ")))
 		}
 	}
 	return errs
@@ -181,29 +214,6 @@ func (c Claims) problems() []error {
 
 // Off is true when the verifier has no time or no money to run with.
 func (c Claims) Off() bool { return c.Timeout <= 0 || c.BudgetUSD <= 0 }
-
-// SizeBudgets are the most prose words, fenced code excluded, a deliverable
-// of each kind runs before check-size sends it back. 0 is no budget.
-type SizeBudgets struct {
-	Plan    int `yaml:"plan"`
-	Report  int `yaml:"report"`
-	Scratch int `yaml:"scratch"`
-	Post    int `yaml:"post"`
-}
-
-// problems names a budget below 0, which would silently mean "off".
-func (s SizeBudgets) problems() []error {
-	var errs []error
-	for _, b := range []struct {
-		name string
-		n    int
-	}{{KindPlan, s.Plan}, {KindReport, s.Report}, {KindScratch, s.Scratch}, {KindPost, s.Post}} {
-		if b.n < 0 {
-			errs = append(errs, fmt.Errorf("size_budgets: %s is %d; a budget is 0 (off) or more", b.name, b.n))
-		}
-	}
-	return errs
-}
 
 // WeakenedChecks are the paths and patterns go/internal/weaken reads an
 // edit by: the files it skips, the files that are tests, and the lines
@@ -281,6 +291,9 @@ func (p PackageLookups) Flags(manager string) (value, registry []string) {
 			registry = append(registry, e.RegistryFlags...)
 		}
 	}
+	if manager == "pnpm" { // its -w is --workspace-root, and npm's names a workspace
+		value = slices.DeleteFunc(value, func(flag string) bool { return flag == "-w" })
+	}
 	return value, registry
 }
 
@@ -314,11 +327,14 @@ type Slop struct {
 	BlockTiers []int       `yaml:"block_tiers"`
 	Skip       []string    `yaml:"skip"`
 	Density    SlopDensity `yaml:"density"`
-	Rules      []SlopRule  `yaml:"rules"`
+	// Waste are words to cut, no tells, which check-compress and kit compress
+	// count.
+	Waste SlopDensity `yaml:"waste"`
+	Rules []SlopRule  `yaml:"rules"`
 }
 
-// SlopDensity flags a text once it holds at least Min tier 3 hits and at
-// least Threshold of them per PerWords prose words.
+// SlopDensity flags a text once it holds at least Min hits, tier 3's or
+// waste words, and at least Threshold of them per PerWords prose words.
 type SlopDensity struct {
 	PerWords  int      `yaml:"per_words"`
 	Threshold int      `yaml:"threshold"`
@@ -327,7 +343,7 @@ type SlopDensity struct {
 }
 
 // SlopRule is one tell: a regexp, the tier it belongs to, the surfaces it
-// applies to (all when empty), the surfaces where a hit only notes though
+// applies to (all but ui when empty), the surfaces where a hit only notes though
 // its tier blocks (NoteOn), and the rewrite direction a hit reports.
 type SlopRule struct {
 	ID     string   `yaml:"id"`
@@ -372,53 +388,6 @@ func (s Slop) problems() []error {
 		if t < 1 || t > 2 {
 			errs = append(errs, fmt.Errorf("slop.block_tiers: %d; only tiers 1 and 2 block", t))
 		}
-	}
-	return errs
-}
-
-// ReplyLimits are the word ceilings skills/kit-rules/reference/output.md section 0 names. A
-// prompt holding a detail trigger lifts the chat ceiling, one holding an
-// explain trigger raises it to Explain. Write is per write-* skill, the whole
-// reply. A prompt that starts with an UncappedCommands command has none.
-// 0 is no ceiling.
-type ReplyLimits struct {
-	Modes            map[string]ReplyMode `yaml:"modes"`
-	ExplainTriggers  []string             `yaml:"explain_triggers"`
-	DetailTriggers   []string             `yaml:"detail_triggers"`
-	UncappedCommands []string             `yaml:"uncapped_commands"`
-	Write            map[string]int       `yaml:"write"`
-
-	// Mode is the reply_length mode in force, and Chat and Explain its
-	// targets; Slack is reply_slack as a percent. load resolves them.
-	Mode          string `yaml:"-"`
-	Chat, Explain int    `yaml:"-"`
-	Slack         int    `yaml:"-"`
-}
-
-// ReplyMode is one reply_length mode's word targets, 0 for none.
-type ReplyMode struct {
-	Chat    int `yaml:"chat"`
-	Explain int `yaml:"explain"`
-}
-
-// Allowance is how far past target a reply or deliverable may run before
-// it's flagged: target plus the slack.
-func (l ReplyLimits) Allowance(target int) int { return target + target*l.Slack/100 }
-
-// negatives names each ceiling below 0, which would silently mean "off".
-func (l ReplyLimits) negatives() []error {
-	var errs []error
-	check := func(name string, n int) {
-		if n < 0 {
-			errs = append(errs, fmt.Errorf("reply_limits: %s is %d; a ceiling is 0 (off) or more", name, n))
-		}
-	}
-	for _, mode := range slices.Sorted(maps.Keys(l.Modes)) {
-		check("modes."+mode+".chat", l.Modes[mode].Chat)
-		check("modes."+mode+".explain", l.Modes[mode].Explain)
-	}
-	for _, kind := range slices.Sorted(maps.Keys(l.Write)) {
-		check("write."+kind, l.Write[kind])
 	}
 	return errs
 }

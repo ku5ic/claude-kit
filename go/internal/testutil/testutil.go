@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -26,13 +27,17 @@ func KitConfig(t *testing.T) *config.Config {
 	return cfg
 }
 
-// Put writes body to dir/name, creating its directories.
+// Put writes body to dir/name, creating its directories. No other test's
+// command starts meanwhile: it would hold the file open for writing, and Linux
+// runs no script that's open so.
 func Put(t *testing.T, dir, name, body string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -49,6 +54,16 @@ func Stub(t *testing.T, path, body string) {
 	t.Helper()
 	Write(t, path, "#!/usr/bin/env bash\n"+body)
 	if err := os.Chmod(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// LinkToPipe makes link a symlink to a named pipe outside link's directory,
+// which hangs whatever opens it.
+func LinkToPipe(t *testing.T, link string) {
+	t.Helper()
+	pipe := filepath.Join(t.TempDir(), "pipe")
+	if err := errors.Join(syscall.Mkfifo(pipe, 0o600), os.Symlink(pipe, link)); err != nil {
 		t.Fatal(err)
 	}
 }

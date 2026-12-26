@@ -343,9 +343,13 @@ func (b *builder) taskRunners(sub, kind string) {
 	var tasks, aggregates []sources.Entry
 	called := map[taskKey]bool{}
 	for _, e := range b.entries {
+		// The folder first: this runs for each entry, subproject, and kind.
+		if e.Dir != sub {
+			continue
+		}
 		_, isTask := provider(e.Source)
 		v, why := b.verdict(e)
-		if !isTask || e.Dir != sub || why != "" {
+		if !isTask || why != "" {
 			continue
 		}
 		kinds := b.taskKinds(e, v, 0)

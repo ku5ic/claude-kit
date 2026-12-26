@@ -6,24 +6,55 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
+	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
 )
 
-// readsSensitive blocks when any of paths, resolved against the cwd, is a
-// credential file outside scratch. nil when none is, or when sensitive-read
-// is disabled, so the caller carries on.
+// readsSensitive blocks when any of paths, in any directory the shell may be
+// in, is a credential file outside scratch. nil when none is, or when sensitive-read
+// is disabled, so the caller carries on. It asks about one that may be.
 func (c *command) readsSensitive(paths []string) error {
 	for _, p := range paths {
-		if guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, c.st.abs(unquote(p))) {
+		if slices.ContainsFunc(c.st.everywhere(p), c.st.credential) {
 			return c.block(guard.ReadBlock, "sensitive-read")
 		}
+		c.st.askUnreadRead(p)
 	}
 	return nil
+}
+
+// credential is whether path is a credential file outside scratch.
+func (st *state) credential(path string) bool {
+	return guard.SensitiveOutsideScratch(st.cfg, st.h.Paths, st.home, path)
+}
+
+// knownFolder opens a path in one of the two folders the guard knows by a
+// variable.
+var knownFolder = regexp.MustCompile(`^\$(?:\{(?:HOME|PWD)\}|(?:HOME|PWD)\b)(/|$)`)
+
+// opensUnknownFile is whether a lone kit call opens a file the guard can't
+// name, which could be a credential file: any variable but $HOME and $PWD may
+// hold a folder like ~/.aws, or the whole path. The checks before this one
+// expand $HOME, not $PWD, so only a plain path is read after that.
+func (st *state) opensUnknownFile(call Call) bool {
+	return kitcmd.ReadsFile(call.Words[1].Value) && slices.ContainsFunc(call.Words[2:], func(w Word) bool {
+		if w.literal {
+			return false
+		}
+		folder := knownFolder.FindString(w.Value)
+		rest := w.Value[len(folder):]
+		if strings.Contains(folder, "PWD") {
+			return !programRef.MatchString(w.Value) || st.credential(st.cwd+"/"+rest)
+		}
+		return strings.Contains(rest, "$")
+	})
 }
 
 // zshOperator is true when a word holds a zsh extendedglob operator, which a .zshrc can turn on and bash parses as text: # or ^
@@ -36,33 +67,34 @@ func zshOperator(word string) bool {
 	return len(word) > 2 && strings.Contains(word[1:len(word)-1], "~")
 }
 
+// quotedPart is a part of a word's source the shell takes as text.
+var quotedPart = regexp.MustCompile(`(?s)\\.|\$'(?:[^'\\]|\\.)*'|'[^']*'|"(?:[^"\\]|\\.)*"`)
+
 // quotesMasked is raw, a word's source, with each quoted part read as a
 // plain character: g/".e"#nv is g/_#nv, whose # still counts.
-func quotesMasked(raw string) string {
-	return dqQuoted.ReplaceAllString(sqQuoted.ReplaceAllString(raw, "_"), "_")
-}
+func quotesMasked(raw string) string { return quotedPart.ReplaceAllString(raw, "_") }
 
 // globsSensitive blocks a read of an unquoted glob the shell expands into a
-// credential file. Where the guard knows the cwd and can expand the glob
-// itself, the files it matches now decide (cat docs/adr/*12* reads no
-// *.p12); otherwise a glob that names one blocks (cat .e*).
+// credential file. The files it matches now, in any directory the shell may
+// be in, decide (cat docs/adr/*12* reads no *.p12). Where the guard doesn't
+// know the cwd or can't expand the glob, one that names a credential blocks
+// too (cat .e*).
 func (c *command) globsSensitive(words []Word) error {
 	for _, a := range words {
-		glob := !a.literal && strings.ContainsAny(a.Value, "*?[{") || zshOperator(quotesMasked(a.Raw))
-		if !glob {
+		if !globs(a) {
 			continue
 		}
 		hits, ok := c.st.expandGlob(a.Value)
-		if ok && !slices.ContainsFunc(hits, func(p string) bool {
-			return guard.SensitiveOutsideScratch(c.st.cfg, c.st.h.Paths, c.st.home, p)
-		}) {
-			continue
-		}
-		if ok || guard.SearchesSensitive(c.st.cfg, c.st.home, "", a.Value, false) {
+		if slices.ContainsFunc(hits, c.st.credential) || !ok && guard.SearchesSensitive(c.st.cfg, c.st.home, "", a.Value, false) {
 			return c.block(guard.ReadBlock, "sensitive-read")
 		}
 	}
 	return nil
+}
+
+// globs is whether the shell may expand w into the names of files.
+func globs(w Word) bool {
+	return !w.literal && strings.ContainsAny(w.Value, wildcards+listOpen) || zshOperator(quotesMasked(w.Raw))
 }
 
 // knowsDir is whether the guard can list the directory path starts from:
@@ -71,48 +103,66 @@ func (st *state) knowsDir(path string) bool {
 	return filepath.IsAbs(path) || !st.lost && fsx.IsDir(st.cwd)
 }
 
-// expandGlob is every file glob could match from the cwd, whatever the
-// shell's options: names compare in any case and dotfiles count, so
-// nocaseglob, CASE_GLOB, and dotglob can only shrink what the shell
-// expands. A leading ~/ or $HOME/ is the home directory. A name holding a zsh extendedglob operator (# ^ ~, which a
-// .zshrc can turn on) counts as *, any file in its directory, since the
-// guard doesn't read them. ok is false when the guard can't do that: the
-// cwd a relative glob starts from is lost or isn't a directory it can read
-// (cd "$X"), the glob starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too many {a,b}, a
-// bracket, whose classes differ between shells ([!x], [[:alpha:]]), or a
-// wildcard or extendedglob operator before its last "/".
+// expandGlob is every file glob could match from each directory the shell
+// may be in, whatever the shell's options: names compare in any case and
+// dotfiles count, so nocaseglob, CASE_GLOB, and dotglob can only shrink what
+// the shell expands. A leading ~/ or $HOME/ is the home directory. A name
+// holding a zsh extendedglob operator (# ^ ~, which a .zshrc can turn on)
+// counts as *, any file in its directory, since the guard doesn't read them.
+// A wildcard before the last "/" is followed as shellNames does.
+// ok is false when hits may miss a file: the cwd a relative glob starts from
+// is lost or isn't a directory (cd "$X"), a directory can't be read, the glob
+// starts at another user's ~ or holds an expansion, a zsh ** or qualifier, too
+// many {a,b}, a bracket, whose classes differ between shells ([!x],
+// [[:alpha:]]), or a wildcard or extendedglob operator before its last "/".
 func (st *state) expandGlob(glob string) (hits []string, ok bool) {
 	otherHome := strings.HasPrefix(glob, "~") && !strings.HasPrefix(glob, "~/")
 	glob = st.expand(glob)
-	if otherHome || !st.knowsDir(glob) || strings.ContainsAny(glob, "$`()[") || strings.Contains(glob, "**") {
+	if otherHome || strings.ContainsAny(glob, "$`()") {
 		return nil, false
 	}
-	alts, ok := guard.Braces(glob)
+	alts, ok := bashglob.Braces(glob)
 	if !ok {
 		return nil, false
 	}
+	loose := strings.Contains(glob, "[") || strings.Contains(glob, "**")
+	ok = !loose && st.knowsDir(glob)
+	bases := map[string][]string{} // each directory's patterns, so it's listed once
 	for _, alt := range alts {
-		dir, base := filepath.Split(st.abs(alt))
-		if strings.ContainsAny(dir, "*?#^~") {
-			return nil, false
-		}
-		if zshOperator(base) {
-			base = "*"
-		}
-		entries, err := os.ReadDir(dir)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue // the shell passes the pattern as written, a name no file has
-		}
-		if err != nil {
-			return nil, false
-		}
-		for _, e := range entries {
-			if guard.Glob(strings.ToLower(base), strings.ToLower(e.Name())) {
-				hits = append(hits, filepath.Join(dir, e.Name()))
+		for _, path := range st.everywhere(alt) {
+			dir, base := filepath.Split(path)
+			if zshOperator(base) {
+				base = "*"
 			}
+			if !loose && base != "" && !wildFolder(dir) {
+				bases[dir] = append(bases[dir], strings.ToLower(base))
+				continue
+			}
+			names, _ := st.shellNames(dir + base)
+			hits, ok = append(hits, names...), false
 		}
 	}
-	return hits, true
+	for dir, patterns := range bases {
+		found, read := matching(dir, patterns)
+		hits, ok = append(hits, found...), ok && read
+	}
+	return hits, ok
+}
+
+// wildFolder is whether dir holds a wildcard or a zsh extendedglob operator.
+func wildFolder(dir string) bool { return zshOperator(dir) || strings.ContainsAny(dir, "*?") }
+
+// matching is each file in dir one of patterns, in lower case, matches; ok is
+// false when dir can't be read. A dir that doesn't exist has none: the shell
+// passes the pattern as written, a name no file has.
+func matching(dir string, patterns []string) (hits []string, ok bool) {
+	entries, err := os.ReadDir(dir)
+	for _, e := range entries {
+		if slices.ContainsFunc(patterns, func(p string) bool { return bashglob.Match(p, strings.ToLower(e.Name())) }) {
+			hits = append(hits, filepath.Join(dir, e.Name()))
+		}
+	}
+	return hits, err == nil || errors.Is(err, fs.ErrNotExist)
 }
 
 // readers only read the files they're given: the pure readers, and the
@@ -159,6 +209,8 @@ var patternFlags = map[string]patternFlag{
 	"rg":       {"e", "f", "ABCEMTgjmrt", map[string]bool{"--regexp": false, "--file": true}},
 	"sed":      {"e", "f", "il", map[string]bool{"--expression": false, "--file": true}},
 	"awk":      {"e", "f", "vF", map[string]bool{"--source": false, "--file": true}},
+	"perl":     {pattern: "eE", valued: "iIMmFxCDV"},
+	"ruby":     {pattern: "e", valued: "iIrFCEKxWT"},
 }
 
 // withoutPatternFlags is values with name's pattern flags and their inline
@@ -243,21 +295,15 @@ func (c *command) naming(words []Word, ops []string) []Word {
 }
 
 // treeOperands are the operands command c reads whole when they name a
-// directory: what a recursive search or copy takes in, and a zip's files
-// (a tar's are archived). rg --files prints only names.
+// directory: what a recursive search, a copy, or an mv takes in, and a zip's
+// or a tar's files (a tar's after a -C are archived).
 func (c *command) treeOperands() []string {
 	args := c.values()
-	switch c.name {
-	case "rg":
-		if slices.Contains(args, "--files") {
-			return nil
-		}
+	if c.searchesTree() {
 		return c.readOperands()
-	case "grep", "egrep", "fgrep", "git":
-		if grepsTree(c.name, args) {
-			return c.readOperands()
-		}
-	case "cp":
+	}
+	switch c.name {
+	case "cp", "mv":
 		return sources(args)
 	case "rsync", "ditto":
 		if ops, _, _, _ := rsyncArgs(c.args); len(ops) > 1 {
@@ -265,18 +311,32 @@ func (c *command) treeOperands() []string {
 		}
 	case "zip":
 		return nonOptions(args)
+	case "tar":
+		if creates(args) {
+			return nonOptions(args)
+		}
 	}
 	return nil
 }
 
 // archived are the paths a tar that creates an archive reads: each operand,
-// from the -C before it, and each -C directory itself.
+// from the -C before it, and each -C directory itself, in each directory the
+// shell may be in.
 func (c *command) archived() []string {
-	if c.name != "tar" && c.name != "gtar" || !creates(c.values()) {
+	if c.name != "tar" || !creates(c.values()) {
 		return nil
 	}
 	var out []string
-	base, named := c.st.cwd, false
+	for _, d := range c.st.may.ds {
+		out = append(out, c.archivedFrom(d.cwd)...)
+	}
+	return out
+}
+
+// archivedFrom is archived for a tar run in base.
+func (c *command) archivedFrom(base string) []string {
+	var out []string
+	named := false
 	for _, w := range c.args {
 		dir, attached := strings.CutPrefix(w.Value, "--directory=")
 		if !attached {
@@ -339,8 +399,8 @@ func readOperands(name string, values []string) []string {
 	if metadataOnly[name] {
 		return nil
 	}
-	if name == "curl" {
-		return append(ops, curlFiles(values)...)
+	if sent := attachedFiles[name]; sent != nil {
+		return append(ops, sent(values)...)
 	}
 	// ln and mv read their sources: the key reached by a new name is read
 	// under it later. Their target is only written.
@@ -353,39 +413,62 @@ func readOperands(name string, values []string) []string {
 	return ops[min(patternFirst[name], len(ops)):]
 }
 
-// curlFiles are the files curl sends: what follows the first @ in a word
-// (-d @f, -d@f, --data-binary=@f, -F name=@f;type=x). A URL's user@host
-// yields its host, which names no credential file.
+// attachedFiles are the files a command reads that aren't words of their own,
+// by its name.
+var attachedFiles = map[string]func(values []string) []string{"curl": curlFiles, "wget": wgetFiles}
+
+// curlSent and wgetSent are the short flags whose value names a file curl or
+// wget sends or reads its URLs and options from.
+var (
+	curlSent = patternFlag{file: "KT", valued: "o" + curlValued}
+	wgetSent = patternFlag{file: "i", valued: "aABDeIloOPQRtTUwX"}
+)
+
+// curlFiles are the files curl sends, past those that are words of their
+// own: one attached to -T or -K, each {a,b} of it, which curl expands too,
+// and what follows the first @ or =< in a word (-d @f, -d@f, -F name=@f,g,
+// -F name=<f;headers=@g). A URL's user@host yields its host, which names no
+// credential file.
 func curlFiles(values []string) []string {
 	var files []string
 	for _, v := range values {
-		if _, file, ok := strings.Cut(v, "@"); ok && file != "" {
-			file, _, _ = strings.Cut(file, ";")
+		if file, _, ok := curlSent.inCluster(v); ok {
+			alts, _ := bashglob.Braces(file)
+			files = append(files, alts...)
+			continue
+		}
+		at := strings.IndexByte(v, '@')
+		if from := strings.Index(v, "=<"); from >= 0 && (at < 0 || from < at) {
+			at = from + 1
+		}
+		if at < 0 {
+			continue
+		}
+		for part := range strings.FieldsFuncSeq(v[at+1:], func(r rune) bool { return r == ';' || r == ',' }) {
+			_, file, named := strings.Cut(part, "=@")
+			if !named {
+				file = part
+			}
 			files = append(files, file)
 		}
 	}
 	return files
 }
 
-// sources are the operands ln or mv reads: all but the target, which is
-// the last one unless -t or --target-directory names it. -S and --suffix
-// take a value too.
-// sourceOption is how many words after option v its value takes, and
-// whether v names the target directory. GNU takes any unambiguous long
-// prefix (--target, --suf). In a short cluster, the first value-taking
-// letter takes the rest of the word, or the next word when it's last.
-func sourceOption(v string) (skip int, target bool) {
-	if strings.HasPrefix(v, "--") {
-		name, _, attached := strings.Cut(v, "=")
-		target = len(name) > 2 && strings.HasPrefix("--target-directory", name)
-		takes := target || len(name) > 2 && strings.HasPrefix("--suffix", name)
-		return boolInt(!attached && takes), target
+// wgetFiles are the files wget sends or takes its URLs from, attached to
+// their flag.
+func wgetFiles(values []string) []string {
+	var files []string
+	for _, v := range values {
+		if file, _, ok := wgetSent.inCluster(v); ok {
+			files = append(files, file)
+		}
+		_, file, attached := strings.Cut(v, "=")
+		if attached && slices.ContainsFunc([]string{"--post-file", "--body-file", "--input-file"}, func(long string) bool { return abbrevOf(v, long) }) {
+			files = append(files, file)
+		}
 	}
-	at := strings.IndexAny(v, "tS")
-	if at <= 0 {
-		return 0, false
-	}
-	return boolInt(at == len(v)-1), v[at] == 't'
+	return files
 }
 
 // boolInt is 1 for true, 0 for false.
@@ -396,23 +479,15 @@ func boolInt(b bool) int {
 	return 0
 }
 
-func sources(values []string) []string {
-	var ops []string
-	targeted := false
-	for i := 0; i < len(values); i++ {
-		v := values[i]
-		switch {
-		case v == "--":
-			ops = append(ops, values[i+1:]...)
-			i = len(values)
-		case strings.HasPrefix(v, "-"):
-			skip, target := sourceOption(v)
-			targeted, i = targeted || target, i+skip
-		default:
-			ops = append(ops, v)
-		}
+// sources are the operands cp, ln, or mv reads: all but the target, which is
+// the last one unless -t or --target-directory names it. With no -t, a value
+// GNU's -S takes is kept, since BSD's -S takes none.
+func sources(args []string) []string {
+	if specs := copiers["mv"]; targetDir(specs, args) != "" {
+		return operandsPast(args, specs[0])
 	}
-	if !targeted && len(ops) > 1 {
+	ops := nonOptions(args)
+	if len(ops) > 1 {
 		ops = ops[:len(ops)-1]
 	}
 	return ops

@@ -3,29 +3,12 @@ package project
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
-	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
-
-// Callers drop their own symlink resolving on the strength of this; outside
-// git, Root keeps the path as given (kit project-root prints $PWD).
-func TestToplevelIsPhysicalThroughASymlink(t *testing.T) {
-	tmp := testutil.Physical(t, t.TempDir())
-	resolved, link := filepath.Join(tmp, "real"), filepath.Join(tmp, "link")
-	testutil.Put(t, resolved, "sub/x.go", "package x\n")
-	testutil.Git(t, resolved, "init", "-q")
-	if err := os.Symlink(resolved, link); err != nil {
-		t.Fatal(err)
-	}
-	if top := git.Toplevel(filepath.Join(link, "sub")); top != resolved {
-		t.Errorf("Toplevel = %q, want %q", top, resolved)
-	}
-}
 
 func TestName(t *testing.T) {
 	cases := map[string]string{
@@ -63,67 +46,12 @@ func TestReportPath(t *testing.T) {
 	}
 }
 
-func TestScratchDirHomeFallbackAndRegistry(t *testing.T) {
-	home := tmp(t)
-	paths := config.Paths{ClaudeDir: home}
-	outside := filepath.Join(tmp(t), "plain")
-
-	dir, err := ScratchDir(paths, outside, false)
-	if err != nil || dir != filepath.Join(home, "scratch") {
-		t.Errorf("unanchored scratch = %q, %v", dir, err)
-	}
-
-	repo := tmp(t)
-	t.Setenv("HOME", filepath.Dir(repo)) // only a dir under $HOME registers
-	testutil.Git(t, repo, "init", "-q", "-b", "main")
-	for range 2 {
-		if _, err := ScratchDir(paths, repo, true); err != nil {
-			t.Fatal(err)
-		}
-	}
-	lines := regexp.MustCompile(`\n`).Split(testutil.Read(t, filepath.Join(home, "logs", "scratch-registry.txt")), -1)
-	if len(lines) != 2 || lines[0] != filepath.Join(repo, ".claude", "scratch") {
-		t.Errorf("registry = %q, want the project tier once", lines)
-	}
-}
-
-// A registry the session can't write, as in a sandbox that keeps Bash out of
-// the config dir, still gets the project's scratch dir back.
-func TestScratchDirWithAnUnwritableRegistry(t *testing.T) {
+func TestScratchDirOutsideAProjectIsTheKitHomes(t *testing.T) {
 	t.Parallel()
 	home := tmp(t)
-	testutil.Mkdir(t, filepath.Join(home, "logs"))
-	if err := os.Chmod(filepath.Join(home, "logs"), 0o500); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(home, "logs"), 0o700) })
-	repo := tmp(t)
-	testutil.Git(t, repo, "init", "-q", "-b", "main")
-	dir, err := ScratchDir(config.Paths{ClaudeDir: home}, repo, true)
-	if want := filepath.Join(repo, ".claude", "scratch"); err != nil || dir != want {
-		t.Fatalf("ScratchDir = %q, %v; want %q", dir, err, want)
-	}
-	if !fsx.IsDir(dir) {
-		t.Errorf("%s not created", dir)
-	}
-}
-
-// Only a project scratch dir is registered: the home fallback isn't one for
-// scratch-rotate to prune.
-func TestScratchDirOutsideAProjectFallsBackToTheKitHomeUnregistered(t *testing.T) {
-	t.Parallel()
-	home := tmp(t)
-	cwd := filepath.Join(tmp(t), "plain", "a", "b")
-	testutil.Put(t, cwd, ".keep", "")
-	dir, err := ScratchDir(config.Paths{ClaudeDir: home}, cwd, true)
-	if want := filepath.Join(home, "scratch"); err != nil || dir != want {
-		t.Fatalf("ScratchDir = %q, %v; want %q", dir, err, want)
-	}
-	if !fsx.IsDir(dir) {
-		t.Errorf("%s not created", dir)
-	}
-	if _, err := os.Stat(filepath.Join(home, "logs", "scratch-registry.txt")); err == nil {
-		t.Error("registered the home tier")
+	dir := ScratchDir(config.Paths{ClaudeDir: home}, filepath.Join(tmp(t), "plain"))
+	if want := filepath.Join(home, "scratch"); dir != want {
+		t.Errorf("ScratchDir = %q, want %q", dir, want)
 	}
 }
 
@@ -175,7 +103,8 @@ func TestRoot(t *testing.T) {
 			anchored: true,
 		},
 		{
-			// git answers with symlinks resolved, and so must the .git walk.
+			// git answers with symlinks resolved, and so must the .git walk:
+			// callers drop their own resolving on the strength of this.
 			name: "a repo reached through a symlink, as git names it",
 			setup: func(t *testing.T, dir string) (string, string) {
 				target := filepath.Join(dir, "real")

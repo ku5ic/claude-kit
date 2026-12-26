@@ -1,6 +1,6 @@
 # Practices
 
-Contents: finding severity, built-in protection, input validation, middleware order, headers and CSP (nonces, `'strict-dynamic'`, hashes, leaving `'unsafe-inline'`), sessions and JWTs, refresh rotation, CSRF on bearer APIs, `__Host-` cookies, supply chain (lockfile, update bot, audits, OSV-Scanner, SLSA, install scripts, provenance), and secrets (history, detection, rotation).
+Contents: finding severity, built-in protection, input validation, middleware order, headers and CSP (nonces, `'strict-dynamic'`, hashes, leaving `'unsafe-inline'`), sessions and JWTs, refresh rotation, CSRF on bearer APIs, `__Host-` cookies, supply chain (lockfile, locked installs, dependency confusion, update bot, audits, OSV-Scanner, SLSA, install scripts, provenance), and secrets (history, detection, rotation).
 
 ## A security finding's severity
 
@@ -62,6 +62,14 @@ Contents: finding severity, built-in protection, input validation, middleware or
 
 `info`. Commit the lockfile, so each dependency stays at the version it was tested with.
 
+## A locked install in CI and deploys
+
+`info`. When the manifest and the lockfile disagree, a plain install can install versions the lockfile never recorded. Install in the package manager's locked mode, which aborts on any inconsistency.
+
+## An internal package name that the public registry could also serve
+
+`info`. A dependency confusion attack publishes a malicious package under an internal name on the public registry. Give internal packages a scoped or namespaced name, point that namespace at the private registry in the package manager's config, and reserve the names on the public registry.
+
 ## An update bot
 
 `info`. Kit choice. Keep Dependabot, Renovate, or an equivalent enabled or acknowledged, over updating dependencies by hand.
@@ -72,11 +80,11 @@ Contents: finding severity, built-in protection, input validation, middleware or
 
 ## An unexpected package in the manifest
 
-`info`. Check new and transitive dependencies for unexpected scoped packages and typosquats before adopting them.
+`info`. Check new and transitive dependencies for unexpected scoped packages and typosquats before adopting them. Confirm on the registry that a package an AI tool suggested exists before installing it.
 
 ## The ecosystem audit and OSV-Scanner
 
-`info`. Run both: the ecosystem's own audit for fast feedback, and OSV-Scanner across ecosystems. `npm audit` checks the lockfile's resolved packages against the registry's advisories, which only flags advisories triaged into the npm advisories feed. OSV-Scanner queries the OSV database, which aggregates the GitHub, PyPI, Go, and Rust advisory databases among others, with more findings to triage.
+`info`. Run both: the ecosystem's own audit for fast feedback, and OSV-Scanner across ecosystems. An ecosystem audit checks the lockfile's resolved packages against its own registry's advisory feed. OSV-Scanner queries the OSV database, which aggregates the GitHub, PyPI, Go, and Rust advisory databases among others, with more findings to triage.
 
 ## SLSA build levels
 
@@ -84,11 +92,11 @@ Contents: finding severity, built-in protection, input validation, middleware or
 
 ## A package's install scripts
 
-`info`. A package's `preinstall`, `install`, and `postinstall` scripts run on install, before npm 12 and wherever they're approved. npm's docs call compilation for the target architecture the only valid use of `install` or `preinstall`, so read any other install script before adopting the package.
+`info`. A package manager that runs a package's install scripts runs them on install, wherever they're allowed. Compiling for the target platform is the one valid use, so read any other install script before adopting the package.
 
 ## Provenance
 
-`info`. npm provenance links a published version to its source repo and build, signed through Sigstore, and `npm audit signatures` verifies it. It says where the package came from, never that its code is safe.
+`info`. Where a registry supports provenance, it links a published version to its source repo and build, and the client can verify that link. It says where the package came from, never that its code is safe.
 
 ## A secret in history: rotate, don't redact
 

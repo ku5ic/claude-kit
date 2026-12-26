@@ -1,6 +1,6 @@
 ---
 name: laravel-patterns
-description: Laravel patterns for mass assignment, raw queries, Blade escaping, uploads, queued jobs, and 11 to 13 upgrades. Load before any edit in a Laravel app, however small, and for Laravel questions.
+description: Laravel models, controllers, routes, and views. Load before any edit or answer about a Laravel app, however small, with php-patterns.
 ---
 
 # Laravel patterns

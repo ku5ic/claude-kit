@@ -11,12 +11,13 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 	"github.com/ku5ic/claude-kit/go/internal/resolve/kittool"
 )
@@ -54,14 +55,14 @@ var importRules = func() string {
 	return b.String()
 }()
 
-// scanTimeout bounds one ast-grep scan.
+// scanTimeout bounds one ast-grep or scc scan, or one read of the history.
 var scanTimeout = 10 * time.Minute
 
-// scanError is why a scan failed: the deadline, or the first lines of
-// ast-grep's stderr, where a rule the installed version rejects is named.
+// scanError is why bin, run for up to scanTimeout, failed: the deadline, or the first lines of
+// its stderr, where a rule the installed version rejects is named.
 func scanError(bin string, cmd *proc.Cmd, err error) error {
 	if cmd.TimedOut() {
-		return fmt.Errorf("%s scan timed out after %s", bin, scanTimeout)
+		return fmt.Errorf("%s timed out after %s", bin, scanTimeout)
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		var lines []string
@@ -71,17 +72,18 @@ func scanError(bin string, cmd *proc.Cmd, err error) error {
 			}
 		}
 		if len(lines) > 0 {
-			return fmt.Errorf("%s scan: %w: %s", bin, err, strings.Join(lines, "; "))
+			return fmt.Errorf("%s: %w: %s", bin, err, strings.Join(lines, "; "))
 		}
 	}
-	return fmt.Errorf("%s scan: %w", bin, err)
+	return fmt.Errorf("%s: %w", bin, err)
 }
 
 // Imports writes every import under root as path<TAB>import text, the
 // path relative to root and the text on one line. A path under testdata
 // or any of skipDirs is left out.
 func Imports(root string, skipDirs []string, out, stderr io.Writer) error {
-	found, err := scanImports(root, skipDirs, stderr)
+	files, _ := git.Files(root) // outside a git repo, component files go unread
+	found, err := scanImports(root, files, skipDirs, stderr)
 	if err != nil {
 		return err
 	}
@@ -102,15 +104,18 @@ var componentFiles = set(".vue", ".svelte", ".astro")
 
 // jsImport is the literal specifier of an import, export-from, require(),
 // or import().
-var jsImport = regexp.MustCompile(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]`)
+var jsImport = lazyre.New(`(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"\n]+)['"]`)
 
 // Ecosystem is the package ecosystem file's extension belongs to (npm,
-// python, go, rust, ruby), "" for none.
+// python, go, rust, ruby, dart), "" for none.
 func Ecosystem(file string) string { return ecosystems[path.Ext(file)] }
+
+// PythonStdlib is whether name is a standard-library module.
+func PythonStdlib(name string) bool { return pythonStdlib[strings.ToLower(name)] }
 
 // JSSpecs is every literal module specifier src imports, in order.
 func JSSpecs(src string) []string {
-	matches := jsImport.FindAllStringSubmatch(src, -1)
+	matches := jsImport().FindAllStringSubmatch(src, -1)
 	out := make([]string, 0, len(matches))
 	for _, m := range matches {
 		out = append(out, m[1])
@@ -118,16 +123,34 @@ func JSSpecs(src string) []string {
 	return out
 }
 
-// componentImports is each import in root's component files, its text
-// quoted as ast-grep prints a JS string. Outside a git repo there are none.
-func componentImports(root string, skipDirs []string) []found {
-	files, _ := git.Files(root)
+var (
+	// rustNoise is Rust text that holds no use of its own: comments, doc
+	// examples among them, strings, and characters.
+	rustNoise = lazyre.New(`(?s)//[^\n]*|/\*.*?\*/|\br"[^"]*"|\br#".*?"#|\br##".*?"##|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'`)
+	rustUse   = lazyre.New(`(?:^|[\n;{}\]])\s*((?:pub(?:\([^)]*\))?\s+)?(?:use|extern\s+crate)\s[^;$]+;)`)
+)
+
+// RustSpecs is each path src's use and extern crate statements name, a
+// group's one by one, in order.
+func RustSpecs(src string) []string {
+	var out []string
+	for _, m := range rustUse().FindAllStringSubmatch(rustNoise().ReplaceAllString(src, " "), -1) {
+		for _, s := range rawSpecs(".rs", m[1]) {
+			out = append(out, strings.TrimPrefix(s.path, "::"))
+		}
+	}
+	return out
+}
+
+// componentImports is each import in the component files among files,
+// relative to root, its text quoted as ast-grep prints a JS string.
+func componentImports(root string, files, skipDirs []string) []found {
 	var rows []found
 	for _, file := range files {
 		if !componentFiles[path.Ext(file)] || skipped(file, skipDirs) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(root, file))
+		data, err := fsx.ReadRegular(filepath.Join(root, file))
 		if err != nil {
 			continue
 		}
@@ -147,22 +170,26 @@ type found struct {
 	line       int
 }
 
-// scanImports is every import under root, sorted by file and text. A path
-// under testdata or any of skipDirs is left out.
-func scanImports(root string, skipDirs []string, stderr io.Writer) ([]found, error) {
+// scanImports is every import under root, whose git files are files, sorted by
+// file and text. A path under testdata or any of skipDirs is left out.
+func scanImports(root string, files, skipDirs []string, stderr io.Writer) ([]found, error) {
 	bin, err := kittool.Path("ast-grep")
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNoASTGrep, err)
 	}
-	// ast-grep prints ./src/a.py as src/a.py, and repo/ would make the
-	// prefix repo//: either way the prefix would match nothing.
-	root = filepath.Clean(root)
 	if _, err := os.Stat(root); err != nil {
 		return nil, err
 	}
 	// The = form: a value starting with --- would parse as a flag. Hidden
 	// directories (.storybook, .github) hold real imports; .git is dropped below.
-	cmd := proc.Command(scanTimeout, bin, "scan", "--json=stream", "--no-ignore=hidden", "--inline-rules="+importRules, root)
+	// An empty config stands in for the repo's own sgconfig.yml.
+	args := []string{"scan", "--json=stream", "--config=" + os.DevNull, "--no-ignore=hidden", "--inline-rules=" + importRules}
+	for _, dir := range append([]string{"testdata"}, skipDirs...) {
+		args = append(args, "--globs=!**/"+dir+"/**")
+	}
+	cmd := proc.Command(scanTimeout, bin, append(args, ".")...)
+	// From root, or a glob would match a folder root sits under.
+	cmd.Dir = root
 	stream, err := cmd.Output()
 	if err != nil {
 		return nil, scanError(bin, cmd, err)
@@ -179,7 +206,7 @@ func scanImports(root string, skipDirs []string, stderr io.Writer) ([]found, err
 		if json.Unmarshal([]byte(line), &match) != nil {
 			continue
 		}
-		file := strings.TrimPrefix(match.File, root+"/")
+		file := match.File
 		if strings.ContainsAny(file, "\t\n") {
 			if !slices.Contains(odd, file) {
 				odd = append(odd, file)
@@ -191,7 +218,7 @@ func scanImports(root string, skipDirs []string, stderr io.Writer) ([]found, err
 			rows = append(rows, found{file, flatten.Replace(match.Text), match.Range.Start.Line + 1})
 		}
 	}
-	rows = append(rows, componentImports(root, skipDirs)...)
+	rows = append(rows, componentImports(root, files, skipDirs)...)
 	slices.SortFunc(rows, func(a, b found) int {
 		return cmp.Or(strings.Compare(a.file, b.file), strings.Compare(a.text, b.text), cmp.Compare(a.line, b.line))
 	})

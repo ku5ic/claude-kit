@@ -1,6 +1,6 @@
 ---
 name: opentofu-patterns
-description: OpenTofu and Terraform patterns for moved, import, and removed blocks, for_each, state secrets, and the lock file. Load before any edit to a .tf or .tfvars file, however small, and for HCL questions.
+description: OpenTofu and Terraform patterns. Load before any edit to a .tf or .tfvars file, or for HCL questions.
 ---
 
 # OpenTofu patterns

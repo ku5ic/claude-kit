@@ -1,0 +1,25 @@
+name: Idea
+description: Something the kit should do, stop doing, or do differently
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What went wrong or took too long, with a real example from a session.
+    validations:
+      required: true
+
+  - type: textarea
+    id: change
+    attributes:
+      label: What the kit should do
+      description: If it would block or ask, say what the message should tell you.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: What you do today
+      description: A setting, your own hook, or a line in your CLAUDE.md, if you have one.

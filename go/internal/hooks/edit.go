@@ -25,10 +25,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
 )
 
-var (
-	gitDir      = regexp.MustCompile(`/\.git/`)
-	ciWorkflows = regexp.MustCompile(`\.github/workflows/.*\.ya?ml$`)
-)
+var ciWorkflows = regexp.MustCompile(`\.github/workflows/.*\.ya?ml$`)
 
 // GuardEdit blocks reads and writes of credential files and writes to other
 // risky paths, regardless of permission rules. Plugins can't ship
@@ -85,17 +82,18 @@ func guardPath(h *hook.Hook, cfg *config.Config, tool, path string, reading bool
 	return guardWrite(h, cfg, tool, path)
 }
 
-// guardWrite is guardPath's rules for a write: a lockfile, .git, or an rc
-// file blocks, and a CI workflow, a gate config, a kit switch, or a new
-// report at the repo root asks.
+// guardWrite is guardPath's rules for a write, by any name of path's file: a
+// lockfile, .git, or an rc file blocks, and a CI workflow, a gate config, a
+// kit switch, or a new report at the repo root asks.
 func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
-	if guard.IsGuardedLockfile(cfg, path) && !h.Paths.IsScratch(path) {
+	names := fsx.Names(path)
+	if slices.ContainsFunc(names, func(name string) bool { return guard.IsGuardedLockfile(cfg, name) }) && !h.Paths.InScratch(path, true) {
 		if err := h.Block("lockfile edit\n"+layout.KV("do", "use the package manager"), "lockfile-edit"); err != nil {
 			return err
 		}
 	}
-	if gitDir.MatchString(path) {
-		if err := h.Block("edit inside .git/", "git-dir-edit"); err != nil {
+	if guard.InGitDir(names) {
+		if err := h.Block(guard.GitDirBlock, "git-dir-edit"); err != nil {
 			return err
 		}
 	}
@@ -104,15 +102,15 @@ func guardWrite(h *hook.Hook, cfg *config.Config, tool, path string) error {
 			return err
 		}
 	}
-	askWrite(h, cfg, tool, path)
+	askWrite(h, cfg, tool, path, names)
 	return nil
 }
 
-// askWrite asks before a write that changes what runs (a CI workflow, a
-// gate's config), names a kit switch, or drops a new report at the repo
-// root.
-func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
-	if ciWorkflows.MatchString(path) {
+// askWrite asks before a write to path, known by names, that changes what
+// runs (a CI workflow, a gate's config), names a kit switch, or drops a new
+// report at the repo root.
+func askWrite(h *hook.Hook, cfg *config.Config, tool, path string, names []string) {
+	if guard.AnyMatches(ciWorkflows, names) {
 		h.Ask("this is a CI workflow, which changes what runs on every push; confirm the change", "ci-workflow")
 	} else if tasks := gateTasks(h, cfg, path); len(tasks) > 0 {
 		h.Ask("this edit changes what kit's gates run at Stop and in the full gate, with no permission prompt: "+strings.Join(tasks, ", ")+"; confirm the change", "gate-config")
@@ -121,7 +119,7 @@ func askWrite(h *hook.Hook, cfg *config.Config, tool, path string) {
 		h.Ask(guard.KitSwitchAsk(what), "kit-switch")
 	}
 	if tool == "Write" && newRootArtifact(cfg, path) {
-		h.Ask("a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/output.md section 3 puts reports and logs in `kit scratch-dir`. Confirm only if it belongs in the repo", "root-artifact")
+		h.Ask("a new "+filepath.Base(path)+" at the repo root; skills/kit-rules/reference/tooling.md section 3 puts a report at the path `kit scratch-dir <kind> <slug>` prints, and a log in the session's scratchpad. Confirm only if it belongs in the repo", "root-artifact")
 	}
 }
 
@@ -224,13 +222,21 @@ func newRootArtifact(cfg *config.Config, path string) bool {
 // a file the gates read, or gives another command. A Bash write has no
 // content to compare, so it names none.
 func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
+	if h.Payload.String(hook.KeyToolName) == "Bash" {
+		return nil // before git.Toplevel, which can start git for each path
+	}
 	dir := fsx.PhysicalPath(filepath.Dir(path))
 	root := git.Toplevel(dir)
 	if root == "" {
 		return nil
 	}
 	rel, err := filepath.Rel(root, filepath.Join(dir, filepath.Base(path)))
-	if err != nil || !sources.Reads(rel) {
+	if err != nil {
+		return nil
+	}
+	rel = fsx.OnDisk(root, rel)
+	manifest := gateFile(rel)
+	if manifest == "" {
 		return nil
 	}
 	before, after, ok := written(h.Payload, path)
@@ -238,15 +244,36 @@ func gateTasks(h *hook.Hook, cfg *config.Config, path string) []string {
 		return nil
 	}
 	var out []string
-	for _, name := range sources.ChangedTasks(cfg, rel, before, after) {
+	for _, name := range sources.ChangedTasks(cfg, manifest, before, after) {
 		out = append(out, filepath.ToSlash(rel)+": "+name)
 	}
 	return out
 }
 
+// gateFile is rel as the gates spell a file they read, "" for one they don't.
+// Where the disk folds case they open a makefile, or a MAKEFILE, as Makefile,
+// the first spelling they try.
+func gateFile(rel string) string {
+	folded := guard.FoldCase(rel)
+	for _, provider := range sources.TaskProviders {
+		for _, manifest := range provider.Manifests {
+			if dir, ok := strings.CutSuffix("/"+folded, "/"+guard.FoldCase(manifest)); ok {
+				return strings.TrimPrefix(dir+"/"+manifest, "/")
+			}
+		}
+	}
+	for _, name := range []string{rel, folded} {
+		if sources.Reads(name) {
+			return name
+		}
+	}
+	return ""
+}
+
 // GuardSkills blocks edits of mapped file types until the patterns skill
 // skill_file_map requires is loaded this session: one extra round trip per
-// skill set per session, by design. Reads are never gated.
+// skill set, by design, and one more after each compaction. Reads are never
+// gated.
 func GuardSkills(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
@@ -369,9 +396,9 @@ var filePathTools = []string{"Edit", "Write", "MultiEdit"}
 
 // GuardDispatch runs guard-edit's, guard-slop's, guard-weaken's,
 // guard-imports', guard-tokens', guard-skills' with guard_skills on,
-// skills-nudge's on a read or with guard_skills off, adr-nudge's, and then check-size's
-// and verify-claims' checks against one payload read, each isolated so one
-// failing open never skips the others. The skills gate is opt-in: blocking
+// skills-nudge's on a read or with guard_skills off, adr-nudge's, rule-notes', and then
+// check-compress's and verify-claims' checks against one payload read, each
+// isolated so one failing open never skips the others. The skills gate is opt-in: blocking
 // edits until a patterns skill loads is a personal policy, not a default.
 func GuardDispatch(h *hook.Hook) int {
 	checks := []hook.NamedCheck{{Name: "guard-edit", Check: GuardEdit}}
@@ -385,10 +412,12 @@ func GuardDispatch(h *hook.Hook) int {
 	}
 	// The gate's deny already names the skill an edit needs.
 	if !enforced || !edit {
-		checks = append(checks, hook.NamedCheck{Name: "skills-nudge", Check: SkillsNudge})
+		checks = append(checks, hook.NamedCheck{Name: "skills-nudge", Check: func(h *hook.Hook) error { return SkillsNudge(h, nil) }})
 	}
-	checks = append(checks, hook.NamedCheck{Name: "adr-nudge", Check: ADRNudge})
+	// The notes after the other context, since they wait when it leaves no room.
+	checks = append(checks, hook.NamedCheck{Name: "adr-nudge", Check: ADRNudge},
+		hook.NamedCheck{Name: "rule-notes", Check: func(h *hook.Hook) error { return RuleNotes(h, nil, nil) }})
 	// Last, so a block from a cheap check saves its model run.
-	checks = append(checks, hook.NamedCheck{Name: "check-size", Check: CheckSize}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
+	checks = append(checks, hook.NamedCheck{Name: "check-compress", Check: CheckCompress}, hook.NamedCheck{Name: "verify-claims", Check: VerifyClaims})
 	return hook.Run(h, checks...)
 }

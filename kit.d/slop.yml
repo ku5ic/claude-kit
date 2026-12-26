@@ -4,9 +4,10 @@
 # each is and how to rewrite it). Tier 1 is unambiguous, tier 2 structural,
 # tier 3 counts only toward density: min hits, and threshold per per_words
 # prose words. block_tiers block; other hits are logged. on: the surfaces a
-# rule applies to (file, commit, pr, report, chat), all when absent. Code
-# spans, quoted spans, fences, and blockquotes are never scanned. Turn a rule
-# off with disabled_rules: slop-<id>, or slop-vocabulary for the word list.
+# rule applies to (file, commit, pr, report, chat, ui), all but ui when
+# absent, so a rule for a UI file's own text needs on: [ui]. Code spans, quoted
+# spans, fences, and blockquotes are never scanned. Turn a rule off with
+# disabled_rules: slop-<id>, or slop-vocabulary for the word list.
 slop:
   block_tiers: [1, 2]
   skip: ["*/testdata/*", "*/fixtures/*", "*.snap", "*/__snapshots__/*", "*/kit.yml", "*/kit.d/*", "*/claude-kit.local.yml"]
@@ -21,12 +22,26 @@ slop:
       emphasizing, align with, aligns with, leverage, leverages, leveraged, leveraging, multifaceted, quietly, robust,
       comprehensive, dependable, echoed, universally, realm, realms, groundbreaking, commendable, enduring, deep dive,
       causal, correlate, correlates, challenge, challenges]
+  # Words to cut, by plain-language guides. People write them too, so they're
+  # no tell and kit slop never reports them. check-compress and kit compress
+  # count them, on min and threshold per per_words prose words.
+  waste:
+    per_words: 100
+    threshold: 1
+    min: 3
+    words: [in order to, as a means to, make use of, makes use of, making use of, a number of, a sufficient number of,
+      a certain number of, the majority of, at this point in time, at this time, is able to, are able to,
+      for the purpose of, for the purposes of, in the event of, in the event that, with regard to, with regards to,
+      with reference to, in view of the fact that, the fact that, within the framework of, if this is the case,
+      if this is not the case, give consideration to, pursuant to, please note, note that, very, quite, really,
+      actually, simply, basically, obviously, of course, extremely, absolutely, totally]
   rules:
     - {id: hope-helps, tier: 1, match: '(?i)\bI hope (this|that|it) helps\b', fix: cut it}
     - id: offer-more
       tier: 1
-      match: '(?i)\b(let me know if you|feel free to (ask|reach out)|happy to help|would you like me to)\b'
+      match: '(?i)\b(let me know if you|feel free to (ask|reach out)|happy to help|would you like me to|want me to go deeper|is there anything else)\b'
       fix: cut it; end at the last sentence that informs
+    - {id: finds-you-well, tier: 1, match: '(?i)\b(email|message) finds you\b', fix: cut it; open with why you're writing}
     - id: stock-opener
       tier: 1
       match: '(?i)^\W*(certainly|absolutely|of course)!|^\W*(great|good|excellent) question\b'
@@ -37,7 +52,7 @@ slop:
       match: '(?i)^\W*(?:(?:feat|fix|chore|refactor|docs|test|perf|build|ci|style)(?:\([^)]*\))?!?:)?\s*(?:certainly|here is|i have|let me|in this commit|this commit)\b'
       fix: open with what changed
     - {id: absolutely-right, tier: 1, match: '(?i)\byou''?re (absolutely|completely|totally) right\b', fix: cut it; say what changes}
-    - {id: as-an-ai, tier: 1, match: '(?i)\bas an AI( language)? model\b|\bI''?m (just )?an AI\b', fix: cut it}
+    - {id: as-an-ai, tier: 1, match: '(?i)\bas an AI( language)? model\b|\bI''?m (just )?an AI\b|\blast (knowledge|training) update\b', fix: cut it}
     - {id: in-conclusion, tier: 1, match: '(?i)^\W*(in conclusion|in summary)\b|^\W*overall,', fix: cut the recap}
     - id: citation-leak
       tier: 1
@@ -50,7 +65,28 @@ slop:
       fix: fill in the real value, or cut it
     - {id: copula, tier: 2, match: '(?i)\b(serves|serve|served|stands|stood|functions) as (a|an|the)\b', fix: is}
     - {id: boasts, tier: 2, match: '(?i)\bboasts?\b', fix: has}
-    - {id: not-only, tier: 2, match: '(?i)\bnot only\b.*\bbut also\b', fix: 'state both plainly, or keep the one that matters'}
+    - {id: not-only, tier: 2, match: '(?i)\bnot (only|just)\b.*\bbut also\b', fix: 'state both plainly, or keep the one that matters'}
+    - {id: less-more, tier: 2, match: '(?i)(^|[.!?] )\W*less \w+, more \w+\b', fix: say what changed and by how much}
+    - id: staged-reveal
+      tier: 2
+      match: '(?i)\bhere(''|\x{2019})?s (the thing\b|what you need to know\b)|\blet that sink in\b|\bthe part nobody tells you\b|\b(that(''|\x{2019})?s|that is) the real win\b|\bhonestly\?'
+      fix: cut the build-up; state the point
+    - {id: dive-in, tier: 2, match: '(?i)\blet(''|\x{2019})?s dive in\b|\bnow that we(''|\x{2019})?ve covered\b', fix: cut it; start with the content}
+    - id: core-claim
+      tier: 2
+      match: '(?i)\bat its core\b|\bwhat really matters\b|\bthe deeper issue\b|(^|[.!?] )\W*this matters because\b'
+      fix: state the point, or the reason itself
+    - {id: pre-rebuttal, tier: 2, match: '(?i)\bdon(''|\x{2019})?t get me wrong\b|\bsome might say\b', fix: cut it; answer only a view someone holds}
+    - {id: double-hedge, tier: 2, match: '(?i)\bcould potentially\b|\bmight arguably\b', fix: 'keep one hedge, or none'}
+    - {id: thrilled, tier: 2, match: '(?i)\bthrilled to announce\b', fix: say what shipped}
+    - id: stock-frame
+      tier: 2
+      match: '(?i)\bin today(''|\x{2019})?s fast-paced\b|\bcontinues to evolve\b'
+      fix: cut it; name the change that matters here
+    - id: stock-praise
+      tier: 2
+      match: '(?i)\bvaluable insights?\b|\bresonates? with\b|\bdiverse array\b|\bblur(s|ring)? the lines? between\b|\bbecome an? (focal point|essential part)\b'
+      fix: name what it is or does
     - id: not-x-but-y
       tier: 2
       # "but" counts only before a noun phrase; "not fast, but it works" concedes, it doesn't correct.
@@ -62,7 +98,7 @@ slop:
       fix: state the fact the clause gestures at, or cut it
     - id: significance
       tier: 2
-      match: '(?i)\b(plays?|played) an? (key|crucial|pivotal|vital|significant|central) role\b|\ba testament to\b|\bindelible mark\b|\bevolving landscape\b|\bsetting the stage for\b|\bunderscores? (its|the) importance\b|\bsh(ed|eds|edding) (new )?light on\b'
+      match: '(?i)\b(plays?|played) an? (key|crucial|pivotal|vital|significant|central) role\b|\ba testament to\b|\bindelible mark\b|\bevolving landscape\b|\bsetting the stage for\b|\bunderscores? (its|the) importance\b|\bsh(ed|eds|edding) (new )?light on\b|\bkey turning point\b|\breflects broader\b|\bdeeply rooted\b|\b(powerful|stark) reminder\b|\bpav(es|ed|ing) the way\b'
       fix: name the concrete effect, or cut it
     - id: navigating
       tier: 2
@@ -70,7 +106,7 @@ slop:
       fix: name the actual problem and what handles it
     - {id: vague-connection, tier: 2, match: '(?i)\b(is|are|was|were) (closely )?associated with\b', fix: name the actual relation}
     - {id: despite-challenges, tier: 2, match: '(?i)\bdespite (its|their|these|this)\b.*\bchallenges\b', fix: state the specific problem}
-    - {id: worth-noting, tier: 2, match: '(?i)\b(it''?s|it is) (important|worth) (to note|noting|mentioning)\b', fix: cut it; state the point}
+    - {id: worth-noting, tier: 2, match: '(?i)\b(it''?s|it is) (important|crucial|worth) (to note|to remember|noting|mentioning)\b', fix: cut it; state the point}
     - id: corrective-framing
       tier: 2
       match: '(?i)\bshould not be confused with\b|\bdoes not by itself establish\b'
@@ -95,6 +131,7 @@ slop:
     - {id: addressed-feedback, tier: 2, on: [commit, pr], match: '(?i)\baddress(es|ed|ing)? (the )?(review |PR )?(feedback|comments)\b', fix: say what changed}
     - {id: streamlined, tier: 2, on: [commit, pr], match: '(?i)\bstreamlin(e|es|ed|ing)\b', fix: say what was removed or merged}
     - {id: rather-than, tier: 3, match: '(?i)\brather than\b'}
+    - {id: when-it-comes-to, tier: 3, match: '(?i)\bwhen it comes to\b'}
     - {id: bold-in-prose, tier: 3, match: '\w[^*\n]*\s\*\*[^*\n]+\*\*'}
     # UI code as written (on: [ui]): .tsx, .jsx, .vue, .svelte, .html, .css, .scss.
     - {id: ui-placeholder, tier: 2, on: [ui], match: '(?i)\blorem ipsum\b|>\s*Feature (one|two|1|2)\s*<', fix: put the real content in}

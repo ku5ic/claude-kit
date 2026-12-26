@@ -28,9 +28,25 @@ type Mark struct {
 // markLockWait bounds how long AddMark waits for another run's write.
 const markLockWait = 5 * time.Second
 
-// marksFile holds root's marks, by gate key.
+// marksFile holds root's marks, by gate key, until ResetMarks or kit clean.
 func marksFile(cacheDir, root string) string {
-	return filepath.Join(cacheDir, cache.Enforce, cache.RootKey(root)+".mutated.json")
+	return filepath.Join(cacheDir, cache.Marks, cache.RootKey(root)+".json")
+}
+
+// oldMarks ends the name of a marks file a kit before 0.15 kept among files
+// that expire.
+const oldMarks = ".mutated.json"
+
+// AdoptOldMarks moves each root's old marks file to its marksFile, unless
+// there's one already. It runs before a prune, which would delete an old one.
+func AdoptOldMarks(cacheDir string) {
+	olds, _ := filepath.Glob(filepath.Join(cacheDir, cache.Enforce, "*"+oldMarks))
+	for _, old := range olds {
+		file := filepath.Join(cacheDir, cache.Marks, strings.TrimSuffix(filepath.Base(old), oldMarks)+".json")
+		if !fsx.IsFile(file) && os.MkdirAll(filepath.Dir(file), 0o755) == nil {
+			_ = os.Rename(old, file)
+		}
+	}
 }
 
 // key names g among root's gates: where it runs and what it runs, as
@@ -45,6 +61,7 @@ func (g Gate) key(root string) string {
 
 // Marks is root's marks, by gate key.
 func Marks(cacheDir, root string) map[string]Mark {
+	AdoptOldMarks(cacheDir)
 	m := sources.Decode[map[string]Mark](marksFile(cacheDir, root), json.Unmarshal)
 	if m == nil {
 		m = map[string]Mark{}

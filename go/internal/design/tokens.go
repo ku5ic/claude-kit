@@ -15,20 +15,25 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 var (
 	// uiExts are the files a token is used in and defined in.
 	uiExts = []string{".css", ".scss", ".sass", ".less", ".tsx", ".jsx", ".ts", ".js", ".vue", ".svelte", ".astro", ".html", ".htm", ".mdx"}
 	// varUse is a var() with no fallback.
-	varUse = regexp.MustCompile(`var\(\s*(--[\w-]+)\s*\)`)
+	varUse = lazyre.New(`var\(\s*(--[\w-]+)\s*\)`)
 	// propDef is a custom property set: in CSS, an inline style object, or setProperty.
-	propDef = regexp.MustCompile(`(--[\w-]+)['"]?\s*:|setProperty\(\s*['"](--[\w-]+)`)
+	propDef = lazyre.New(`(--[\w-]+)['"]?\s*:|setProperty\(\s*['"](--[\w-]+)`)
 	// shadedColor is a Tailwind color utility with a palette shade; its
 	// group is the color and shade, brand-500.
-	// Longer prefixes come first: RE2 takes the first alternative that matches.
-	shadedColor    = regexp.MustCompile(`(?:^|[\s"'\x60:{(!])(?:text-shadow|inset-shadow|inset-ring|drop-shadow|ring-offset|border(?:-[xytrblse])?|bg|text|ring|outline|fill|stroke|from|via|to|decoration|accent|caret|divide|placeholder|shadow)-([a-z]+(?:-[a-z]+)*-(?:50|[1-9]00|950))(?:/\d+)?\b`)
-	tailwindImport = regexp.MustCompile(`@import\s+['"]tailwindcss['"]`)
+	shadedColor = lazyre.New(`(?:^|[\s"'\x60:{(!])(?:` + strings.Join(colorUtilities, "|") + `)-([a-z]+(?:-[a-z]+)*-(?:50|[1-9]00|950))(?:/\d+)?\b`)
+	// colorUtilities are the utilities that take a color. Longer ones come
+	// first: RE2 takes the first alternative that matches.
+	colorUtilities = []string{"text-shadow", "inset-shadow", "inset-ring", "drop-shadow", "ring-offset", "border-x", "border-y",
+		"border-t", "border-r", "border-b", "border-l", "border-s", "border-e", "border", "bg", "text", "ring", "outline", "fill",
+		"stroke", "from", "via", "to", "decoration", "accent", "caret", "divide", "placeholder", "shadow"}
+	tailwindImport = lazyre.New(`@import\s+['"]tailwindcss['"]`)
 	// palette is Tailwind v4's default colors (tailwindcss.com/docs/colors).
 	palette = []string{"red", "orange", "amber", "yellow", "lime", "green", "emerald", "teal", "cyan", "sky", "blue", "indigo",
 		"violet", "purple", "fuchsia", "pink", "rose", "slate", "gray", "zinc", "neutral", "stone", "mauve", "olive", "mist", "taupe"}
@@ -57,7 +62,7 @@ func UndefinedTokens(cacheDir, path, before, after string) []string {
 	if !slices.Contains(uiExts, strings.ToLower(filepath.Ext(path))) {
 		return nil
 	}
-	vars, colors := added(varUse, before, after), addedColors(before, after)
+	vars, colors := added(varUse(), before, after), addedColors(before, after)
 	if len(vars) == 0 && len(colors) == 0 {
 		return nil
 	}
@@ -76,12 +81,17 @@ func UndefinedTokens(cacheDir, path, before, after string) []string {
 // aren't default palette colors.
 func addedColors(before, after string) []string {
 	var colors []string
-	for _, c := range added(shadedColor, before, after) {
-		if !slices.Contains(palette, c[:strings.LastIndex(c, "-")]) {
+	for _, c := range added(shadedColor(), before, after) {
+		if !inPalette(c) {
 			colors = append(colors, c)
 		}
 	}
 	return colors
+}
+
+// inPalette is whether shade, such as brand-500, is a default palette color.
+func inPalette(shade string) bool {
+	return slices.Contains(palette, shade[:strings.LastIndex(shade, "-")])
 }
 
 // undefined is each of vars and colors that neither p nor after defines,
@@ -191,10 +201,11 @@ func scanProject(root, cacheDir string) (projectTokens, bool) {
 
 // scanFile is what the UI file at path defines: cached when hit and its
 // size and mtime match cached's, else read again and fresh. ok is false
-// when path can't be read.
+// when path can't be read, or is or links to a pipe or a device. A link to
+// a file counts, or the tokens it brings in would read as undefined.
 func scanFile(path string, cached fileTokens, hit bool) (t fileTokens, fresh, ok bool) {
 	info, err := os.Stat(path)
-	if err != nil {
+	if err != nil || !info.Mode().IsRegular() {
 		return fileTokens{}, false, false
 	}
 	if hit && cached.Size == info.Size() && cached.MTime == info.ModTime().UnixNano() {
@@ -208,7 +219,7 @@ func scanFile(path string, cached fileTokens, hit bool) (t fileTokens, fresh, ok
 	}
 	defined := map[string]bool{}
 	define(defined, string(data))
-	return fileTokens{Size: info.Size(), MTime: info.ModTime().UnixNano(), Defined: slices.Sorted(maps.Keys(defined)), Tailwind: tailwindImport.Match(data)}, true, true
+	return fileTokens{Size: info.Size(), MTime: info.ModTime().UnixNano(), Defined: slices.Sorted(maps.Keys(defined)), Tailwind: tailwindImport().Match(data)}, true, true
 }
 
 // indexVersion names the index's shape and how define reads a file: a change
@@ -232,7 +243,7 @@ func loadIndex(file string) map[string]fileTokens {
 
 // define adds each custom property text sets to defined.
 func define(defined map[string]bool, text string) {
-	for _, m := range propDef.FindAllStringSubmatch(text, -1) {
+	for _, m := range propDef().FindAllStringSubmatch(text, -1) {
 		defined[m[1]+m[2]] = true
 	}
 }

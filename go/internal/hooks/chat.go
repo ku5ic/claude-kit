@@ -9,6 +9,8 @@ import (
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
+	"github.com/ku5ic/claude-kit/go/internal/compress"
+	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/project"
@@ -21,13 +23,16 @@ type chatHit struct {
 	Fix   string `json:"fix"`
 }
 
+// chatSlop is the rule that turns ChatSlop and checkTells off.
+const chatSlop = "chat-slop"
+
 // ChatSlop corrects AI tells in chat replies on the next turn: a Stop runs
 // after the reply is on screen, so nothing can stop one. At Stop it logs
 // every hit and keeps those in a slop.block_tiers tier.
 func ChatSlop(h *hook.Hook) error {
 	nextTurn(h, h.Paths.SessionFile(cache.Slop, h.Payload.SessionID(), "chat"), func() []chatHit {
 		cfg := h.Config()
-		if cfg == nil {
+		if cfg == nil || h.RuleDisabled(chatSlop) {
 			return nil
 		}
 		_, blocking := slop.New(cfg).Check(slop.Prose(h.Payload.String(hook.KeyLastAssistantMessage)), "chat", logHit(h, "chat reply"))
@@ -42,13 +47,33 @@ func ChatSlop(h *hook.Hook) error {
 	return nil
 }
 
+// ChatCompress names what made a chat reply hard to read on the next turn, as
+// ChatSlop does its tells. A reply needs no short top.
+func ChatCompress(h *hook.Hook) error {
+	nextTurn(h, h.Paths.SessionFile(cache.Compress, h.Payload.SessionID(), "chat"), func() []string {
+		cfg := h.Config()
+		if cfg == nil || !cfg.ReadsTexts() || h.RuleDisabled(easyRead) {
+			return nil
+		}
+		found := compress.Causes(cfg, h.Payload.String(hook.KeyLastAssistantMessage), compress.Doc)
+		causes := make([]string, min(len(found), shownCauses))
+		for i := range causes {
+			causes[i] = found[i].String()
+		}
+		return causes
+	}, func(c string) string { return c },
+		"The last reply was hard to read: ",
+		". Split or cut parts like these in the next one, per skills/kit-rules/reference/output.md sections 1 and 5.")
+	return nil
+}
+
 // ChatClaims corrects a chat reply's bare references that don't resolve on
 // the next turn, as ChatSlop does its tells, with the no-model pass. A
 // reply's other claims rest on Claude's own checking.
 func ChatClaims(h *hook.Hook) error {
 	nextTurn(h, h.Paths.SessionFile(cache.Claims, h.Payload.SessionID(), "chat"), func() []claims.Unsupported {
 		cfg := h.Config()
-		if cfg == nil || h.RuleDisabled("claims") || cfg.Claims.Off() {
+		if cfg == nil || h.RuleDisabled("claims") || cfg.Claims.Off() || !cfg.Claims.Checks(config.KindChat) {
 			return nil
 		}
 		root, _ := project.Root(h.Payload.Cwd())

@@ -1,6 +1,6 @@
 ---
 name: git-patterns
-description: Git patterns for Conventional Commits, rebase, reflog recovery, bisect, worktrees, and stash. Load before any commit, rebase, or other git operation, however small.
+description: Git patterns. Load before any commit, rebase, or other git operation, however small.
 ---
 
 # Git Patterns

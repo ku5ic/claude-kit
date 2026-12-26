@@ -21,19 +21,14 @@ import (
 // silences a linter or type checker, or with weakened_checks.block blocks
 // it, unless the line carries `kit: allow <reason>`, which is logged. A
 // test file left with fewer assertions asks first.
+// weaken in disabled_rules turns all of it off.
 // PreToolUse for Edit, Write, and MultiEdit, inside guard-dispatch.
 func GuardWeaken(h *hook.Hook) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
+	c, err := contentChange(h, func(h *hook.Hook, path string) bool { return hasConfig(h, path) && !h.RuleDisabled("weaken") })
+	if c == nil {
+		return err
 	}
-	path, cfg := h.Payload.FilePath(), h.Config()
-	if path == "" || cfg == nil {
-		return nil
-	}
-	before, after, ok := written(h.Payload, path)
-	if !ok {
-		return nil
-	}
+	path, before, after, cfg := c.path, c.before, c.after, h.Config()
 	r := weaken.Check(cfg.WeakenedChecks, path, before, after)
 	var b strings.Builder
 	for _, hit := range r.Hits {
@@ -45,8 +40,7 @@ func GuardWeaken(h *hook.Hook) error {
 	}
 	switch weakens := fmt.Sprintf("this edit weakens a check in %s\n%s", filepath.Base(path), b.String()); {
 	case b.Len() == 0:
-	// Block also carries a disabled or shadowed rule's let-through, which Ask
-	// has none of.
+	// Block also carries a shadowed rule's let-through, which Ask has none of.
 	case cfg.WeakenedChecks.Block || !h.RuleEnforced("weaken"):
 		return h.Block(weakens+layout.KV("do", "say why in your reply and put `kit: allow <reason>` on the line or above it, or revert it"), "weaken")
 	default:

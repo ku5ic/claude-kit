@@ -4,7 +4,6 @@
 package cite
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
 )
 
@@ -158,11 +158,7 @@ func lineCount(path string) int {
 	if err != nil {
 		return -1
 	}
-	n := bytes.Count(data, []byte("\n"))
-	if len(data) > 0 && data[len(data)-1] != '\n' {
-		n++
-	}
-	return n
+	return fsx.LineCount(data)
 }
 
 // check says why line (through end, when set) isn't in a file of n lines.

@@ -18,8 +18,21 @@ type shellVars struct {
 	// vars is what the command's own bare assignments set (R=rm; $R -rf ~),
 	// as of the segment being checked.
 	vars map[string]string
-	// loopVars is every value each loop's assignments set, by loop id.
+	// holds is what each may hold there, however the parts before it ran.
+	holds varHolds
+	// exports are the segments that export each name, inherited for one the
+	// command that runs this one passes, and loopUnsets what each loop unsets.
+	exports    map[string][]exporting
+	loopUnsets map[int][]string
+	// loopVars is every value each loop's assignments set, by loop id, and calls
+	// what a function's body may find set.
 	loopVars map[int]map[string][]string
+	calls    calls
+	// growing keeps what grows found, by loop id and name.
+	growing map[rerunName]bool
+	// ifs is what IFS may hold at segment ifsAt, for splits.
+	ifs   []string
+	ifsAt int
 	// sure is vars as the current shell surely has them: set by a lone
 	// command outside any subshell and any part that may not run.
 	sure map[string]string
@@ -38,16 +51,25 @@ type shellVars struct {
 	// refBytes is how much text refValues may still write, shared with the
 	// commands this one runs.
 	refBytes *int
+	// refsCut is whether readRefs left a value out, shared likewise.
+	refsCut *bool
+	// holdsLeft is how much text readings may still write, shared likewise.
+	holdsLeft *int
+	// index is what names returns, nil until then.
+	index *nameIndex
 }
 
 // begin readies st to check segs, cmd parsed, one segment at a time.
 func (st *shellVars) begin(cmd string, segs []Segment) {
 	st.cmd = cmd
-	st.vars, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
+	st.vars, st.holds, st.sure, st.sureAt, st.chained, st.loopVars, st.segs = map[string]string{}, varHolds{}, map[string]string{}, map[string]int{}, map[string]bool{}, loopAssigned(segs), segs
 	st.exported = exportedNames(segs)
-	st.reached = 0
+	st.growing = map[rerunName]bool{}
+	st.calls = callsIn(segs)
+	st.exports, st.loopUnsets = map[string][]exporting{}, loopUnsets(segs)
+	st.reached, st.index = 0, nil
 	if st.refBytes == nil {
-		st.refBytes = new(maxRefBytes)
+		st.refBytes, st.refsCut, st.holdsLeft = new(maxRefBytes), new(bool), new(maxHolds)
 	}
 }
 
@@ -56,6 +78,7 @@ func (st *shellVars) begin(cmd string, segs []Segment) {
 // one before it assigned.
 func (st *shellVars) reach(at int) {
 	for ; st.reached < at; st.reached++ {
+		st.at = st.reached
 		st.track(st.reached, st.segs[st.reached])
 	}
 	st.at = at
@@ -67,14 +90,25 @@ func (st *shellVars) reach(at int) {
 // if it ran (sureValue). One after || or in a compound doesn't.
 func (st *shellVars) track(i int, seg Segment) {
 	vars := assigned(seg)
+	unset := st.unsetNames(i)
+	st.trackHolds(i, vars, unset)
 	maps.Copy(st.vars, vars)
+	for _, name := range unset {
+		delete(st.sure, name)
+	}
+	st.trackCalled(i)
 	chained := seg.conditional && st.chainedFromHead(i)
 	for name, value := range vars {
 		switch {
-		case seg.subshell || len(seg.Calls) > 1 || seg.conditional && !chained:
+		case seg.subshell || seg.piped() || seg.conditional && !chained:
 			delete(st.sure, name)
 		default:
 			st.sure[name], st.sureAt[name], st.chained[name] = value, i, chained
+		}
+	}
+	for _, call := range seg.Calls {
+		for _, name := range call.appends {
+			delete(st.sure, name) // it holds more than value
 		}
 	}
 }
@@ -133,9 +167,7 @@ func (st *shellVars) pinned(name string, depth int) (string, bool) {
 	if !ok || st.inLoop(name) || !st.setOnly(name) {
 		return "", false
 	}
-	cmd := st.cmd
-	q := regexp.QuoteMeta(name)
-	if regexp.MustCompile(`\bIFS\b|\b(?:for|select)\s+` + q + `\b`).MatchString(cmd) {
+	if names := st.names(); names.looped[name] || names.splits {
 		return "", false
 	}
 	if m := pinBase.FindStringSubmatch(value); m != nil {
@@ -156,13 +188,7 @@ func (st *shellVars) pinned(name string, depth int) (string, bool) {
 // the command surely set before it.
 func (st *shellVars) setFromEarlier(name, inner string) bool {
 	at, set := st.sureAt[inner]
-	return set && at < st.sureAt[name] && setFrom(st.cmd, name, inner)
-}
-
-// setFrom is true when cmd sets name to $inner, bare or in double quotes:
-// '$S' and \$S set the text $S.
-func setFrom(cmd, name, inner string) bool {
-	return regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `="?\$\{?` + regexp.QuoteMeta(inner) + `\b`).MatchString(cmd)
+	return set && at < st.sureAt[name] && st.names().from[name+" "+inner]
 }
 
 // inLoop is true when a loop in the command assigns name.
@@ -230,65 +256,10 @@ func (st *shellVars) nonEmpty(name string, colonQ bool, use int) bool {
 
 // setOnly is true when the command names name only in one assignment and
 // in $name references, outside the words and values it passes as written,
-// and runs nothing that could set it unseen: no builtin outside
-// inertBuiltins but printf without -v, no declaration that sets a name it
-// doesn't spell, no command word it computes, and no arithmetic.
+// and runs nothing that could set it unseen (nameIndex.unseen).
 func (st *shellVars) setOnly(name string) bool {
-	if arithAssigns(st.cmd) {
-		return false
-	}
-	for _, seg := range st.segs {
-		for _, call := range seg.Calls {
-			if call.declOpaque {
-				return false
-			}
-			i := lead(call.Words)
-			if i >= len(call.Words) {
-				continue
-			}
-			// A bare [ is the test builtin, though its name reads as a glob.
-			if !call.Words[i].literal && call.Words[i].Raw != "[" {
-				if !st.fixedProgram(call.Words[i]) {
-					return false
-				}
-				continue
-			}
-			name := baseName(call.Words[i].Value)
-			// A trap's action is checked as commands of its own (trapAction).
-			if name != "trap" && bashBuiltins[name] && !inertBuiltins[name] && !plainPrintf(name, call.Words[i+1:]) {
-				return false
-			}
-		}
-	}
-	cmd := blankWritten(st.cmd, st.segs)
-	q := regexp.QuoteMeta(name)
-	count := func(pattern string) int { return len(regexp.MustCompile(pattern).FindAllStringIndex(cmd, -1)) }
-	sets := count(`\b` + q + `=`)
-	return sets == 1 && count(`\b`+q+`\b`) == sets+count(`\$`+q+`\b|\$\{`+q+`(?::\?)?\}`)
-}
-
-// fixedProgram is true for a command word that is one variable the command
-// sets once, to a plainWord naming no builtin ($KIT run-checks), or a path
-// under a variable ("$V/x", or $V/x with V set so). It runs as a child
-// process, which can't set the shell's variables.
-func (st *shellVars) fixedProgram(w Word) bool {
-	// A path one word long runs a file, never a builtin.
-	if m := quotedVar.FindStringSubmatch(w.Raw); m != nil && m[4] != "" {
-		return true
-	}
-	m := programRef.FindStringSubmatch(w.Value)
-	if m == nil {
-		return false
-	}
-	name, path := m[1]+m[2], m[3] != ""
-	var values []string
-	for _, seg := range st.segs {
-		if value, ok := assigned(seg)[name]; ok {
-			values = append(values, value)
-		}
-	}
-	count := len(regexp.MustCompile(`\b`+regexp.QuoteMeta(name)+`=`).FindAllStringIndex(st.cmd, -1))
-	return len(values) == 1 && count == 1 && plainWord.MatchString(values[0]) && (path || !bashBuiltins[baseName(values[0])])
+	use := st.names().uses[name]
+	return !st.names().unseen && use.sets == 1 && use.all == use.sets+use.refs
 }
 
 // arithAssign is an assignment operator in an arithmetic expression: =
@@ -300,17 +271,18 @@ var arithAssign = regexp.MustCompile(`(?:^|[^=!<>])=(?:[^=]|$)|<<=|>>=|\+\+|--`)
 // never spells; a counter like $((i+1)) assigns nothing. An expression
 // with no closing )) runs to the end of cmd.
 func arithAssigns(cmd string) bool {
-	for i := strings.Index(cmd, "(("); i >= 0; {
-		if arithAssign.MatchString(cmd[i+2 : closingParen(cmd, i)]) {
+	for {
+		i := strings.Index(cmd, "((")
+		if i < 0 {
+			return false
+		}
+		end := closingParen(cmd, i)
+		if arithAssign.MatchString(cmd[i+2 : end]) {
 			return true
 		}
-		next := strings.Index(cmd[i+2:], "((")
-		if next < 0 {
-			break
-		}
-		i += 2 + next
+		// What it holds was matched with it, any (( inside included.
+		cmd = cmd[end:]
 	}
-	return false
 }
 
 // closingParen is the index of the ")" that closes the "(" at s[i], or
@@ -330,35 +302,6 @@ func closingParen(s string, i int) int {
 	return len(s)
 }
 
-// blankWritten is cmd with spaces over each call word and assigned value
-// of segs that the shell passes as written: a name there is text, and no
-// call setOnly allows can make it set a variable.
-func blankWritten(cmd string, segs []Segment) string {
-	b := []byte(cmd)
-	blank := func(from, to int) {
-		for i := from; i < to; i++ {
-			b[i] = ' '
-		}
-	}
-	for _, seg := range segs {
-		// A heredoc's commands sit at offsets into its body.
-		if seg.src != cmd {
-			continue
-		}
-		for _, call := range seg.Calls {
-			for _, w := range call.Words {
-				if w.literal {
-					blank(w.end-len(w.Raw), w.end)
-				}
-			}
-			for _, span := range call.plainValues {
-				blank(span[0], span[1])
-			}
-		}
-	}
-	return string(b)
-}
-
 // programRef is a command word that is one variable, $V or ${V}, alone or
 // followed by a plainWord path.
 var programRef = regexp.MustCompile(`^` + nameRef + `(/[A-Za-z0-9_./%:=+@,-]*)?$`)
@@ -369,28 +312,6 @@ var programRef = regexp.MustCompile(`^` + nameRef + `(/[A-Za-z0-9_./%:=+@,-]*)?$
 func plainPrintf(name string, args []Word) bool {
 	return name == "printf" && (len(args) == 0 || !strings.ContainsAny(args[0].Value, "$`")) &&
 		!slices.ContainsFunc(args, func(w Word) bool { return strings.HasPrefix(w.Value, "-v") })
-}
-
-// assigned is the value each bare assignment in seg sets (R=rm; $R -rf ~),
-// for the segments after it. A prefix assignment (R=rm $R) is left out:
-// the shell expands $R before it applies.
-func assigned(seg Segment) map[string]string {
-	vars := map[string]string{}
-	for _, call := range seg.Calls {
-		assigns := call.Assigns
-		switch {
-		case len(call.Words) > 0 && call.Words[0].Value == "export":
-			// export NAME=value sets NAME as a bare assignment does.
-			assigns = slices.DeleteFunc(values(call.Words[1:]), func(w string) bool { return !assignment.MatchString(w) })
-		case len(call.Words) > 0:
-			continue
-		}
-		for _, a := range assigns {
-			name, value, _ := strings.Cut(a, "=")
-			vars[name] = value
-		}
-	}
-	return vars
 }
 
 // exportedNames is every name an export in segs declares, with a value or
@@ -407,8 +328,43 @@ func exportedNames(segs []Segment) map[string]bool {
 	return names
 }
 
+// declCall is export R=rm (or declare, local, readonly, typeset) as the bare
+// assignment R=rm it makes, so $R resolves the same. A flag, a name with no
+// =, or an assignment before the keyword that doesn't outlive it
+// (keepsPrefix) assigns nothing; its substitutions are still collected.
+func (c *collector) declCall(src string, decl *syntax.DeclClause) *syntax.CallExpr {
+	call := &syntax.CallExpr{}
+	for _, a := range decl.Assigns {
+		if keepsPrefix(decl, a) {
+			call.Assigns = append(call.Assigns, a)
+		} else {
+			c.inner(src, a)
+		}
+	}
+	for _, a := range decl.Args {
+		if a.Naked {
+			c.inner(src, a)
+			continue
+		}
+		call.Assigns = append(call.Assigns, a)
+	}
+	return call
+}
+
+// keepsPrefix is whether the shell may keep a, an assignment before decl's
+// keyword, past it: R=rm export R does in bash, and doesn't in zsh.
+func keepsPrefix(decl *syntax.DeclClause, a *syntax.Assign) bool {
+	return slices.ContainsFunc(decl.Args, func(arg *syntax.Assign) bool {
+		return arg.Naked && arg.Name != nil && a.Name != nil && arg.Name.Value == a.Name.Value
+	})
+}
+
 // declOpaque is Call.declOpaque for decl.
 func declOpaque(decl *syntax.DeclClause) bool {
+	opaque := "ni"
+	if decl.Variant.Value == "export" && !slices.ContainsFunc(decl.Args, func(a *syntax.Assign) bool { return !a.Naked }) {
+		opaque = "i" // export -n NAME only ends the export
+	}
 	if slices.ContainsFunc(decl.Assigns, func(a *syntax.Assign) bool { return keepsPrefix(decl, a) }) {
 		return true
 	}
@@ -420,7 +376,7 @@ func declOpaque(decl *syntax.DeclClause) bool {
 		if a.Value != nil {
 			lit = a.Value.Lit()
 		}
-		if !strings.HasPrefix(lit, "-") && !strings.HasPrefix(lit, "+") || strings.ContainsAny(lit[1:], "ni") {
+		if !strings.HasPrefix(lit, "-") && !strings.HasPrefix(lit, "+") || strings.ContainsAny(lit[1:], opaque) {
 			return true
 		}
 	}
@@ -446,25 +402,48 @@ func exportNames(decl *syntax.DeclClause) []string {
 	return names
 }
 
-// loopAssigned is every value each loop's bare assignments and for set, by loop
-// id: a later pass sees what an earlier one assigned.
-func loopAssigned(segs []Segment) map[int]map[string][]string {
-	out := map[int]map[string][]string{}
-	for _, seg := range segs {
-		if seg.loop == 0 {
-			continue
-		}
-		if out[seg.loop] == nil {
-			out[seg.loop] = map[string][]string{}
-			for name, words := range seg.loopWords {
-				out[seg.loop][name] = slices.Clone(words)
+// localNames is the names decl, a local, declare, or typeset, makes a function's
+// own, and bare those it gives no value; none with a flag that prints them, or
+// that means the global one.
+func localNames(decl *syntax.DeclClause) (owns, bare []string) {
+	if !slices.Contains([]string{"local", "declare", "typeset"}, decl.Variant.Value) {
+		return nil, nil
+	}
+	for _, a := range decl.Args {
+		switch {
+		case a.Name != nil:
+			owns = append(owns, a.Name.Value)
+			if a.Naked {
+				bare = append(bare, a.Name.Value)
 			}
-		}
-		for name, value := range assigned(seg) {
-			out[seg.loop][name] = append(out[seg.loop][name], value)
+		case a.Value != nil && strings.HasPrefix(a.Value.Lit(), "-") && strings.ContainsAny(a.Value.Lit(), "gpfF"):
+			return nil, nil
 		}
 	}
-	return out
+	return owns, bare
+}
+
+// unexportNames is the names decl takes back from the environment: export -n,
+// or declare +x and typeset +x.
+func unexportNames(decl *syntax.DeclClause) []string {
+	back := false
+	var names []string
+	for _, a := range decl.Args {
+		if a.Name != nil {
+			names = append(names, a.Name.Value)
+			continue
+		}
+		flag := ""
+		if a.Value != nil {
+			flag = a.Value.Lit()
+		}
+		back = back || strings.HasPrefix(flag, "+") && strings.Contains(flag, "x") ||
+			decl.Variant.Value == "export" && strings.HasPrefix(flag, "-") && strings.Contains(flag, "n")
+	}
+	if !back {
+		return nil
+	}
+	return names
 }
 
 // varName is a shell variable name.

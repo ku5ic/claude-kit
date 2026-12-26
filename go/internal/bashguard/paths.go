@@ -12,6 +12,9 @@ import (
 	"strings"
 )
 
+// scratchpadIs says where the scratchpad a message names is.
+const scratchpadIs = "the scratchpad is the session folder your system prompt names"
+
 // looseWrite asks before a write (op is > or tee) that lands loose in the
 // current directory, unless git tracks the target: that file is the
 // project's already. Where the shell may be elsewhere, it asks unless the
@@ -22,13 +25,22 @@ func (st *state) looseWrite(op, target string) {
 	}
 	var loose bool
 	if st.lost {
-		loose = !st.afterScratchCd(target)
+		loose = !st.lastMoved().afterScratchCd(target)
 	} else {
 		loose = st.inWorktree() && !st.tracked(target)
 	}
 	if loose {
-		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" \"$(kit scratch-dir)/"+baseName(target)+"\". Confirm only if this file belongs in the project tree.", "loose-write")
+		st.ask("'"+op+" "+target+"' writes into the current directory; skills/kit-rules/reference/tooling.md wants "+op+" <scratchpad>/"+baseName(target)+". "+scratchpadIs+", else $(mktemp -d). Confirm only if this file belongs in the project tree.", "loose-write")
 	}
+}
+
+// lastMoved is the state whose cd the shell last followed, st or one around it.
+// A function's body runs where its call does.
+func (st *state) lastMoved() *state {
+	for len(st.moves) == 0 && st.outer != nil {
+		st = st.outer
+	}
+	return st
 }
 
 // afterScratchCd is whether a write to target follows a cd to scratch and,
@@ -61,7 +73,7 @@ func (st *state) afterScratchCd(target string) bool {
 func mvMakes(seg Segment, target string) bool {
 	return slices.ContainsFunc(seg.Calls, func(call Call) bool {
 		words := values(call.Words)
-		at := slices.IndexFunc(words, func(w string) bool { return baseName(w) == "mv" })
+		at := slices.IndexFunc(words, func(w string) bool { return commandName(w) == "mv" })
 		if at < 0 {
 			return false
 		}
@@ -100,7 +112,7 @@ func (st *state) moved(name string, args []Word) {
 	if !st.lost {
 		m.from = st.cwd
 	}
-	m.scratch = runs && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
+	m.scratch = runs && plainMove(seg, args) && name == "cd" && len(args) == 1 && st.scratchDir(args[0])
 	st.moves = append(st.moves, m)
 }
 
@@ -110,8 +122,8 @@ func (st *state) moved(name string, args []Word) {
 func (st *state) leads(name string, args []Word) string {
 	seg := st.segs[st.at]
 	d := dirs{home: st.home, cwd: st.here()}
-	args = st.repoTop(st.pinWords(args))
-	if name != "cd" || seg.skippable || len(seg.Calls) > 1 || !d.tracks(args) {
+	args = st.pinWords(args)
+	if name != "cd" || !plainMove(seg, args) || seg.skippable || seg.piped() || !d.tracks(args) {
 		return ""
 	}
 	d.cd(args)
@@ -206,7 +218,7 @@ func (st *state) scratchTarget(p string, followLast bool) bool {
 		return true
 	}
 	path, ok := st.scratchPath(p)
-	return ok && st.onDisk(path, followLast)
+	return ok && st.h.Paths.InScratch(path, followLast)
 }
 
 // scratchPath is p, unquoted, as an absolute path, with $(kit scratch-dir)
@@ -217,8 +229,7 @@ func (st *state) scratchPath(p string) (string, bool) {
 		return "", false
 	}
 	if runsIn, rest, ok := st.kitScratchDir(p); ok {
-		dir, err := project.ScratchDir(st.h.Paths, runsIn, false)
-		return dir + rest, err == nil && !strings.ContainsAny(rest, "$`")
+		return project.ScratchDir(st.h.Paths, runsIn) + rest, !strings.ContainsAny(rest, "$`")
 	}
 	p = st.expandPwd(p)
 	ok := st.placed(p)
@@ -232,34 +243,17 @@ func (st *state) expandPwd(p string) string {
 	if st.lost || st.cwd == "" {
 		return p
 	}
+	return pwdRead(p, st.cwd)
+}
+
+// pwdRead is p with a leading $PWD, in any of its spellings, read as cwd.
+func pwdRead(p, cwd string) string {
 	for _, pwd := range []string{"$PWD", "${PWD}", "$(pwd)", "`pwd`"} {
 		if fsx.Within(pwd, p) {
-			return st.cwd + p[len(pwd):]
+			return cwd + p[len(pwd):]
 		}
 	}
 	return p
-}
-
-// onDisk is true when p, absolute, is in scratch as written and on disk:
-// resolving its symlinks keeps it under its scratch root, resolved too. A
-// trailing slash follows a final link, as rm -r link/ does.
-func (st *state) onDisk(p string, followLast bool) bool {
-	root, ok := st.h.Paths.ScratchRoot(p)
-	if !ok {
-		return false
-	}
-	if root == filepath.Clean(p) && !followLast {
-		return true
-	}
-	resolved, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		// No root, so nothing under it to follow.
-		return true
-	}
-	if followLast || strings.HasSuffix(p, "/") {
-		p = fsx.PhysicalPath(filepath.Clean(p))
-	}
-	return fsx.Within(resolved, fsx.ResolvedParent(filepath.Clean(p)))
 }
 
 // kitScratchSub matches a path that starts with a kit scratch-dir call,

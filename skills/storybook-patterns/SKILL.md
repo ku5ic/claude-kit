@@ -1,6 +1,6 @@
 ---
 name: storybook-patterns
-description: Storybook patterns for CSF 3, args and fn() spies, play functions, story ids, and the a11y addon. Load before any edit to a *.stories.* file or .storybook/, however small, and for Storybook questions.
+description: Storybook patterns. Load before any edit to a *.stories.* file or .storybook/.
 ---
 
 # Storybook patterns

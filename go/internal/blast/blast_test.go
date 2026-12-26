@@ -161,12 +161,9 @@ tests/test_models.py:1 test
 		{
 			name: "an asset with the module's name isn't a consumer of it",
 			files: map[string]string{
-				"src/a.ts":             `export const a = 1;`,
-				"src/a.css":            `.a {}`,
-				"src/d.ts":             `import "./a.css";`,
-				"src/v2.ts":            `import { b } from "@/lib/format.v2";`,
-				"src/lib/format.ts":    `export const f = 1;`,
-				"src/lib/format.v2.ts": `export const b = 1;`,
+				"src/a.ts":  `export const a = 1;`,
+				"src/a.css": `.a {}`,
+				"src/d.ts":  `import "./a.css";`,
 			},
 			target: "src/a.ts",
 			has:    []string{"consumers: 0 "},

@@ -1,6 +1,6 @@
 ---
 name: fastapi-patterns
-description: FastAPI and Pydantic v2 patterns for Depends, response models, async, errors, and auth. Load before any edit to a file importing fastapi, however small, and for FastAPI questions.
+description: FastAPI routes, dependencies, and models. Load before any edit or answer about a FastAPI app, however small, with python-patterns.
 ---
 
 # FastAPI patterns

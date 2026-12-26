@@ -48,8 +48,6 @@ type Members struct {
 	Read     func(file, path string) []string
 }
 
-const goWorkUse = `^[[:space:]]*(use[[:space:]]+)?\(?[[:space:]]*(\.[^[:space:]()]*)`
-
 // Languages are in the order a stack report lists them.
 var Languages = []Language{
 	{
@@ -69,7 +67,7 @@ var Languages = []Language{
 	{
 		Name: "go", Manifests: []string{"go.mod"}, Bins: []string{"go", "gofmt"},
 		Declares:   goDeclares,
-		Workspaces: []Members{{"go.work", goWorkUse, RegexLines}},
+		Workspaces: []Members{{"go.work", "use", func(file, directive string) []string { return GoDirectives(file)[directive] }}},
 	},
 	{
 		Name: "rust", Manifests: []string{"Cargo.toml"}, Bins: []string{"cargo", "rustc", "rustfmt"}, Deps: RustDeps,
@@ -119,39 +117,6 @@ func cite(declared bool, manifest string) string {
 		return manifest
 	}
 	return ""
-}
-
-var majorSuffix = regexp.MustCompile(`^v[0-9]+$`)
-
-// GoModDeclares is true when go.mod has a tool directive whose package
-// builds a binary called name: the last path element, or the one before a
-// /vN major-version suffix.
-func GoModDeclares(mod, name string) bool {
-	found, inBlock := false, false
-	EachLine(mod, func(line string) {
-		line = strings.TrimSpace(line)
-		var pkg string
-		switch {
-		case inBlock && line == ")":
-			inBlock = false
-		case inBlock:
-			pkg = line
-		case line == "tool (":
-			inBlock = true
-		case strings.HasPrefix(line, "tool "):
-			pkg = strings.TrimSpace(strings.TrimPrefix(line, "tool "))
-		}
-		if pkg == "" || strings.HasPrefix(pkg, "//") {
-			return
-		}
-		parts := strings.Split(strings.Fields(pkg)[0], "/")
-		bin := parts[len(parts)-1]
-		if majorSuffix.MatchString(bin) && len(parts) > 1 {
-			bin = parts[len(parts)-2]
-		}
-		found = found || bin == name
-	})
-	return found
 }
 
 // Declared are the dependencies every language's manifests in dir declare.

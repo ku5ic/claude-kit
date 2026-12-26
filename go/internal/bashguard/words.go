@@ -40,12 +40,24 @@ func wordOf(src string, w *syntax.Word) Word {
 	return Word{wordValue(src, w), src[w.Pos().Offset():end], end, literal(w.Parts)}
 }
 
+// wordsOf is each of words, parsed from src, as a Word.
+func wordsOf(src string, words []*syntax.Word) []Word {
+	out := make([]Word, 0, len(words))
+	for _, w := range words {
+		out = append(out, wordOf(src, w))
+	}
+	return out
+}
+
 // wordValue removes quotes and resolves escapes, leaving every expansion as
-// its source text.
+// its source text, but for the session user's own ~name, which is ~.
 func wordValue(src string, w *syntax.Word) string {
 	var b strings.Builder
 	for _, part := range w.Parts {
 		b.WriteString(partValue(src, part, false))
+	}
+	if own, _ := tilde(w); own {
+		return strings.Replace(b.String(), "~"+username(), "~", 1)
 	}
 	return b.String()
 }
@@ -102,3 +114,20 @@ func unescape(s string, inDouble bool) string {
 }
 
 func baseName(s string) string { return s[strings.LastIndexByte(s, '/')+1:] }
+
+// gnuTools are the tools the guard has rules for that Homebrew installs as
+// their GNU versions, with a g in front.
+var gnuTools = nameSet(strings.Fields(`awk base64 cat chmod chown cp cut dd du echo ed egrep env fgrep find grep head
+	install ln ls make mkdir mktemp mv nice nl nohup patch printf readlink realpath rm rmdir sed shred sort stat stdbuf tail tar
+	tee test time timeout touch truncate unlink wc xargs`)...)
+
+// commandName is the command that word, a call's first, runs: with no path,
+// no = in front, which zsh reads as the command's path, and no g in front of
+// a GNU tool.
+func commandName(word string) string {
+	name := strings.TrimPrefix(baseName(word), "=")
+	if plain, ok := strings.CutPrefix(name, "g"); ok && gnuTools[plain] {
+		return plain
+	}
+	return name
+}

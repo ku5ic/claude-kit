@@ -17,6 +17,20 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
+// A kit before 0.15 kept its marks where a session start deletes what's past
+// 30 days.
+func TestASessionStartKeepsAnOlderKitsMark(t *testing.T) {
+	t.Parallel()
+	e := contextSetup(t)
+	old := filepath.Join(e.paths.CacheDir(), cache.Enforce, cache.RootKey(e.root)+".mutated.json")
+	testutil.Write(t, old, `{"k": {"label": "fmt"}}`)
+	testutil.Age(t, 40*24*time.Hour, old)
+	e.inject("s1", "")
+	if got := enforce.Marks(e.paths.CacheDir(), e.root); got["k"].Label != "fmt" {
+		t.Errorf("marks = %v, want the old one", got)
+	}
+}
+
 func TestToolingBlock(t *testing.T) {
 	t.Parallel()
 	const pointer = "`kit run-checks --plan` lists them, with where each comes from, without running them\n"
@@ -230,13 +244,21 @@ func TestInjectContext(t *testing.T) {
 			r.Lacks(t, "rules gate")
 		}
 	})
-	t.Run("the chat reply target is stated once, unless it's off", func(t *testing.T) {
+	t.Run("the main session gets the moments and their commands, unless it resumes with them", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
-		e.kitYML("reply_limits:\n  modes: {terse: {chat: 25}}\n")
-		e.inject("s1", "").Has(t, "Reply target: 25 words (terse), fenced code excluded")
-		e.kitYML("reply_limits:\n  modes: {terse: {chat: 0}}\n")
-		e.inject("s1", "").Lacks(t, "Reply target")
+		const table = "| Something is slow | `kit:audit-perf` |"
+		start := func(source string) result {
+			return e.run("inject-context", map[string]any{"session_id": "s1", "cwd": e.root, "source": source})
+		}
+		// A kit without the file starts as before.
+		start("startup").Want(t, 0)
+		testutil.Write(t, filepath.Join(e.paths.Root, "hooks", "commands.md"), table+"\n")
+		for _, source := range ruleSources {
+			start(source).Has(t, table)
+		}
+		start("resume").Lacks(t, table)
+		e.run("inject-subagent-context", agentStart(t, "a1")).Lacks(t, "audit-perf")
 	})
 	t.Run("<suggested-skills> has one line per skill a declared dependency maps to, with its trigger phrase", func(t *testing.T) {
 		t.Parallel()
@@ -350,23 +372,15 @@ dependency_skills:
 		e.inject("s1", "").Has(t, "skip-dirs: node_modules, .venv\n")
 		e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root}).Has(t, "skip-dirs: node_modules, .venv")
 	})
-	t.Run("a subagent hears its report budget and the slack check-size allows before it writes, and none when there's no budget", func(t *testing.T) {
+	t.Run("a subagent hears the scratch rule it's given, inside the scratch block, and finds the folder made", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
-		e.kitYML("size_budgets: {report: 900}\n")
-		e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root}).Has(t, "Your report budget is 900 words, and it's sent back once past 1350")
-		none := contextSetup(t)
-		none.kitYML("size_budgets: {report: 900}\nreply_slack: none\n")
-		none.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": none.root}).Has(t, "sent back once past 900 words")
-		off := contextSetup(t)
-		off.kitYML("size_budgets: {report: 0}\n")
-		off.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": off.root}).Lacks(t, "Your report is sent back")
-	})
-	t.Run("a subagent hears the scratch rule it's given, inside the scratch block", func(t *testing.T) {
-		t.Parallel()
-		e := contextSetup(t)
+		scratch := filepath.Join(e.root, ".claude", "scratch")
 		out := e.run("inject-subagent-context", map[string]any{"session_id": "s1", "cwd": e.root})
-		out.Has(t, `SCRATCH-RULE\n</scratch>`)
+		out.Has(t, `<scratch>\npath: `+scratch+`\n`, `Write your report`, `\"Scratchpad directory\" your system prompt names`, `SCRATCH-RULE\n</scratch>`)
+		if !exists(scratch) {
+			t.Errorf("%s not created", scratch)
+		}
 	})
 	t.Run("repo-context names the scratch dir without creating it", func(t *testing.T) {
 		t.Parallel()
@@ -394,6 +408,7 @@ dependency_skills:
 	t.Run("a kit.yml that fails to load is reported, since every guard then runs with no config", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
+		e.failsOpen = true
 		e.kitYML("protected_branches: main\n")
 		e.overlay("global_skills: [fix-sizing]\n")
 		r := e.inject("s1", "")
@@ -523,6 +538,33 @@ dependency_skills:
 			}
 		})
 	}
+	const off = `{"options": {"scratch_rotate": "off"}}`
+	for name, tc := range map[string]struct {
+		settings string
+		kept     bool
+	}{
+		"says off":                 {`{"pluginConfigs": {"kit@m": ` + off + `}}`, true},
+		"is one of two that apply": {`{"enabledPlugins": {"kit@m": true, "kit@d": true}, "pluginConfigs": {"kit@m": ` + off + `, "kit@d": ` + off + `}}`, true},
+		"is in broken JSON":        {`{"pluginConfigs": {"kit@m": ` + off + `}`, true},
+		"holds an unknown value":   {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": false}}}}`, true},
+		"doesn't merge":            {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": "off", "step_pause": ["x"]}}}}`, true},
+		"says default":             {`{"pluginConfigs": {"kit@m": {"options": {"scratch_rotate": "default"}}}}`, false},
+	} {
+		t.Run("session start and a /config choice that "+name, func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			e.kitYML("step_pause: step\n")
+			e.paths.Settings, e.paths.Manifest = filepath.Join(e.claude, "settings.json"), filepath.Join(kitRoot, ".claude-plugin", "plugin.json")
+			testutil.Write(t, e.paths.Settings, tc.settings)
+			old := filepath.Join(e.claude, "scratch", "old.md")
+			testutil.Write(t, old, "")
+			testutil.Age(t, 40*24*time.Hour, old)
+			e.inject("s1", "").Want(t, 0)
+			if _, err := os.Stat(old); (err == nil) != tc.kept {
+				t.Errorf("old scratch file kept: %t, want %t", err == nil, tc.kept)
+			}
+		})
+	}
 	t.Run("disabled_rules scratch-rotate keeps scratch at session start", func(t *testing.T) {
 		t.Parallel()
 		e := contextSetup(t)
@@ -648,6 +690,15 @@ func TestInjectContextNotesAttributionLeftOn(t *testing.T) {
 					t.Errorf("notice missing from %q", text)
 				}
 			}
+		})
+	}
+	for _, key := range []string{"disabled_rules", "shadow_rules"} {
+		t.Run("no notice with ai-attribution in "+key+", since nothing blocks it", func(t *testing.T) {
+			t.Parallel()
+			e := contextSetup(t)
+			testutil.Write(t, filepath.Join(e.claude, "settings.json"), `{}`)
+			e.overlay(key + ": [ai-attribution]\n")
+			e.inject("s1", "").Lacks(t, "attribution is on")
 		})
 	}
 }

@@ -6,11 +6,11 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 )
 
-// Downloads land only in scratch (skills/kit-rules/reference/tooling.md): every output file and
-// directory, and every > redirect, must be a scratch path.
+// Downloads land only in the scratchpad or scratch (skills/kit-rules/reference/tooling.md): every
+// output file and directory, and every > redirect, must be a path in one.
 
 func (c *command) blockDownload(tool, target, flag string) error {
-	return c.block(tool+" would write '"+target+"' outside scratch\n"+layout.KV("do", tool+" "+flag+" \"$(kit scratch-dir)/<name>\"; downloads go only to scratch"), "download-to-repo")
+	return c.block(tool+" would write '"+target+"' outside the scratchpad\n"+layout.KV("do", tool+" "+flag+" <scratchpad>/<name>; "+scratchpadIs), "download-to-repo")
 }
 
 func (c *command) redirectTargets() []string {
@@ -26,7 +26,7 @@ func (c *command) redirectTargets() []string {
 func (c *command) curl() error {
 	targets, remote, outDir := curlTargets(c.values())
 	if remote && outDir == "" {
-		if err := c.block("curl -O/-J writes a server-named file into the current directory\n"+layout.KV("do", "curl -o \"$(kit scratch-dir)/<name>\""), "download-to-repo"); err != nil {
+		if err := c.block("curl -O/-J writes a server-named file into the current directory\n"+layout.KV("do", "curl -o <scratchpad>/<name>; "+scratchpadIs), "download-to-repo"); err != nil {
 			return err
 		}
 	}
@@ -101,6 +101,9 @@ func curlOption(w string) curlWord {
 	return curlWord{}
 }
 
+// curlValued are curl's short options that take a value, -o apart.
+const curlValued = "AbcCdDeEFHKmPQrtTuUwxXyYz"
+
 // curlCluster reads a short cluster: O and J are flags, o takes the rest of
 // the word or the next one, and any other value-taking option (-XPOST,
 // -Hx) ends the scan: the rest of the word is its value.
@@ -116,7 +119,7 @@ func curlCluster(w string) curlWord {
 		case f == 'o':
 			o.target = w[j+1:]
 			return o
-		case strings.IndexByte("AbcCdDeEFHKmPQrtTuUwxXyYz", f) >= 0:
+		case strings.IndexByte(curlValued, f) >= 0:
 			return o
 		}
 	}
@@ -128,7 +131,7 @@ func curlCluster(w string) curlWord {
 func (c *command) wget() error {
 	targets, hasOut := wgetTargets(c.values())
 	if !hasOut {
-		if err := c.block("wget writes into the current directory by default\n"+layout.KV("do", "wget -P \"$(kit scratch-dir)\" <url>"), "download-to-repo"); err != nil {
+		if err := c.block("wget writes into the current directory by default\n"+layout.KV("do", "wget -P <scratchpad> <url>; "+scratchpadIs), "download-to-repo"); err != nil {
 			return err
 		}
 	}
@@ -192,7 +195,7 @@ func (st *state) scratchVarTarget(w Word) bool {
 		return false
 	}
 	path, _ := st.varPath(m[1]+m[2], 1)
-	return path != "" && st.onDisk(path+m[4], true)
+	return path != "" && st.h.Paths.InScratch(path+m[4], true)
 }
 
 // checkTargets blocks every download target, flag value or > redirect,

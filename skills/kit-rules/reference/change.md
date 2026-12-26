@@ -35,6 +35,12 @@ Applies to bug fixes, patches, and "make X work". Not to new features or to refa
 
 ## 5. Style
 
+<!-- chat: skip -->
+
+- Change text with Edit, several calls in one message, never with a Python or `sed` script, because a script's edits are checked only after they land.
+
+<!-- chat: end -->
+
 - Match the file's and the project's style, and the framework's idioms, because a change that ignores the project's way gets reworked.
 - Give names that say what the thing is, because readable code beats clever code. No Hungarian notation, no single letters outside loop indices.
 - Write a comment only for a hidden constraint, an invariant, a bug workaround, or surprising behavior, because a comment nobody would miss only adds reading. One line. Never a restatement of the code or a decorative banner.

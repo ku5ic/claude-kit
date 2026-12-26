@@ -16,10 +16,6 @@ Explain a bug, feature, module, or section of code to someone new to the codebas
 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
-<!-- chat: only
-In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
--->
-
 ## When to use this
 
 The subject is already understood well enough to explain (root cause from `investigate`, a feature just built or reviewed, or a module/section of code someone needs oriented to), and the goal is understanding, not a change. Produces a citation-heavy walkthrough for a reader unfamiliar with the code. Use `/write-devnote` instead for a short peer-to-peer note on a completed change. Use a direct edit or `/plan` instead when the goal is to change code, not explain it.
@@ -64,11 +60,9 @@ Where it goes:
 
 - Otherwise use the path `kit scratch-dir <kind> <scope-slug>` prints.
 
-Invoking this skill sets the kit.yml `reply_limits.write.explainer` ceiling in place of the chat one.
-
 <!-- chat: end -->
 
-Length covers how much gets said, not how it's structured: within each header's section, paragraphs still follow `skills/kit-rules/reference/output.md` section 1, one hop or one point per paragraph, never one long undifferentiated block under a header.
+Within each header's section, paragraphs follow `skills/kit-rules/reference/output.md` section 1, one hop or one point per paragraph, never one long undifferentiated block under a header.
 
 ## Rules
 

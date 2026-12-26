@@ -10,13 +10,24 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
+// $HOME is a folder no test uses, since explain reads only the home Run is
+// given. It's set once, so the tests can run in parallel.
+func TestMain(m *testing.M) {
+	home, err := os.MkdirTemp("", "explain-home-*")
+	if err != nil {
+		panic(err)
+	}
+	os.Setenv("HOME", home)
+	code := m.Run()
+	_ = os.RemoveAll(home)
+	os.Exit(code)
+}
+
 // Each case runs `kit explain` from a fresh repo on main and wants a
-// guard's verdict line in stdout. HOME is the sandbox's, since guard-edit
-// expands ~ from it, so no t.Parallel.
+// guard's verdict line in stdout.
 func TestExplain(t *testing.T) {
+	t.Parallel()
 	home := testutil.Physical(t, t.TempDir())
-	// $HOME elsewhere: explain reads only the home Run is given.
-	t.Setenv("HOME", t.TempDir())
 	kitYML, err := filepath.Abs("../../../kit.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +54,9 @@ func TestExplain(t *testing.T) {
 		{"bash: a lone kit script is allowed", []string{"bash", "kit scratch-dir"}, "guard-bash: allow"},
 		{"bash: a write to the given home's rc file blocks", []string{"bash", "echo x >> " + filepath.Join(home, ".zshrc")}, "guard-bash: block  rc-redirect"},
 		{"bash: an AI co-author line blocks, as the hook does", []string{"bash", "git commit -m \"x\n\nCo-Authored-By: Claude <noreply@anthropic.com>\""}, "guard-attribution: block  ai-attribution"},
+		{"bash: a write to an rc file by another spelling blocks, as the hook does", []string{"bash", "echo x >> ~/./.zshrc"}, "guard-bash-writes: block  rc-edit"},
+		{"bash: a write to a CI workflow asks, as the hook does", []string{"bash", "echo x > .github/workflows/ci.yml"}, "guard-bash-writes: ask"},
+		{"bash: a write to a plain file passes", []string{"bash", "echo x > src/new.ts"}, "guard-bash-writes: pass"},
 		{"edit: a credential read blocks", []string{"edit", filepath.Join(home, ".ssh/id_rsa"), "Read"}, "guard-edit: block  sensitive-read"},
 		{"edit: a Grep of a credential dir blocks", []string{"edit", filepath.Join(home, ".ssh"), "Grep"}, "guard-edit: block  sensitive-read"},
 		{"edit: a Grep of the repo is allowed with credential files excluded", []string{"edit", repo, "Grep"}, "guard-edit: allow"},
@@ -52,6 +66,7 @@ func TestExplain(t *testing.T) {
 		{"stop: a scratch file says scratch is why", []string{"stop", filepath.Join(repo, ".claude/scratch/probe.go")}, "unclaimed  " + filepath.Join(repo, ".claude/scratch/probe.go") + " (in scratch: no check or formatter runs there)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			var stdout, stderr strings.Builder
 			if status := Run(paths, cfg, repo, home, "", c.args, &stdout, &stderr); status != 0 {
 				t.Fatalf("status %d, want 0; stderr:\n%s", status, stderr.String())

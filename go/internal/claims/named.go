@@ -3,22 +3,22 @@ package claims
 import (
 	"cmp"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 	"github.com/ku5ic/claude-kit/go/internal/transcript"
 )
 
 var (
 	// evidenceField is a finding's Evidence line, as skills/report-format
 	// writes it.
-	evidenceField = regexp.MustCompile(`(?m)^\s*(?:[-*]\s*)?\*\*Evidence:\*\*\s*(.+)$`)
-	lineSuffix    = regexp.MustCompile(`:\d+(-\d+)?$`)
+	evidenceField = lazyre.New(`(?m)^\s*(?:[-*]\s*)?\*\*Evidence:\*\*\s*(.+)$`)
+	lineSuffix    = lazyre.New(`:\d+(-\d+)?$`)
 	// cdTarget is the directory each cd in a command moves to.
-	cdTarget = regexp.MustCompile(`(?:^|[;&|(]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)`)
+	cdTarget = lazyre.New(`(?:^|[;&|(]\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|)]+)`)
 )
 
 // toolCall is one tool_use's input, and the directories a relative path
@@ -33,7 +33,7 @@ type toolCall struct {
 // tool call's input or result holds. A value counts when a result showed it,
 // and a path under root when a call read it relative to its directory.
 func ungrounded(root string, entries []transcript.Entry, text string) []Unsupported {
-	fields := evidenceField.FindAllStringSubmatch(fence.ReplaceAllString(text, ""), -1)
+	fields := evidenceField().FindAllStringSubmatch(fence().ReplaceAllString(text, ""), -1)
 	if len(fields) == 0 {
 		return nil
 	}
@@ -56,13 +56,13 @@ func ungrounded(root string, entries []transcript.Entry, text string) []Unsuppor
 	}
 	var out []Unsupported
 	for _, f := range fields {
-		names := backticked.FindAllStringSubmatch(f[1], -1)
+		names := backticked().FindAllStringSubmatch(f[1], -1)
 		if len(names) == 0 {
 			out = append(out, Unsupported{Claim: f[1], Check: "name the file:line read or the command run, in backticks"})
 			continue
 		}
 		for _, n := range names {
-			if !touched(lineSuffix.ReplaceAllString(n[1], "")) {
+			if !touched(lineSuffix().ReplaceAllString(n[1], "")) {
 				out = append(out, Unsupported{Claim: f[1], Check: "`" + n[1] + "` never ran this session: run it, or cut the finding"})
 				break
 			}
@@ -77,7 +77,7 @@ func callDirs(cwd, command string) []string {
 	if cwd != "" {
 		dirs = append(dirs, cwd)
 	}
-	for _, m := range cdTarget.FindAllStringSubmatch(command, -1) {
+	for _, m := range cdTarget().FindAllStringSubmatch(command, -1) {
 		if dir := strings.Trim(m[1], `"'`); dir != "-" && !strings.HasPrefix(dir, "~") {
 			dirs = append(dirs, fsx.Abs(cwd, dir))
 		}

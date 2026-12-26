@@ -103,12 +103,6 @@ func TestRunPrunesTheHomeTierByAge(t *testing.T) {
 		lacks     []string
 	}{
 		{
-			name:  "prunes an .md artifact older than the retention window",
-			files: map[string]time.Duration{"scratch/old.md": 40 * day},
-			gone:  []string{"scratch/old.md"},
-			has:   []string{"pruned 1 artifact(s)"},
-		},
-		{
 			name:  "keeps an .md artifact newer than the retention window",
 			files: map[string]time.Duration{"scratch/fresh.md": time.Hour},
 			kept:  []string{"scratch/fresh.md"},
@@ -149,12 +143,6 @@ func TestRunPrunesTheHomeTierByAge(t *testing.T) {
 			has:   []string{"pruned 1 statusline cache(s) older than 1d"},
 		},
 		{
-			name:  "keeps a skills-loaded marker younger than 1 day",
-			files: map[string]time.Duration{"cache/skills-loaded/s1-bash-patterns": time.Hour},
-			kept:  []string{"cache/skills-loaded/s1-bash-patterns"},
-			has:   []string{"pruned 0 skill-loaded marker(s) older than 1d"},
-		},
-		{
 			name: "prunes only the stale skills-loaded markers, keeping fresh ones in the same cache dir",
 			files: map[string]time.Duration{
 				"cache/skills-loaded/s1-bash-patterns":       2 * day,
@@ -163,6 +151,23 @@ func TestRunPrunesTheHomeTierByAge(t *testing.T) {
 			gone: []string{"cache/skills-loaded/s1-bash-patterns"},
 			kept: []string{"cache/skills-loaded/s1-typescript-patterns"},
 			has:  []string{"pruned 1 skill-loaded marker(s) older than 1d"},
+		},
+		{
+			name: "prunes a base tree whole, by the folder's own age",
+			files: map[string]time.Duration{
+				"cache/base/aaa/sub/f": 40 * day, "cache/base/aaa.done": 40 * day,
+				"cache/base/bbb/sub/f": 40 * day, "cache/base/bbb.done": time.Hour,
+			},
+			dirs: map[string]time.Duration{"cache/base/aaa": 40 * day},
+			gone: []string{"cache/base/aaa", "cache/base/aaa.done"},
+			kept: []string{"cache/base/bbb/sub/f", "cache/base/bbb.done"},
+			has:  []string{"pruned 2 git base tree(s) and check output(s) older than 7d"},
+		},
+		{
+			name:  "never prunes a gate mark, and says nothing of it",
+			files: map[string]time.Duration{"cache/marks/x.json": 400 * day},
+			kept:  []string{"cache/marks/x.json"},
+			lacks: []string{"cache/marks"},
 		},
 		{
 			name:  "no skills-loaded cache dir: skips that line",
@@ -273,7 +278,6 @@ func TestRunRemovesAReviewWorktreeUnchangedForADay(t *testing.T) {
 		changed time.Duration // of notes.md, when set
 		gone    bool
 	}{
-		"unchanged for 3 days":                        {age: 3 * day, gone: true},
 		"unchanged for 30 hours":                      {age: 30 * time.Hour, gone: true},
 		"made 3 days ago, a file changed an hour ago": {age: 3 * day, changed: time.Hour},
 	}
@@ -490,13 +494,26 @@ func TestDailyRunsOnceADay(t *testing.T) {
 	}
 }
 
+func TestTheRotateLogStopsGrowing(t *testing.T) {
+	t.Parallel()
+	dir := physicalTemp(t)
+	paths := kitHome(t, dir)
+	testutil.Write(t, rotateLog(paths), strings.Repeat("2026-01-01T00:00:00Z deleted /an/old/path\n", 2*logLines))
+	touch(t, paths.ScratchHome(), "old.md", 40*day)
+	rotate(t, paths, dir)
+	log := testutil.Read(t, rotateLog(paths))
+	if n := strings.Count(log, "\n"); n != logLines || !strings.HasSuffix(log, "old.md\n") {
+		t.Errorf("%d lines, want the newest %d", n, logLines)
+	}
+}
+
 func TestCleanRemovesOnlyTheKitsOwnState(t *testing.T) {
 	t.Parallel()
 	dir := physicalTemp(t)
 	paths := kitHome(t, dir)
 	kit := []string{
 		paths.LogFile("guards"), paths.LogFile("claims"), paths.LogFile("skills"), paths.ScratchRegistry(), paths.ScratchRegistry() + ".lock",
-		rotateLog(paths), filepath.Join(paths.CacheDir(), "stack", "x"),
+		rotateLog(paths), filepath.Join(paths.CacheDir(), "stack", "x"), filepath.Join(paths.CacheDir(), "base", "abc", "f"), filepath.Join(paths.CacheDir(), cache.Marks, "x"),
 		filepath.Join(paths.CacheDir(), "config.gob"), filepath.Join(paths.ScratchHome(), "report.md"),
 	}
 	others := []string{filepath.Join(paths.CacheDir(), "changelog.md"), filepath.Join(paths.LogDir(), "other.log"), filepath.Join(paths.PlansHome(), "p.md")}
@@ -579,7 +596,7 @@ func TestCleanListsOnlyProjectFoldersThatExist(t *testing.T) {
 
 func TestRegistryKeepsAProjectRegisteredDuringTheWalk(t *testing.T) {
 	t.Parallel()
-	got := withAddedSince("/a\n/b\n", "/a\n/b\n/c\n", []string{"/a"})
+	got := withAddedSince([]string{"/a", "/b"}, []string{"/a", "/b", "/c"}, []string{"/a"})
 	if !slices.Equal(got, []string{"/a", "/c"}) {
 		t.Errorf("got %v, want [/a /c]", got)
 	}
@@ -714,6 +731,47 @@ func TestValidScratchDirResolvesLinks(t *testing.T) {
 	}
 	if !validScratchDir(filepath.Join(home, "proj", "scratch"), filepath.Join(dir, "homelink")) {
 		t.Error("a physical scratch dir under a linked home was refused")
+	}
+}
+
+// A clone can carry a .claude or scratch that links elsewhere under home,
+// where the prune would delete the user's own files.
+func TestRunLeavesAScratchDirThatLinksOutOfItsRepo(t *testing.T) {
+	t.Parallel()
+	for name, link := range map[string]struct{ from, to, holds, line string }{
+		".claude":                         {".claude", "../..", "scratch/outside.txt", ".claude/scratch"},
+		"scratch":                         {".claude/scratch", "../../../stuff", "stuff/outside.txt", ".claude/scratch"},
+		"scratch, named with a slash":     {".claude/scratch", "../../../stuff", "stuff/outside.txt", ".claude/scratch/"},
+		".claude, named with a slash":     {".claude", "../..", "scratch/outside.txt", ".claude/scratch/"},
+		".claude, named with two slashes": {".claude", "../..", "scratch/outside.txt", ".claude//scratch"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			home := physicalTemp(t)
+			paths := kitHome(t, home)
+			touch(t, home, link.holds, 40*day)
+			repo := filepath.Join(home, "src", "clone")
+			testutil.Mkdir(t, filepath.Dir(filepath.Join(repo, link.from)))
+			if err := os.Symlink(link.to, filepath.Join(repo, link.from)); err != nil {
+				t.Fatal(err)
+			}
+			testutil.Write(t, paths.ScratchRegistry(), repo+"/"+link.line+"\n")
+			Run(paths, home, 30, false, io.Discard, io.Discard)
+			if !exists(filepath.Join(home, link.holds)) {
+				t.Errorf("deleted %s through the link", link.holds)
+			}
+		})
+	}
+}
+
+func TestRunDropsAStaleRegistryPathWithASpace(t *testing.T) {
+	t.Parallel()
+	home := physicalTemp(t)
+	paths := kitHome(t, home)
+	testutil.Write(t, paths.ScratchRegistry(), filepath.Join(home, "my app", ".claude", "scratch")+"\n")
+	rotate(t, paths, home)
+	if got := testutil.Read(t, paths.ScratchRegistry()); got != "" {
+		t.Errorf("registry = %q, want it empty", got)
 	}
 }
 

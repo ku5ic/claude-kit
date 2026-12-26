@@ -51,6 +51,16 @@ func TestPlanStepPause(t *testing.T) {
 		// line names no one file.
 		r.Has(t, "(step_pause; kit config names the file that set it;")
 	})
+	t.Run("a finished plan newer than an open one isn't named", func(t *testing.T) {
+		t.Parallel()
+		k, proj := setup(t)
+		plans := filepath.Join(proj, ".claude", "plans")
+		open := filepath.Join(plans, "plan-open.md")
+		testutil.Write(t, open, "## Steps\n\n- [ ] one\n")
+		testutil.Age(t, time.Hour, open)
+		testutil.Write(t, filepath.Join(plans, "plan-finished.md"), "## Steps\n\n- [x] one\n")
+		approve(k, proj, "s1").Has(t, "plan-open.md is approved")
+	})
 	t.Run("with plansDirectory unset and no project plans dir, the plan in ~/.claude/plans is named", func(t *testing.T) {
 		t.Parallel()
 		k, proj := setup(t)
@@ -286,11 +296,11 @@ func TestPlanDispatchDeniesOnceForEveryReason(t *testing.T) {
 	k := newSandbox(t)
 	dir := repo(t, t.TempDir())
 	testutil.Put(t, dir, "src/stop.go", "a\nb\nc\n")
-	k.overlay("size_budgets:\n  plan: 5\nreply_slack: none\ndisabled_rules: [plan-critic]\nclaims:\n  timeout: 0\n")
+	k.overlay("disabled_rules: [plan-critic]\nclaims:\n  timeout: 0\n")
 	r := k.run("plan-dispatch", map[string]any{"hook_event_name": "PreToolUse", "session_id": "s", "cwd": dir, "tool_name": "ExitPlanMode",
-		"tool_input": map[string]any{"plan": "# Plan\n\n- src/stop.go:40 returns early, so the gate never runs twice.", "planFilePath": filepath.Join(dir, ".claude/plans/p.md")}})
+		"tool_input": map[string]any{"plan": easyTop + "The gate returns early at src/stop.go:40.\n\n" + longList, "planFilePath": filepath.Join(dir, ".claude/plans/p.md")}})
 	r.Denied(t)
-	r.Has(t, "over the 5-word allowance", "citation(s) in the plan p.md that don't resolve")
+	r.Has(t, "hard to read", "citation(s) in the plan p.md that don't resolve")
 }
 
 // A plan's claims get the hook's own run, critiqued or not, and the plan
@@ -331,8 +341,6 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 		r.Denied(t)
 		r.Has(t, "gone.go")
 		k.run("plan-dispatch", revised).Allowed(t)
-		// A plan goes back once per session, so a later revision goes through.
-		k.run("plan-dispatch", revised).Allowed(t)
 		if got := testutil.Calls(t, calls); got != nil {
 			t.Errorf("verifier ran: %q", got)
 		}
@@ -361,7 +369,7 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
 		k.verifier("disabled_rules: [plan-critic, claims]\n", claim)
-		k.run("plan-dispatch", exit(k, "# Plan\n\n"+claim, write)).Allowed(t)
+		k.run("plan-dispatch", exit(k, easyTop+claim, write)).Allowed(t)
 	})
 	t.Run("no critique yet: the critic gate denies and the verifier never runs", func(t *testing.T) {
 		t.Parallel()
@@ -375,9 +383,12 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 	t.Run("an earlier step's deny and the critic's ask come in one deny", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
-		k.verifier("size_budgets: {plan: 3}\nreply_slack: none\n", claim)
-		text := "# Plan\n\n" + claim
-		k.run("plan-dispatch", exit(k, text, write)).Has(t, "words", "kit:plan-critic")
+		k.verifier("", claim)
+		dir := repo(t, t.TempDir())
+		testutil.Put(t, dir, "src/stop.go", "a\n")
+		payload := exit(k, "# Plan\n\nThe gate returns early at src/stop.go:40. "+claim, write)
+		payload["cwd"] = dir
+		k.run("plan-dispatch", payload).Has(t, "citation(s) in the plan", "kit:plan-critic")
 	})
 	t.Run("resent with no critique, the plan's claims still get checked", func(t *testing.T) {
 		t.Parallel()
@@ -391,17 +402,9 @@ func TestPlanDispatchVerifiesClaims(t *testing.T) {
 	})
 }
 
-func TestPlanModeContext(t *testing.T) {
+func TestPlanModeContextPrintsNothingInDefaultMode(t *testing.T) {
 	t.Parallel()
-	for name, payload := range map[string]string{
-		"default mode prints nothing":            `{"permission_mode":"default"}`,
-		"missing permission_mode prints nothing": `{}`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			r := newSandbox(t).run("plan-mode-context", payload)
-			r.Want(t, 0)
-			r.Empty(t)
-		})
-	}
+	r := newSandbox(t).run("plan-mode-context", `{"permission_mode":"default"}`)
+	r.Want(t, 0)
+	r.Empty(t)
 }

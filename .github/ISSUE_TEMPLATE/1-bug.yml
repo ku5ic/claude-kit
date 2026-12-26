@@ -1,0 +1,62 @@
+name: Bug
+description: The kit did something wrong, or a guard stopped a command it should allow
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Did a guard let through something it should stop?** Don't post it here. [Report it privately](https://github.com/ku5ic/claude-kit/security/advisories/new) instead.
+
+        Everything below is public. Take out tokens, private paths, and your user name before you submit.
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you asked Claude, and the command or edit that went wrong.
+      placeholder: |
+        1. Ask Claude to ...
+        2. Claude runs ...
+        3. The kit ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Copy the kit's message word for word, if there was one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of kit doctor
+      description: Ask Claude to run `kit doctor`. It shows the kit's version and what's wrong with its setup.
+      render: text
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Claude Code version and operating system
+      description: "`claude --version` prints the first."
+      placeholder: 2.1.349 on macOS 27.3
+    validations:
+      required: true
+
+  - type: textarea
+    id: explain
+    attributes:
+      label: Output of kit explain
+      description: Only if a guard stopped a command or an edit. Ask Claude to run `kit explain bash '<command>'` or `kit explain edit <path>`. It names the rule and runs nothing.
+      render: text

@@ -1,6 +1,6 @@
 ---
 name: angular-patterns
-description: Angular patterns for signals, control flow, OnPush and zoneless, SSR hydration, sanitization, and 18 to 22 changes. Load before any edit in an Angular app, however small, and for Angular questions.
+description: Angular components, templates, and services. Load before any edit or answer about an Angular app, however small, with typescript-patterns.
 ---
 
 # Angular patterns

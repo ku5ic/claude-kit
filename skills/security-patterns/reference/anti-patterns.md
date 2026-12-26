@@ -2,28 +2,23 @@
 
 Severity rubric: `skills/report-format`, and for security findings the practices.md entry on severity.
 
-Contents: injection and sinks (SQL, HTML, strings run as code, URLs, redirects, SSRF), sessions and CSRF (web storage, CSRF defenses, `GET`, double-submit, `Origin`), CSP and CORS, secrets and cookies, session IDs, JWTs (`alg`, keys, secrets, claims, `exp`, revocation), access and input (object permissions, mass assignment, response fields, errors, uploads, body size, auth limits, password hashing), and headers (`Host`, CR and LF).
+Contents: injection and sinks (SQL, HTML, strings run as code, URLs, redirects, SSRF, shell commands, file paths, deserializers, XML parsers, regexes), sessions and CSRF (web storage, CSRF defenses, `GET`, double-submit, `Origin`), CSP and CORS, secrets and cookies, session IDs, JWTs (`alg`, keys, secrets, claims, `exp`, revocation), access and input (object permissions, mass assignment, response fields, errors, uploads, body size, auth limits, password hashing), cryptography (random values, cipher modes), headers (`Host`, CR and LF), and LLM and agent code (prompts, model output, tools, context, client state, limits).
 
 ## A value concatenated into a SQL string
 
 `failure`. Concatenating untrusted values into a query, even admin-only input or a value read back from the database, is SQL injection, and so is building it before preparing it. Bind values as parameters through the database API or the ORM's query API. A parameter can't stand for a table, a column, or `ASC`/`DESC`, so map those from a fixed, application-owned list.
 
-```ts
-db.query(`SELECT * FROM users WHERE id = ${id}`);
-db.query("SELECT * FROM users WHERE id = $1", [id]);
-```
-
 Enforced by: CodeQL `js/sql-injection`, `py/sql-injection`, `java/sql-injection`, `go/sql-injection`, on by default.
 
 ## Untrusted HTML in an HTML sink
 
-`failure`. Assigning user-controlled HTML to `innerHTML`, `outerHTML`, `document.write`, or a framework's raw-HTML escape hatch, a Markdown renderer's output included, is XSS. Render it as text with `textContent` or the framework's default escaping, or sanitize it first with a maintained sanitizer such as DOMPurify, kept patched.
+`failure`. Writing user-controlled HTML through a raw-HTML sink, such as the DOM's HTML properties or a framework's raw-HTML escape hatch, a Markdown renderer's output included, is XSS. Render it as text through the framework's default escaping, or sanitize it first with a maintained HTML sanitizer, kept patched.
 
 Enforced by: CodeQL `js/xss` and `js/xss-through-dom`, on by default.
 
 ## A string run as code
 
-`failure`. `eval`, `new Function`, and `setTimeout` or `setInterval` given a string compile their input. Pass a function, and keep untrusted values as data inside it.
+`failure`. A call that compiles or evaluates a string runs whatever the string holds. Pass a function or call fixed code, and keep untrusted values as data inside it.
 
 ## A user-supplied URL in `href`, `src`, or `action`
 
@@ -40,6 +35,36 @@ Enforced by: CodeQL `js/client-side-unvalidated-url-redirection`, `js/server-sid
 ## A request to a user-supplied URL from the server
 
 `failure`. It's server-side request forgery, which can reach internal services and cloud metadata at `169.254.169.254`. Don't accept a complete URL from the user: match the host against an allowlist, build the request yourself, and turn off following redirects.
+
+## A shell command built from a string that holds untrusted input
+
+`failure`. A command string handed to a shell lets the input add commands of its own. Call a library API in place of the command where one exists. Otherwise run the program with each argument as a separate element, never through a shell, put `--` before operands when the command supports it, and allowlist the command and its arguments, since separating them doesn't validate them.
+
+Enforced by: CodeQL `js/command-line-injection`, `py/command-line-injection`, `java/command-line-injection`, `go/command-injection`, on by default.
+
+## A file path built from request input
+
+`failure`. Stripping `../` doesn't stop traversal, and many join functions drop the base directory when the second argument is absolute. Look the name up in an allowlist where you can. Otherwise join it to a fixed base, resolve it to an absolute, normalized path, check it's inside the base by path components, and use that checked path. Check every archive entry name the same way before extracting it.
+
+Enforced by: CodeQL `js/path-injection`, `py/path-injection`, `java/path-injection`, `go/path-injection`, on by default.
+
+## Untrusted data passed to a native deserializer
+
+`failure`. A language's native object format, or a YAML or XML loader that builds any type the data names, can run code while it builds objects, and some can't be secured at all. Parse untrusted data as a data-only format such as JSON, use the library's safe loader, and never let the data choose the type it becomes.
+
+Enforced by: CodeQL `js/unsafe-deserialization`, `py/unsafe-deserialization`, `java/unsafe-deserialization`, on by default.
+
+## An XML parser with DTDs or external entities on for untrusted input
+
+`failure`. An external entity can expose local files, cause SSRF, or exhaust resources. Disable DTDs, or at least external entities, and keep XInclude off. Treat a security setting the parser doesn't support as a failure, and never go on parsing with partial hardening.
+
+Enforced by: CodeQL `js/xxe`, `py/xxe`, `java/xxe`, on by default.
+
+## A regex with nested or ambiguous quantifiers, or one built from input
+
+`warning`. A pattern such as `(a+)+$` backtracks for exponential time on crafted input, and a pattern built from user input lets the caller supply one. Remove the ambiguity, or bound the length of the strings it matches, and never build a pattern from user input.
+
+Enforced by: CodeQL `js/redos`, `js/polynomial-redos`, `py/redos`, on by default.
 
 ## A session token or JWT in `localStorage` or `sessionStorage`
 
@@ -159,6 +184,18 @@ Enforced by: CodeQL `js/jwt-missing-verification` and `java/missing-jwt-signatur
 
 `failure`. A fast hash such as SHA-256 is cracked offline. Use the framework's default hasher where it's modern, else Argon2id with at least 19 MiB of memory, 2 iterations, and 1 degree of parallelism.
 
+## A token, key, or ID made with a non-cryptographic random generator
+
+`failure`. A non-cryptographic generator's output can often be guessed, so a reset token, session ID, or key made with it can be predicted. Use the platform's cryptographically secure generator, and don't rely on a UUID's randomness unless its library documents it as secure.
+
+Enforced by: CodeQL `js/insecure-randomness`, on by default.
+
+## ECB mode, or a cipher mode with no authentication
+
+`warning`. Use an authenticated mode, GCM or CCM, wherever the library offers one, and ECB never outside very specific circumstances. With only CTR or CBC, add separate authentication such as Encrypt-then-MAC.
+
+Enforced by: CodeQL `js/weak-cryptographic-algorithm`, `py/weak-cryptographic-algorithm`, `java/weak-cryptographic-algorithm`, on by default.
+
 ## An absolute URL built from the `Host` header
 
 `warning`. The client chooses `Host` and `X-Forwarded-*`, so a password reset link can point at an attacker's site. Build absolute URLs from configuration, and accept only the hostnames the app serves.
@@ -166,3 +203,29 @@ Enforced by: CodeQL `js/jwt-missing-verification` and `java/missing-jwt-signatur
 ## CR or LF in a header value
 
 `warning`. A value with CR, LF, or NUL can split the response. Reject it rather than stripping the characters.
+
+## Untrusted text in a system prompt or a tool description
+
+`failure`. Text there governs the model's behavior, so whoever writes it can bypass the app's restrictions. Keep trusted instructions separate from untrusted data, and enforce every restriction in code, since labels and prompt wording are no boundary.
+
+Enforced by: CodeQL `js/system-prompt-injection`, on by default.
+
+## Model output passed to a shell, a query, HTML, or code evaluation
+
+`failure`. Prompt injection can steer the output, so it's untrusted input at every downstream use. Give it the sink's own defense: an argument array, a bound parameter, context-aware output encoding, and never running it as code. Filtering the output for keywords isn't enough.
+
+## An agent tool with more reach than its task, or no approval before an irreversible action
+
+`failure`. Grant each agent only the tools its task needs, and enforce authorization in the code that runs the tool, outside the agent's context. Require a human approval bound to the exact action before a high-impact or irreversible one; a prompt that asks for review doesn't stop execution.
+
+## A secret or a credential in a prompt or the agent's context
+
+`failure`. A system prompt can leak, so it's never a secret and never a security control. Keep credentials in the systems the model can't reach, and keep sensitive data out of the agent's context.
+
+## Conversation history from the client, or agent settings from the repo, trusted as state
+
+`warning`. Both are untrusted input. Keep the history on the server, treat agent configuration committed to a repository as untrusted, and re-check authorization for every action at execution time against the caller's current permissions.
+
+## An agent loop with no token, cost, or retry limit
+
+`warning`. An unbounded loop runs up API and compute costs. Enforce token, cost, retry, and tool-chain limits per session and per user.

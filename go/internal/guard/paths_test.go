@@ -1,59 +1,17 @@
 package guard
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
+	"unicode"
 
 	"github.com/ku5ic/claude-kit/go/internal/config"
 )
-
-func TestGlobBashSemantics(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		pattern, s string
-		want       bool
-	}{
-		{"*.ts", "a.ts", true},
-		{"*.ts", "dir/a.ts", true}, // * crosses / in [[ == ]]
-		{"*.test.*", "a.test.tsx", true},
-		{"test_*.py", "test_x.py", true},
-		{".env.*", ".env.local", true},
-		{".env.*", ".env", false},
-		{"?.go", "a.go", true},
-		{"[ab].go", "b.go", true},
-		{"[!ab].go", "c.go", true},
-		{"[!ab].go", "a.go", false},
-		{"[]x].go", "].go", true},
-		{`\*.go`, "*.go", true},
-		{`\*.go`, "a.go", false},
-		{"a.(b)", "a.(b)", true},
-		{"id_*", "id_ed25519", true},
-	}
-	for _, c := range cases {
-		if got := Glob(c.pattern, c.s); got != c.want {
-			t.Errorf("Glob(%q, %q) = %v, want %v", c.pattern, c.s, got, c.want)
-		}
-	}
-}
-
-func TestGlobConcurrent(t *testing.T) {
-	t.Parallel()
-	var wg sync.WaitGroup
-	for i := range 8 {
-		wg.Go(func() {
-			if got := Glob(fmt.Sprintf("*.%d", i), "a.0"); got != (i == 0) {
-				t.Errorf("Glob(*.%d, a.0) = %v", i, got)
-			}
-		})
-	}
-	wg.Wait()
-}
 
 func TestIsSensitive(t *testing.T) {
 	t.Parallel()
@@ -206,18 +164,124 @@ func TestSearchFindsSensitiveReadsWhatTheGlobPicks(t *testing.T) {
 }
 
 // A ~/ entry folds case only where the home filesystem does, as on macOS.
-// Not parallel: it sets foldHome, which the parallel tests read.
+// Not parallel: it sets foldsCase, which the parallel tests read.
 func TestIsSensitiveFoldsHomeOnlyWhereTheFilesystemDoes(t *testing.T) {
 	cfg := &config.Config{SensitivePaths: []string{"~/.ssh/", "~/.netrc"}}
-	saved := foldHome
-	t.Cleanup(func() { foldHome = saved })
+	saved := foldsCase
+	t.Cleanup(func() { foldsCase = saved })
 	for _, fold := range []bool{true, false} {
-		foldHome = fold
-		for _, path := range []string{"/h/.SSH/config", "~/.NETRC", "/H/.ssh/id_rsa"} {
+		foldsCase = fold
+		for _, path := range []string{"/h/.SSH/config", "~/.NETRC", "/H/.ssh/id_rsa", "/h/.ſſh/config", "~/.ßh/config"} {
 			if got := IsSensitive(cfg, "/h", path); got != fold {
-				t.Errorf("foldHome %v: IsSensitive(%q) = %v", fold, path, got)
+				t.Errorf("foldsCase %v: IsSensitive(%q) = %v", fold, path, got)
 			}
 		}
+	}
+}
+
+// So do the paths a write is checked against. A scratch settings.json stays a
+// fixture whatever the case of the folders above it.
+func TestProtectedPathsFoldCaseOnlyWhereTheFilesystemDoes(t *testing.T) {
+	cfg := &config.Config{RCFiles: []string{"~/.zshrc", "~/.config/fish/conf.d/", "~/.config/fish/config.fish"}, LockfileGlobs: []string{"Gemfile.lock", "packages*.lock.json"}}
+	paths := config.Paths{ClaudeDir: "/H/.claude", Overlay: "/H/.claude/claude-kit.local.yml", Root: "/H/.claude/plugins/kit"}
+	saved := foldsCase
+	t.Cleanup(func() { foldsCase = saved })
+	for _, fold := range []bool{true, false} {
+		foldsCase = fold
+		for name, got := range map[string]bool{
+			"~/.ZSHRC":                       IsRCFile(cfg, "/H", "~/.ZSHRC"),
+			"/h/.zshrc":                      IsRCFile(cfg, "/H", "/h/.zshrc"),
+			"~/.zſhrc":                       IsRCFile(cfg, "/H", "~/.zſhrc"),
+			"~/.zſhrc.zwc":                   IsRCFile(cfg, "/H", "~/.zſhrc.zwc"),
+			"~/.conﬁg/ﬁsh/conf.d/a.fish":     IsRCFile(cfg, "/H", "~/.conﬁg/ﬁsh/conf.d/a.fish"),
+			"Gemﬁle.locK":                    IsGuardedLockfile(cfg, "/p/Gemﬁle.locK"),
+			"packageſ.lock.json":             IsGuardedLockfile(cfg, "/p/packageſ.lock.json"),
+			"~/.claude/ſettings.json":        KitSwitch(paths, "/p", "/H/.claude/ſettings.json") != "",
+			"GEMFILE.LOCK":                   IsGuardedLockfile(cfg, "/p/GEMFILE.LOCK"),
+			"Packages.Api.Lock.json":         IsGuardedLockfile(cfg, "/p/Packages.Api.Lock.json"),
+			"~/.claude/Settings.json":        KitSwitch(paths, "/p", "/H/.claude/Settings.json") != "",
+			"a project's .Claude/settings":   KitSwitch(paths, "/p", "/p/.Claude/settings.local.json") != "",
+			"~/.claude/CLAUDE-KIT.local.yml": KitSwitch(paths, "/p", "/H/.claude/CLAUDE-KIT.local.yml") != "",
+			"~/.claude/plugins/KIT/kit.yml":  KitSwitch(paths, "/p", "/H/.claude/plugins/KIT/kit.yml") != "",
+		} {
+			if got != fold {
+				t.Errorf("foldsCase %v: %s is protected: %v", fold, name, got)
+			}
+		}
+		if files, _ := Listed(cfg, "/h", "/h/.conﬁg/ﬁsh"); slices.Contains(files, "config.fish") != fold {
+			t.Errorf("foldsCase %v: Listed under ~/.conﬁg/ﬁsh = %q", fold, files)
+		}
+		if what := KitSwitch(paths, "/P", "/P/.claude/scratch/x/.claude/settings.json"); what != "" {
+			t.Errorf("foldsCase %v: a scratch settings.json is %s", fold, what)
+		}
+	}
+}
+
+// A credential's bare name folds on every system, a glob for it too.
+func TestIsSensitiveReadsEachSpellingOfABareName(t *testing.T) {
+	t.Parallel()
+	cfg := &config.Config{SensitivePaths: []string{"id_rsa", ".pgpass", "*.pfx", "*.key", "!*.pub"}}
+	for name, want := range map[string]bool{
+		"id_rſa": true, "ID_RſA": true, ".pgpaß": true, ".pgpaẞ": true, "prod.Key": true, "notes.ﬀx": false, "id_rßa": false, "straße.txt": false, "conﬁg.ts": false, "id_rſa.pub": false,
+	} {
+		if got := IsSensitive(cfg, "/h", "/p/"+name); got != want {
+			t.Errorf("IsSensitive(%q) = %v, want %v", name, got, want)
+		}
+		if got := SearchesSensitive(cfg, "/h", "", name, false); got != want {
+			t.Errorf("SearchesSensitive(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
+
+// Each character the disk reads as plain ones, or drops, folds to the same.
+// On APFS no unassigned or private one does, and trying those takes 10 s.
+func TestFoldCaseKnowsEachCharacterTheDiskFolds(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS folds names") // kit: allow foldsCase is false elsewhere
+	}
+	dir := t.TempDir()
+	const plain = "abcdefghijklmnopqrstuvwxyz0123456789._-"
+	names := []string{"q"}
+	for _, first := range plain {
+		names = append(names, "q"+string(first))
+		for _, second := range plain {
+			names = append(names, "q"+string(first)+string(second))
+		}
+	}
+	const inPairs = "filst" // the letters a character that folds to two folds to
+	for _, first := range inPairs {
+		for _, second := range inPairs {
+			for _, third := range inPairs {
+				names = append(names, "q"+string(first)+string(second)+string(third))
+			}
+		}
+	}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "Q")); err != nil {
+		t.Skip("the temp folder's disk doesn't fold case") // kit: allow it opens no name but the file's own
+	}
+	opened := 0
+	for char := rune(unicode.MaxASCII + 1); char <= unicode.MaxRune; char++ {
+		if !unicode.IsGraphic(char) && !unicode.In(char, unicode.Cc, unicode.Cf, unicode.Z) {
+			continue
+		}
+		spelled := "q" + string(char)
+		name, err := os.ReadFile(filepath.Join(dir, spelled))
+		if err != nil {
+			continue
+		}
+		opened++
+		if got := FoldCase(spelled); got != string(name) {
+			t.Errorf("the disk opens %q (%U) as %q, FoldCase gives %q", spelled, char, name, got)
+		}
+	}
+	if opened == 0 {
+		t.Error("the disk opened no plain file by another character, so nothing was compared")
 	}
 }
 
@@ -245,6 +309,57 @@ func TestSensitiveExclusionSkipsAnyCase(t *testing.T) {
 	}
 	if !slices.Equal(got, []string{"ok.txt"}) {
 		t.Errorf("rg -g %s found %q, want only ok.txt", SensitiveExclusion(cfg), got)
+	}
+}
+
+// A startup file is known outside home, by a link on the way to it, by the
+// variable that names its folder, and as the .zwc zsh runs in its place.
+func TestIsRCFileKnowsAMovedFile(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "real"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("real", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{RCFiles: []string{"~/.zshrc", dir + "/link/.zshrc", dir + "/xdg/fish/conf.d/", "$ZDOTDIR/.zshrc", "$XDG_CONFIG_HOME/fish/conf.d/", "$BASH_ENV"}}
+	for want, paths := range map[bool][]string{
+		true: {
+			dir + "/link/.zshrc", dir + "/real/.zshrc", dir + "/real/../link/.zshrc", dir + "/link/.zshrc.zwc", dir + "/xdg/fish/conf.d/a.fish",
+			"~/.zshrc.zwc", "$HOME/.zshrc.zwc", "$ZDOTDIR/.zshrc", "${ZDOTDIR}/.zshrc", "$ZDOTDIR/.zshrc.zwc", "$XDG_CONFIG_HOME/fish/conf.d/a.fish", "$BASH_ENV", "${BASH_ENV}",
+		},
+		false: {
+			dir + "/.zshrc", dir + "/link/.zshrc.bak", dir + "/link/other.zwc", dir + "/xdg/fish/conf.d.old/a.fish", "/h" + dir + "/link/.zshrc",
+			"$ZDOTDIR/aliases.zsh", "$ZDOTDIRS/.zshrc", "$BASH_ENV.bak", "ZDOTDIR/.zshrc", ".zwc", "",
+		},
+	} {
+		for _, path := range paths {
+			if got := IsRCFile(cfg, "/h", path); got != want {
+				t.Errorf("IsRCFile(%q) = %v, want %v", path, got, want)
+			}
+		}
+	}
+}
+
+// Listed has a moved startup file below a folder, and a .zwc that's there.
+func TestListedHasAMovedStartupFile(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".zshrc.zwc"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{RCFiles: []string{"~/.zshrc", dir + "/.zshrc", dir + "/.zlogin", "$ZDOTDIR/.zshrc"}}
+	got, whole := Listed(cfg, "/h", dir)
+	slices.Sort(got)
+	if want := []string{".zlogin", ".zshrc", ".zshrc.zwc"}; !whole || !slices.Equal(slices.Compact(got), want) {
+		t.Errorf("Listed = %q, whole %v, want %q", got, whole, want)
 	}
 }
 

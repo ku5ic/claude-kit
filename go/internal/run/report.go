@@ -16,9 +16,12 @@ import (
 // incomplete.
 type Result struct{ Pass, Fail, Skip, Unchecked int }
 
+// summaryPrefix opens the summary line.
+const summaryPrefix = "checks: "
+
 // String is the summary line a run ends with.
 func (res Result) String() string {
-	return fmt.Sprintf("checks: %d passed, %d failed, %d skipped", res.Pass, res.Fail, res.Skip)
+	return fmt.Sprintf(summaryPrefix+"%d passed, %d failed, %d skipped", res.Pass, res.Fail, res.Skip)
 }
 
 // reporter writes a run's PASS, FAIL, and SKIP lines to report and counts
@@ -174,15 +177,18 @@ func (r *reporter) skip(label, why string) {
 	r.res.Unchecked++
 }
 
-// skipped reports label skipped for why.
+// skipped reports label skipped for why, which can quote what the check
+// printed, so with failures set only they and detail hold it.
 func (r *reporter) skipped(label, why string) {
-	r.verdict(fmt.Sprintf("SKIP %s (%s)\n", label, why), verdict{"skip", label, why})
+	line := fmt.Sprintf("SKIP %s (%s)\n", label, why)
 	if r.failures != nil {
 		// In a block's message too, so the skipped count has its reasons,
 		// clipped there and whole in the detail it points at.
 		fmt.Fprintln(r.failures, layout.KV("skip", label+"  "+layout.Clip(why)))
-		fmt.Fprintf(r.detail, "SKIP %s (%s)\n", label, why)
+		fmt.Fprint(r.detail, line)
+		line = fmt.Sprintf("SKIP %s\n", label)
 	}
+	r.verdict(line, verdict{"skip", label, why})
 	r.res.Skip++
 }
 

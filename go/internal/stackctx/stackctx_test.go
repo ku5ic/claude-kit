@@ -24,17 +24,17 @@ func TestSuggestedSkipsGlobalAndDedupes(t *testing.T) {
 // The required block says the rules are in each skill's references, and names
 // the gate's denial only while the gate is on to deny.
 func TestRequiredBlockStatesTheRulesAndTheGate(t *testing.T) {
-	const references = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers. For each skill named here, read every one of them as soon as the skill loads, whatever the task.`
+	const references = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers.`
 	ctx := Context{Required: []string{"kit-rules", "slop-patterns"}}
 	gated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. The rules gate denies every other tool call until each loads through the Skill tool, or without it a Read of its SKILL.md.\n" + references + "\n</required-skills>\n"
-	if got := ctx.RequiredBlock(true); got != gated {
+	if got := ctx.RequiredBlock(true, ReadReferences); got != gated {
 		t.Errorf("gated:\n%s\nwant\n%s", got, gated)
 	}
 	ungated := "\n<required-skills>\nThis session's rules are in these skills: kit-rules, slop-patterns. Each loads through the Skill tool.\n" + references + "\n</required-skills>\n"
-	if got := ctx.RequiredBlock(false); got != ungated {
+	if got := ctx.RequiredBlock(false, ReadReferences); got != ungated {
 		t.Errorf("ungated:\n%s\nwant\n%s", got, ungated)
 	}
-	if got := (Context{}).RequiredBlock(true); got != "" {
+	if got := (Context{}).RequiredBlock(true, ReadReferences); got != "" {
 		t.Errorf("no required skills: %q", got)
 	}
 }
@@ -192,5 +192,24 @@ func TestConfigTimeFollowsKitD(t *testing.T) {
 				t.Errorf("configTime %d, not after %d", after, before)
 			}
 		})
+	}
+}
+
+// macOS finds Main.GO as Main.go, so the extension's case doesn't matter. The
+// rest of the name's does.
+func TestFileMapSkillsIgnoresOnlyTheExtensionsCase(t *testing.T) {
+	t.Parallel()
+	rules := []config.SkillFileRule{
+		{On: "basename", Globs: []string{"*.go"}, Skills: []string{"go"}},
+		{On: "basename", Globs: []string{"Dockerfile"}, Skills: []string{"docker"}},
+		{On: "path", Globs: []string{"*/ci/*.yml"}, Skills: []string{"ci"}},
+	}
+	for path, want := range map[string][]string{
+		"/r/main.go": {"go"}, "/r/Main.GO": {"go"}, "/r/Dockerfile": {"docker"}, "/r/dockerfile": nil,
+		"/r/ci/a.YML": {"ci"}, "/r/CI/a.yml": nil, "/r/go": nil,
+	} {
+		if got := FileMapSkills(rules, path); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
 	}
 }

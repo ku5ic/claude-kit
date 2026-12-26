@@ -30,6 +30,13 @@ func slopSurface(h *hook.Hook, path string) (string, bool) {
 	return "report", true
 }
 
+// readsSlop is true when GuardSlop reads path. The path decides it, so a
+// skipped or unread type costs no file read and no regexp compile.
+func readsSlop(h *hook.Hook, path string) bool {
+	_, ok := slopSurface(h, path)
+	return ok && hasConfig(h, path) && !slop.Skips(h.Config(), path) && slop.Reads(path)
+}
+
 // GuardSlop denies a Write, Edit, or MultiEdit that adds AI tells in a
 // slop.block_tiers tier, naming each with its line and fix, and logs every
 // hit. Only the lines the write adds count, less the tells the lines it
@@ -37,31 +44,17 @@ func slopSurface(h *hook.Hook, path string) (string, bool) {
 // only: reports and PR drafts are written there, logs and downloads too.
 // PreToolUse for Edit, Write, MultiEdit.
 func GuardSlop(h *hook.Hook) error {
-	if h.Payload.Err != nil {
-		return h.Payload.Err
+	c, err := contentChange(h, readsSlop)
+	if c == nil {
+		return err
 	}
-	path, cfg := h.Payload.FilePath(), h.Config()
-	if path == "" || cfg == nil {
-		return nil
-	}
-	surface, ok := slopSurface(h, path)
-	if !ok {
-		return nil
-	}
-	// The path decides these, so a skipped or unread type costs no file
-	// read and no regexp compile.
-	if slop.Skips(cfg, path) || !slop.Reads(path) {
-		return nil
-	}
-	before, after, ok := written(h.Payload, path)
-	if !ok {
-		return nil
-	}
+	path, before, after := c.path, c.before, c.after
+	surface, _ := slopSurface(h, path)
 	segs, allows, _ := slop.Segments(path, before, after)
 	for _, a := range allows {
 		h.Log(kitlog.Guards, "slop-allow", "path", path, "line", strconv.Itoa(a.Line), "reason", a.Reason)
 	}
-	d := slop.New(cfg)
+	d := slop.New(h.Config())
 	res, hits := d.Check(segs, surface, logHit(h, path))
 	if len(hits) > 0 && before != "" {
 		hits = d.Carried(path, before, after, surface, hits)
@@ -99,6 +92,31 @@ func slopDeny(h *hook.Hook, path string, hits []slop.Hit) {
 		_ = fsx.WriteAtomic(counter, []byte(strconv.Itoa(n+1)), 0o600)
 	}
 }
+
+// textChange is one file's text before an edit tool's call and after it.
+type textChange struct{ path, before, after string }
+
+// contentChange is what the call a content guard judges does to its file.
+// Nil when there's nothing to judge: a bad payload, whose error it returns,
+// no path, one reads is false for, or a change written can't tell. reads
+// runs before the file is read.
+func contentChange(h *hook.Hook, reads func(h *hook.Hook, path string) bool) (*textChange, error) {
+	if h.Payload.Err != nil {
+		return nil, h.Payload.Err
+	}
+	path := h.Payload.FilePath()
+	if path == "" || !reads(h, path) {
+		return nil, nil
+	}
+	before, after, ok := written(h.Payload, path)
+	if !ok {
+		return nil, nil
+	}
+	return &textChange{path, before, after}, nil
+}
+
+// hasConfig is contentChange's reads for a guard that needs only kit.yml.
+func hasConfig(h *hook.Hook, _ string) bool { return h.Config() != nil }
 
 // written is path's text before the tool runs and after: Write's content,
 // or the file with each edit applied. False when it can't be told: the file

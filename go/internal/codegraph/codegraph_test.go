@@ -41,12 +41,7 @@ func fixtureRepo(t *testing.T) string {
 
 func TestImportsGolden(t *testing.T) {
 	t.Parallel()
-	if _, err := kittool.Path("ast-grep"); err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal(err) // CI installs ast-grep, so the rules always run there
-		}
-		t.Skip(err) // kit: allow ast-grep is optional on a dev machine
-	}
+	needsASTGrep(t)
 	var out bytes.Buffer
 	// vendor/ is a skip_dirs entry: third-party code, not the repo's.
 	if err := Imports(fixtureRepo(t)+"/", []string{"vendor"}, &out, io.Discard); err != nil {
@@ -80,12 +75,7 @@ func TestImportsNamesAScanFailure(t *testing.T) {
 // root that doesn't exist is an error.
 func TestImportsReadsEveryFormAndPath(t *testing.T) {
 	t.Parallel()
-	if _, err := kittool.Path("ast-grep"); err != nil {
-		if os.Getenv("CI") != "" {
-			t.Fatal(err)
-		}
-		t.Skip(err) // kit: allow ast-grep is optional on a dev machine
-	}
+	needsASTGrep(t)
 	root := t.TempDir()
 	testutil.Write(t, filepath.Join(root, "src/a.ts"), "import x = require(\"../lib/b\");\n")
 	testutil.Write(t, filepath.Join(root, "src/tab\tfile.ts"), "import \"./a\";\n")
@@ -106,6 +96,71 @@ func TestImportsReadsEveryFormAndPath(t *testing.T) {
 	}
 }
 
+// needsASTGrep skips t where ast-grep isn't installed. CI installs it, so the
+// rules always run there.
+func needsASTGrep(t *testing.T) {
+	t.Helper()
+	if _, err := kittool.Path("ast-grep"); err != nil {
+		if os.Getenv("CI") != "" {
+			t.Fatal(err)
+		}
+		t.Skip(err) // kit: allow ast-grep is optional on a dev machine
+	}
+}
+
+// ast-grep takes the sgconfig.yml it finds from the folder it runs in: one
+// that maps *.ts to another language made a scan find nothing, and a broken
+// one made it fail. Not parallel: it changes the folder.
+func TestImportsReadNoASTGrepConfigOfTheRepo(t *testing.T) {
+	needsASTGrep(t)
+	for name, config := range map[string]string{"broken": "ruleDirs: [", "mapping .ts away": "ruleDirs: []\nlanguageGlobs:\n  python: ['*.ts']\n"} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			testutil.Put(t, root, "a.ts", "import \"./b\";\n")
+			testutil.Put(t, root, "sgconfig.yml", config)
+			t.Chdir(root)
+			var out bytes.Buffer
+			if err := Imports(".", nil, &out, io.Discard); err != nil || out.String() != "a.ts\t\"./b\"\n" {
+				t.Errorf("got %q, %v", out.String(), err)
+			}
+		})
+	}
+}
+
+// ast-grep never reads a skipped folder, which says so of a path in it that
+// no row can hold. A repo that sits under a folder of that name is read.
+func TestImportsScansNoSkippedFolder(t *testing.T) {
+	t.Parallel()
+	needsASTGrep(t)
+	root := filepath.Join(t.TempDir(), "vendor", "repo")
+	testutil.Put(t, root, "a.ts", "import \"./b\";\n")
+	testutil.Put(t, root, "sub/vendor/tab\tfile.ts", "import \"./b\";\n")
+	testutil.Put(t, root, "testdata/tab\tfile.ts", "import \"./b\";\n")
+	var out, stderr bytes.Buffer
+	if err := Imports(root, []string{"vendor"}, &out, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != "a.ts\t\"./b\"\n" || stderr.String() != "" {
+		t.Errorf("got %q, stderr %q", out.String(), stderr.String())
+	}
+}
+
+// Not parallel: it sets GIT_TRACE.
+func TestImportersListsTheRepoOnce(t *testing.T) {
+	needsASTGrep(t)
+	root := tracked(t, "a.ts", "b.ts")
+	testutil.Put(t, root, "c.vue", "<script>import b from \"./b\"</script>\n")
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE", trace)
+	uses, err := Importers(root, "b.ts", nil, io.Discard)
+	if err != nil || len(uses.Importers) != 1 || uses.Importers[0].File != "c.vue" {
+		t.Errorf("importers %v, %v", uses.Importers, err)
+	}
+	if n := strings.Count(testutil.Read(t, trace), "built-in: git ls-files"); n != 1 {
+		t.Errorf("listed the repo %d times", n)
+	}
+}
+
 // The fixture covers each resolver: a relative path through ../, a
 // NodeNext .js import of a .ts file, a Go module path, Rust crate:: with a
 // {group} and mod, Python's from . import, declared and undeclared
@@ -122,7 +177,7 @@ func TestDepsGolden(t *testing.T) {
 	if want := "split dir: (repo root); main source root: none; other candidates: 0\n"; stdout.String() != want {
 		t.Errorf("summary: %q", stdout.String())
 	}
-	for _, name := range []string{"deps.tsv", "externals.tsv", "upward.tsv", "imports-resolved.tsv", "modules.txt"} {
+	for _, name := range []string{"deps.tsv", "externals.tsv", "upward.tsv", "cycles.tsv", "imports-resolved.tsv", "modules.txt"} {
 		got := testutil.Read(t, filepath.Join(out, name))
 		if want := testutil.Read(t, filepath.Join("testdata/deps", strings.TrimSuffix(name, filepath.Ext(name))+".golden")); got != want {
 			t.Errorf("%s: got:\n%s\nwant:\n%s", name, got, want)
@@ -474,7 +529,7 @@ func TestRawSpecs(t *testing.T) {
 		`imports.foo`:                       {{"imports.foo", plain}},
 		`using System.Collections.Generic;`: {{"System.Collections.Generic", plain}},
 	} {
-		if got := rawSpecs(text); !slices.Equal(got, want) {
+		if got := rawSpecs(".java", text); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", text, got, want)
 		}
 	}

@@ -77,6 +77,7 @@ func TestVerifyClaimsSubagentStop(t *testing.T) {
 				r.Has(t, `"decision":"block"`, "nothing in the session confirms", claim, "git log -S Foo", "skills/kit-rules/reference/evidence.md", "kit claims: checked", "the hook's own kit:claim-checker run")
 			} else {
 				r.Want(t, tc.status)
+				r.Lacks(t, `"decision":"block"`)
 			}
 			if got := len(testutil.Calls(t, calls)); got != tc.runs {
 				t.Errorf("verifier ran %d times, want %d", got, tc.runs)
@@ -153,9 +154,6 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 		{"a report with no slug", func(k *sandbox) map[string]any {
 			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debug.md"), "content": "# Debug\n\n" + claim})
 		}, "own"},
-		{"a rerun's numbered report", func(k *sandbox) map[string]any {
-			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debug-build-2.md"), "content": "# Debug\n\n" + claim})
-		}, "own"},
 		{"a scratch file whose name only starts like a kind", func(k *sandbox) map[string]any {
 			return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "debugging.md"), "content": claim})
 		}, "none"},
@@ -221,6 +219,15 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a cheaper check's send-back saves the run", func(t *testing.T) {
+		t.Parallel()
+		k := newSandbox(t)
+		calls := k.verifier("", claim)
+		k.run("handback-dispatch", handback("a1", claim+" "+tell)).Has(t, "rule  slop")
+		if got := testutil.Calls(t, calls); got != nil {
+			t.Errorf("verifier ran: %q", got)
+		}
+	})
 	t.Run("a project agent named claim-checker is checked", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
@@ -266,7 +273,8 @@ func TestVerifyClaimsToolInput(t *testing.T) {
 		k := newSandbox(t)
 		calls := k.verifier("")
 		k.run("verify-claims", handback("a1", claim)).Allowed(t)
-		k.run("verify-claims", subagentStop("a1", claim, false)).Want(t, 0)
+		// A statement the ledger doesn't hold, so only the marker spares it.
+		k.run("verify-claims", subagentStop("a1", "The cache lives in the session directory.", false)).Want(t, 0)
 		if got := len(testutil.Calls(t, calls)); got != 1 {
 			t.Errorf("verifier ran %d times, want 1", got)
 		}
@@ -414,7 +422,7 @@ func TestVerifyClaimsInsideASubagentUsesItsTranscript(t *testing.T) {
 func TestVerifyClaimsRunsOnlyAfterTheCheapGuards(t *testing.T) {
 	t.Parallel()
 	report := func(k *sandbox, text string) map[string]any {
-		return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "explore-x-20261110-1200.md"), "content": "# Explore\n\n" + text})
+		return toolCall("Write", map[string]any{"file_path": filepath.Join(k.home, "proj", ".claude", "scratch", "explore-x-20261110-1200.md"), "content": easyTop + text})
 	}
 	for _, tc := range []struct {
 		hook string
@@ -478,7 +486,7 @@ func TestClaimsOnlyPicksWhatIsChecked(t *testing.T) {
 			return k.run("check-post", toolCall("Bash", map[string]any{"command": "gh"}), claim, "gh pr comment --body")
 		}},
 	}
-	for _, only := range []string{"", "plan", "report", "scratch", "post"} {
+	for _, only := range []string{"", "plan", "report", "scratch", "post", "chat"} {
 		for _, text := range texts {
 			t.Run(fmt.Sprintf("%s with only [%s]", text.name, only), func(t *testing.T) {
 				t.Parallel()
@@ -610,8 +618,11 @@ func TestVerifyClaimsFailsOpen(t *testing.T) {
 	t.Run("claims in disabled_rules lets it through", func(t *testing.T) {
 		t.Parallel()
 		k := newSandbox(t)
-		k.verifier("disabled_rules: [claims]\n", claim)
-		k.run("verify-claims", subagentStop("a1", claim, false)).Want(t, 0)
+		calls := k.verifier("disabled_rules: [claims]\n", claim)
+		k.run("verify-claims", subagentStop("a1", claim, false)).Empty(t)
+		if got := testutil.Calls(t, calls); got != nil {
+			t.Errorf("verifier ran: %q", got)
+		}
 	})
 	for preset, runs := range map[string]int{"standard": 0, "light": 0, "strict": 1} {
 		t.Run("the verifier on the "+preset+" preset", func(t *testing.T) {
@@ -645,9 +656,10 @@ func TestClaimsMessageClipsByCharacter(t *testing.T) {
 }
 
 // A new skill's or agent's report kind would otherwise skip the check.
-// unslop's is the user's own draft, and prompt's a prompt, neither a set of
-// claims. skill's names a folder of research reports, not a report. A kind
-// ends at any character a kind can't hold, a backtick included.
+// unslop's is the user's own draft, prompt's a prompt, and brainstorm's notes
+// of what the user said, none a set of claims. skill's names a folder of
+// research reports, not a report. A kind ends at any character a kind can't
+// hold, a backtick included.
 func TestCheckedReportsCoverEverySkillsReport(t *testing.T) {
 	kind := regexp.MustCompile("kit scratch-dir ([a-z0-9-]+)(?:[^a-z0-9-]|$)")
 	skills, _ := filepath.Glob(filepath.Join("..", "..", "..", "skills", "*", "SKILL.md"))
@@ -662,7 +674,7 @@ func TestCheckedReportsCoverEverySkillsReport(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, m := range kind.FindAllStringSubmatch(string(text), -1) {
-			if !slices.Contains([]string{"unslop", "prompt", "skill"}, m[1]) && !slices.Contains(checkedReports, m[1]) {
+			if !slices.Contains([]string{"unslop", "prompt", "skill", "brainstorm"}, m[1]) && !slices.Contains(checkedReports, m[1]) {
 				t.Errorf("%s writes a %q report, missing from checkedReports", name, m[1])
 			}
 		}

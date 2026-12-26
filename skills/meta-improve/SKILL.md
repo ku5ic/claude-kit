@@ -35,9 +35,9 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Report
 
-To the path `kit scratch-dir improve <window or slug>` prints, per the report-format skill's Readability section and Rules:
+To the path `kit scratch-dir improve <window or slug>` prints, per `skills/kit-rules/reference/output.md` section 1 and the report-format skill's Readability section and Rules:
 
-- TL;DR: how many proposals of each kind, the one to decide first, and the window with its session and report counts.
+- TL;DR, by the report-format skill's labels. Decide is the proposal to decide first. Numbers are how many proposals of each kind, and the window with its session and report counts.
 - Proposals, most sessions first, in the shape of [reference/proposals.md](reference/proposals.md).
 - Follow-ups due, from step 7.
 - Rejected, one line each: the change considered, its quotes as `path:line`, its session count, and what it failed.
@@ -48,7 +48,7 @@ The report path, the counts, and the proposal to decide first.
 
 ## Stop
 
-- Nothing is edited, and no retro report, transcript, or log is changed. The user picks proposals, and a picked one is a change like any other (`skills/kit-rules/reference/workflow.md` section 4).
+- Nothing is edited, and no retro report, transcript, or log is changed. The user picks proposals, and a picked one is a change like any other (`skills/kit-rules/reference/workflow.md` section 4), after its trial in [reference/proposals.md](reference/proposals.md), Try it.
 - Transcripts hold private data. The report stays in scratch, and a quote from another project is cut to what the finding needs.
 - Only what the user typed is the user's words (`skills/meta-retro/SKILL.md`, Stop).
 

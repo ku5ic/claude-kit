@@ -42,7 +42,8 @@ func approved(path, shell string, subjects []string) bool {
 }
 
 // approvedInTail is whether the user's latest turn, found in the
-// transcript's tail, asks for the commit, or with one picks it; whether
+// transcript's tail, asks for the commit and no answer since turned it
+// down, or with one picks it; whether
 // that turn was in the tail; and whether a reply before it was. A
 // notification or a compaction summary after the user's prompt doesn't
 // replace it, and a reply the tail cut off is left to the whole parse.
@@ -56,7 +57,7 @@ func approvedInTail(path, shell string, one bool) (ok, turnInTail, replied bool)
 			continue
 		}
 		reply := lastReply(tail[:i])
-		if requests(e.PromptText(), reply) || one && pickedCommit(tail[i+1:], shell) {
+		if requests(e.PromptText(), reply) && !declinedIn(tail[i+1:]) || one && pickedCommit(tail[i+1:], shell) {
 			return true, true, false
 		}
 		return false, true, reply != ""
@@ -66,12 +67,14 @@ func approvedInTail(path, shell string, one bool) (ok, turnInTail, replied bool)
 
 // approvedInFile is approved read from the whole transcript: the last
 // turn asks for the commit or, with picks, picks it, or a reply before
-// that turn showed every subject.
+// that turn showed every subject and nothing the user said since, in a
+// prompt or an AskUserQuestion answer, turned the commit down.
 func approvedInFile(data []byte, subjects []string, shell string, picks bool) bool {
 	var earlier, current strings.Builder
 	prompt, reply, before := "", "", ""
 	// The entries of a turn that started before the tail, for its picks.
 	var turn []transcript.Entry
+	asks, declined := questions{}, false
 	_ = transcript.EachIn(data, func(e transcript.Entry) {
 		if e.UserTurn() {
 			turn = nil
@@ -82,15 +85,23 @@ func approvedInFile(data []byte, subjects []string, shell string, picks bool) bo
 		case e.UserTurn():
 			earlier.WriteString(current.String())
 			current.Reset()
-			prompt, before = e.PromptText(), reply
+			prompt, before, declined = e.PromptText(), reply, false
+			if declines(prompt, before) {
+				earlier.Reset()
+			}
 		case e.Type == "assistant":
 			current.WriteString(e.PromptText() + "\n")
 			if text := strings.TrimSpace(e.PromptText()); text != "" {
 				reply = text
 			}
+			asks.add(e)
+		case asks.declinedBy(e):
+			declined = true
+			earlier.Reset()
+			current.Reset()
 		}
 	})
-	if requests(prompt, before) || pickedCommit(turn, shell) {
+	if requests(prompt, before) && !declined || pickedCommit(turn, shell) {
 		return true
 	}
 	text := earlier.String()
@@ -137,37 +148,41 @@ func lastQuestion(line string) string {
 var recommended = regexp.MustCompile(`\s*\(Recommended\)\s*$`)
 
 // pickedCommit is whether the user, in entries, the turn so far, answered
-// an AskUserQuestion with a commit, and no commit has run since: one
-// answer approves one commit. A question the user rejected withdraws it,
-// and a commit that failed doesn't spend it. The current call's tool_use is
-// in the transcript when its hook runs, so a second commit with no result
-// yet is a sibling sent beside it, and the pick covers neither.
+// an AskUserQuestion with a commit that hasn't run yet.
 func pickedCommit(entries []transcript.Entry, shell string) bool {
-	asks, pending := map[string]map[string]question{}, map[string]bool{}
-	picked := false
+	return stands(entries, false, asksForCommit, func(cmd string) bool { return isCommit(cmd, shell) })
+}
+
+// stands is whether the user's word for an action, given before entries
+// when asked, or in an AskUserQuestion answer that asks for it, still
+// covers one: no command that runs it has run since. A later answer or a
+// question the user rejected replaces that word, and a command that failed
+// doesn't spend it. The current call's tool_use is in the transcript when
+// its hook runs, so a second one with no result yet is a sibling sent
+// beside it, and the word covers neither.
+func stands(entries []transcript.Entry, asked bool, asks, runs func(string) bool) bool {
+	questioned, pending := questions{}, map[string]bool{}
 	for _, e := range entries {
+		questioned.add(e)
 		for _, b := range e.ToolUses() {
-			switch {
-			case b.Name == "AskUserQuestion":
-				asks[b.ID] = offered(b.RawInput)
-			case b.Name == "Bash" && isCommit(b.Input.Command, shell):
+			if b.Name == "Bash" && runs(b.Input.Command) {
 				pending[b.ID] = true
 			}
 		}
 		for _, b := range e.Blocks {
 			switch {
 			case b.Type != "tool_result":
-			case asks[b.ToolUseID] != nil:
-				picked = !b.IsError && commitAnswer(asks[b.ToolUseID], e.ToolUseResult.Answers)
+			case questioned[b.ToolUseID] != nil:
+				asked = !b.IsError && answerAsks(questioned[b.ToolUseID], e.ToolUseResult.Answers, asks)
 			case pending[b.ToolUseID]:
 				delete(pending, b.ToolUseID)
 				if !b.IsError {
-					picked = false
+					asked = false
 				}
 			}
 		}
 	}
-	return picked && len(pending) <= 1
+	return asked && len(pending) <= 1
 }
 
 // isCommit is whether cmd runs git commit, as CheckCommit reads it.
@@ -206,18 +221,18 @@ func offered(input json.RawMessage) map[string]question {
 	return out
 }
 
-// commitAnswer is whether answers, the structured record the harness keeps,
-// answer one of the questions asked with a commit: a picked label or typed
-// text that asks for one now, as a prompt would. The question text, which
-// Claude wrote, is never matched.
-func commitAnswer(asked map[string]question, answers map[string]string) bool {
+// answerAsks is whether answers, the structured record the harness keeps,
+// answer one of the questions asked with the action asks reads: a picked
+// label or typed text that asks for it now, as a prompt would. The question
+// text, which Claude wrote, is never matched.
+func answerAsks(asked map[string]question, answers map[string]string, asks func(string) bool) bool {
 	for text, answer := range answers {
 		q, ok := asked[text]
 		if !ok {
 			continue
 		}
 		for _, pick := range picks(q, answer) {
-			if asksForCommit(recommended.ReplaceAllString(pick, "")) {
+			if asks(recommended.ReplaceAllString(pick, "")) {
 				return true
 			}
 		}
@@ -341,6 +356,13 @@ var (
 // one an askWord opens ("how to commit"). A condition or a later time
 // ("commit when the tests pass") is the user's to keep, so it counts.
 func asksForCommit(prompt string) bool {
+	asked, _ := commitIntent(prompt)
+	return asked
+}
+
+// commitIntent is whether prompt asks for a commit (asksForCommit), and
+// whether, asking for none, it turns one down.
+func commitIntent(prompt string) (asked, declined bool) {
 	for _, m := range commitWord.FindAllStringSubmatchIndex(prompt, -1) {
 		// commit-msg, pre-commit, commit/push, commit's: part of a compound
 		// or a noun.
@@ -351,7 +373,11 @@ func asksForCommit(prompt string) bool {
 		// A negation reaches across commas and line breaks: "Don't, under
 		// any circumstances, commit this." A ; or a sentence end stops it.
 		scope := prompt[lastStopIndex(prompt[:m[0]], ".!?;")+1 : m[0]]
-		if negated.MatchString(scope) || commitNoun(prompt[start:m[0]], prompt[m[1]:]) {
+		if commitNoun(prompt[start:m[0]], prompt[m[1]:]) {
+			continue
+		}
+		if negated.MatchString(scope) {
+			declined = declined || turnsDown(scope)
 			continue
 		}
 		// The sentence ends after the commit word: a "." inside a name
@@ -364,11 +390,15 @@ func asksForCommit(prompt string) bool {
 			}
 			sentence = sentence[:end]
 		}
-		if !ownPlan.MatchString(sentence) && !notNow.MatchString(sentence[m[1]-start:]) {
-			return true
+		if notNow.MatchString(sentence[m[1]-start:]) {
+			declined = true
+			continue
+		}
+		if !ownPlan.MatchString(sentence) {
+			return true, false
 		}
 	}
-	return false
+	return false, declined
 }
 
 // commitNoun is whether "commit" between before and after isn't asked for:

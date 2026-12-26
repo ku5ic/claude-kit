@@ -1,6 +1,6 @@
 ---
 name: express-patterns
-description: Express patterns for 5.x routes and async errors, middleware order, body parsing, trust proxy, and security. Load before any edit in an Express app, however small, and for Express questions.
+description: Express routes and middleware. Load before any edit or answer about an Express app, however small, with the language's patterns.
 ---
 
 # Express patterns

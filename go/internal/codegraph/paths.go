@@ -7,14 +7,15 @@ import (
 	"cmp"
 	"maps"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // testOrStory is a test, fixture, mock, or story file: deps and coupling
 // both keep them out of what they count as production.
-var testOrStory = regexp.MustCompile(`(^|/)(tests?|spec|__tests__|mocks?|testdata|fixtures|stories)/` +
+var testOrStory = lazyre.New(`(^|/)(tests?|spec|__tests__|mocks?|testdata|fixtures|stories)/` +
 	`|[._-](test|spec|stories)\.[^/]+$|(^|/)test_[^/]+$|Tests?\.[A-Za-z]+$`)
 
 // dirFiles is the basename that stands for its directory, by ecosystem.
@@ -46,6 +47,14 @@ func moduleID(p string, tracked map[string]bool) string {
 func dirOf(p string) string {
 	if d := path.Dir(p); d != "." {
 		return d
+	}
+	return ""
+}
+
+// folderAt is the folder to names from dir, "" at the repo root.
+func folderAt(dir, to string) string {
+	if joined := path.Join(dir, to); joined != "." {
+		return joined
 	}
 	return ""
 }

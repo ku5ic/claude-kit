@@ -1,6 +1,6 @@
 ---
 name: nuxt-patterns
-description: Nuxt 3+ patterns for rendering modes, useFetch and useAsyncData, server routes, SSR state, and Nitro. Load before any edit in a Nuxt app or to nuxt.config.*, however small, and for Nuxt questions.
+description: Nuxt pages, composables, and server routes. Load before any edit or answer about a Nuxt app, however small, with vue-patterns.
 ---
 
 # Nuxt patterns

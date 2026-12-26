@@ -1,6 +1,9 @@
 # Rewriting a hit
 
-The method is in the skill's SKILL.md, Rewriting a sentence.
+1. Read the whole sentence, not the matched words, and find the fact it points at.
+2. Found one: write the sentence around that fact. Found none: cut the sentence.
+3. Never swap the flagged word for a synonym, which keeps the tell.
+4. Reread the paragraph. Cutting one sentence often shows the one beside it was propping it up.
 
 ## Worked examples
 
@@ -14,6 +17,8 @@ The method is in the skill's SKILL.md, Rewriting a sentence.
 | "I hope this helps! Let me know if you need anything else." | None | (cut) |
 | "The gate is strict: nothing lands unchecked." | The consequence | "The gate is strict. Nothing lands unchecked." |
 
-## When the hit is wrong
+## Don't overcorrect
 
-A quoted example, a term of art, or a deliberate quotation: [false-positives.md](false-positives.md). Don't rewrite correct text to satisfy a regexp.
+- Plain verbs read human: wrote, used, moved, tried. So do "is", "has", and an ordinary "very" or "perhaps".
+- Good grammar, a formal tone, or a lone "additionally" says nothing about who wrote a text. Leave it.
+- A quoted example, a term of art, or a deliberate quotation stays: [false-positives.md](false-positives.md).

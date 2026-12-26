@@ -265,8 +265,8 @@ func gitStatus(claudeDir, cwd, sessionID string) string {
 	var untracked []string
 	var wg sync.WaitGroup
 	wg.Go(func() { branch, _ = git.Branch(cwd) })
-	wg.Go(func() { unstaged, _ = git.Output(cwd, "diff-files", "--numstat") })
-	wg.Go(func() { staged, _ = git.Output(cwd, "diff", "--cached", "--numstat") })
+	wg.Go(func() { unstaged, _ = git.Read(cwd, "diff-files", "--numstat") })
+	wg.Go(func() { staged, _ = git.Read(cwd, "diff", "--cached", "--numstat") })
 	wg.Go(func() {
 		if top = git.Toplevel(cwd); top != "" {
 			untracked, _ = git.Paths(top, "ls-files", "--others", "--exclude-standard", "-z")

@@ -32,6 +32,8 @@ type env struct {
 	shell  string // the Bash tool's shell, resolve.BashToolShell, found once here
 	cfg    *config.Config
 	warned bool // config produced warnings
+	// startup is config.StartupVars, read once here.
+	startup map[string]string
 }
 
 // newEnv resolves the kit's paths from the running binary, and the cwd.
@@ -48,7 +50,8 @@ func newEnv(stdout, stderr io.Writer) (*env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &env{exe: exe, paths: paths, stdout: stdout, stderr: stderr, cwd: cwd, home: os.Getenv("HOME"), shell: resolve.BashToolShell()}, nil
+	return &env{exe: exe, paths: paths, stdout: stdout, stderr: stderr, cwd: cwd,
+		home: os.Getenv("HOME"), shell: resolve.BashToolShell(), startup: config.StartupVars(os.Getenv)}, nil
 }
 
 func (e *env) config() (*config.Config, error) {
@@ -58,6 +61,9 @@ func (e *env) config() (*config.Config, error) {
 	cfg, warnings, err := sources.LoadConfig(e.paths)
 	for _, w := range warnings {
 		fmt.Fprintln(e.stderr, "kit: warning:", w)
+	}
+	if err == nil {
+		cfg.AddStartupPlaces(e.home, e.startup)
 	}
 	e.cfg, e.warned = cfg, len(warnings) > 0
 	return cfg, err

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,7 +14,6 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
-	"github.com/ku5ic/claude-kit/go/internal/fsx"
 )
 
 // Paths are the kit's fixed locations, resolved by ResolvePaths.
@@ -32,36 +30,6 @@ func (p Paths) LogDir() string      { return filepath.Join(p.ClaudeDir, "logs") 
 func (p Paths) CacheDir() string    { return filepath.Join(p.ClaudeDir, "cache") }
 func (p Paths) ScratchHome() string { return filepath.Join(p.ClaudeDir, "scratch") }
 func (p Paths) PlansHome() string   { return filepath.Join(p.ClaudeDir, "plans") }
-
-// IsScratch is true for a path in, or at, a project's .claude/scratch, the
-// home scratch, which $CLAUDE_CONFIG_DIR can move, or this user's Claude
-// Code session scratchpad. Any other directory named scratch is project
-// code and gets every check.
-func (p Paths) IsScratch(path string) bool {
-	_, ok := p.ScratchRoot(path)
-	return ok
-}
-
-// ScratchRoot is the scratch directory path is in or at, as IsScratch finds
-// it, written as path writes it.
-func (p Paths) ScratchRoot(path string) (string, bool) {
-	clean := filepath.Clean(path)
-	if fsx.Within(p.ScratchHome(), clean) {
-		return p.ScratchHome(), true
-	}
-	if i := strings.Index(clean+"/", "/.claude/scratch/"); i >= 0 {
-		return clean[:i+len("/.claude/scratch")], true
-	}
-	if m := sessionScratchpad.FindString(clean); m != "" {
-		return strings.TrimSuffix(m, "/"), true
-	}
-	return "", false
-}
-
-// sessionScratchpad is the throwaway folder Claude Code gives each session,
-// /tmp/claude-<uid>/<project>/<session>/scratchpad, as macOS's /private/tmp
-// too.
-var sessionScratchpad = regexp.MustCompile(fmt.Sprintf(`^(?:/private)?/tmp/claude-%d/[^/]+/[^/]+/scratchpad(?:/|$)`, os.Getuid()))
 
 // LogFile is the JSONL log called name.
 func (p Paths) LogFile(name string) string { return filepath.Join(p.LogDir(), name+".jsonl") }
@@ -128,13 +96,14 @@ func removesNothing(path, item string) Warning {
 	return Warning{path, fmt.Errorf("%s removes nothing: no earlier list holds it", item)}
 }
 
-// Load reads kit.yml and, when present, the preset the overlay names and
-// then the overlay, each merged over the last: maps
-// merge and sequences append, and a "!x" item removes x (mergeNode names
-// the exceptions).
+// Load reads kit.yml and what overlays merges over it, the preset, the
+// overlay, and the /config options, each over the last: maps merge and
+// sequences append, and a "!x" item removes x (mergeNode names the
+// exceptions).
 // Each file is also decoded strictly on its own, and what that rejects comes
-// back as warnings naming the file. The result is cached on disk until
-// either file changes, since every hook call would otherwise pay the parse.
+// back as warnings naming the file. The result is cached on disk until any
+// file cacheKey names changes, since every hook call would otherwise pay the
+// parse.
 func Load(p Paths) (*Config, []Warning, error) {
 	file, key := p.ConfigCache(), cacheKey(p)
 	if file == "" || key == "" {
@@ -157,71 +126,95 @@ func LoadBase(p Paths) (*Config, []Warning, error) {
 }
 
 func load(p Paths) (*Config, []Warning, error) {
-	base, parts, warnings, err := readBase(p)
+	m, err := mergeLayers(p)
+	warnings := m.warnings
+	if err == nil {
+		err = m.decodeErr
+	}
 	if err != nil {
 		return nil, warnings, err
 	}
-
-	merged := base
-	tag := "base"
-	layers, layerWarnings := overlays(p, base)
-	warnings = append(warnings, layerWarnings...)
-	from := p.Base
-	if len(layers) > 0 {
-		from = userFile(p, layers)
-	}
-	for _, layer := range layers {
-		for _, item := range mergeNode(merged, layer.node) {
-			warnings = append(warnings, removesNothing(layer.path, item))
-		}
-		tag = "merged"
-	}
-
-	var cfg Config
-	if err := merged.Decode(&cfg); err != nil {
-		if tag != "merged" {
-			return nil, warnings, fmt.Errorf("decode %s: %w", p.Base, err)
-		}
-		var ignored []Warning
-		if cfg, ignored, err = decodeBaseOnly(p, layers); err != nil {
-			return nil, warnings, err
-		}
-		warnings, tag, from, layers = append(warnings, ignored...), "base", p.Base, nil
-	}
-	cfg.OverlayIgnored = overlayIgnored(p, layers)
+	cfg := m.cfg
+	cfg.Tag, cfg.From = "base", p.Base
+	cfg.OverlayIgnored, cfg.OptionsIgnored = overlayIgnored(p, m.layers), m.optionsIgnored
 	applyDefaults(&cfg)
-	cfg.resolveReply()
-	if tag == "merged" {
-		cfg.OverlayInstalls = overlayInstalls(p, layers)
+	if len(m.layers) > 0 {
+		cfg.Tag, cfg.From = "merged", userFile(p, m.layers)
+		cfg.OverlayInstalls = overlayInstalls(p, m.layers)
 	}
 	patterns, bad := cfg.compileInstalls(p)
 	cfg.installs = &installPatterns{patterns, bad}
-	for _, err := range cfg.keyProblems() {
-		file := from
-		if from == p.Base {
-			file = baseOwner(parts, err)
+	cfg.KitNotes = m.kitNotes
+	for _, err := range append(cfg.keyProblems(), cfg.missingNotes(p.Root)...) {
+		file := cfg.From
+		if file == p.Base {
+			file = baseOwner(m.parts, err)
 		}
 		warnings = append(warnings, Warning{file, err})
 	}
-	warnings = append(warnings, bad...)
-	cfg.Tag = tag
-	cfg.From = from
-	return &cfg, warnings, nil
+	return &cfg, append(warnings, bad...), nil
 }
 
-// decodeBaseOnly is kit.yml and kit.d/ decoded alone, when the merged
-// layers don't decode: mergeNode rewrote base in place, so it is read again, since
-// losing the overlay beats losing every guard's lists. Each user layer it
-// leaves out gets a warning.
-func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
-	var cfg Config
-	base, _, _, err := readBase(p)
+// merged is kit.yml and kit.d/, whose files are parts, with layers merged over
+// them: the document, and cfg, that decoded. decodeErr is why it doesn't, and
+// optionsIgnored whether any /config option was left out.
+type merged struct {
+	node           *yaml.Node
+	cfg            Config
+	parts, layers  []layer
+	warnings       []Warning
+	decodeErr      error
+	optionsIgnored bool
+	kitNotes       []string
+}
+
+// mergeLayers reads kit.yml and merges overlays over it. When the result doesn't
+// decode, it's kit.yml alone, with a warning for each user layer left out,
+// since losing the overlay beats losing every guard's lists.
+func mergeLayers(p Paths) (merged, error) {
+	base, parts, warnings, err := readBase(p)
 	if err != nil {
-		return cfg, nil, err
+		return merged{warnings: warnings}, err
 	}
-	if err := base.Decode(&cfg); err != nil {
-		return cfg, nil, fmt.Errorf("decode %s: %w", p.Base, err)
+	options, optionWarnings := pluginOptions(p)
+	layers, layerWarnings := overlays(p, options)
+	m := merged{node: base, parts: parts, warnings: slices.Concat(warnings, optionWarnings, layerWarnings), kitNotes: kitNotes(parts)}
+	for _, l := range layers {
+		for _, item := range mergeNode(base, l.node) {
+			m.warnings = append(m.warnings, removesNothing(l.path, item))
+		}
 	}
+	// Last, so /config wins, and a row knows what the others set.
+	node, errs := optionsNode(options, base)
+	for _, err := range errs {
+		m.warnings = append(m.warnings, Warning{p.Settings, err})
+	}
+	if node != nil {
+		mergeNode(base, node)
+		layers = append(layers, layer{p.Settings, node})
+	}
+	m.layers = layers
+	m.optionsIgnored = len(optionWarnings) > 0 || len(errs) > 0
+	m.decodeErr = m.node.Decode(&m.cfg)
+	if m.decodeErr != nil && len(layers) > 0 {
+		// mergeNode rewrote base in place, so it's read again.
+		if m.node, m.parts, _, err = readBase(p); err != nil {
+			return m, err
+		}
+		m.cfg, m.layers, m.optionsIgnored = Config{}, nil, m.optionsIgnored || node != nil
+		if m.decodeErr = m.node.Decode(&m.cfg); m.decodeErr == nil {
+			m.warnings = append(m.warnings, leftOut(p, layers)...)
+		}
+	}
+	if m.decodeErr != nil {
+		m.decodeErr = fmt.Errorf("decode %s: %w", p.Base, m.decodeErr)
+	}
+	return m, nil
+}
+
+// leftOut is a warning for each of layers that is the user's, when none of
+// them merges with kit.yml.
+func leftOut(p Paths, layers []layer) []Warning {
 	user := func(l layer) bool { return l.path == p.Overlay || l.path == p.Settings }
 	ignored := "ignored"
 	if slices.ContainsFunc(layers, func(l layer) bool { return !user(l) }) {
@@ -233,12 +226,12 @@ func decodeBaseOnly(p Paths, layers []layer) (Config, []Warning, error) {
 			warnings = append(warnings, Warning{l.path, errors.New(ignored + ": the overlay and /config options don't merge with kit.yml, so only kit.yml applies")})
 		}
 	}
-	return cfg, warnings, nil
+	return warnings
 }
 
 // overlayInstalls is how many global_installs entries the user's overlay
 // adds: mergeNode appends its list to kit.yml's, after the preset's, and
-// the /config options hold no list.
+// no /config row adds to it.
 func overlayInstalls(p Paths, layers []layer) int {
 	i := overlayIndex(p, layers)
 	if i < 0 {
@@ -252,8 +245,8 @@ func overlayInstalls(p Paths, layers []layer) int {
 
 // keyProblems is every key's own validation problem.
 func (c *Config) keyProblems() []error {
-	return slices.Concat(c.unknownDisables(), c.ReplyLimits.negatives(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
-		c.SizeBudgets.problems(), c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
+	return slices.Concat(c.unknownDisables(), c.RuleNotes.problems(), c.Slop.problems(), c.Attribution.problems(), c.Claims.problems(),
+		c.WeakenedChecks.problems(), c.PackageLookups.problems(), c.dropEmptyEditCmds(), c.pickerProblems())
 }
 
 // userFile is the file a merged config's warnings name: the overlay when
@@ -272,34 +265,32 @@ type layer struct {
 	node *yaml.Node
 }
 
-// overlays are what's merged over kit.yml, in order: the preset, then the
-// overlay, then the /config options (pluginOptions), so /config wins. The
-// preset is the one /config picks, else the overlay's. A file that's missing
-// adds nothing, and one that can't be read is a warning.
-func overlays(p Paths, base *yaml.Node) ([]layer, []Warning) {
+// overlays are what's merged over kit.yml before the /config options, in
+// order: the preset, then the overlay. The preset is the one the options
+// pick, else the overlay's. A file that's missing adds nothing, and one that
+// can't be read is a warning.
+func overlays(p Paths, options map[string]any) ([]layer, []Warning) {
 	overlay, warnings, err := readNode(p.Overlay)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		warnings = append(warnings, Warning{p.Overlay, fmt.Errorf("ignored: %w", err)})
 	}
-	options, optionWarnings := pluginOptions(p, base)
-	warnings = append(warnings, optionWarnings...)
-
-	var out []layer
-	for _, l := range []layer{{p.Settings, options}, {p.Overlay, overlay}} {
-		if l.node == nil {
-			continue
-		}
-		if name := mappingValue(l.node, "preset"); name != nil && name.Value != "" {
-			preset, presetWarnings := presetLayer(p, l.path, name.Value)
-			warnings = append(warnings, presetWarnings...)
-			out = append(out, preset...)
-			break
+	from, name := p.Settings, ""
+	if picked, ok := options["preset"]; ok {
+		name = fmt.Sprint(picked)
+	}
+	if name == "" && overlay != nil {
+		if picked := mappingValue(overlay, "preset"); picked != nil {
+			from, name = p.Overlay, picked.Value
 		}
 	}
-	for _, l := range []layer{{p.Overlay, overlay}, {p.Settings, options}} {
-		if l.node != nil {
-			out = append(out, l)
-		}
+	var out []layer
+	if name != "" {
+		preset, presetWarnings := presetLayer(p, from, name)
+		warnings = append(warnings, presetWarnings...)
+		out = append(out, preset...)
+	}
+	if overlay != nil {
+		out = append(out, layer{p.Overlay, overlay})
 	}
 	return out, warnings
 }
@@ -333,33 +324,20 @@ func (p Paths) presetFile(name string) string {
 // top-level key carries a line comment naming the files that set it, and a
 // picker key shows the value in force.
 func Merged(p Paths) (*yaml.Node, error) {
-	base, parts, _, err := readBase(p)
+	m, err := mergeLayers(p)
 	if err != nil {
 		return nil, err
 	}
-	layers, _ := overlays(p, base)
-	for _, l := range layers {
-		mergeNode(base, l.node)
-	}
-	var cfg Config
-	decodeErr := base.Decode(&cfg)
-	if decodeErr != nil && len(layers) > 0 {
-		// As in Load: layers that break the merge are dropped, and
-		// mergeNode rewrote base in place.
-		if base, parts, _, err = readBase(p); err != nil {
-			return nil, err
-		}
-		layers, decodeErr = nil, base.Decode(&cfg)
-	}
+	base := m.node
 	sources := map[string][]string{}
-	for _, l := range append(parts, layers...) {
+	for _, l := range append(m.parts, m.layers...) {
 		for i := 0; i+1 < len(l.node.Content); i += 2 {
 			key := l.node.Content[i].Value
 			sources[key] = append(sources[key], baseName(l.path))
 		}
 	}
-	if decodeErr == nil {
-		for _, p := range cfg.pickers() {
+	if m.decodeErr == nil {
+		for _, p := range m.cfg.pickers() {
 			if value := mappingValue(base, p.key); value != nil && p.value != p.pick() {
 				value.Value = p.pick()
 			}
@@ -381,13 +359,13 @@ func Merged(p Paths) (*yaml.Node, error) {
 func (c *Config) ReceiptOnFailures() bool { return c.Receipt == "failures" }
 
 // StepPauses are step_pause's values: stop after each plan step, after the
-// whole plan, or never. Receipts are receipt's, and ReplySlacks reply_slack's
-// with their percent. Exported for the test that holds plugin.json's /config
-// choices to them.
+// whole plan, or never. Receipts are receipt's, and EasyReads easy_read's,
+// whose limits go/internal/compress holds. Exported for the test that holds
+// plugin.json's /config choices to them.
 var (
-	StepPauses  = []string{"step", "plan", "off"}
-	Receipts    = []string{"all", "failures"}
-	ReplySlacks = map[string]int{"none": 0, "25%": 25, "50%": 50, "100%": 100}
+	StepPauses = []string{"step", "plan", "off"}
+	Receipts   = []string{"all", "failures"}
+	EasyReads  = []string{"light", "standard", "strict", "off"}
 )
 
 // picker is a key whose value is one of a list, and what applies when it's
@@ -409,8 +387,7 @@ func (c *Config) pickers() []picker {
 	return []picker{
 		{"step_pause", c.StepPause, "step", StepPauses},
 		{"receipt", c.Receipt, "all", Receipts},
-		{"reply_length", c.ReplyLength, "terse", slices.Sorted(maps.Keys(c.ReplyLimits.Modes))},
-		{"reply_slack", c.ReplySlack, "50%", slices.Sorted(maps.Keys(ReplySlacks))},
+		{"easy_read", c.EasyRead, "standard", EasyReads},
 	}
 }
 
@@ -422,6 +399,13 @@ func (c *Config) picked(key string) string {
 
 // Pause is step_pause, "step" when it's unset or not one of StepPauses.
 func (c *Config) Pause() string { return c.picked("step_pause") }
+
+// Reading is easy_read, how strictly a text is held to how it reads, and
+// "standard" when it's unset or not one of EasyReads.
+func (c *Config) Reading() string { return c.picked("easy_read") }
+
+// ReadsTexts is false when easy_read turns the reading check off.
+func (c *Config) ReadsTexts() bool { return c.Reading() != "off" }
 
 // pickerProblems is a warning for each picker key holding a value outside
 // its list.
@@ -435,20 +419,12 @@ func (c *Config) pickerProblems() []error {
 	return errs
 }
 
-// resolveReply sets the reply_length mode's targets and the slack.
-func (c *Config) resolveReply() {
-	l := &c.ReplyLimits
-	l.Mode = c.picked("reply_length")
-	l.Chat, l.Explain = l.Modes[l.Mode].Chat, l.Modes[l.Mode].Explain
-	l.Slack = ReplySlacks[c.picked("reply_slack")]
-}
-
 func applyDefaults(cfg *Config) {
 	if cfg.LogMaxLines == 0 {
 		cfg.LogMaxLines = 10000
 	}
 	if cfg.GateTimeout == 0 {
-		cfg.GateTimeout = 90
+		cfg.GateTimeout = 180
 	}
 	// 0 would empty every scratch folder each day.
 	if cfg.ScratchDays < 1 {

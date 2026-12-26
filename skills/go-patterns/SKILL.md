@@ -1,6 +1,6 @@
 ---
 name: go-patterns
-description: Go patterns for errors, context, goroutines, interfaces, release changes, linters, and tests. Load before any edit to a .go file or go.mod, however small, and for Go questions.
+description: Go patterns. Load before any edit to a .go file or go.mod, or for Go questions.
 ---
 
 # Go patterns

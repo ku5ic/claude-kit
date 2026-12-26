@@ -28,6 +28,9 @@ type hookDef struct {
 	events []string
 	steps  []string
 	run    func(*hook.Hook) int
+	// timed marks the command's repos and asks when the steps before the
+	// last outlast guardLimit.
+	timed bool
 }
 
 // hookChecks are the single checks, by the name they report under.
@@ -38,6 +41,7 @@ var hookChecks = map[string]hook.Check{
 	"guard-edit":              hooks.GuardEdit,
 	"guard-skills":            hooks.GuardSkills,
 	"skills-nudge":            skillsNudge,
+	"rule-notes":              ruleNotes,
 	"guard-bash-writes":       onBashWrites(hooks.GuardWrites),
 	"bash-baseline":           hooks.BashBaseline,
 	"bash-post":               bashPost,
@@ -51,26 +55,30 @@ var hookChecks = map[string]hook.Check{
 	"guard-connector":         hooks.GuardConnector,
 	"verify-claims":           hooks.VerifyClaims,
 	"check-citations":         hooks.CheckCitations,
-	"check-size":              hooks.CheckSize,
+	"check-compress":          hooks.CheckCompress,
 	"subagent-slop":           hooks.SubagentSlop,
 	"chat-slop":               hooks.ChatSlop,
 	"chat-claims":             hooks.ChatClaims,
+	"chat-compress":           hooks.ChatCompress,
 	"log-skills":              hooks.LogSkills,
 	"log-denied":              hooks.LogDenied,
 	"sanitize-output":         hooks.SanitizeOutput,
 	"inject-context":          hooks.InjectContext,
 	"compact-note":            hooks.CompactNote,
 	"inject-subagent-context": injectSubagentContext,
-	"inject-subagent-rules":   hooks.InjectSubagentRules,
+	"inject-rules":            hooks.InjectRules,
+	"inject-more-rules":       hooks.InjectMoreRules,
 	"format-dispatch":         hooks.FormatDispatch,
 	"plan-tick":               hooks.PlanTick,
 	"plan-changes":            hooks.PlanChanges,
 	"stop-checks":             hooks.StopChecks,
 	"turn-tree":               hooks.TurnTree,
+	"mark-commits":            bashguard.MarkCommits,
+	"scan-commits":            bashguard.ScanCommits,
 	"bash-edits":              onBashWrites(hooks.BashEdits),
 	"edit-seen":               hooks.MarkEditSeen,
 	"review-checks":           hooks.ReviewChecks,
-	"reply-length":            hooks.ReplyLength,
+	"prompt-reminders":        hooks.PromptReminders,
 	"review-report":           hooks.ReviewReport,
 	"review-notice":           hooks.ReviewNotice,
 	"review-pick":             hooks.ReviewPick,
@@ -79,40 +87,49 @@ var hookChecks = map[string]hook.Check{
 // registry is every `kit hook` name. A test holds it and hooks/hooks.json
 // to each other.
 var registry = map[string]hookDef{
-	"bash-dispatch":      {events: []string{"PreToolUse"}, steps: bashSteps()},
+	"bash-dispatch":      {events: []string{"PreToolUse"}, steps: bashSteps(), timed: true},
 	"guard-dispatch":     {events: []string{"PreToolUse"}, run: hooks.GuardDispatch},
 	"gate-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"rules-gate", "review-report", "review-pick"}},
 	"rules-gate":         {},
 	"post-edit-dispatch": {events: []string{"PostToolUse"}, steps: []string{"sanitize-output", "format-dispatch", "edit-seen", "plan-tick"}},
 	"edit-seen":          {},
-	"bash-edits":         {events: []string{"PostToolUse"}, steps: []string{"bash-edits", "bash-reports"}},
-	"log-skills":         {events: []string{"PostToolUse", "UserPromptExpansion"}},
-	"log-denied":         {events: []string{"PermissionDenied"}},
-	"plan-mode-context":  {events: []string{"PostToolUse"}},
-	"prompt-dispatch":    {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "reply-length", "review-notice", "chat-slop", "chat-claims"}},
-	// stop-checks runs before review-report: the first block ends a run, and
-	// stop-checks skips a retried Stop, which review-report still gates.
-	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"reply-length", "chat-slop", "chat-claims", "stop-checks", "review-report"}},
+	// After a command, every step reports: a secret in its commit and a
+	// problem in a file it changed go back together.
+	"bash-edits": {events: []string{"PostToolUse"}, run: func(h *hook.Hook) int {
+		return hook.RunAll(h, namedChecks("bash-edits", []string{"scan-commits", "bash-edits", "bash-reports"})...)
+	}},
+	"log-skills":        {events: []string{"PostToolUse", "UserPromptExpansion"}},
+	"log-denied":        {events: []string{"PermissionDenied"}},
+	"plan-mode-context": {events: []string{"PostToolUse"}},
+	"prompt-dispatch":   {events: []string{"UserPromptSubmit"}, steps: []string{"turn-tree", "plan-mode-context", "prompt-reminders", "review-notice", "chat-slop", "chat-compress", "chat-claims"}},
+	// stop-checks runs before review-report and scan-commits: the first block
+	// ends a run, and stop-checks skips a retried Stop, which the other two
+	// still gate.
+	"stop-dispatch":           {events: []string{"Stop"}, steps: []string{"chat-slop", "chat-compress", "chat-claims", "stop-checks", "review-report", "scan-commits"}},
 	"inject-context":          {events: []string{"SessionStart"}},
 	"compact-note":            {events: []string{"PreCompact"}},
 	"inject-subagent-context": {events: []string{"SubagentStart"}},
-	"inject-subagent-rules":   {events: []string{"SubagentStart"}},
+	"inject-rules":            {events: []string{"SessionStart", "SubagentStart"}},
+	"inject-more-rules":       {events: []string{"SessionStart", "SubagentStart"}},
 	"review-checks":           {events: []string{"SubagentStop"}},
-	"reply-length":            {},
+	"prompt-reminders":        {},
 	"review-report":           {},
 	"review-pick":             {},
 	"chat-slop":               {},
 	"chat-claims":             {},
+	"chat-compress":           {},
 	"stop-checks":             {},
 	"turn-tree":               {},
+	"mark-commits":            {},
+	"scan-commits":            {},
 	"guard-plan":              {},
 	// verify-claims runs last, so a cheap guard's block saves its model run.
-	"handback-dispatch":  {events: []string{"PreToolUse"}, steps: []string{"guard-handback", "check-size", "check-citations", "verify-claims"}},
-	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"check-size", "check-citations", "guard-plan", "verify-claims", "plan-changes"}},
-	"connector-dispatch": {events: []string{"PreToolUse"}, steps: []string{"guard-connector", "check-size", "verify-claims"}},
-	"subagent-dispatch":  {events: []string{"SubagentStop"}, steps: []string{"subagent-slop", "check-size", "check-citations", "verify-claims"}},
+	"handback-dispatch":  {events: []string{"PreToolUse"}, steps: []string{"guard-handback", "check-citations", "verify-claims"}},
+	"plan-dispatch":      {events: []string{"PreToolUse"}, steps: []string{"check-citations", "guard-plan", "check-compress", "verify-claims", "plan-changes"}},
+	"connector-dispatch": {events: []string{"PreToolUse"}, steps: []string{"guard-connector", "check-compress", "verify-claims"}},
+	"subagent-dispatch":  {events: []string{"SubagentStop"}, steps: []string{"subagent-slop", "check-citations", "verify-claims"}},
 	"check-citations":    {},
-	"check-size":         {},
+	"check-compress":     {},
 	"guard-handback":     {},
 	"guard-connector":    {},
 	"subagent-slop":      {},
@@ -124,6 +141,7 @@ var registry = map[string]hookDef{
 	"guard-pr":           {},
 	"guard-skills":       {},
 	"skills-nudge":       {},
+	"rule-notes":         {},
 	"adr-nudge":          {},
 	"guard-slop":         {},
 	"guard-weaken":       {},
@@ -134,6 +152,10 @@ var registry = map[string]hookDef{
 	"plan-tick":          {},
 	"plan-changes":       {},
 }
+
+// guardLimit is how long bash-dispatch's guards get before it asks, well
+// inside its timeout in hooks.json.
+var guardLimit = 60 * time.Second
 
 // cmdHook runs `kit hook <name>`: stdin is the payload, the exit status is
 // Claude Code's (0 allow, 2 block). Anything unexpected fails open.
@@ -167,6 +189,7 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 		hook.FailOpen(e.stderr, name, err)
 		return 0
 	}
+	git.SetIndexDir(filepath.Join(e.paths.CacheDir(), cache.Indexes))
 	h := &hook.Hook{
 		Name:    name,
 		Args:    args[1:],
@@ -176,12 +199,16 @@ func cmdHook(e *env, args []string, stdin io.Reader) (status int) {
 		Stderr:  e.stderr,
 		Home:    e.home,
 		Shell:   e.shell,
+		Startup: e.startup,
 	}
 	if limit := hookTimeout(e.paths.Root, name, h.Payload.String(hook.KeyHookEventName), h.Payload.String(hook.KeyToolName)); limit > 0 {
 		git.SetDeadline(start.Add(limit - hookMargin))
 	}
-	if def.run != nil {
+	switch {
+	case def.run != nil:
 		return def.run(h)
+	case def.timed:
+		return hook.RunWithin(h, guardLimit, bashguard.MarkLate, namedChecks(name, def.steps)...)
 	}
 	return hook.Run(h, namedChecks(name, def.steps)...)
 }
@@ -207,18 +234,18 @@ func init() {
 }
 
 // bashSteps are bash-dispatch's steps: bashguard.Steps, the write paths,
-// the baseline bash-edits diffs from, the nudge, then the post checks,
+// the baseline bash-edits diffs from, the commit marks, the nudge and rule
+// notes, then the post checks,
 // last so a cheap guard's block saves their model run.
 func bashSteps() []string {
-	names := make([]string, 0, len(bashguard.Steps)+4)
+	names := make([]string, 0, len(bashguard.Steps)+6)
 	for _, s := range bashguard.Steps {
 		names = append(names, s.Name)
 	}
-	return append(names, "guard-bash-writes", "bash-baseline", "skills-nudge", "bash-post")
+	return append(names, "guard-bash-writes", "bash-baseline", "mark-commits", "skills-nudge", "rule-notes", "bash-post")
 }
 
-// bashPost is check-size and verify-claims on what a Bash command posts
-// through gh or glab. hooks and bashguard share a layer, so the two meet here.
+// bashPost is hooks.CheckPost on what a Bash command posts through gh or glab. hooks and bashguard share a layer, so the two meet here.
 func bashPost(h *hook.Hook) error {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
 		return nil
@@ -247,13 +274,21 @@ func injectSubagentContext(h *hook.Hook) error {
 	return hooks.InjectSubagentContext(h, bashguard.ScratchRule())
 }
 
-// skillsNudge is skills-nudge, a Bash command's reads included. hooks and
-// bashguard share a layer, so the two meet here.
-func skillsNudge(h *hook.Hook) error {
+// inBash is what find reads in a Bash command, none for another tool. hooks
+// and bashguard share a layer, so the two meet here.
+func inBash(h *hook.Hook, find func(cmd, home, cwd, shell string) []string) []string {
 	if h.Payload.String(hook.KeyToolName) != "Bash" {
-		return hooks.SkillsNudge(h)
+		return nil
 	}
-	return hooks.NudgeReads(h, bashguard.ReadTargets(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell))
+	return find(h.Payload.String(hook.KeyInputCommand), h.Home, h.Payload.Cwd(), h.Shell)
+}
+
+func skillsNudge(h *hook.Hook) error {
+	return hooks.SkillsNudge(h, inBash(h, bashguard.ReadTargets))
+}
+
+func ruleNotes(h *hook.Hook) error {
+	return hooks.RuleNotes(h, inBash(h, bashguard.ReadTargets), inBash(h, bashguard.Moments))
 }
 
 // hookMargin is the time a hook keeps past its last git call to answer.

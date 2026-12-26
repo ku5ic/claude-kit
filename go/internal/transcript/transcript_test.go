@@ -1,7 +1,10 @@
 package transcript
 
 import (
+	"bytes"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,6 +72,66 @@ func TestEachMatchingParsesOnlyKeptLinesAndNumbersEveryLine(t *testing.T) {
 	})
 	if err != nil || !slices.Equal(lines, []int{2}) {
 		t.Errorf("err=%v lines=%v, want only line 2", err, lines)
+	}
+}
+
+// counted counts the bytes read through it.
+type counted struct {
+	io.ReaderAt
+	n int
+}
+
+func (c *counted) ReadAt(p []byte, off int64) (int, error) {
+	n, err := c.ReaderAt.ReadAt(p, off)
+	c.n += n
+	return n, err
+}
+
+// The status line reads the last few lines of a long transcript each time it
+// draws.
+func TestTailReadsOnlyWhatItsLinesNeed(t *testing.T) {
+	var b strings.Builder
+	for i := range 40000 {
+		fmt.Fprintf(&b, `{"type":"user","uuid":"%d","message":{"content":"%s"}}`+"\n", i, strings.Repeat("x", 80))
+	}
+	text := b.String()
+	r := &counted{ReaderAt: strings.NewReader(text)}
+	lines, err := lastLines(r, int64(len(text)), 60)
+	if err != nil || len(lines) != 60 {
+		t.Fatalf("%d lines, %v", len(lines), err)
+	}
+	if want := strings.Split(strings.TrimSuffix(text, "\n"), "\n")[40000-60:]; string(bytes.Join(lines, []byte("\n"))) != strings.Join(want, "\n") {
+		t.Errorf("first line %.40q, want %.40q", lines[0], want[0])
+	}
+	if r.n > 128<<10 {
+		t.Errorf("read %d bytes of %d", r.n, len(text))
+	}
+}
+
+func TestLastLines(t *testing.T) {
+	long := strings.Repeat("y", 100<<10) // longer than the first read
+	for name, c := range map[string]struct {
+		text string
+		n    int
+		want []string
+	}{
+		"an empty file":                  {"", 5, nil},
+		"fewer lines than asked for":     {"a\nb\n", 5, []string{"a", "b"}},
+		"a last line with no newline":    {"a\nb\nc", 2, []string{"b", "c"}},
+		"a blank line counts":            {"a\n\nb\n", 2, []string{"", "b"}},
+		"a line longer than one read":    {"a\n" + long + "\nb\n", 2, []string{long, "b"}},
+		"every line":                     {"a\n" + long + "\nb\n", math.MaxInt, []string{"a", long, "b"}},
+		"a line cut off by the window":   {strings.Repeat("z", tailWindow) + "\nb\n", math.MaxInt, []string{strings.Repeat("z", tailWindow-3), "b"}},
+		"a window that starts at a line": {"a\n" + strings.Repeat("z", tailWindow-1) + "\n", 5, []string{strings.Repeat("z", tailWindow-1)}},
+	} {
+		lines, err := lastLines(strings.NewReader(c.text), int64(len(c.text)), c.n)
+		got := make([]string, len(lines))
+		for i, l := range lines {
+			got[i] = string(l)
+		}
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%s: %d lines, %v", name, len(got), err)
+		}
 	}
 }
 

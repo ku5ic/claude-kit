@@ -38,7 +38,9 @@ func GuardConnector(h *hook.Hook) error {
 	}
 	if strings.Contains(strings.ToLower(connector.Server(tool)), "github") && !reading {
 		if line, ok := attribution.New(cfg.Attribution).Find(strings.Join(p.Strings(hook.KeyToolInput), "\n")); ok {
-			return h.Block(attribution.Message("the "+tool+" input", line), "ai-attribution")
+			if err := h.Block(attribution.Message("the "+tool+" input", line), "ai-attribution"); err != nil {
+				return err
+			}
 		}
 	}
 	if !connector.IsWrite(cfg.Connectors, tool) {

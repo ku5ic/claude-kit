@@ -47,10 +47,4 @@ describe('kit stats', () => {
     const out = await $.command.run({ ...typed, command: 'kit-stats', args: '--sinse 7' })
     expect(out.text).toBe('kit stats exited 2: kit stats: unknown flag --sinse')
   })
-
-  test('switched off, no command is registered', { options: { kit_stats: false } }, async ($, on) => {
-    const h = host(on, { exitCode: 0, stdout: TABLE, stderr: '' })
-    await start($)
-    expect(h.registered).toEqual([])
-  })
 })

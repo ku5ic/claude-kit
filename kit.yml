@@ -11,8 +11,9 @@
 # The overlay at ~/.claude/claude-kit.local.yml merges over it (maps merge,
 # lists append, but slop.block_tiers and the argv lists cmd, private_cmd,
 # and command are replaced, and a slop rule replaces the one with its id),
-# after the presets/<name>.yml its `preset:` names;
-# `bin/kit config` prints the result.
+# after the presets/<name>.yml that /config picks or its `preset:` names.
+# The other /config rows merge last, so they win. `bin/kit config` prints
+# the result and the file that set each key.
 #
 # security-patterns and wcag-audit are never mapped: they load by their own
 # descriptions or when another skill names them.
@@ -20,10 +21,9 @@
 # Skills loaded for every project regardless of detected stack. Only
 # kit-rules: the rules-gate hook denies tool calls until it's loaded, and
 # any other always-blocking skill is paid for before the task is known.
-# engineering-fundamentals loads through its own model-invocable
-# description, and skill_file_map requires it on source edits when
-# guard_skills is on, and names it on a source read, and on an edit when
-# it's off.
+# engineering-fundamentals' and slop-patterns' rules arrive as rule_notes
+# (kit.d/skills.yml). With guard_skills on, skill_file_map still requires
+# engineering-fundamentals on source edits.
 global_skills: [kit-rules]
 
 # Guard lists. An overlay can append to any of them.
@@ -70,8 +70,8 @@ sanitize_skip: ["*.po", "*.pot", "*.svg", "*.html.j2", "*.j2", "*.jinja", "*.jin
 # are passed to it, timeout is its limit in seconds (0 turns it off, and the
 # strict preset turns it on), and allow names more connector tools it may
 # call; a write tool is never let through. only names the kinds of text to
-# check, as size_budgets names them: plan, report, scratch, post. Empty
-# checks all four.
+# check: plan, report (a subagent's), scratch (a report there), post, and
+# chat, whose references are looked up with no model. Empty checks all five.
 # command replaces the claude call.
 claims:
   model: haiku
@@ -80,27 +80,13 @@ claims:
   allow: []
   only: []
 
-# The prose words, fenced code excluded, a deliverable of each kind aims at;
-# check-size (go/internal/hooks/size.go) sends it back, once per text, past
-# the budget plus reply_slack: plan at ExitPlanMode, report a subagent's
-# handback or closing message, scratch an explore or debug report, post a
-# connector write. 0 turns a budget off.
-size_budgets:
-  plan: 3000
-  report: 1200
-  scratch: 2000
-  post: 300
-
 # What kit bundle chat ships to claude.ai chat, where no hook, repo, or kit
 # on PATH exists. A skill stays out unless skills names it. description is
 # the plugin's, 500 characters at most.
 chat_bundle:
   description: The kit's writing and investigation skills for claude.ai chat, working on pasted text and code. Hooks and guards stay in Claude Code.
-  skills: [engineering-fundamentals, investigate, mermaid-patterns, slop-patterns, unslop, write-adr, write-commit, write-devnote, write-explainer, write-launch, write-release-notes, write-rfc, write-retro, write-runbook, write-stakeholder, write-tickets]
+  skills: [engineering-fundamentals, investigate, mermaid-patterns, slop-patterns, unslop, write-adr, write-article, write-commit, write-devnote, write-explainer, write-launch, write-release-notes, write-rfc, write-retro, write-runbook, write-stakeholder, write-tickets]
   rules: [skills/kit-rules/reference/output.md, skills/kit-rules/reference/evidence.md, skills/kit-rules/reference/change.md]
-
-# Shell rc files: direct writes are blocked, the dotfiles repo is the source.
-rc_files: ["~/.zshenv", "~/.zshrc", "~/.zprofile", "~/.bashrc", "~/.bash_profile", "~/.profile"]
 
 # Line cap for the kit's JSONL logs.
 log_max_lines: 10000
@@ -145,7 +131,7 @@ architecture_dir: ~/Architecture
 
 # Seconds the Stop hook's checks run, in parallel, each killed after this
 # and reported as a SKIP, never a block. The Stop hook itself allows 300.
-gate_timeout: 90
+gate_timeout: 180
 
 # Days a scratch file is kept. The first session of a day prunes older ones,
 # as kit scratch-rotate does when given no days. Below 1 counts as unset, so
@@ -192,36 +178,13 @@ on_edit:
   - globs: ["*.sh", "*.bash"]
     note: "shellcheck {file}"
 
-# Each value is described in .claude-plugin/plugin.json userConfig.reply_length
-# and userConfig.reply_slack.
-reply_length: terse
-reply_slack: 50%
-
-# Chat reply word targets (skills/kit-rules/reference/output.md section 0), set per prompt by the
-# reply-length hook, which corrects a reply past target plus reply_slack
-# silently on the next prompt. Fenced code doesn't count.
-# modes: each reply_length mode's chat and explain targets.
-# A prompt with a detail trigger has no target; with an explain trigger,
-# the explain one. uncapped_commands: slash commands (as typed, without the
-# slash, a glob such as audit-* allowed, kit: optional) whose turn is a
-# report, so none. write: the write-* skills that print
-# to the terminal, code included; the others write a file and reply with its
-# path. 0 turns a target off.
-reply_limits:
-  modes:
-    terse: {chat: 40, explain: 150}
-    moderate: {chat: 100, explain: 300}
-    explanatory: {chat: 0, explain: 0}
-  # improve is left out: "improve this function" would lift the limit.
-  explain_triggers: [explain, why, tradeoff, tradeoffs, review, audit, elaborate, honest take, opinion, pros and cons, shortcomings, advantages]
-  detail_triggers: [in detail, walk me through, long version, detailed, in depth, in-depth, deep dive, thorough, thoroughly, full explanation, full answer, full report, step by step, explain everything, all the details, every detail, break it down, no limit, no word limit, "don't cut", "don't shorten", verbose, long answer, "!long"]
-  uncapped_commands: [verify, code-review, audit-*, deps]
-  write:
-    commit: 40
-    devnote: 40
-    explainer: 150
+# How strictly check-compress and kit compress hold a text to how it reads:
+# light, standard, strict, or off. Each is described in
+# .claude-plugin/plugin.json userConfig.easy_read, and its limits are in
+# go/internal/compress.
+easy_read: standard
 
 # The CLIs skills/kit-rules/reference/tooling.md steers toward. <tooling> reports which of them
 # are on PATH as available: and missing: lines, so a rule never sends Claude
 # to a binary this machine lacks.
-tools: [rg, ast-grep, fd, tokei, gitleaks, trufflehog, hyperfine, jq, gron, yq, qsv, git-absorb, actionlint, scc, mmdc, gh, difft, adr]
+tools: [rg, ast-grep, fd, tokei, gitleaks, trufflehog, semgrep, osv-scanner, zizmor, trivy, jscpd, hyperfine, jq, gron, yq, qsv, git-absorb, actionlint, scc, mmdc, gh, difft, adr]

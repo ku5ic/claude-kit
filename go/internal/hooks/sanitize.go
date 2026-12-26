@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 )
 
@@ -51,7 +51,7 @@ func SanitizeOutput(h *hook.Hook) error {
 		return nil
 	}
 	cfg := h.Config()
-	if cfg != nil && guard.GlobAny(cfg.SanitizeSkip, path) {
+	if cfg != nil && bashglob.MatchAny(cfg.SanitizeSkip, path) {
 		return nil
 	}
 	out := string(data)
@@ -62,7 +62,7 @@ func SanitizeOutput(h *hook.Hook) error {
 		out = typography.Replace(out)
 	}
 	if out != string(data) {
-		return os.WriteFile(path, []byte(out), info.Mode().Perm())
+		return rewrite(path, []byte(out))
 	}
 	return nil
 }

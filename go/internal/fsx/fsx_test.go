@@ -105,3 +105,91 @@ func TestWithin(t *testing.T) {
 		}
 	}
 }
+
+// The repo of a path is the one git finds: the walk up for .git
+// follows the physical path, as git does, not the link's parents.
+func TestRepoRootWalksThePhysicalPath(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	put(t, filepath.Join(a, ".git", "HEAD"))
+	put(t, filepath.Join(b, ".git", "HEAD"))
+	put(t, filepath.Join(b, "sub", "x"))
+	if err := os.Symlink(filepath.Join(b, "sub"), filepath.Join(a, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if got := RepoRoot(filepath.Join(a, "link")); got != b {
+		t.Errorf("RepoRoot through the link = %q, want %q", got, b)
+	}
+	if got := RepoRoot(dir); got != "" {
+		t.Errorf("RepoRoot outside a repo = %q, want none", got)
+	}
+}
+
+// A link gives a file more names: each hop to it, and a ".." after a link
+// goes up from where the link leads.
+func TestNamesFollowsEachLink(t *testing.T) {
+	t.Parallel()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	put(t, at("real/sub/file"))
+	for name, target := range map[string]string{"dir": "real/sub", "two": "one", "one": "real/sub/file", "loop": "loop"} {
+		if err := os.Symlink(target, at(name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		path string
+		want []string
+	}{
+		{at("real/./sub/file"), []string{at("real/sub/file")}},
+		{at("dir/file"), []string{at("dir/file"), at("real/sub/file")}},
+		{at("two"), []string{at("two"), at("one"), at("real/sub/file")}},
+		{dir + "/dir/../new", []string{at("new"), at("real/new")}},
+		{at("dir") + "/", []string{at("dir"), at("real/sub")}},
+		{at("dir/none/new"), []string{at("dir/none/new"), at("real/sub/none/new")}},
+		{at("loop"), []string{at("loop")}},
+		{"/", []string{"/"}},
+		{"sub/../file", []string{"file"}},
+	} {
+		if got := Names(c.path); !slices.Equal(got, c.want) {
+			t.Errorf("Names(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}
+
+// OnDisk names what's there as its folder lists it, by any spelling the disk
+// opens, and leaves the rest as written.
+func TestOnDiskNamesAFileAsItsFolderListsIt(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	put(t, filepath.Join(root, "web", "Taskfile.yml"))
+	put(t, filepath.Join(root, "b.json"))
+	if err := os.Symlink("b.json", filepath.Join(root, "a.json")); err != nil {
+		t.Fatal(err)
+	}
+	spellings := map[string]string{
+		"web/Taskfile.yml": "web/Taskfile.yml",
+		"a.json":           "a.json",
+		"web/NEW.json":     "web/NEW.json",
+		"new/Dir/x":        "new/Dir/x",
+		"../Other/x":       "../Other/x",
+		".":                ".",
+	}
+	if SameDir(filepath.Join(root, "web"), filepath.Join(root, "WEB")) {
+		spellings["WEB/taſkﬁle.YML"] = "web/Taskfile.yml"
+		spellings["WEB/NEW.json"] = "web/NEW.json"
+		spellings["A.JSON"] = "a.json"
+	}
+	for spelled, want := range spellings {
+		if got := OnDisk(root, spelled); got != want {
+			t.Errorf("OnDisk(%q) = %q, want %q", spelled, got, want)
+		}
+	}
+}

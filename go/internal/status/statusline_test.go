@@ -54,9 +54,14 @@ func TestStatuslineSegments(t *testing.T) {
 		prefix, suffix string
 		has, lacks     []string
 	}{
-		{name: "renders model name, dir basename, and context percentage", has: []string{"Opus", "repo", "50%"}},
 		// The base payload has no agent keys because a plain interactive
 		// session has none; only a main thread running as a named agent gets them.
+		{
+			name:   "renders model, dir basename, and context percentage, and no segment the payload lacks",
+			prefix: "Opus  repo",
+			has:    []string{"50%"},
+			lacks:  []string{"(", "effort:", "5h:"},
+		},
 		{
 			name:   "agent name renders beside the model when present",
 			extra:  map[string]any{"agent": map[string]any{"name": "scout"}},
@@ -73,19 +78,16 @@ func TestStatuslineSegments(t *testing.T) {
 			prefix: "Opus (scout)",
 			lacks:  []string{"reviewer"},
 		},
-		{name: "agent segment is omitted for a plain interactive session", prefix: "Opus  repo", lacks: []string{"("}},
 		{
 			name:  "effort segment renders when present",
 			extra: map[string]any{"effort": map[string]any{"level": "high"}},
 			has:   []string{"effort:high"},
 		},
-		{name: "effort segment is omitted when absent", lacks: []string{"effort:"}},
 		{
 			name:  "5h segment renders when present",
 			extra: map[string]any{"rate_limits": map[string]any{"five_hour": map[string]any{"used_percentage": 12.7}}},
 			has:   []string{"5h:12%"},
 		},
-		{name: "5h segment is omitted when absent", lacks: []string{"5h:"}},
 		{name: "duration under a minute renders as seconds only", extra: cost(46000), suffix: " 46s"},
 		{name: "duration under an hour renders as minutes only, seconds dropped", extra: cost(125000), suffix: " 2m"},
 		{name: "duration of an hour or more rolls into space-separated hours and minutes", extra: cost(16546000), suffix: " 4h 35m"},
@@ -179,6 +181,15 @@ func TestStatuslineGitSegment(t *testing.T) {
 	})
 }
 
+// The segment renders in any repo the user opens, an unpacked archive too.
+func TestStatuslineRunsNoProgramTheRepoNames(t *testing.T) {
+	dir, ran := testutil.HostileRepo(t)
+	has(t, plain(newSandbox(t).render(payload(dir, 50))), "feat +1 ~1")
+	if got := ran(); got != "" {
+		t.Errorf("ran %s", got)
+	}
+}
+
 // The default TTL of 1s is too narrow to assert cache reuse against: the
 // commits between two renders can outlast it. Expiry cases keep the
 // default and age the cache file instead of racing the clock; reuse cases,
@@ -260,12 +271,13 @@ func TestStatuslineModelDivergence(t *testing.T) {
 			match: `(?s)\x1b\[33m.*->.*Sonnet`,
 		},
 		{
-			name: "actual model differs from the session model renders the yellow divergence arrow (array-shaped message content)",
+			name: "a declared override after an array-shaped prompt shows the declared marker",
 			lines: []any{
 				userArray("hi", "2026-01-01T00:00:01Z"),
-				assistant("claude-sonnet-5", "2026-01-01T00:00:02Z", false),
+				assistant("claude-opus-5", "2026-01-01T00:00:02Z", false),
+				declared("claude-sonnet-5", "2026-01-01T00:00:03Z"),
 			},
-			match: `(?s)\x1b\[33m.*->.*Sonnet`,
+			has: []string{red + "!Sonnet"},
 		},
 		{
 			name: "a sidechain (subagent) assistant entry is excluded from the actual model",

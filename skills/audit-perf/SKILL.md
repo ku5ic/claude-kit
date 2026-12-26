@@ -19,16 +19,15 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 ## Run
 
-With no target in the arguments, ask for one first, since the auditor can't ask. Resolve a linked ticket or doc as `skills/investigate` step 0 describes, then work this file's procedure on the resolved arguments per `skills/kit-rules/reference/subagents.md` section 4, and write the report yourself. Then run the report-format skill's Runtime checks yourself, and reply per `skills/kit-rules/reference/output.md` section 3.
+Load the report-format skill and follow its Run section. The target is required.
 
 ## Procedure
 
 1. Stack is in the `<repo-context>` block from the `SubagentStart` hook.
 2. Load the pattern skill for each stack in it, and apply its performance and anti-pattern references. A stack with no pattern skill: work from the project's own configs and lint rules, and say so in the report.
-3. Review the target across these categories:
-   - Ground each candidate in this project's precedent, per `skills/kit-rules/reference/change.md` section 2: a pattern that repeats elsewhere unflagged by CLAUDE.md or tests is a deliberate tradeoff, not a finding.
-   - Exception: flag it anyway if it is measurably worse at this location than elsewhere.
-4. Skip categories with no findings.
+3. Review the target across the categories below. Skip one with no findings.
+4. Only an exception the project documents, in its CLAUDE.md, an ADR, or a comment at the code, excuses a pattern.
+5. A pattern that repeats is one finding against the shared source, with every location that has it listed. Repetition raises its priority.
 
 ### UI and client
 
@@ -78,12 +77,11 @@ Each finding quotes the code and names what makes it cost: the loop bound around
 
 ## Output file
 
-Load the report-format skill and use its format. Write to the path `kit scratch-dir perf <target-slug>` prints.
+Write to the path `kit scratch-dir perf <target-slug>` prints.
 
 ## Rules
 
 - The static review runs nothing. Only the Runtime checks run measurements, after the user's yes, and a claim of a measured cost cites its run.
 - A finding whose cost a measurement could confirm names that measurement under "Needs a runtime check".
-- A pattern that repeats across the codebase and is a finding under line 30 is one finding against the shared source, with the consuming locations listed, never N separate ones.
 
 Arguments: `$ARGUMENTS`

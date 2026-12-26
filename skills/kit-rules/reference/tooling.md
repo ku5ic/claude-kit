@@ -16,13 +16,17 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 | Complexity per file | `scc` | reading files to judge |
 | Secrets, quick | `gitleaks` | manual grep |
 | Secrets, deep history | `trufflehog git file://.` | gitleaks |
+| Security flaws in code, by rule | `semgrep` | reading every file for sinks |
+| Known CVEs in lockfiles | `osv-scanner` | the code host's alerts alone |
+| Security flaws in a GitHub workflow | `zizmor --offline` | reading YAML by eye |
+| Misconfigured infra files | `trivy config` | reading each file for a missing setting |
+| Copied blocks of code | `jscpd` | noticing them while reading |
 | Timing a perf claim | `hyperfine` | opinion |
 | JSON | `jq`, or `gron` to grep flat paths | substring matching |
 | YAML/TOML | `yq` | manual parsing |
 | CSV/TSV | `qsv` | ad-hoc awk |
 | Who imports a file | `kit blast-radius <file> [symbol]` | `rg`, without `ast-grep` or for a language it can't scan |
 | Fixup commits from staged hunks | `git absorb` | rebase -i + fixup |
-| Git outside cwd | `git -C <dir>` | cd <dir> && git |
 | Validate a GitHub Actions workflow | `actionlint` | reading YAML by eye |
 | Check a Mermaid diagram renders | `mmdc` | reading the fence by eye |
 | A PR, issue, or API call | the host's CLI (section 4) | fetching the host's pages |
@@ -31,7 +35,12 @@ Which CLI to reach for, how to call the bin scripts, where temporary files go, a
 
 ### Budget
 
-A reference a loaded skill's "Before | Read" table links is outside this budget. Read it whole, because the skill's advice is written on top of it. The caps below hold for everything else, because the option with fewer tokens wins.
+A reference a loaded skill's "Before | Read" table links is outside this budget. Read it whole, because the skill's advice is written on top of it.
+
+- Open that reference with the Read tool, never `cat`, `head`, or `sed`, because Bash cuts a long output to its first 2 KB.
+- When any output says it was cut, read the missing part before relying on it, because the cut part may hold the rule or fact that decides.
+
+The caps below hold for everything else, because the option with fewer tokens wins.
 
 - Cap `git log` at `-20` unless a wider window is justified.
 - Read a file over 500 lines by line range.
@@ -47,19 +56,20 @@ A reference a loaded skill's "Before | Read" table links is outside this budget.
 
 ## 3. Scratch
 
-Scratch is whatever `kit scratch-dir` prints, the `scratch:` line of `<repo-context>`. Temporary files go there because a stray file pollutes git status and risks a commit.
+Two folders keep the project tree clean, because a stray file pollutes git status and risks a commit. Scratch is what `kit scratch-dir` prints, the `scratch:` line of `<repo-context>`, and it holds what a skill or agent writes for the user. The scratchpad is the session folder the system prompt names, else one `mktemp -d` makes, and it holds everything else.
 
 | Directory | Holds | Tracked? |
 | --- | --- | --- |
-| `.claude/scratch/` | Throwaway work: POCs, one-off scripts, logs, downloads, screenshots | No, gitignored |
+| The scratchpad | Throwaway work: POCs, probes, one-off scripts, builds, logs, downloads, screenshots, worktrees | Outside the repo |
+| `.claude/scratch/` | A skill's or agent's report, its raw folder, and a draft | No, gitignored |
 | `.claude/plans/` | Plan files, when the `plansDirectory` setting points here | No, gitignored |
 | `.claude/tasks/` | Handover plans a person is meant to read, written by hand | Yes |
 
-- Write a temporary file (a report, preview, test artifact, POC, debug file, download, screenshot, log) to scratch, over the harness's `/tmp` scratchpad and any ad hoc path under `~/.claude/`.
-- Pass the scratch path explicitly to a command that writes a file (`curl -o "$(kit scratch-dir)/<name>"`, a tool's `out_dir`, `> "$(kit scratch-dir)/<name>.log"`).
+- Write a temporary file (a preview, test artifact, POC, debug file, download, screenshot, log) to the scratchpad, never to scratch or an ad hoc path under `~/.claude/`, because scratch is for what a person reads.
+- Pass the scratchpad's absolute path to a command that writes a file (`curl -o <scratchpad>/<name>`, a tool's `out_dir`, `> <scratchpad>/<name>.log`), because its default is the current folder.
 - Read a web page or doc with WebFetch, or search it with `curl ... | rg`. Never save it to disk to read.
-- After a download, or after a subagent with Bash returns, run `git status --short`. Move a file you didn't mean to create to scratch, or flag it first.
-- Name `$(kit scratch-dir)` as the only place to write in a subagent prompt that may write files.
+- After a download, or after a subagent with Bash returns, run `git status --short`. Move a file you didn't mean to create to the scratchpad, or flag it first.
+- In a subagent prompt that may write files, name the scratchpad for temporary files and the path `kit scratch-dir <kind> <slug>` prints for its report, because the scratchpad can be cleared, and the user needs the report after that.
 - In plan mode, put a report where the harness allows, because Claude Code lets an agent write only the plan file. The reply names that path.
 - Write a structured artifact (a report, review, or audit) to the path `kit scratch-dir <kind> <slug>` prints. Name a plan `plan-<task-slug>.md` in the folder `plansDirectory` points to, else Claude Code's default `~/.claude/plans/`, slug capped at four words, because people browse that folder by eye.
 

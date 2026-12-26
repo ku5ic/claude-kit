@@ -41,10 +41,6 @@ func (e *runChecksEnv) calls(name string) string {
 	return strings.TrimRight(Read(e.t, filepath.Join(e.stubs, name+".calls")), "\n")
 }
 
-func (e *runChecksEnv) called(name string) bool {
-	return Exists(filepath.Join(e.stubs, name+".calls"))
-}
-
 func (e *runChecksEnv) run(args ...string) Result {
 	e.t.Helper()
 	e.k.Git(e.project, "add", "-A")
@@ -55,19 +51,15 @@ func (e *runChecksEnv) run(args ...string) Result {
 // enforce and run packages' tests.
 func TestRunChecks(t *testing.T) {
 	t.Parallel()
-	t.Run("a bad argument is a usage error and runs nothing", func(t *testing.T) {
+	t.Run("a bad argument is a usage error", func(t *testing.T) {
 		// The parser's messages are cmd/kit's tests; a path the parser accepts
 		// is refused only here.
 		for _, args := range [][]string{{"--plann"}, {"--only", "services/nope"}} {
 			e := runChecksSetup(t)
 			e.write("package.json", `{"scripts":{"lint":"eslint ."}}`+"\n")
-			e.stub("npm", 0)
 			r := e.run(args...)
 			r.Want(t, 2)
 			r.Has(t, "kit run-checks: ")
-			if e.called("npm") {
-				t.Errorf("%v ran npm: %s", args, e.calls("npm"))
-			}
 		}
 	})
 

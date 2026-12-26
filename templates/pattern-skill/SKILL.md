@@ -1,6 +1,6 @@
 ---
 name: <stack>-patterns
-description: <Stack> patterns for <three to five concrete areas>. Load before any edit to <file signals>, however small, or for <stack> questions.
+description: <Stack> patterns. Load before any edit to <file signals>, however small, or for <stack> questions.
 ---
 
 # <Stack> patterns

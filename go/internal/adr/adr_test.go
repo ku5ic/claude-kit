@@ -1,6 +1,7 @@
 package adr
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -32,6 +33,72 @@ func TestDir(t *testing.T) {
 			}
 			if got := Dir(root); got != want {
 				t.Errorf("Dir = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// A clone can hold a link to a device or to a folder outside it. Reading
+// /dev/zero never ends.
+func TestADRsOutsideTheRepoOrNoFileAreLeftOut(t *testing.T) {
+	t.Parallel()
+	const accepted = "# 1. X\n\n## Status\n\nAccepted\n\n## Decision\n\nUse `a.go`.\n"
+	outside := t.TempDir()
+	testutil.Put(t, outside, "0001-x.md", accepted)
+	link := func(t *testing.T, target, path string) {
+		t.Helper()
+		if err := os.Symlink(target, path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tt := range map[string]struct {
+		setup func(t *testing.T, root string)
+		dir   string // relative to root; "" for none
+		found int
+	}{
+		".adr-dir is a device": {func(t *testing.T, root string) {
+			link(t, "/dev/zero", filepath.Join(root, ".adr-dir"))
+			testutil.Put(t, root, "docs/adr/0001-x.md", accepted)
+		}, "docs/adr", 1},
+		"an ADR is a device": {func(t *testing.T, root string) {
+			testutil.Put(t, root, "docs/adr/0001-x.md", accepted)
+			link(t, "/dev/zero", filepath.Join(root, "docs/adr/0002-y.md"))
+		}, "docs/adr", 1},
+		".adr-dir names a folder outside": {func(t *testing.T, root string) {
+			rel, err := filepath.Rel(root, outside)
+			if err != nil {
+				t.Fatal(err)
+			}
+			testutil.Put(t, root, ".adr-dir", rel+"\n")
+		}, "", 0},
+		".adr-dir names a link out": {func(t *testing.T, root string) {
+			testutil.Put(t, root, ".adr-dir", "adrs\n")
+			link(t, outside, filepath.Join(root, "adrs"))
+		}, "", 0},
+		"the default folder is a link out": {func(t *testing.T, root string) {
+			testutil.Put(t, root, "docs/a.md", "")
+			link(t, outside, filepath.Join(root, "docs/adr"))
+		}, "", 0},
+		"the folder is a link inside": {func(t *testing.T, root string) {
+			testutil.Put(t, root, "decisions/0001-x.md", accepted)
+			testutil.Put(t, root, "docs/a.md", "")
+			link(t, "../decisions", filepath.Join(root, "docs/adr"))
+		}, "docs/adr", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			tt.setup(t, root)
+			want := ""
+			if tt.dir != "" {
+				want = filepath.Join(root, tt.dir)
+			}
+			got := Dir(root)
+			if got != want {
+				t.Fatalf("Dir = %q, want %q", got, want)
+			}
+			if n := len(Accepted(got)); got != "" && n != tt.found {
+				t.Errorf("%d accepted, want %d", n, tt.found)
 			}
 		})
 	}

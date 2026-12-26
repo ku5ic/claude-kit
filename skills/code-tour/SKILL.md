@@ -41,11 +41,11 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 Write to the path `kit scratch-dir tour <repo-slug>` prints, in the shape [reference/report.md](reference/report.md) gives.
 
-Readability follows the report-format skill's Readability section. A why that comes from neither code nor a commit is left out (`skills/kit-rules/reference/evidence.md` section 1).
+Readability follows `skills/kit-rules/reference/output.md` section 1 and the report-format skill's Readability section. A why that comes from neither code nor a commit is left out (`skills/kit-rules/reference/evidence.md` section 1).
 
 ## Reply
 
-The report path, the first TL;DR bullet, and one next action.
+The report path, the TL;DR's Result, and one next action.
 
 ## Out of scope
 

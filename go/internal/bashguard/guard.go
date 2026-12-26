@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
@@ -32,13 +33,45 @@ type state struct {
 	shadowed bool
 	// managers is each repo root's verified manager facts, read once per command.
 	managers map[string][]gapfill.Manager
+	// roots is the repo root each directory is in.
+	roots map[string]string
+	// checked is how many values of command names call has checked, against
+	// maxChecks.
+	checked int
 	// partial is true for a command another one runs, whose last words
 	// xargs or find adds only when it runs.
 	partial bool
+	// outer is the state of the command that runs this one, nil for none, and
+	// script whether it runs this one as a shell's -c string.
+	outer  *state
+	script bool
+	// marks are the texts that command puts its input in place of.
+	marks []string
+	// called is the function whose body this is, "" for none, body that with
+	// its arguments in place, and callsLeft how much more text the guard reads
+	// for calls in the whole command.
+	called string
+	body   string
+	// defers is whether a function's parameters count as read, since each call
+	// of it is checked with them.
+	defers    bool
+	callsLeft *int
+	// copies are the bodies zsh's functions gives each name, programs what the
+	// functions that each call may run do, and feeds what reaches each call. Each
+	// is nil until it's asked for.
+	copies   map[string][]string
+	programs map[callAt][]string
+	feeds    map[callAt][]*feed
 	// moves are the cds so far, for lastMove.
 	moves []move
 	// ran is where each segment so far runs, as here reads it.
 	ran []string
+	// may is every directory the segment being checked may run in.
+	may places
+	// ownHooks is whether the user's global git config sets core.hooksPath.
+	ownHooks func() bool
+	// changes is kept in the outermost state.
+	changes changes
 }
 
 // pinnedHome is the HOME the command pinned to an absolute path, else the
@@ -56,6 +89,10 @@ func (st *state) ask(reason, rule string) {
 	}
 }
 
+// maxCommand is the longest command, in bytes, Check reads: a hook that
+// times out lets the command through.
+const maxCommand = 200 << 10
+
 // Check is the PreToolUse hook for Bash.
 func Check(h *hook.Hook) error {
 	if h.Payload.Err != nil {
@@ -72,8 +109,12 @@ func Check(h *hook.Hook) error {
 	if err := wholeString(h, cfg, cmd, norm, home); err != nil {
 		return err
 	}
+	if len(cmd) > maxCommand {
+		h.Ask("this command is over 200 KB, too long for guard-bash to check before its hook times out; confirm it", "oversized-command")
+		return nil
+	}
 	session := resolveDir(home, "/", h.Payload.Cwd())
-	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}}
+	st := &state{dirs: dirs{home: home, cwd: session}, h: h, cfg: cfg, managers: map[string][]gapfill.Manager{}, roots: map[string]string{}, may: places{ds: []dirs{{home: home, cwd: session}}}, callsLeft: new(maxCallText), ownHooks: sync.OnceValue(setsOwnHooks)}
 	// The raw command, not norm: <<- strips tabs only, and norm would turn a
 	// tab-indented terminator into spaces that no longer close the heredoc.
 	p := parseFull(cmd, h.Shell)
@@ -82,7 +123,10 @@ func Check(h *hook.Hook) error {
 	if err := st.checkSegments(); err != nil {
 		return err
 	}
-	st.decide(p, cmd, norm)
+	if (runsOthers(p.segs) || patches(p.segs)) && nestedWrites(cmd, home, h.Payload.Cwd(), h.Shell).full {
+		st.ask("a find, xargs, fd, or patch here may write in too many places for guard-bash to check each; confirm it", "oversized-command")
+	}
+	st.decide(p, cmd)
 	return nil
 }
 
@@ -91,26 +135,39 @@ func (st *state) checkSegments() error {
 	for i, seg := range st.segs {
 		st.at = i
 		st.enter(st.segs, i)
+		st.may.enter(st.segs, i)
+		st.may.enterBody(seg.fn)
 		st.ran = append(st.ran, st.here())
 		if err := st.segment(seg); err != nil {
 			return err
 		}
+		st.may.follow(st.segs, i, st)
 		st.track(i, seg)
+	}
+	if st.may.full {
+		st.ask("this command changes directory too many times for guard-bash to tell where its writes land; confirm it", "oversized-command")
+	}
+	if *st.refsCut {
+		st.ask("the variables here have too many values together for guard-bash to check each; confirm it", "oversized-command")
 	}
 	return nil
 }
 
 // askUnchecked asks when part of the command went unchecked: a line that
-// didn't parse, a trap the guard can't place, or a zsh expansion that runs
-// code.
+// didn't parse, a trap the guard can't place, a zsh expansion that runs
+// code, or a ~ that names a folder the guard can't read.
 func (st *state) askUnchecked(p parsed) {
 	switch {
 	case p.unparsed:
 		st.ask("guard-bash could not parse part of this command, so it went unchecked; confirm it", "unparsed")
 	case p.unplaced:
 		st.ask("guard-bash can't place this trap's action in the command (an expansion, a signal like DEBUG or ERR, a directory change with a mid-command signal, or a nested scope), so where it runs went unchecked; confirm it", "trap-unplaced")
+	case slices.ContainsFunc(p.segs, longList):
+		st.ask("this command holds a {a,b} list too long for guard-bash to check every name; confirm it", "oversized-command")
 	case p.runsCode:
 		st.ask("a zsh glob qualifier or expansion flag here can run a command as it expands (e:, +, ${(e)...}, ${~...}), which guard-bash can't check; confirm it", "zsh-expansion")
+	case p.otherHome:
+		st.ask("a ~ here names a folder guard-bash can't read (another user's home, ~+, ~-, a zsh named folder, a {~,b} list, or your own ~name once HOME is set), so what's in it went unchecked; confirm it", "other-home")
 	}
 }
 
@@ -119,12 +176,12 @@ func (st *state) askUnchecked(p parsed) {
 // excludes credential files. bash-edits reads the marker of the command
 // that runs, the rewrite when there is one; a rewrite only reads, rg piped
 // into sort included.
-func (st *state) decide(p parsed, cmd, norm string) {
+func (st *state) decide(p parsed, cmd string) {
 	h, runs := st.h, cmd
 	switch {
 	case st.pending != "":
 		h.Ask(st.pending, st.pendingRule)
-	case readonlyCall(cmd, norm):
+	case readonlyCall(p.segs, cmd) && !st.opensUnknownFile(p.segs[0].Calls[0]):
 		h.Allow("side-effect-free claude-kit script")
 	default:
 		if rewritten := st.excludeSensitive(p.segs, cmd); rewritten != "" {
@@ -181,10 +238,11 @@ func xargsRemoves(script string) bool {
 // the guard can't follow, so its body isn't parsed as commands.
 var remoteShells = nameSet("ssh", "docker", "docker-compose", "podman", "podman-compose", "nerdctl", "kubectl", "vagrant", "su")
 
-// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in seg
+// remoteRemoval blocks an xargs rm -rf in a heredoc a remote shell in flow
 // reads; wholeString drops quoted bodies as text.
-func (st *state) remoteRemoval(seg Segment) error {
-	if runsAny(seg.Calls, remoteShells) && slices.ContainsFunc(seg.Calls, func(c Call) bool { return slices.ContainsFunc(c.Heredocs, xargsRemoves) }) {
+func (st *state) remoteRemoval(flow []staged) error {
+	if slices.ContainsFunc(flow, func(s staged) bool { return remoteShells[s.command().name] }) &&
+		slices.ContainsFunc(flow, func(s staged) bool { return slices.ContainsFunc(s.Heredocs, xargsRemoves) }) {
 		return st.h.Block(xargsRmBlock, "xargs-rm")
 	}
 	return nil
@@ -213,16 +271,20 @@ func withoutQuotedHeredocs(cmd string) string {
 	return strings.Join(out, "")
 }
 
-// rcRedirect matches a > or >> into a shell rc file under home.
+// rcRedirect matches a > or >> into a shell rc file, under home or not.
 func rcRedirect(cfg *config.Config, home string) *regexp.Regexp {
 	alts := make([]string, 0, len(cfg.RCFiles))
 	for _, rc := range cfg.RCFiles {
-		alts = append(alts, regexp.QuoteMeta(strings.TrimPrefix(rc, "~/")))
+		alt := regexp.QuoteMeta(strings.TrimPrefix(rc, "~/"))
+		if !guard.OutsideHome(rc) {
+			alt = `(\$HOME|\$\{HOME\}|~|` + regexp.QuoteMeta(home) + `)/` + alt
+		}
+		alts = append(alts, alt)
 	}
 	if len(alts) == 0 {
 		return nil
 	}
-	return regexp.MustCompile(`>+[[:space:]]*(\$HOME|\$\{HOME\}|~|` + regexp.QuoteMeta(home) + `)/(` + strings.Join(alts, "|") + `)([[:space:]]|$)`)
+	return regexp.MustCompile(`>+[[:space:]]*(` + strings.Join(alts, "|") + `)(\.zwc)?([[:space:]]|$)`)
 }
 
 // resolveDir resolves dir (relative, or under ~ or $HOME) against base,
@@ -256,23 +318,28 @@ const fetchedCode = "piping network content into an interpreter"
 
 // runsDownload blocks an interpreter, source, or . whose script is a
 // download in a process substitution, bash <(curl x), or, with no script,
-// whose input is one, bash < <(curl x).
+// whose input is one, bash < <(curl x). It asks when only an option the guard
+// doesn't know tells whether it is.
 func (c *command) runsDownload() error {
-	if !interprets(c.name) && c.name != "source" && c.name != "." {
-		return nil
-	}
-	files := c.startFiles()
-	switch script, inline := c.script(); {
-	case inline:
-	case script == "" || stdinFiles[unquote(script)]:
-		files = append(files, values(c.inputs)...)
-	default:
-		files = append(files, script)
-	}
-	if slices.ContainsFunc(files, c.st.fetches) {
+	sure, maybe := c.sources()
+	sure.files = append(sure.files, c.startFiles()...)
+	if c.fetchesAny(sure) {
 		return c.block(fetchedCode, "pipe-to-shell")
 	}
+	if c.fetchesAny(maybe) {
+		c.st.askUnknownOption(c.name)
+	}
 	return nil
+}
+
+// fetchesAny is whether one of from, the sources c runs, is a download.
+func (c *command) fetchesAny(from codeSources) bool {
+	return slices.ContainsFunc(from.files, func(file string) bool { return c.st.fetches(file) || c.st.fetchesURL(file) }) || from.stdin && slices.ContainsFunc(values(c.inputs), c.st.fetches)
+}
+
+// askUnknownOption asks about name, an interpreter that a download reaches.
+func (st *state) askUnknownOption(name string) {
+	st.ask(name+" has an option guard-bash doesn't know, so it may run what this downloads; confirm it", "computed-command")
 }
 
 // processSubstitution is whether word is one, <(...) or zsh's =(...).
@@ -282,77 +349,27 @@ func processSubstitution(word string) bool {
 
 // fetches is whether word is a process substitution that runs a fetcher.
 func (st *state) fetches(word string) bool {
-	return processSubstitution(word) && slices.ContainsFunc(parseSource(strings.TrimSuffix(word[2:], ")"), st.h.Shell).segs, func(seg Segment) bool {
-		return runsAny(seg.Calls, fetchers)
-	})
+	return processSubstitution(word) && st.runsFetcher(strings.TrimSuffix(word[2:], ")"))
 }
 
-// pipeToShell blocks a download piped into an interpreter later in the
-// same pipeline (curl x | sh, wget -O- x | tee log | sudo bash), and any
-// other output piped into a shell reading stdin (echo ls | bash), a -c by
-// another name. A heredoc cat passes on unchanged isn't: the parse checks
-// it as commands, but only for shells, so any heredoc reaching fish is.
-// Parsed calls, not the raw string: "curl x | sh" as quoted text is data.
-func (st *state) pipeToShell(seg Segment) error {
-	fetched, fed, heredoc := false, false, false
-	for _, call := range seg.Calls {
-		start := lead(call.Words)
-		words := call.Words[start:]
-		if len(words) == 0 {
-			continue
-		}
-		name := baseName(words[0].Value)
-		heredoc = heredoc || len(call.Heredocs) > 0
-		if err := st.pipedInto(call, start, fetched, fed, heredoc); err != nil {
-			return err
-		}
-		fetched = fetched || fetchers[name]
-		fed = fed || !catsHeredoc(name, words[1:], call.Heredocs)
-	}
-	return nil
-}
-
-// pipedInto blocks call, its command at start, when what the pipeline
-// before it feeds it runs as code: fetched content into an interpreter,
-// any output into a root shell or a shell reading stdin, or a heredoc into
-// fish.
-func (st *state) pipedInto(call Call, start int, fetched, fed, heredoc bool) error {
-	words := call.Words[start:]
-	name := baseName(words[0].Value)
-	if fetched && (interprets(name) || rootShell(call.Words[:start+1])) {
-		return st.h.Block(fetchedCode, "pipe-to-shell")
-	}
-	if fed && startsRootShell(call.Words) {
-		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
-	}
-	if !runsC(name) || !fed && (name != "fish" || !heredoc) {
-		return nil
-	}
-	shell := command{args: words[1:]}
-	if wrap, script := shellMode(shell.values()); !wrap && script < 0 {
-		return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
-	}
-	return nil
-}
-
-// catsHeredoc is true for a cat whose only input is its heredoc: no file
-// operand (cat x <<EOF prints x), and no other command, which could rewrite
-// the body (base64 -d <<EOF).
-func catsHeredoc(name string, args []Word, heredocs []string) bool {
-	if name != "cat" || len(heredocs) == 0 {
-		return false
-	}
-	cat := command{args: args}
-	return !slices.ContainsFunc(cat.operands(), func(op string) bool { return op != "-" })
+// runsFetcher is whether src, shell source, runs a fetcher. A write walk, whose
+// state has no hook, only asks what's written.
+func (st *state) runsFetcher(src string) bool {
+	return st.h != nil && slices.ContainsFunc(parseSource(src, st.h.Shell).segs, func(seg Segment) bool { return st.callsAny(seg.Calls, fetchers) })
 }
 
 // segment runs the per-command checks on every command of a pipeline.
 func (st *state) segment(seg Segment) error {
-	if err := st.pipeToShell(seg); err != nil {
-		return err
-	}
-	if err := st.remoteRemoval(seg); err != nil {
-		return err
+	for _, flow := range seg.flows {
+		if err := st.pipeToShell(flow); err != nil {
+			return err
+		}
+		if err := st.remoteRemoval(flow); err != nil {
+			return err
+		}
+		if err := st.pipedToRedis(flow); err != nil {
+			return err
+		}
 	}
 	st.dirToNetwork(seg)
 	for ci, call := range seg.Calls {
@@ -362,61 +379,13 @@ func (st *state) segment(seg Segment) error {
 		if runsString(call.Words) {
 			return st.h.Block(wrapReason(commandC), "interpreter-c-wrap")
 		}
+		st.askUnreadWrite(call)
 		if err := st.call(seg, ci, call); err != nil {
 			return err
 		}
+		st.unnamedWrites(seg, call)
 	}
 	return nil
-}
-
-// call checks one command of seg, the ci-th, once per value its name may
-// expand to; a plain name is checked once.
-func (st *state) call(seg Segment, ci int, call Call) error {
-	start := lead(call.Words)
-	if start >= len(call.Words) {
-		// A redirect with no command still reads its input: x=$(<.env).
-		return (&command{st: st, inputs: call.Inputs}).reads()
-	}
-	// $(echo rm) -rf ~ names its command only at runtime, as does
-	// sh <<< "$(echo rm -rf ~)" once its body is parsed.
-	if raw := call.Words[start].Raw; strings.Contains(raw, "$(") || strings.Contains(raw, "`") {
-		st.ask("the command name comes from a substitution, so guard-bash can't check it; confirm it", "computed-command")
-	}
-	expansions := st.varFields(seg, call.Words[start])
-	if len(expansions) == 0 {
-		expansions = [][]string{nil}
-	}
-	plain := command{
-		st: st, name: baseName(call.Words[start].Value), args: call.Words[start+1:], redirs: call.Redirs, inputs: call.Inputs,
-		rest: seg.Rest(ci, start), alone: len(seg.Calls) == 1 && !seg.subshell, shellString: call.shellString, movesShell: movesShell(seg, ci),
-		assigns: append(slices.Clone(call.Assigns), slices.DeleteFunc(values(call.Words[:start]), func(w string) bool { return !assignment.MatchString(w) })...),
-	}
-	for _, fields := range expansions {
-		c := plain.as(fields)
-		if err := c.check(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// as is c with its name expanded to fields, one value of a variable: the
-// shell splits an unquoted $R into the name and leading args. The parser
-// never saw that name, so it read no -c string. With no fields c keeps its
-// name.
-func (c command) as(fields []string) command {
-	if len(fields) > 0 {
-		lifted := make([]Word, 0, len(fields)-1+len(c.args))
-		for _, f := range fields[1:] {
-			lifted = append(lifted, Word{Value: f, Raw: f, literal: true})
-		}
-		if len(lifted) > 0 {
-			c.rest = " " + strings.Join(fields[1:], " ") + c.rest
-		}
-		c.name, c.args, c.shellString = baseName(fields[0]), append(lifted, c.args...), false
-	}
-	c.text = c.name + c.rest
-	return c
 }
 
 // redirects blocks a write to a shell rc file, and asks before a write to
@@ -446,17 +415,32 @@ func (st *state) redirects(call Call) error {
 // (kitcmd.ReadOnly). Plugins can't ship allow rules, so the hook allows
 // them itself; settings deny and ask rules still win over a hook allow. No
 // chaining, pipes, redirects, or substitutions that could smuggle in a
-// second command.
-func readonlyCall(cmd, norm string) bool {
-	if strings.ContainsAny(cmd, ";&|<>`\n") || strings.Contains(cmd, "$(") {
+// second command: segs, the parse, holds one call, and the text none of
+// their openers, since the parser keeps some as text (${x:-=(cmd)}). Every
+// expansion is a plain one, as bash runs what ${x:$'a[\x24(cmd)]'} hides.
+func readonlyCall(segs []Segment, cmd string) bool {
+	if strings.ContainsAny(cmd, ";&|<>`\n") || strings.Contains(cmd, "$(") || strings.Contains(cmd, "=(") {
 		return false
 	}
-	words := strings.Fields(norm)
-	if len(words) < 2 || words[0] != "kit" || !kitcmd.ReadOnly(words[1]) {
+	if len(segs) != 1 || len(segs[0].Calls) != 1 || segs[0].subshell {
 		return false
 	}
-	return words[1] != "git-base" || gitBaseFlagsSafe(words[2:])
+	call := segs[0].Calls[0]
+	if len(call.Assigns) > 0 || len(call.Words) < 2 || call.Words[0].Value != "kit" || !kitcmd.ReadOnly(call.Words[1].Value) {
+		return false
+	}
+	if slices.ContainsFunc(call.Words, func(w Word) bool { return !plainRefs.MatchString(w.Raw) || subscript.MatchString(w.Raw) }) {
+		return false
+	}
+	return call.Words[1].Value != "git-base" || gitBaseFlagsSafe(call.Words[2:])
 }
+
+// plainRefs is text whose every $ starts a $NAME or ${NAME}, and subscript
+// one an index follows, which zsh reads as arithmetic.
+var (
+	plainRefs = regexp.MustCompile(`^(?:[^$]|` + nameRef + `)*$`)
+	subscript = regexp.MustCompile(nameRef + `\[`)
+)
 
 // statWidths is --stat with its widths and count, which only shape the output.
 var statWidths = regexp.MustCompile(`^--stat=\d+(,\d+){0,2}$`)
@@ -465,19 +449,18 @@ var statWidths = regexp.MustCompile(`^--stat=\d+(,\d+){0,2}$`)
 // write files (--output) or run programs (--ext-diff): only the flags the
 // kit's own skills pass, and help, go through without a prompt. Words after
 // -- are pathspecs git gets after its own -- (gitbase.Run).
-func gitBaseFlagsSafe(words []string) bool {
-	// The shell drops quotes, backslashes, and $'': '--output=x' and
-	// \--output=x reach git as --output=x.
-	unquote := strings.NewReplacer(`'`, "", `"`, "", `\`, "", "$", "")
+func gitBaseFlagsSafe(words []Word) bool {
 	for _, w := range words {
-		w = unquote.Replace(w)
-		switch {
-		case w == "--":
+		switch v := w.Value; {
+		case v == "--":
 			return true
-		case !strings.HasPrefix(w, "-"):
-		case len(w) > 1 && w[1] >= '0' && w[1] <= '9':
-		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat", "--help", "-h"}, w),
-			statWidths.MatchString(w):
+		case !w.literal && !programRef.MatchString(v) && strings.ContainsAny(w.Raw, "*?[{$"):
+			// It may expand into a flag: {--output=x,--stat}, ${x:---output=x}.
+			return false
+		case !strings.HasPrefix(v, "-"):
+		case len(v) > 1 && v[1] >= '0' && v[1] <= '9':
+		case slices.Contains([]string{"--diff", "--log", "--stat", "--name-only", "--name-status", "--no-merges", "--oneline", "--shortstat", "--help", "-h"}, v),
+			statWidths.MatchString(v):
 		default:
 			return false
 		}

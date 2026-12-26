@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/ku5ic/claude-kit/go/internal/git"
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
@@ -18,12 +17,16 @@ type command struct {
 	args   []Word
 	redirs []Redir
 	inputs []Word // < redirect sources
-	rest   string // normalized source after the name, to the command's end
-	text   string // name + rest: what the per-command regexes read
-	alone  bool   // the only command of its pipeline, outside a subshell
+	// heredocs are the bodies of its here-documents and here-strings.
+	heredocs []string
+	rest     string // normalized source after the name, to the command's end
+	text     string // name + rest: what global_installs matches
+	alone    bool   // the only command of its pipeline, outside a subshell
 	// assigns are the VAR=value words the command runs with: its own, and
 	// an env wrapper's before its name.
 	assigns []string
+	// env is each change those words and its wrappers make to its environment.
+	env []envChange
 	// shellString is true when the parser read the shell's -c string as
 	// commands (Call.shellString), so its rules already ran on them.
 	shellString bool
@@ -53,85 +56,95 @@ func (c *command) values() []string {
 func (c *command) operands() []string { return nonOptions(c.values()) }
 
 var (
-	chmod777    = regexp.MustCompile(`chmod[[:space:]]+(-R[[:space:]]+)?777([[:space:]]|$)`)
-	chmodSpace  = regexp.MustCompile(`chmod[[:space:]]`)
-	chmodBroad  = regexp.MustCompile(`[[:space:]]["']?(\.|\.\.|/)["']?($|[[:space:]])`)
-	chmodHome   = regexp.MustCompile(`[[:space:]]["']?(~|\$HOME|\$\{HOME\})["']?($|[[:space:]]|/)`)
-	psqlCommand = regexp.MustCompile(`psql[[:space:]].*(-c|--command)[[:space:]]`)
-	psqlDrop    = regexp.MustCompile(`(DROP[[:space:]]+(DATABASE|SCHEMA|TABLE)|TRUNCATE[[:space:]]+TABLE|DELETE[[:space:]]+FROM[[:space:]]+[a-zA-Z_]+[[:space:]]*;|DELETE[[:space:]]+FROM[[:space:]]+[a-zA-Z_]+[[:space:]]*$)`)
-	redisBad    = regexp.MustCompile(`redis-cli[[:space:]].*(FLUSHALL|FLUSHDB|CONFIG[[:space:]]+SET|DEBUG[[:space:]]+SLEEP)`)
-	awsS3Rm     = regexp.MustCompile(`aws[[:space:]]+([^[:space:]]+[[:space:]]+)*s3[[:space:]]+rm[[:space:]].*(--recursive)([[:space:]]|$)`)
-	awsS3Rb     = regexp.MustCompile(`aws[[:space:]]+([^[:space:]]+[[:space:]]+)*s3[[:space:]]+rb[[:space:]].*(--force)([[:space:]]|$)`)
-	awsEc2      = regexp.MustCompile(`aws[[:space:]]+([^[:space:]]+[[:space:]]+)*ec2[[:space:]]+terminate-instances`)
-	gcloudDel   = regexp.MustCompile(`gcloud[[:space:]]+([^[:space:]]+[[:space:]]+)*delete([[:space:]]|$)`)
-	kubectlDel  = regexp.MustCompile(`kubectl[[:space:]]+([^[:space:]]+[[:space:]]+)*delete([[:space:]]|$)`)
-	tfDestroy   = regexp.MustCompile(`^[a-z]+[[:space:]]+([^[:space:]]+[[:space:]]+)*destroy([[:space:]]|$)`)
-	tfAuto      = regexp.MustCompile(`^[a-z]+[[:space:]]+([^[:space:]]+[[:space:]]+)*apply[[:space:]].*(-auto-approve|--auto-approve)([[:space:]]|$)`)
-	dockerPrune = regexp.MustCompile(`(system|volume|image|container|network)[[:space:]]+prune`)
-	dockerAll   = regexp.MustCompile(`(^|[[:space:]])(-a|--all)([[:space:]]|$)|(^|[[:space:]])-[a-zA-Z]*a[a-zA-Z]*([[:space:]]|$)`)
-	dockerForce = regexp.MustCompile(`(^|[[:space:]])(-f|--force)([[:space:]]|$)|(^|[[:space:]])-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)`)
-	findDelete  = regexp.MustCompile(`find[[:space:]].*-delete($|[[:space:]])`)
-	findExecRm  = regexp.MustCompile(`find[[:space:]].*-exec[[:space:]]+rm([[:space:]]|$)`)
-	keychainDel = regexp.MustCompile(`security[[:space:]]+delete-keychain`)
-	gitWriters  = regexp.MustCompile(` (checkout|restore|apply|mv|rm|stash|reset) `)
-	forkBomb    = regexp.MustCompile(`:\(\)[[:space:]]*\{`)
-	deviceWrite = regexp.MustCompile(`>[[:space:]]*/dev/(sd|nvme|disk|rdisk)`)
-	xargsRm     = regexp.MustCompile(`xargs[[:space:]]+((-[^[:space:]]+[[:space:]]+)*)rm[[:space:]]+-[a-zA-Z]*[rRfF]`)
-	sqQuoted    = regexp.MustCompile(`'[^']*'`)
-	dqQuoted    = regexp.MustCompile(`"[^"]*"`)
+	// destructiveSQL is a statement that drops or empties a whole table, or more.
+	destructiveSQL = regexp.MustCompile(`(?i)DROP\s+(DATABASE|SCHEMA|TABLE)|TRUNCATE\s+["\w]|DELETE\s+FROM\s+(ONLY\s+)?["\w.]+\s*(;|$)`)
+	gitWriters     = regexp.MustCompile(` (checkout|restore|apply|mv|rm|stash|reset) `)
+	forkBomb       = regexp.MustCompile(`:\(\)[[:space:]]*\{`)
+	deviceWrite    = regexp.MustCompile(`>[[:space:]]*/dev/(sd|nvme|disk|rdisk)`)
+	xargsRm        = regexp.MustCompile(`xargs[[:space:]]+((-[^[:space:]]+[[:space:]]+)*)rm[[:space:]]+-[a-zA-Z]*[rRfF]`)
+	sqQuoted       = regexp.MustCompile(`'[^']*'`)
+	dqQuoted       = regexp.MustCompile(`"[^"]*"`)
 )
 
 // printsToken blocks a command that prints a stored secret: it would stay
 // in the transcript.
 var printsToken = "this prints a stored token or password into the transcript\n" + layout.KV("do", "ask the user to run it, and never to paste the result")
 
-// secretPrinters matches, per command, the arguments that make it print a
-// stored secret, joined by spaces with their quotes off.
-var secretPrinters = func() map[string]*regexp.Regexp {
-	host := regexp.MustCompile(`^auth (token( |$)|git-credential get|status (.* )?(-[a-z]*t[a-z]*|--show-token(=true)?)( |$))`)
-	return map[string]*regexp.Regexp{
-		"gh": host, "glab": host,
-		// -w prints the password alone, -g among the item's other fields.
-		"security": regexp.MustCompile(`(^| )find-(generic|internet)-password (.* )?-[a-zA-Z]*[wg]`),
-	}
-}()
-
-// printsSecret blocks a secretPrinters command.
+// printsSecret blocks a command that prints a stored secret, by the
+// printer for its name.
 func (c *command) printsSecret() error {
-	if re := secretPrinters[c.name]; re != nil && re.MatchString(strings.Join(c.values(), " ")) {
+	printer := secretPrinters[c.name]
+	if strings.HasPrefix(c.name, "git-credential-") || strings.HasPrefix(c.name, "docker-credential-") {
+		printer = helperGets
+	}
+	if printer != nil && printer(c.values()) {
 		return c.block(printsToken, "sensitive-read")
 	}
 	return nil
 }
 
-// destructive is the commands blocked by pattern: one of names, with every
-// regex matching its text. %s in reason is the command's name.
+// destructive is the commands blocked by their words: one of names, with
+// match true for its arguments. %s in reason is the command's name.
 var destructive = []struct {
 	names        []string
-	all          []*regexp.Regexp
+	match        func(words []string) bool
 	reason, rule string
 }{
-	{[]string{"psql"}, []*regexp.Regexp{psqlCommand, psqlDrop}, "destructive SQL via psql -c", "psql-destructive"},
-	{[]string{"redis-cli"}, []*regexp.Regexp{redisBad}, "destructive redis-cli command", "redis-destructive"},
-	{[]string{"aws"}, []*regexp.Regexp{awsS3Rm}, "aws s3 rm --recursive deletes an entire bucket prefix", "aws-s3-recursive-rm"},
-	{[]string{"aws"}, []*regexp.Regexp{awsS3Rb}, "aws s3 rb --force force-deletes a bucket and its contents", "aws-s3-force-rb"},
-	{[]string{"aws"}, []*regexp.Regexp{awsEc2}, "aws ec2 terminate-instances is irreversible", "aws-ec2-terminate"},
-	{[]string{"gcloud"}, []*regexp.Regexp{gcloudDel}, "gcloud delete operation", "gcloud-delete"},
-	{[]string{"kubectl"}, []*regexp.Regexp{kubectlDel}, "kubectl delete", "kubectl-delete"},
+	{[]string{"psql"}, runsDestructiveSQL, "destructive SQL via psql -c", "psql-destructive"},
+	{[]string{"redis-cli"}, redisDestroys, redisBlock, "redis-destructive"},
+	// aws takes any unambiguous prefix of a long option.
+	{[]string{"aws"}, withFlag(func(w string) bool { return abbrevOf(w, "--recursive") }, "s3", "rm"), "aws s3 rm --recursive deletes an entire bucket prefix", "aws-s3-recursive-rm"},
+	{[]string{"aws"}, withFlag(func(w string) bool { return abbrevOf(w, "--force") }, "s3", "rb"), "aws s3 rb --force force-deletes a bucket and its contents", "aws-s3-force-rb"},
+	{[]string{"aws"}, subcommand("ec2", "terminate-instances"), "aws ec2 terminate-instances is irreversible", "aws-ec2-terminate"},
+	{[]string{"gcloud"}, subcommand("delete"), "gcloud delete operation", "gcloud-delete"},
+	{[]string{"kubectl"}, subcommand("delete"), "kubectl delete", "kubectl-delete"},
 	// OpenTofu shares Terraform's CLI; the same slugs cover both.
-	{[]string{"terraform", "tofu"}, []*regexp.Regexp{tfDestroy}, "%s destroy", "terraform-destroy"},
-	{[]string{"terraform", "tofu"}, []*regexp.Regexp{tfAuto}, "%s apply -auto-approve skips the plan review step", "terraform-auto-approve"},
-	// -a/-f are the only short flags these prune subcommands define, so any
-	// cluster holding both letters is --all --force.
-	{[]string{"docker"}, []*regexp.Regexp{dockerPrune, dockerAll, dockerForce}, "docker prune with --all --force wipes all unused resources", "docker-prune-all-force"},
-	{[]string{"find"}, []*regexp.Regexp{findDelete}, "find -delete", "find-delete"},
-	{[]string{"find"}, []*regexp.Regexp{findExecRm}, "find -exec rm", "find-exec-rm"},
-	{[]string{"security"}, []*regexp.Regexp{keychainDel}, "keychain deletion", "keychain-delete"},
+	{[]string{"terraform", "tofu"}, subcommand("destroy"), "%s destroy", "terraform-destroy"},
+	{[]string{"terraform", "tofu"}, withFlag(autoApproves, "apply"), "%s apply -auto-approve skips the plan review step", "terraform-auto-approve"},
+	{[]string{"docker"}, prunesAll, "docker prune with --all --force wipes all unused resources", "docker-prune-all-force"},
+	{[]string{"find"}, subcommand("-delete"), "find -delete", "find-delete"},
+	{[]string{"security"}, subcommand("delete-keychain"), "keychain deletion", "keychain-delete"},
+}
+
+// subcommand is whether a command's words hold each of want in order.
+func subcommand(want ...string) func([]string) bool {
+	return func(words []string) bool {
+		_, ok := inOrder(words, want...)
+		return ok
+	}
+}
+
+// withFlag is subcommand with a word that flag is true for.
+func withFlag(flag func(string) bool, want ...string) func([]string) bool {
+	runs := subcommand(want...)
+	return func(words []string) bool { return runs(words) && slices.ContainsFunc(words, flag) }
+}
+
+// runsDestructiveSQL is whether psql's words run a destructiveSQL statement.
+func runsDestructiveSQL(words []string) bool {
+	return slices.ContainsFunc(words, commandOption) && slices.ContainsFunc(words, destructiveSQL.MatchString)
+}
+
+// autoApproves is whether w turns on -auto-approve, which takes one dash or
+// two, and a value.
+func autoApproves(w string) bool {
+	return flagTrue(w, "-auto-approve") || flagTrue(w, "--auto-approve")
+}
+
+// prunesAll is whether docker's words prune with --all and --force. They
+// are the only short flags these prune subcommands define, so any cluster
+// holding a letter sets its flag.
+func prunesAll(words []string) bool {
+	set := func(long, short string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return flagTrue(w, long) || shortCluster(w, short) })
+	}
+	return slices.ContainsFunc([]string{"system", "volume", "image", "container", "network"}, func(kind string) bool { return subcommand(kind, "prune")(words) }) &&
+		set("--all", "a") && set("--force", "f")
 }
 
 func (c *command) check() error {
 	c.overlayWrite()
-	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs} {
+	for _, check := range []func() error{c.reads, c.printsSecret, c.rcWrite, c.destructive, c.globalInstall, c.runsDownload, c.runs, c.fetchesPackage, c.addsUnchecked} {
 		if err := check(); err != nil {
 			return err
 		}
@@ -139,7 +152,7 @@ func (c *command) check() error {
 	// A word holding a space is one argument, a search pattern or a
 	// message, never the runner and its flags.
 	words := slices.DeleteFunc(append([]string{c.name}, c.values()...), func(w string) bool { return strings.ContainsAny(w, " \t\n") })
-	if weaken.UpdatesSnapshots(c.st.cfg.WeakenedChecks, strings.Join(words, " ")) {
+	if !c.st.h.RuleDisabled("weaken") && weaken.UpdatesSnapshots(c.st.cfg.WeakenedChecks, strings.Join(words, " ")) {
 		c.st.ask("this rewrites every snapshot the run disagrees with, so the tests would accept whatever the code prints now; confirm the new output is what you want", "snapshot-rewrite")
 	}
 	if check, ok := commandChecks[c.name]; ok {
@@ -168,27 +181,30 @@ func (c *command) reads() error {
 	if err := c.globsSensitive(named); err != nil {
 		return err
 	}
-	whole := c.archived()
-	if err := c.readsSensitive(whole); err != nil {
+	whole, searched := c.archived(), c.st.foldersNamed(c.searched())
+	if err := c.readsSensitive(slices.Concat(whole, searched)); err != nil {
 		return err
 	}
-	for _, w := range c.naming(c.args, c.treeOperands()) {
-		whole = append(whole, c.st.abs(w.Value))
-	}
+	whole = slices.Concat(whole, searched, c.st.foldersNamed(c.naming(c.args, c.treeOperands())))
 	if slices.ContainsFunc(whole, func(p string) bool { return guard.HoldsCredential(c.st.cfg, c.st.home, p) }) {
 		return c.block(guard.ReadBlock, "sensitive-read")
 	}
+	c.asksWideSearch(searched)
 	return nil
 }
 
-// destructive blocks each destructive pattern the command matches; a find
+// destructive blocks each destructive row the command matches; a find
 // -delete that walks only scratch passes.
 func (c *command) destructive() error {
 	for _, d := range destructive {
 		if d.rule == "find-delete" && c.findsOnlyScratch() {
 			continue
 		}
-		if slices.Contains(d.names, c.name) && !slices.ContainsFunc(d.all, func(re *regexp.Regexp) bool { return !re.MatchString(c.text) }) {
+		words := c.values()
+		if d.rule == "redis-destructive" && redisRunsStdin(words) {
+			words = slices.Concat(words, c.heredocs, values(c.inputs))
+		}
+		if slices.Contains(d.names, c.name) && d.match(words) {
 			if err := c.block(strings.ReplaceAll(d.reason, "%s", c.name), d.rule); err != nil {
 				return err
 			}
@@ -200,12 +216,14 @@ func (c *command) destructive() error {
 // commandChecks are the checks for one command name; any other name gets
 // the shell, mkfs.*, and package-manager checks.
 var commandChecks = map[string]func(*command) error{
-	"cd":    func(c *command) error { c.cd(); return nil },
-	"pushd": func(c *command) error { c.cd(); return nil },
-	"popd":  func(c *command) error { c.cd(); return nil },
-	"rm":    (*command).rm,
-	"mv":    (*command).mv,
-	"rsync": (*command).rsync,
+	"cd":     func(c *command) error { c.cd(); return nil },
+	"pushd":  func(c *command) error { c.cd(); return nil },
+	"popd":   func(c *command) error { c.cd(); return nil },
+	"rm":     (*command).rm,
+	"unlink": (*command).unlink,
+	"mv":     (*command).mv,
+	"ln":     (*command).ln,
+	"rsync":  (*command).rsync,
 	"dd": func(c *command) error {
 		// dd with no of= writes only to stdout, as in dd if=bin skip=N | strings,
 		// so it's a reader of its if= file.
@@ -240,20 +258,20 @@ var commandChecks = map[string]func(*command) error{
 		}
 		return nil
 	},
-	"kit": (*command).kit,
-	"sed": (*command).inPlaceEdit,
-	"sd":  (*command).inPlaceEdit,
-	"tee": (*command).tee,
+	"kit":    (*command).kit,
+	"sed":    (*command).inPlaceEdit,
+	"sd":     (*command).inPlaceEdit,
+	"tee":    (*command).tee,
+	"gh":     (*command).hostIrreversible,
+	"glab":   (*command).hostIrreversible,
+	"claude": (*command).pluginOff,
 }
 
 func (c *command) diskTool() error { return c.block("low level disk or filesystem tool", "disk-tool") }
 
 // kit asks before git-base flags that can write or run programs.
 func (c *command) kit() error {
-	words := strings.Fields(c.rest)
-	switch {
-	case len(words) == 0:
-	case words[0] == "git-base" && !gitBaseFlagsSafe(words[1:]):
+	if len(c.args) > 0 && c.args[0].Value == "git-base" && !gitBaseFlagsSafe(c.args[1:]) {
 		// An explicit ask: with no decision, a Bash(kit git-base *) allow
 		// rule would approve --output=<file> silently.
 		c.st.ask("kit git-base passes this flag to git, which can write files or run programs; confirm it", "kit-git-base")
@@ -280,22 +298,10 @@ func (c *command) cd() {
 	c.st.moved(c.name, c.args)
 	switch {
 	case c.alone:
-		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.repoTop(c.st.pinWords(c.args)))
+		c.st.moveAt(c.st.segs, c.st.at, c.name, c.st.pinWords(c.args))
 	default:
 		c.st.loseIn(c.st.segs[c.st.at])
 	}
-}
-
-// repoTop is args with the $(git rev-parse --show-toplevel) a cd often
-// takes read as the work tree's top.
-func (st *state) repoTop(args []Word) []Word {
-	if len(args) != 1 || args[0].Value != "$(git rev-parse --show-toplevel)" || st.lost {
-		return args
-	}
-	if top := git.Toplevel(st.cwd); top != "" {
-		return []Word{{Value: top, Raw: top, literal: true}}
-	}
-	return args
 }
 
 // interpreterC blocks sh -c and its kin: the command string never surfaces
@@ -383,16 +389,58 @@ func shellMode(values []string) (wrap bool, script int) {
 }
 
 func (c *command) chmod() error {
-	if chmod777.MatchString(c.text) {
+	ops := c.operands()
+	if len(ops) == 0 {
+		return nil
+	}
+	mode, paths := ops[0], ops[1:]
+	if opensToAll(mode) {
 		if err := c.block("chmod 777", "chmod-777"); err != nil {
 			return err
 		}
 	}
-	if chmodSpace.MatchString(c.text) && strings.Contains(c.text, "+x") &&
-		(chmodBroad.MatchString(c.text) || chmodHome.MatchString(c.text)) {
+	if strings.Contains(mode, "+x") && slices.ContainsFunc(paths, broadPath.MatchString) {
 		return c.block("broad chmod +x against root, home, or cwd", "chmod-broad-x")
 	}
 	return nil
+}
+
+// broadPath is the root, this directory or its parent, or anything in home.
+var broadPath = regexp.MustCompile(`^(/|\.\.?/?|(~|\$HOME|\$\{HOME\})(/.*)?)$`)
+
+// whoBits and permBits are the mode bits each letter of a symbolic mode names.
+var (
+	whoBits  = map[rune]int{'u': 0o700, 'g': 0o070, 'o': 0o007, 'a': 0o777}
+	permBits = map[rune]int{'r': 0o444, 'w': 0o222, 'x': 0o111}
+)
+
+// opensToAll is whether a chmod mode grants everything to everyone: 777, or
+// a symbolic mode that adds up to it (a=rwx, u=rwx,go+rwx). A clause that
+// names no one, such as +rwx, leaves out what the umask does.
+func opensToAll(mode string) bool {
+	if strings.TrimLeft(mode, "+=0") == "777" {
+		return true
+	}
+	granted := 0
+	for clause := range strings.SplitSeq(mode, ",") {
+		who, op := 0, ' '
+		for _, r := range clause {
+			switch {
+			case strings.ContainsRune("+-=", r):
+				op = r
+				if op == '=' {
+					granted &^= who
+				}
+			case op == ' ':
+				who |= whoBits[r]
+			case op == '-':
+				granted &^= who & permBits[r]
+			default:
+				granted |= who & permBits[r]
+			}
+		}
+	}
+	return granted == whoBits['a']
 }
 
 func nonOptions(words []string) []string {

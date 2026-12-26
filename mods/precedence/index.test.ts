@@ -33,7 +33,16 @@ describe('precedence', () => {
     expect(kit?.scope).toBe('session')
     expect(kit?.text).toContain('follow the kit rule')
     expect(kit?.text).toContain('The step pause outranks any output style')
-    expect(kit?.text).toContain('read what proves it this session')
+    expect(kit?.text).toMatch(/^Before you write anything a person will read, check every claim in it/)
+  })
+
+  test("the section and the reminder leave a reply's length to the output style", async ($, on) => {
+    engineSections(on)
+    engineTakesSubmission(on)
+    const { sections } = await $.prompt.compose(RENDER)
+    const { context } = await $.prompt.submit({ text: 'hello', wait: false, origin: { kind: 'composer' } })
+    expect(sections.at(-1)?.text).toContain("How long a reply runs follows the user's output style. How it's laid out follows the kit.")
+    expect(context?.[0]).toContain("the reply format and the step pause included. How long a reply runs is the output style's call.")
   })
 
   test('switched off, the prompt is the engine sections alone', { options: { precedence: false } }, async ($, on) => {
@@ -48,7 +57,7 @@ describe('precedence', () => {
     const second = await $.prompt.submit({ text: 'again', wait: false, origin: { kind: 'composer' } })
     expect(first.context?.[0]).toBe('other')
     expect(first.context?.[1]).toMatch(/^kit: .*outrank/)
-    expect(first.context?.[1]).not.toContain('read what proves it')
+    expect(first.context?.[1]).not.toContain('check every claim')
     expect(second.context).toEqual([first.context?.[1]])
   })
 
@@ -371,7 +380,5 @@ async function contextOf($: Engine, extra: Partial<Parameters<Engine['prompt']['
 }
 
 // The two texts by what opens them, since the mod keeps both to itself.
-const SECTION = expect.stringMatching(
-  /^Before you show the user a fact[^\n]*Put the source beside each claim about code, a version, or a result/,
-)
+const SECTION = expect.stringMatching(/^Before you write anything a person will read[^\n]*at the end of its sentence or table row/)
 const REMINDER = expect.stringMatching(/^kit: The kit rules/)

@@ -63,7 +63,7 @@ Loading this skill isn't enough. Before the step a row names, read its file.
    - Add the Version notes entry naming the source URL from step 3 and the supported releases. A changed claim's source goes in its file's Claims list in `sources.md`, never inline.
    - Do not touch guidance the research did not contradict. Do not delete a reference file. Do not reword for style.
 6. Report. Write the path `kit scratch-dir refresh` prints, in the report-format skill's format (load it first):
-   - TL;DR: skills checked, per-classification counts.
+   - The TL;DR's Numbers: skills checked, per-classification counts.
    - One finding per `guidance changed` skill: severity `warning`, what changed, files edited, source.
    - One finding per `version bump`: severity `info`.
    - "Needs a runtime check": every `could not verify` item with what a manual check needs.

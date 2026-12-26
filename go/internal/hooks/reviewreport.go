@@ -3,8 +3,10 @@ package hooks
 import (
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -40,7 +42,7 @@ func ReviewReport(h *hook.Hook) error {
 	// An AskUserQuestion sent beside the report's Write runs before that
 	// Write's result is in, so a pending one counts there.
 	pending := !stop && slices.ContainsFunc(slices.Collect(maps.Values(walk.ReportWrites)), func(w reportWrite) bool { return w.Line > walk.ReviewArrived })
-	if seen, _ := os.ReadFile(marker); walk.ReviewArrived <= walk.ReviewReported || pending || string(seen) == arrived {
+	if seen, _ := os.ReadFile(marker); walk.ReviewArrived <= walk.ReviewReported || pending || string(seen) == arrived || reportedSince(h, walk.ArrivedAt) {
 		return nil
 	}
 	if !markOnce(h, marker, []byte(arrived), "review-report") {
@@ -54,6 +56,20 @@ func ReviewReport(h *hook.Hook) error {
 	}
 	h.Deny(reason, "review-report")
 	return nil
+}
+
+// reportedSince is whether a review scratch report changed after at, when a
+// review's notification landed: the walk misses a report whose Bash command
+// neither names it nor asks kit scratch-dir for its path.
+func reportedSince(h *hook.Hook, at string) bool {
+	arrived, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return false
+	}
+	reports, _ := filepath.Glob(filepath.Join(project.ScratchDir(h.Paths, h.Payload.Cwd()), "*.md"))
+	return slices.ContainsFunc(reports, func(path string) bool {
+		return changedAfter(path, arrived) && scratchReport(h, path, "review")
+	})
 }
 
 // ReviewNotice adds a line asking for proof of each finding when a finished
@@ -76,14 +92,14 @@ func ReviewNotice(h *hook.Hook) error {
 
 // reviewWalk is the walk of the transcript at path, outside a repo too,
 // where no edit is code; nil when it can't be read.
-func reviewWalk(h *hook.Hook, path string) *planWalk {
+func reviewWalk(h *hook.Hook, path string) *sessionWalk {
 	cwd := h.Payload.Cwd()
 	if root := git.Toplevel(cwd); root != "" {
 		// stop-checks' saved walk, read only past where it stopped.
 		_, walk := readSession(h, path, root, project.PlanDir(h.Paths, cwd), codeIn(h, root), false)
 		return walk
 	}
-	walk := newPlanWalk()
+	walk := newSessionWalk()
 	noCode := func(string) bool { return false }
 	if _, _, err := transcript.EachFrom(path, 0, 0, func(e transcript.Entry, _ int64) { walk.step(h, e, "", noCode) }); err != nil {
 		return nil

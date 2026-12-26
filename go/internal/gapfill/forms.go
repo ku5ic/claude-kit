@@ -28,12 +28,15 @@ func (f forms) checkForm(role, form string, bodies []string, placeholders ...str
 	if !shellcalls.Single(form) {
 		return "not one plain command"
 	}
+	if flag := addedFlag(form, bodies); flag != "" {
+		return "adds " + flag + ", which may run another program"
+	}
 	return ""
 }
 
 // proposal is p once it holds up: a check of a known kind, or a fixer,
-// whose evidence exists, which the deny lists allow, and which never
-// fetches; or an error. A file form that doesn't hold up is dropped, with
+// whose evidence exists, which the deny lists allow, which never fetches,
+// and which matches an allowed shape; or an error. A file form that doesn't hold up is dropped, with
 // why, as a verdict's is. Whether the project already enforces its kind
 // where it runs is the plan's call.
 func (f forms) proposal(p Proposal) (Proposal, []string, error) {
@@ -57,6 +60,9 @@ func (f forms) proposal(p Proposal) (Proposal, []string, error) {
 	if why := f.resolver.Fetches(f.dir, words); why != "" {
 		return p, nil, fmt.Errorf("fetches (%s)", why)
 	}
+	if err := f.shape(p.Command, p.Evidence); err != nil {
+		return p, nil, err
+	}
 	if p.Role != "check" {
 		p.Kind = ""
 	}
@@ -64,6 +70,11 @@ func (f forms) proposal(p Proposal) (Proposal, []string, error) {
 	if why := f.fileForm(p.Role, p.FileForm, []string{p.Command}); why != "" {
 		dropped = append(dropped, fmt.Sprintf("file form %q: %s", p.FileForm, why))
 		p.FileForm, p.Globs = "", nil
+	} else if p.FileForm != "" {
+		if err := f.shape(p.FileForm, p.Evidence); err != nil {
+			dropped = append(dropped, fmt.Sprintf("file form %q: %v", p.FileForm, err))
+			p.FileForm, p.Globs = "", nil
+		}
 	}
 	p.FileForm = skipUnknownFiles(p.FileForm)
 	return p, dropped, nil

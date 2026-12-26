@@ -2,12 +2,14 @@ package hooks
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/claims"
@@ -24,6 +26,9 @@ const (
 	statementConfirmed = "confirmed"
 	statementFlagged   = "flagged"
 )
+
+// ledgerLockWait bounds how long record waits for another hook's write.
+const ledgerLockWait = 2 * time.Second
 
 // ledgers are where statement verdicts live: the session's, a statementKey
 // and a verdict per line, and the project's, which keeps a confirmed
@@ -100,12 +105,10 @@ func fileSum(path string) string {
 	return textHash(string(data))[:16]
 }
 
-// record appends verdicts, by statementKey, for statements, the texts by
-// key. A confirmed statement citing a file goes to the project ledger; the
-// rest, a flag included, stays the session's.
-// shortcut: the project ledger only grows, one line per statement, until
-// it sits a day unused and is pruned; dropping old HEADs' lines on write
-// would bound it.
+// record adds verdicts, by statementKey, for statements, the texts by
+// key. A confirmed statement citing a file goes to the project ledger, which
+// drops the lines of every other commit; the rest, a flag included, stays the
+// session's.
 func (l ledgers) record(h *hook.Hook, verdicts, statements map[string]string) {
 	if l.session == "" || len(verdicts) == 0 || h.DryRun {
 		return
@@ -130,16 +133,42 @@ func (l ledgers) record(h *hook.Hook, verdicts, statements map[string]string) {
 		_ = fsx.Append(l.session, []byte(session.String()))
 	}
 	if project.Len() > 0 {
-		_ = fsx.Append(l.project, []byte(project.String()))
+		l.addProject(project.String())
 	}
+}
+
+// addProject rewrites the project ledger with lines added, under a lock so
+// hooks finishing together keep each other's. Without the lock it writes
+// nothing, and those statements are checked again.
+func (l ledgers) addProject(lines string) {
+	ctx, cancel := context.WithTimeout(context.Background(), ledgerLockWait)
+	defer cancel()
+	unlock, err := cache.Lock(ctx, strings.TrimSuffix(l.project, ".ledger")+".lock")
+	if err != nil {
+		return
+	}
+	defer unlock()
+	_ = fsx.WriteAtomic(l.project, []byte(l.current()+lines), 0o600)
+}
+
+// current is the project ledger's lines for this HEAD.
+func (l ledgers) current() string {
+	data, _ := os.ReadFile(l.project)
+	var kept strings.Builder
+	for line := range strings.Lines(string(data)) {
+		if f := strings.Split(line, "\t"); len(f) == 4 && f[2] == l.head {
+			kept.WriteString(line)
+		}
+	}
+	return kept.String()
 }
 
 // recordVerdicts records in the ledger what v said of fresh, the
 // statements it was given, and returns v's flags less those about decided,
 // statements the ledger already holds. A statement counts as confirmed
-// only when the model ran: the reference pass and a finding's evidence
-// check leave the rest unread. A flag that matches no statement stays a
-// flag, unrecorded.
+// only when the model read it: the reference pass, a finding's evidence
+// check, and the size limit each leave some unread. A flag that matches no
+// statement stays a flag, unrecorded.
 func recordVerdicts(h *hook.Hook, l ledgers, fresh, decided []string, v claims.Verdict) []claims.Unsupported {
 	verdicts, statements := map[string]string{}, map[string]string{}
 	for _, s := range fresh {
@@ -159,11 +188,9 @@ func recordVerdicts(h *hook.Hook, l ledgers, fresh, decided []string, v claims.V
 		}
 		out = append(out, u)
 	}
-	if v.Usage.Runs > 0 {
-		for _, s := range fresh {
-			if _, ok := verdicts[statementKey(s)]; !ok {
-				verdicts[statementKey(s)] = statementConfirmed
-			}
+	for _, s := range fresh {
+		if _, ok := verdicts[statementKey(s)]; !ok && strings.Contains(v.Read, s) {
+			verdicts[statementKey(s)] = statementConfirmed
 		}
 	}
 	l.record(h, verdicts, statements)

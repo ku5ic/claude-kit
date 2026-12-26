@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -21,17 +22,17 @@ const (
 	SkillsLoaded = "skills-loaded"
 	RulesLoaded  = "rules-loaded"
 	SkillsNudged = "skills-nudged"
+	RulesNoted   = "rules-noted"
 	ADRNudged    = "adr-nudged"
 	FileSkills   = "file-skills"
 	PlanActive   = "plan-active"
 	PlanCritic   = "plan-critic"
 	PlanTicks    = "plan-ticks"
 	Statusline   = "statusline"
-	ReplyLimit   = "reply-limit"
 	Slop         = "slop"
 	Claims       = "claims"
 	Cites        = "cites"
-	Size         = "size"
+	Compress     = "compress"
 	Stack        = "stack"
 	StopReports  = "stop-reports"
 	StopRead     = "stop-read"
@@ -43,33 +44,41 @@ const (
 	Enforce      = "enforce"
 	FailOpen     = "fail-open"
 	Cooldown     = "cooldown"
+	SessionStart = "session-start"
+	Base         = "base"
+	Marks        = "marks"
+	Indexes      = "indexes"
 )
 
-// Dir is one state dir: its name, what a file in it is, and the days one
-// lives unmodified.
+// Dir is one state dir: its name, what a file or folder in it is, and the
+// days one lives unmodified.
 type Dir struct {
 	Name, What string
 	Days       int
 }
 
+// Forever is the Days of a state dir only the user empties.
+const Forever = math.MaxInt
+
 // Dirs is every state dir the kit writes; one missing here is never pruned.
 // Per-session markers last a day; a stack report is rebuilt cheaply when
-// pruned, so it lasts until a project goes unused for a month.
+// pruned, so it lasts until a project goes unused for a month. A base tree
+// is a copy of the project, so it lasts a week.
 var Dirs = []Dir{
 	{SkillsLoaded, "skill-loaded marker(s)", 1},
 	{RulesLoaded, "rules-gate marker(s)", 1},
 	{SkillsNudged, "skill-nudged marker(s)", 1},
+	{RulesNoted, "rule note marker(s)", 1},
 	{ADRNudged, "ADR-nudged marker(s)", 1},
 	{FileSkills, "file-skills cache(s)", 1},
 	{PlanActive, "plan-active marker(s)", 1},
 	{PlanCritic, "plan-critic marker(s)", 1},
 	{PlanTicks, "plan step snapshot list(s)", 1},
 	{Statusline, "statusline cache(s)", 1},
-	{ReplyLimit, "reply-limit marker(s)", 1},
 	{Slop, "unslop marker(s)", 1},
 	{Claims, "claim-check marker(s)", 1},
 	{Cites, "citation-check marker(s)", 1},
-	{Size, "size-check marker(s)", 1},
+	{Compress, "reading-check record(s)", 1},
 	{Stack, "stack report(s)", 30},
 	{Tokens, "design token index(es)", 30},
 	{Packages, "found package list(s)", 1},
@@ -78,9 +87,13 @@ var Dirs = []Dir{
 	{ReviewReport, "review-report block marker(s)", 1},
 	{TurnTree, "turn-start work tree snapshot(s)", 1},
 	{Guard, "verifier and classifier run marker(s)", 1},
-	{Enforce, "gap-fill verdict and gate mark file(s)", 30},
+	{Enforce, "gap-fill verdict file(s)", 30},
+	{Marks, "gate mark file(s)", Forever},
 	{FailOpen, "fail-open notice marker(s)", 1},
 	{Cooldown, "failed claude run cooldown file(s)", 1},
+	{SessionStart, "session start folder(s)", 30},
+	{Base, "git base tree(s) and check output(s)", 7},
+	{Indexes, "work tree snapshot index(es)", 1},
 }
 
 // RootKey names a project's files in a state dir: its root hashed, so
@@ -142,20 +155,32 @@ func Older(t time.Time, days int, now time.Time) bool {
 	return now.Sub(t).Hours()/24 > float64(days)
 }
 
-// Expired is every regular file in dir Older than days.
+// BaseTree is where a failed check's git base, the commit sha, is unpacked.
+// The files beside it share its name.
+func BaseTree(cacheDir, sha string) string { return filepath.Join(cacheDir, Base, sha) }
+
+// Expired is every regular file and folder in dir Older than days, by its
+// own time, the files first: a folder's marker file goes before it, so a
+// prune that's killed leaves no marker for half a folder.
 func Expired(dir string, days int, now time.Time) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
 	}
-	var old []string
+	var files, folders []string
 	for _, e := range entries {
 		info, err := e.Info()
-		if err == nil && info.Mode().IsRegular() && Older(info.ModTime(), days, now) {
-			old = append(old, filepath.Join(dir, e.Name()))
+		if err != nil || !Older(info.ModTime(), days, now) {
+			continue
+		}
+		switch path := filepath.Join(dir, e.Name()); {
+		case info.IsDir():
+			folders = append(folders, path)
+		case info.Mode().IsRegular():
+			files = append(files, path)
 		}
 	}
-	return old
+	return append(files, folders...)
 }
 
 // Lock takes an exclusive lock on path, created with its directory if
@@ -186,11 +211,11 @@ func Lock(ctx context.Context, path string) (unlock func(), err error) {
 	}
 }
 
-// Prune deletes every state dir's expired files under cacheDir.
+// Prune deletes what's expired in every state dir under cacheDir.
 func Prune(cacheDir string, now time.Time) {
 	for _, d := range Dirs {
 		for _, path := range Expired(filepath.Join(cacheDir, d.Name), d.Days, now) {
-			_ = os.Remove(path)
+			_ = os.RemoveAll(path)
 		}
 	}
 }

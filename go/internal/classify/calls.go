@@ -14,11 +14,28 @@ var builtins = []string{"[", "[[", "test", "echo", "printf", "exit", "return", "
 // codeRunners are the builtins that run a command or a string of code.
 var codeRunners = []string{"eval", "source", ".", "command", "trap"}
 
-// interpreters run code handed to them in an argument after one of
-// inlineCodeFlags: sh -c, node -e, python -c.
+// inlineCodeFlags hand an interpreter code to run in an argument: sh -c,
+// node -e, python -c.
+var inlineCodeFlags = []string{"-c", "-e", "--eval", "-p", "--print", "-r", "--command", "--run"}
+
+// shortFlags is how an interpreter reads a group of short flags (-ec): the
+// letters that take code, those whose value is the rest of the group, and
+// those that take a word each. subcommands marks one whose first operand may
+// be a command of its own (deno repl).
+type shortFlags struct {
+	code, valued, each string
+	subcommands        bool
+}
+
 var (
-	interpreters    = []string{"sh", "bash", "zsh", "dash", "ksh", "fish", "node", "deno", "bun", "ruby", "perl", "php"}
-	inlineCodeFlags = []string{"-c", "-e", "--eval", "-p", "--print", "-r"}
+	shellFlags   = shortFlags{code: "c", each: "oO"}
+	pythonFlags  = shortFlags{code: "c", valued: "mWXQ"}
+	interpreters = map[string]shortFlags{
+		"sh": shellFlags, "bash": shellFlags, "zsh": shellFlags, "dash": shellFlags, "ksh": {code: "c", each: "oORT"}, "fish": {code: "cC", each: "dfoD"},
+		"node": {code: "ep", valued: "rC", subcommands: true}, "deno": {subcommands: true}, "bun": {code: "ep", valued: "r", each: "dlF", subcommands: true},
+		"ruby": {code: "e", valued: "CEFIKTWirx", each: "X"}, "perl": {code: "eE", valued: "CDFIMVimx"}, "php": {code: "rBRE", valued: "cdzfFtS"},
+		"tsx": {code: "ep", valued: "r", each: "C", subcommands: true}, "ts-node": {code: "ep", valued: "rOPC", each: "DI"},
+	}
 )
 
 // inlineCode is true when words, anywhere along them (pnpm exec node -e),
@@ -26,12 +43,69 @@ var (
 func inlineCode(words []string) bool {
 	for i, w := range words {
 		name := w[strings.LastIndex(w, "/")+1:]
-		if (slices.Contains(interpreters, name) || strings.HasPrefix(name, "python")) &&
-			slices.ContainsFunc(words[i+1:], func(arg string) bool { return slices.Contains(inlineCodeFlags, arg) }) {
+		flags, ok := interpreters[name]
+		if strings.HasPrefix(name, "python") {
+			flags, ok = pythonFlags, true
+		}
+		if ok && flags.takeCode(words[i+1:]) {
 			return true
 		}
 	}
 	return false
+}
+
+// takeCode is true when args hand f's interpreter code before the script it
+// runs. Past python's -m, a group is the module's. Past a brace or an escape,
+// which may hide a flag, no word is known to be the script.
+func (f shortFlags) takeCode(args []string) bool {
+	module, hidden, values := false, false, 0
+	for _, arg := range args {
+		if long, _, _ := strings.Cut(arg, "="); slices.Contains(inlineCodeFlags, long) {
+			return true
+		}
+		hidden = hidden || strings.ContainsAny(arg, `{\`)
+		switch {
+		case module:
+		case arg == "--" && values == 0 && !hidden:
+			return false
+		case strings.HasPrefix(arg, "-"), strings.HasPrefix(arg, "+"):
+			var code bool
+			if code, module, values = f.flag(arg); code {
+				return true
+			}
+		case values > 0:
+			values--
+		case !hidden && (!f.subcommands || strings.ContainsAny(arg, "./")):
+			return false
+		}
+	}
+	return false
+}
+
+// flag reads an option: whether it takes code, whether it's python's -m, and
+// how many of the words after it may be its values.
+func (f shortFlags) flag(arg string) (code, module bool, values int) {
+	if strings.HasPrefix(arg, "--") {
+		// A long flag not known to take code may take the next word.
+		if !strings.Contains(arg, "=") {
+			values = 1
+		}
+		return false, false, values
+	}
+	at := strings.IndexAny(arg, f.code+f.valued)
+	switch {
+	case at < 0:
+		for _, c := range arg[1:] {
+			if strings.ContainsRune(f.each, c) {
+				values++
+			}
+		}
+	case strings.IndexByte(f.code, arg[at]) >= 0:
+		return true, false, 0
+	case at == len(arg)-1:
+		values = 1
+	}
+	return false, f == pythonFlags && at > 0 && arg[at] == 'm', values
 }
 
 // Single is true when body runs exactly one binary, named literally, with
@@ -57,6 +131,27 @@ func Single(body string) bool {
 		return ok
 	})
 	return ok
+}
+
+// Assigns is true when body sets a variable for a command it runs, before it
+// (A=1 cmd) or through env.
+func Assigns(body string) bool {
+	file, err := parse(body)
+	if err != nil {
+		return true
+	}
+	assigns := false
+	syntax.Walk(file, func(node syntax.Node) bool {
+		if call, ok := node.(*syntax.CallExpr); ok {
+			assigns = assigns || len(call.Assigns) > 0
+			if len(call.Args) > 0 {
+				name, _ := literal(call.Args[0])
+				assigns = assigns || slices.Contains(Grammar.Wrappers, name)
+			}
+		}
+		return !assigns
+	})
+	return assigns
 }
 
 // Statements is body's top-level commands in order, each printed back as

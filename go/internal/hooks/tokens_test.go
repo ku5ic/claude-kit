@@ -32,6 +32,15 @@ func TestGuardTokens(t *testing.T) {
 		k, path := setup(t)
 		k.run("guard-dispatch", write(path, `export const Card = () => <div className="bg-brand-500 text-gray-900" />`+"\n")).Want(t, 0)
 	})
+	t.Run("an undefined shade blocks with no kit.yml", func(t *testing.T) {
+		t.Parallel()
+		k := newPlugin(t)
+		k.failsOpen = true
+		path := filepath.Join(repo(t, filepath.Join(k.home, "proj")), "Card.tsx")
+		testutil.Write(t, filepath.Join(filepath.Dir(path), "app.css"), "@import \"tailwindcss\";\n@theme { --color-brand-500: #2563eb; }\n")
+		k.run("guard-tokens", write(path, `export const Card = () => <div className="bg-primary-600" />`+"\n")).
+			Has(t, `"decision":"block"`, "--color-primary-600, which the project never defines")
+	})
 	t.Run("ui-undefined-token in disabled_rules lets it through", func(t *testing.T) {
 		t.Parallel()
 		k, path := setup(t)

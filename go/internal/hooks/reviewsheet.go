@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/cache"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
@@ -18,7 +19,7 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/hook"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
-	"github.com/ku5ic/claude-kit/go/internal/project"
+	"github.com/ku5ic/claude-kit/go/internal/planfile"
 	"github.com/ku5ic/claude-kit/go/internal/weaken"
 )
 
@@ -34,7 +35,6 @@ var (
 	// configFiles are the project configs and manifests a sheet points at
 	// first, by base name; kit.d/'s files count as kit.yml.
 	configFiles = []string{".env*", "tsconfig*.json", "eslint.config.*", "prettier.config.*", "next.config.*", "vite.config.*", "package.json", "go.mod", "pyproject.toml", "Cargo.toml", "kit.yml"}
-	anyStep     = regexp.MustCompile(`(?m)^\s*[-*] \[[ xX]\]`)
 	allowMarker = regexp.MustCompile(`kit: allow\b`)
 )
 
@@ -77,7 +77,7 @@ func lookReasons(cfg *config.Config, blobs map[string]string, from, to, plan str
 	switch {
 	case guard.IsGuardedLockfile(cfg, c.path):
 		why = append(why, "lockfile")
-	case guard.GlobAny(configFiles, base) || strings.HasPrefix(c.path, "kit.d/"):
+	case bashglob.MatchAny(configFiles, base) || strings.HasPrefix(c.path, "kit.d/"):
 		why = append(why, "config file")
 	case ciWorkflows.MatchString("/"+c.path) || base == ".gitlab-ci.yml":
 		why = append(why, "CI workflow")
@@ -207,19 +207,19 @@ func reviewSheets(h *hook.Hook, cfg *config.Config, cwd, root, tree string) {
 		return
 	}
 	more := func(label string) string {
-		dir, err := project.ScratchDir(h.Paths, cwd, !h.DryRun)
-		if err != nil || h.DryRun {
+		dir := makeScratch(h, cwd)
+		if dir == "" {
 			return ""
 		}
 		return filepath.Join(dir, "kit-review-"+strings.ReplaceAll(label, " ", "-")+".txt")
 	}
-	total := len(anyStep.FindAll(steps(plan), -1))
+	total := len(planfile.Step().FindAll(planfile.Steps(plan), -1))
 	if cfg.Pause() == "step" {
-		loc := openStep.FindIndex(steps(plan))
+		loc := planfile.Open().FindIndex(planfile.Steps(plan))
 		if loc == nil {
 			return
 		}
-		n := len(anyStep.FindAll(steps(plan)[:loc[0]], -1)) + 1
+		n := len(planfile.Step().FindAll(planfile.Steps(plan)[:loc[0]], -1)) + 1
 		from, err := git.Line(root, "rev-parse", "--verify", "--quiet", "HEAD^{tree}")
 		if err != nil {
 			from = emptyTree
@@ -290,7 +290,7 @@ func markTicks(h *hook.Hook, root string, plan []byte) {
 	}
 	data, _ := os.ReadFile(file)
 	marks := tickMarks(string(data))
-	done := len(doneStep.FindAll(steps(plan), -1))
+	done := len(planfile.Done().FindAll(planfile.Steps(plan), -1))
 	if len(marks) > 0 && done <= marks[len(marks)-1].done {
 		return
 	}

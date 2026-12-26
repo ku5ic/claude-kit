@@ -67,7 +67,7 @@ The summary comment opens with one line pointing at the inline comments, then on
 
 Write it to the path `kit scratch-dir pr-review <n>` prints. Inline comments go most important first. The shape is [reference/draft.md](reference/draft.md).
 
-The template's links take the shape `skills/code-host-patterns` gives. Reply with the file path, the comment count, the dropped points with the reason, and one next action: review the file, then `/pr-publish <n>`. Post nothing.
+The template's links take the shape `skills/code-host-patterns` gives. Run the draft check in `skills/pr-publish/SKILL.md`, then reply with the file path, the comment count, the dropped points with the reason, and one next action: review the file, then `/pr-publish <n>`. Post nothing.
 
 ## Review loop
 

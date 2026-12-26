@@ -78,11 +78,7 @@ func printHits(d *Detector, cfg *config.Config, path, surface string, data []byt
 	res := d.Scan(segs, on)
 	blocked := false
 	for _, h := range res.Hits {
-		line := fmt.Sprintf("%s:%d: T%d %s %q", path, h.Line, h.Tier, h.Rule, h.Match)
-		if h.Fix != "" {
-			line += " -> " + h.Fix
-		}
-		fmt.Fprintln(stdout, line)
+		fmt.Fprintf(stdout, "%s:%d: %s\n", path, h.Line, h)
 		blocked = blocked || d.Blocks(h)
 	}
 	if res.Dense {

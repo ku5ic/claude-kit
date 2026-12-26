@@ -2,6 +2,7 @@ package bashguard
 
 import (
 	"encoding/json"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -20,30 +21,42 @@ var (
 	commentFlags = map[string]string{"-c": "comment", "--comment": "comment"}
 	releaseFlags = map[string]string{"-n": "body", "--notes": "body", "-F": "body-file", "--notes-file": "body-file", "-t": "title", "--title": "title"}
 	apiFlags     = map[string]string{"-f": "raw-field", "--raw-field": "raw-field", "-F": "field", "--field": "field", "--input": "input"}
+	apiBools     = "i"
 	// The glab flags that carry merge request, issue, note, and release text.
 	glabText    = map[string]string{"-d": "description", "--description": "description", "--description-file": "description-file", "-t": "title", "--title": "title"}
 	glabNote    = map[string]string{"-m": "message", "--message": "message"}
 	glabMerge   = map[string]string{"-m": "message", "--message": "message", "--squash-message": "squash-message"}
 	glabRelease = map[string]string{"-N": "notes", "--notes": "notes", "-F": "notes-file", "--notes-file": "notes-file", "-n": "name", "--name": "name"}
 	// posts are the gh and glab subcommands that post text, each with the
-	// flags that carry it. Both tools' api commands take apiFlags.
-	posts = map[string]map[string]map[string]map[string]string{
+	// flags that carry it and its short flags that take no value. Both tools'
+	// api commands take apiFlags.
+	posts = map[string]map[string]map[string]postFlags{
 		"gh": {
-			"pr": {"create": textFlags, "edit": textFlags, "comment": textFlags, "review": textFlags,
-				"merge": mergeFlags, "close": commentFlags, "reopen": commentFlags},
-			"issue":   {"create": textFlags, "edit": textFlags, "comment": textFlags, "close": commentFlags, "reopen": commentFlags},
-			"release": {"create": releaseFlags, "edit": releaseFlags},
+			"pr": {"create": {textFlags, "defw"}, "edit": {textFlags, ""}, "comment": {textFlags, "ew"}, "review": {textFlags, "acr"},
+				"merge": {mergeFlags, "dmrs"}, "close": {commentFlags, "d"}, "reopen": {commentFlags, ""}, "revert": {textFlags, "d"}},
+			"issue": {"create": {textFlags, "ew"}, "edit": {textFlags, ""}, "comment": {textFlags, "ew"},
+				"close": {commentFlags, ""}, "reopen": {commentFlags, ""}},
+			"release": {"create": {releaseFlags, "dp"}, "edit": {releaseFlags, ""}},
 		},
 		"glab": {
-			"mr":      {"create": glabText, "update": glabText, "note": glabNote, "merge": glabMerge},
-			"issue":   {"create": glabText, "update": glabText, "note": glabNote},
-			"release": {"create": glabRelease, "update": glabRelease},
+			"mr":      {"create": {glabText, "fwy"}, "update": {glabText, "fry"}, "note": {glabNote, ""}, "merge": {glabMerge, "drsy"}},
+			"issue":   {"create": {glabText, "cy"}, "update": {glabText, "cp"}, "note": {glabNote, ""}},
+			"release": {"create": {glabRelease, ""}, "update": {glabRelease, ""}},
 		},
 	}
+	// hostAliases are the other names gh and glab give those subcommands.
+	hostAliases = map[string]string{"new": "create", "comment": "note", "accept": "merge"}
 	// prKeys are the API fields that hold PR text: GitLab's merge requests
 	// and issues call the body description.
 	prKeys = []string{"body", "title", "description"}
 )
+
+// postFlags are a subcommand's flags that carry text, by textFlags' kind of
+// map, and its short flags that take no value (bools).
+type postFlags struct {
+	text  map[string]string
+	bools string
+}
 
 // CheckPR is guard-pr: it scans the text a gh command posts to a pull
 // request, an issue, or a release (body, title, comment, review, notes) for
@@ -96,7 +109,7 @@ func hostTexts(cmd, home, cwd, shell string) []prText {
 		if posts[w.name] == nil {
 			continue
 		}
-		out = append(out, newHostCall(w, home).texts(w.i+1)...)
+		out = append(out, newHostCall(w, home).texts()...)
 	}
 	return out
 }
@@ -105,39 +118,69 @@ func hostTexts(cmd, home, cwd, shell string) []prText {
 func newHostCall(w walked, home string) hostCall {
 	// call.start is an offset into seg.src, which for a heredoc fed to a
 	// shell is that body, not cmd.
-	return hostCall{tool: w.name, call: w.call, before: w.seg.src[:min(w.call.start, len(w.seg.src))], home: home, cwd: w.cwd}
+	return hostCall{tool: w.name, args: values(w.call.Words[w.i+1:]), call: w.call, seg: w.seg, before: w.seg.src[:min(w.call.start, len(w.seg.src))], home: home, cwd: w.cwd, dir: w.cwd}
 }
 
 // prText is one piece of PR text a gh or glab call posts: where it comes from, and
 // its text, or why it can't be read.
 type prText struct{ where, text, unread string }
 
-// hostCall reads a gh or glab call's text: inline, from a file under cwd, or
-// from its stdin (a heredoc or a < file). before is the command ahead of
-// the call.
+// hostCall reads the text a gh, glab, or git call gives: inline, from a file
+// under dir, or from its stdin (a heredoc, its own or piped to it, or a < file under cwd). args are the
+// words after the tool's name, and before is the command ahead of the call.
 type hostCall struct {
-	tool      string
-	call      Call
-	before    string
-	home, cwd string
+	tool           string
+	args           []string
+	call           Call
+	seg            Segment // the one call is in
+	before         string
+	home, cwd, dir string
 }
 
-// texts is the PR text of the call whose args start at word from.
-func (s hostCall) texts(from int) []prText {
-	args := values(s.call.Words[from:])
+// subcommand is the call's group and command (pr create; api has no second),
+// and its other args. Cobra reads flags before and between the two, and
+// takes the word after one it doesn't know there as its value.
+func (s hostCall) subcommand() (group, sub string, rest []string) {
+	for i := 0; i < len(s.args); i++ {
+		a := s.args[i]
+		switch {
+		case strings.HasPrefix(a, "-"):
+			takesNext := len(a) == 2 || strings.HasPrefix(a, "--") && !strings.Contains(a, "=")
+			end := min(i+1+boolInt(takesNext), len(s.args))
+			rest = append(rest, s.args[i:end]...)
+			i = end - 1
+		case group == "" && a != "api":
+			group = a
+		case group == "":
+			return a, "", append(rest, s.args[i+1:]...)
+		default:
+			return group, a, append(rest, s.args[i+1:]...)
+		}
+	}
+	return group, "", rest
+}
+
+// texts is the PR text of the call.
+func (s hostCall) texts() []prText {
+	group, sub, args := s.subcommand()
+	flags, ok := posts[s.tool][group][sub]
+	if !ok {
+		sub = hostAliases[sub]
+		flags, ok = posts[s.tool][group][sub]
+	}
 	var out []prText
 	switch {
-	case len(args) >= 2 && posts[s.tool][args[0]][args[1]] != nil:
-		cmd := s.tool + " " + args[0] + " " + args[1]
-		walkFlags(args[2:], posts[s.tool][args[0]][args[1]], func(flag, value string) {
+	case ok:
+		cmd := s.tool + " " + group + " " + sub
+		walkFlags(args, flags.text, flags.bools, func(flag, value string) {
 			if strings.HasSuffix(flag, "-file") {
 				out = append(out, s.read(cmd+" --"+flag, value))
 				return
 			}
 			out = append(out, s.inline(cmd+" --"+flag, value))
 		})
-	case len(args) >= 1 && args[0] == "api":
-		walkFlags(args[1:], apiFlags, func(flag, value string) {
+	case group == "api":
+		walkFlags(args, apiFlags, apiBools, func(flag, value string) {
 			if flag == "input" {
 				out = append(out, s.inputJSON(value)...)
 				return
@@ -157,56 +200,83 @@ func (s hostCall) texts(from int) []prText {
 	return out
 }
 
-// read is the text of file as gh reads it: - is stdin.
+// read is the text of file as gh and git read it: - is stdin.
 func (s hostCall) read(where, file string) prText {
 	t := prText{where: where}
-	switch {
-	case file == "-" && len(s.call.Heredocs) > 0:
-		t.text = s.call.Heredocs[0]
-		return t
-	case file == "-" && len(s.call.Inputs) > 0:
-		file = s.call.Inputs[0].Value
-	case file == "-":
-		t.unread = unreadStdin
-		return t
+	dir := s.dir
+	if file == "-" || stdinFiles[file] {
+		switch {
+		case s.call.otherFD || len(s.call.Heredocs)+len(s.call.Inputs) > 1:
+			t.unread = "its redirects don't say which one is stdin"
+			return t
+		case len(s.call.Heredocs) > 0:
+			t.text = s.call.Heredocs[0]
+			if s.call.builtHere {
+				t.unread = builtText
+			}
+			return t
+		case len(s.call.Inputs) == 0:
+			t, _ = s.piped()
+			t.where = where
+			return t
+		}
+		file, dir = s.call.Inputs[0].Value, s.cwd
 	}
-	t.text, t.unread = readNamed(file, s.cwd, s.home, s.before)
+	t.text, t.unread = readNamed(file, dir, s.home, s.before)
 	return t
 }
 
-// inputJSON is the PR text fields of the JSON request body --input reads.
+// inputJSON is the PR text fields, at any depth, of the JSON request body
+// --input reads. An expansion in another field's value leaves them readable, and
+// one in a field's name may name any of them.
 func (s hostCall) inputJSON(file string) []prText {
 	t := s.read(s.tool+" api --input", file)
-	if t.unread != "" {
+	if t.unread != "" && t.unread != builtText {
 		return []prText{t}
 	}
 	var fields map[string]any
 	if json.Unmarshal([]byte(t.text), &fields) != nil {
 		return []prText{{where: t.where, unread: "the input isn't a JSON object"}}
 	}
+	built := func(text string) string {
+		if t.unread == builtText && expansion.MatchString(text) {
+			return builtText
+		}
+		return ""
+	}
 	var out []prText
-	for _, key := range prKeys {
-		if text, ok := fields[key].(string); ok {
-			out = append(out, prText{where: s.tool + " api --input " + key, text: text})
+	var collect func(value any)
+	collect = func(value any) {
+		switch v := value.(type) {
+		case []any:
+			for _, item := range v {
+				collect(item)
+			}
+		case map[string]any:
+			for _, key := range slices.Sorted(maps.Keys(v)) {
+				if built(key) != "" {
+					out = append(out, prText{where: t.where, unread: builtText})
+				}
+				if text, ok := v[key].(string); ok && slices.Contains(prKeys, key) {
+					out = append(out, prText{where: s.tool + " api --input " + key, text: text, unread: built(text)})
+				}
+				collect(v[key])
+			}
 		}
 	}
+	collect(fields)
 	return out
 }
 
-// inline is a flag value's text: a "$(cat <<EOF ... EOF)" value's body, a
-// "$(cat <file>)" value's file as read reads it, or unread when any other
-// expansion builds it ($BODY, backticks, $(cat f) beside other text).
+// inline is a flag value's text: inlineText, or a "$(cat <file>)" value's file
+// as read reads it.
 func (s hostCall) inline(where, value string) prText {
-	if body, ok := catHeredoc(value); ok {
-		return prText{where: where, text: body}
-	}
 	if m := catFile.FindStringSubmatch(value); m != nil {
 		return s.read(where, m[1])
 	}
-	if expansion.MatchString(value) {
-		return prText{where: where, unread: "an expansion builds the text"}
-	}
-	return prText{where: where, text: value}
+	t := inlineText(s.call.Words, value)
+	t.where = where
+	return t
 }
 
 var (
@@ -219,9 +289,10 @@ var (
 
 // walkFlags walks args as pflag reads them, up to "--", calling fn with
 // the name valued gives each flag it holds and the flag's value: the next
-// arg, or attached (--body=x, -bx, -b=x). Other flags are skipped; one that
+// arg, or attached (--body=x, -bx, -b=x). bools are the short flags that may
+// come before one in its group (-dF x). Other flags are skipped; one that
 // takes a value leaves it as a positional arg, which no lookup matches.
-func walkFlags(args []string, valued map[string]string, fn func(name, value string)) {
+func walkFlags(args []string, valued map[string]string, bools string, fn func(name, value string)) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--" {
@@ -229,7 +300,11 @@ func walkFlags(args []string, valued map[string]string, fn func(name, value stri
 		}
 		flag, value, attached := strings.Cut(a, "=")
 		if !strings.HasPrefix(a, "--") && strings.HasPrefix(a, "-") && len(a) > 2 {
-			flag, value, attached = a[:2], strings.TrimPrefix(a[2:], "="), true
+			at := 1
+			for at < len(a)-1 && strings.IndexByte(bools, a[at]) >= 0 {
+				at++
+			}
+			flag, value, attached = "-"+a[at:at+1], strings.TrimPrefix(a[at+1:], "="), at < len(a)-1
 		}
 		name, ok := valued[flag]
 		if !ok {

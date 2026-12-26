@@ -11,22 +11,22 @@ Without these, Claude gives generic advice that ignores your stack and your proj
 - **`guard_skills: true`** makes a file type's skill required before its first edit ([configuration](configuration.md)).
 - **`kit-rules`** is required: every session and subagent loads it before any other tool call.
 
-Each stack skill's guidance comes from primary sources (official docs, changelogs, specs), listed with the date they were checked in its `sources.md`. `/meta-refresh` checks them against current releases. A stack skill on the standard holds what a reviewer of its stack must remember on every edit, whether or not the model already knows it. Changes from the last 3 years of releases go in `upgrades.md`, traps in `anti-patterns.md`, official practices and the kit's own choices in `practices.md`, and linters with the rules worth turning on in `tooling.md`. Every stack skill on the standard has all four.
+Each stack skill's guidance comes from primary sources (official docs, changelogs, specs), listed with the date they were checked in its `sources.md`. `/meta-refresh` checks them against current releases. A stack skill on the standard holds what a reviewer of its stack must remember on every edit, whether or not the model already knows it. Changes from the last 3 years of releases go in `upgrades.md`, traps in `anti-patterns.md`, official practices and the kit's own choices in `practices.md`, and linters with the rules worth turning on in `tooling.md`.
 
 ## Working skills
 
-| Skill                      | What it covers                                                                                        | Loads                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `kit-rules`                | The kit's rules: reply length, evidence, change size, git, verification, subagents, tooling           | First, in every session and subagent                                 |
-| `investigate`              | A read-only answer to how, why, or where, or a symptom traced to its cause                            | When you ask a question or report a bug without asking for a change  |
-| `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, I/O boundaries, errors, red-green-refactor | Before planning a change or editing code, in any language            |
-| `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                           | Before editing a test, helper, fixture, or test config               |
-| `git-patterns`             | Conventional Commits, rebase, reflog recovery, bisect, worktrees                                      | Before a commit, rebase, or other git operation                      |
-| `security-patterns`        | XSS, injection, auth, sessions, CSRF, CSP, secrets, CVEs                                              | Before code that handles auth, secrets, or user input                |
-| `slop-patterns`            | How to spot AI tells and filler, and rewrite them around a fact                                       | When a guard flags AI tells, or before drafting a commit, PR, or doc |
-| `report-format`            | The shape and severity scale of audit, review, and dependency reports                                 | Before writing a report                                              |
-| `code-host-patterns`       | GitHub and GitLab CLI and API calls for PRs, MRs, reviews, issues                                     | Before a `gh` or `glab` call                                         |
-| `wcag-audit`               | The WCAG 2.2 AA checklist and severity rubric                                                         | For accessibility questions or an accessibility audit                |
+| Skill                      | What it covers                                                                                        | Loads                                                               |
+| -------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `kit-rules`                | The kit's rules: reply format, evidence, change size, git, verification, subagents, tooling           | First, in every session and subagent                                |
+| `investigate`              | A read-only answer to how, why, or where, or a symptom traced to its cause                            | When you ask a question or report a bug without asking for a change |
+| `engineering-fundamentals` | Design and code checks: modularity, size, nesting, naming, I/O boundaries, errors, red-green-refactor | Its rules arrive as notes; it loads to review or restructure code   |
+| `test-patterns`            | Test design, fixtures, mocking, async, coverage, per runner                                           | Before editing a test, helper, fixture, or test config              |
+| `git-patterns`             | Conventional Commits, rebase, reflog recovery, bisect, worktrees                                      | Before a commit, rebase, or other git operation                     |
+| `security-patterns`        | Injection, XSS, auth, sessions, CSRF, CSP, secrets, CVEs, LLM and agent code, in any language         | Before code that handles auth, secrets, input, or a model           |
+| `slop-patterns`            | How to spot AI tells and filler, and rewrite them around a fact                                       | Its rules arrive as notes; it loads when a guard flags AI tells     |
+| `report-format`            | The shape and severity scale of audit, review, and dependency reports                                 | Before writing a report                                             |
+| `code-host-patterns`       | GitHub and GitLab CLI and API calls for PRs, MRs, reviews, issues                                     | Before a `gh` or `glab` call                                        |
+| `wcag-audit`               | The WCAG 2.2 AA checklist and severity rubric                                                         | For accessibility questions or an accessibility audit               |
 
 ## Stack skills
 
@@ -56,19 +56,19 @@ Each stack skill's guidance comes from primary sources (official docs, changelog
 | `sinatra-patterns`          | Classic and modular apps, routes, filters, settings, sessions, `Rack::Protection`, host authorization                           | a Sinatra app                                               |
 | `grape-patterns`            | Params and validators, `declared(params)`, `rescue_from` and `error!`, versioning, mounting order                               | a Grape API                                                 |
 | `sql-patterns`              | PostgreSQL types, NULL semantics, upserts, indexes, migration locks, dynamic SQL, MySQL and SQLite differences                  | `.sql`                                                      |
-| `java-patterns`             | Records, sealed types, pattern matching, virtual threads, scoped values, `java.time`, 21-to-27 removals                         | `.java`, `pom.xml`, `build.gradle`                          |
-| `kotlin-patterns`           | Null safety and platform types, coroutines, context parameters, Java interop, 2.2-to-2.4 removals                               | `.kt`, `.kts`                                               |
+| `java-patterns`             | Records, sealed types, pattern matching, virtual threads, scoped values, `java.time`, 18-to-27 changes                          | `.java`, `pom.xml`, `build.gradle`                          |
+| `kotlin-patterns`           | Null safety and platform types, coroutines, context parameters, Java interop, 2.0-to-2.5 changes                                | `.kt`, `.kts`                                               |
 | `spring-boot-patterns`      | Constructor injection, configuration properties, proxies, `RestClient` and `JdbcClient`, Actuator exposure, 3.x-to-4.x upgrades | a Spring Boot app                                           |
 | `csharp-patterns`           | Nullable types, records, pattern matching, async and `HttpClient`, locks, .NET 9-to-11 changes                                  | `.cs`, `.csproj`                                            |
 | `aspnet-core-patterns`      | Minimal APIs, middleware order, DI lifetimes, `HttpContext`, OpenAPI, CORS, 9-to-11 changes                                     | an ASP.NET Core app                                         |
 | `c-patterns`                | C23 features and compiler defaults, string and memory safety, integer overflow, CERT C rules                                    | `.c`, `.h`                                                  |
-| `cpp-patterns`              | Ownership and smart pointers, C++20 and 23 features, compiler defaults, 17-to-26 removals, Core Guidelines rules                | `.cc`, `.cpp`, `.hpp`, `.h`, and other C++ files            |
+| `cpp-patterns`              | Ownership and smart pointers, C++20-to-26 changes, compiler defaults, Core Guidelines rules                                     | `.cc`, `.cpp`, `.hpp`, `.h`, and other C++ files            |
 | `php-patterns`              | Strict comparison, enums and readonly, property hooks, the pipe operator, unsafe input, 8.4-to-8.6 deprecations                 | `.php`, `composer.json`                                     |
-| `laravel-patterns`          | Mass assignment, raw queries, eager loading, Blade escaping, config caching, uploads, queues, 12-to-13 upgrades                 | a Laravel app                                               |
+| `laravel-patterns`          | Mass assignment, raw queries, eager loading, Blade escaping, config caching, uploads, queues, 11-to-13 upgrades                 | a Laravel app                                               |
 | `rust-patterns`             | The 2024 edition, recent stabilizations, error handling, unsafe code, async locks, casts, lints                                 | `.rs`, `Cargo.toml`                                         |
 | `express-patterns`          | 5.x routing and async errors, middleware order, body parsing, trust proxy, the security and performance guides                  | an Express app                                              |
-| `nestjs-patterns`           | DI scopes, validation pipes, the request lifecycle, serialization, CORS and CSRF, 11 and 12 upgrades                            | a NestJS app                                                |
-| `angular-patterns`          | Signals, control flow, OnPush and zoneless change detection, SSR hydration, sanitization, 20-to-22 changes                      | an Angular app                                              |
+| `nestjs-patterns`           | DI scopes, validation pipes, the request lifecycle, serialization, CORS and CSRF, 12 upgrades                                   | a NestJS app                                                |
+| `angular-patterns`          | Signals, control flow, OnPush and zoneless change detection, SSR hydration, sanitization, 18-to-22 changes                      | an Angular app                                              |
 | `claude-code-mods-patterns` | Hooks and `next`, `ui.render` drawing, `$.state`, guards, plugin tests                                                          | a plugin's hooks module, `hooks.json`, `mods/`              |
 | `bash-patterns`             | Safety flags, quoting, traps, ShellCheck                                                                                        | `.sh`, `.bash`, `.zsh`, a shebang script, a Makefile recipe |
 | `docker-patterns`           | Dockerfiles, multi-stage builds, Compose, networking, volumes                                                                   | a Dockerfile, a Compose file, `.dockerignore`               |

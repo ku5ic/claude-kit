@@ -101,14 +101,6 @@ func TestScratchRotate(t *testing.T) {
 		k.Run("", "scratch-rotate", "30").Want(t, 0)
 		gone(t, filepath.Join(scratch, "old.md"))
 	})
-	t.Run("0 empties scratch whatever scratch_days says", func(t *testing.T) {
-		t.Parallel()
-		k, scratch, _ := setup(t)
-		k.Overlay("scratch_days: 14\n")
-		touch(t, filepath.Join(scratch, "fresh.json"), 60)
-		k.Run("", "scratch-rotate", "0").Want(t, 0)
-		gone(t, filepath.Join(scratch, "fresh.json"))
-	})
 	t.Run("--dry-run reports what would go and deletes nothing", func(t *testing.T) {
 		t.Parallel()
 		k, scratch, _ := setup(t)

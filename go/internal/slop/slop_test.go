@@ -67,7 +67,29 @@ func TestTiers(t *testing.T) {
 		{"an inline list after a colon", "Run them in this order: a, b, c.", "file", nil},
 		{"a code span after a colon", "The set is fixed: use `a` or `b` here.", "file", nil},
 		{"a joining colon in a report notes", "The rule says this: it blocks.", "report", []string{"joining-colon"}},
+		{"offers more detail", "Want me to go deeper on the parser?", "chat", []string{"offer-more"}},
+		{"anything else", "Is there anything else to change?", "chat", []string{"offer-more"}},
+		{"an email greeting", "I hope this email finds you well.", "file", []string{"finds-you-well"}},
+		{"a knowledge cutoff", "As of my last knowledge update, it was 3.10.", "chat", []string{"as-an-ai"}},
+		{"a staged reveal", "Here's the thing. The cache is cold.", "chat", []string{"staged-reveal"}},
+		{"a staged reveal, asked", "The part nobody tells you about? It locks.", "file", []string{"staged-reveal"}},
+		{"what you need to know", "Here's what you need to know about the gate.", "file", []string{"staged-reveal"}},
+		{"diving in", "Let's dive in.", "file", []string{"dive-in"}},
+		{"the last section named", "Now that we've covered the cache, look at the gate.", "file", []string{"dive-in"}},
+		{"a claim of depth", "At its core, the gate is a loop.", "file", []string{"core-claim"}},
+		{"why it matters", "This matters because the cache is shared.", "pr", []string{"core-claim"}},
+		{"arguing with no one", "Don't get me wrong, the cache helps.", "chat", []string{"pre-rebuttal"}},
+		{"two hedges", "It could potentially drop a write.", "file", []string{"double-hedge"}},
+		{"less this, more that", "Less friction, more shipping.", "file", []string{"less-more"}},
+		{"a stock frame", "In today's fast-paced world, builds must be quick.", "file", []string{"stock-frame"}},
+		{"stock praise", "The report gives valuable insights.", "file", []string{"stock-praise"}},
+		{"a turning point", "The release was a key turning point.", "file", []string{"significance"}},
+		{"a reminder", "The outage is a stark reminder to test restores.", "file", []string{"significance"}},
+		{"crucial to note", "It's crucial to note that the lock is shared.", "file", []string{"worth-noting"}},
+		{"not just but also", "It not just caches but also logs.", "file", []string{"not-only"}},
+		{"thrilled", "I'm thrilled to announce version 2.", "file", []string{"thrilled"}},
 		// Tier 3 alone never reports.
+		{"one when it comes to", "When it comes to locks, order matters.", "file", nil},
 		{"one rather than", "It runs the file form rather than the tree.", "file", nil},
 		{"preserving in a PR", "Split the parser while preserving behavior.", "pr", nil},
 		{"one era word", "A robust estimator of the median.", "file", nil},
@@ -118,6 +140,13 @@ func TestNotTells(t *testing.T) {
 		"spec wording":        "Such values should be treated as declarations.",
 		"concessive but":      "This is not very efficient, but it works.",
 		"overall mid-text":    "The overall time dropped by half.",
+		"a core":              "Pin the job to its core and rerun it.",
+		"one hedge":           "The write could fail when the disk is full.",
+		"a reason":            "The order matters because the lock is shared.",
+		"less than":           "It uses less memory, more often than not.",
+		"a real honest word":  "Honestly, the first design was simpler.",
+		"not just":            "Check every bucket, not just the first one.",
+		"a depth":             "Dive two levels into the tree.",
 		"navigating a tree":   "Navigating the tree needs a parent pointer.",
 	}
 	for name, text := range texts {
@@ -308,6 +337,40 @@ func TestNewLeavesOutABrokenRule(t *testing.T) {
 		config.SlopRule{ID: "unbalanced", Tier: 1, Match: "(foo", Fix: "x"})
 	if got := rules(scan(New(cfg), "Plain text. I hope this helps.", "file")); !slices.Equal(got, []string{"hope-helps"}) {
 		t.Errorf("hits = %v, want [hope-helps]", got)
+	}
+}
+
+// Waste words are human too, so they count only once several pile up.
+func TestWasteCountsOncePiledUp(t *testing.T) {
+	t.Parallel()
+	const plain = "The gate reads one file for each step and then it stops there. "
+	padded := "In order to fix this, we actually had to add a cache. It is basically a map."
+	for name, tc := range map[string]struct {
+		text string
+		want []string
+	}{
+		"three in a short text":      {padded, []string{"In order to", "actually", "basically"}},
+		"two":                        {"In order to fix this, we actually added a cache.", nil},
+		"three in a long text":       {padded + "\n\n" + strings.Repeat(plain, 25), nil},
+		"code and quotes":            {"Run `in order to`, `actually`, and `basically`. Avoid \"really\" and \"very\".", nil},
+		"the same one three times":   {"A very big, very slow, very old cache.", []string{"very", "very", "very"}},
+		"a longer word that has one": {"Every delivery is recovery work, and everybody reallyfied it.", nil},
+		"none":                       {plain, nil},
+		"an empty text":              {"", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var got []string
+			for _, h := range Waste(testutil.KitConfig(t), Prose(tc.text)) {
+				got = append(got, h.Match)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+	if got := Waste(&config.Config{}, Prose(padded)); got != nil {
+		t.Errorf("no waste list, got %v", got)
 	}
 }
 

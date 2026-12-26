@@ -11,11 +11,11 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // ModelDir is where the architecture model of the repo holding target
@@ -143,7 +143,7 @@ func C4(rawDir, system string, w io.Writer) error {
 	return nil
 }
 
-var notIDChar = regexp.MustCompile(`[^A-Za-z0-9]+`)
+var notIDChar = lazyre.New(`[^A-Za-z0-9]+`)
 
 // nodeIDs gives each name a Mermaid node id: prefix, then name's letters
 // and digits joined by underscores, so no id is a keyword like end. A name
@@ -155,7 +155,7 @@ func nodeIDs() func(prefix, name string) string {
 		if id, ok := byName[key]; ok {
 			return id
 		}
-		base := prefix + "_" + strings.Trim(notIDChar.ReplaceAllString(name, "_"), "_")
+		base := prefix + "_" + strings.Trim(notIDChar().ReplaceAllString(name, "_"), "_")
 		id := base
 		for n := 2; taken[id]; n++ {
 			id = fmt.Sprintf("%s_%d", base, n)
@@ -176,13 +176,13 @@ var (
 	// label is a node's label in its shape's brackets: quoted, it may hold
 	// any bracket (m["Billing (Stripe)"]); its groups are quoted, bare.
 	label    = `[\[({]+(?:"([^"]*)"|([^"\])}]*))[\])}]+`
-	nodeLine = regexp.MustCompile(`^\s*([A-Za-z_][\w-]*)\s*` + label + `(?::::(\w+))?\s*$`)
+	nodeLine = lazyre.New(`^\s*([A-Za-z_][\w-]*)\s*` + label + `(?::::(\w+))?\s*$`)
 	// endpoint is one end of an edge: an id, maybe with its shape and
 	// label inline (ui["UI"]), maybe with a class (:::ext).
 	endpoint  = `([A-Za-z_][\w-]*)(?:\s*` + label + `)?(?::::(\w+))?`
-	edgeStart = regexp.MustCompile(`^\s*` + endpoint)
-	edgeNext  = regexp.MustCompile(`^\s*(?:-->|-\.->|==>|---)(?:\|[^|]*\|)?\s*` + endpoint)
-	comment   = regexp.MustCompile(`^\s*%%\s*(path|package|source):\s*(.+?)\s*$`)
+	edgeStart = lazyre.New(`^\s*` + endpoint)
+	edgeNext  = lazyre.New(`^\s*(?:-->|-\.->|==>|---)(?:\|[^|]*\|)?\s*` + endpoint)
+	comment   = lazyre.New(`^\s*%%\s*(path|package|source):\s*(.+?)\s*$`)
 )
 
 // readModel is every node and edge in the c4-*.mmd files of modelDir.
@@ -224,7 +224,7 @@ var mermaidKeywords = []string{"flowchart", "graph", "subgraph", "end", "class",
 // a chain of edges.
 func (r *modelReader) line(line, file string) {
 	trimmed := strings.TrimSpace(line)
-	if m := comment.FindStringSubmatch(line); m != nil && r.last != nil {
+	if m := comment().FindStringSubmatch(line); m != nil && r.last != nil {
 		switch m[1] {
 		case "path":
 			r.last.path = m[2]
@@ -238,7 +238,7 @@ func (r *modelReader) line(line, file string) {
 	if first, _, _ := strings.Cut(trimmed, " "); strings.HasPrefix(trimmed, "%%") || trimmed == "" || slices.Contains(mermaidKeywords, first) {
 		return
 	}
-	if m := nodeLine.FindStringSubmatch(line); m != nil {
+	if m := nodeLine().FindStringSubmatch(line); m != nil {
 		r.last = addNode(r.nodes, m[1], m[2]+m[3], m[4], file)
 		return
 	}
@@ -271,13 +271,13 @@ func addNode(nodes map[string]*node, id, label, class, file string) *node {
 // Fewer than two means line holds no edge. Both patterns start at ^, so
 // a match's length is where the rest of the line starts.
 func chain(line string) [][]string {
-	m := edgeStart.FindStringSubmatch(line)
+	m := edgeStart().FindStringSubmatch(line)
 	if m == nil {
 		return nil
 	}
 	ends := [][]string{m}
 	for rest := line[len(m[0]):]; ; {
-		n := edgeNext.FindStringSubmatch(rest)
+		n := edgeNext().FindStringSubmatch(rest)
 		if n == nil {
 			return ends
 		}

@@ -7,13 +7,11 @@ import (
 	"slices"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
-
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/classify"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
 
@@ -42,6 +40,9 @@ func Stop(cfg *config.Config, o Options, files []string) Plan {
 	full := b.gates
 	b.gates, b.planned = nil, map[string]bool{}
 	checked := b.hookChecks(files)
+	for i := range full {
+		full[i].FileForm = quickTest(full[i].FileForm)
+	}
 	// The least filtered form first: a marker subset or a coverage run
 	// has more arguments than the plain run of its tool, and loses its
 	// files to it.
@@ -86,6 +87,7 @@ func (b *builder) hookChecks(files []string) map[string][]string {
 		if g.Body, g.Files = hookRun(e, g.Dir, files); len(g.Files) == 0 {
 			continue
 		}
+		g.Body = quickTest(g.Body)
 		b.add(g)
 		for _, f := range g.Files {
 			checked[f] = append(checked[f], kinds...)
@@ -147,9 +149,30 @@ func (b *builder) fileForm(g Gate, files []string, checked map[string][]string, 
 	}
 }
 
+var (
+	goTest   = regexp.MustCompile(`(?:^|[\s;&|(])go test\s`)
+	raceFlag = regexp.MustCompile(`\s-race(?:=true)?(\s|$)`)
+)
+
+// quickTest is body with go test's race detector off, which slows the tests
+// several times over, so Stop leaves it to the full gate and CI. It saves no
+// result either: go rereads each file the tests opened to save one, which took
+// minutes, and the edited packages' tests have to run again anyway.
+func quickTest(body string) string {
+	if !goTest.MatchString(body) {
+		return body
+	}
+	body = raceFlag.ReplaceAllString(body, "$1")
+	if strings.Contains(body, " -count") {
+		return body
+	}
+	return goTest.ReplaceAllString(body, "$0-count=1 ")
+}
+
 // selectors take a value and pick which tests a form runs (pytest -m unit,
-// -k name, --deselect id); --cov and its options add a coverage run.
-var selectors = []string{"-m", "-k", "--deselect"}
+// -k name, --deselect id, go test -run name); --cov and its options add a
+// coverage run.
+var selectors = []string{"-m", "-k", "--deselect", "-run"}
 
 // covers is true when earlier, a form of the same tool and kind, runs every
 // check form does: every word of earlier is in form, and form's words past
@@ -230,11 +253,11 @@ func matching(files []string, dir string, globs []string) []string {
 }
 
 func globMatch(glob, rel string) bool {
-	alts, _ := guard.Braces(strings.TrimPrefix(glob, "./")) // a config glob past the cap matches by the alternatives kept
+	alts, _ := bashglob.Braces(strings.TrimPrefix(glob, "./")) // a config glob past the cap matches by the alternatives kept
 	for _, pattern := range alts {
 		switch {
 		case !strings.Contains(pattern, "/"):
-			if guard.Glob(pattern, filepath.Base(rel)) {
+			if bashglob.Match(pattern, filepath.Base(rel)) {
 				return true
 			}
 		case globDirs(pattern, rel):
@@ -247,7 +270,7 @@ func globMatch(glob, rel string) bool {
 // globDirs matches rel against pattern with each "**/" also matching no
 // directory, tried collapsed one at a time.
 func globDirs(pattern, rel string) bool {
-	if guard.Glob(pattern, rel) {
+	if bashglob.Match(pattern, rel) {
 		return true
 	}
 	for i := 0; ; {
@@ -261,95 +284,4 @@ func globDirs(pattern, rel string) bool {
 		}
 		i += 3
 	}
-}
-
-// placeholderWord is a word holding {files} or {dirs}.
-var placeholderWord = regexp.MustCompile(`\S*\{(?:files|dirs)\}\S*`)
-
-// Command is g's body with its files in place: a word holding {files}
-// repeated once per file, and one holding {dirs} once per file's directory,
-// each relative to where it runs and shell-quoted. Quotes around the bare
-// placeholder ("{files}") are dropped, and a placeholder inside $(...)
-// (`"$(gofmt -l {files})"`) takes the whole list once instead.
-func (g Gate) Command() string {
-	if len(g.Files) == 0 {
-		return g.Body
-	}
-	var files, dirs []string
-	for _, f := range g.Files {
-		rel := fsx.Rel(g.Dir, f)
-		// A file named like a flag would be read as one.
-		if strings.HasPrefix(rel, "-") {
-			rel = "./" + rel
-		}
-		files = append(files, rel)
-		if dir := filepath.Dir(rel); dir == "." {
-			dirs = append(dirs, ".")
-		} else {
-			dirs = append(dirs, "./"+dir)
-		}
-	}
-	slices.Sort(dirs)
-	dirs = slices.Compact(dirs)
-	var b strings.Builder
-	last := 0
-	inside := substitutions(g.Body)
-	for _, m := range placeholderWord.FindAllStringIndex(g.Body, -1) {
-		b.WriteString(g.Body[last:m[0]])
-		b.WriteString(expand(g.Body[m[0]:m[1]], files, dirs, inside(m[0])))
-		last = m[1]
-	}
-	return b.String() + g.Body[last:]
-}
-
-// expand is word with its placeholder replaced: the whole list once inside
-// a substitution, else word repeated once per value. Quotes around the
-// placeholder are the script's, and go: each value is quoted already.
-func expand(word string, files, dirs []string, substituted bool) string {
-	placeholder, values := "{files}", files
-	if strings.Contains(word, "{dirs}") {
-		placeholder, values = "{dirs}", dirs
-	}
-	word = strings.NewReplacer(`"`+placeholder+`"`, placeholder, "'"+placeholder+"'", placeholder).Replace(word)
-	out := make([]string, len(values))
-	for i, v := range values {
-		out[i] = Quote(v)
-	}
-	if substituted || word == placeholder {
-		return strings.ReplaceAll(word, placeholder, strings.Join(out, " "))
-	}
-	for i := range out {
-		out[i] = strings.ReplaceAll(word, placeholder, out[i])
-	}
-	return strings.Join(out, " ")
-}
-
-// substitutions is whether an offset of body falls inside a command
-// substitution, $(...) or backticks, as the shell parses it. A body that
-// doesn't parse falls back to counting an unclosed $( before the offset.
-func substitutions(body string) func(offset int) bool {
-	file, err := syntax.NewParser().Parse(strings.NewReader(body), "")
-	if err != nil {
-		return func(offset int) bool {
-			return strings.Count(body[:offset], "$(") > strings.Count(body[:offset], ")")
-		}
-	}
-	var spans [][2]int
-	syntax.Walk(file, func(node syntax.Node) bool {
-		if cs, ok := node.(*syntax.CmdSubst); ok {
-			spans = append(spans, [2]int{int(cs.Pos().Offset()), int(cs.End().Offset())})
-		}
-		return true
-	})
-	return func(offset int) bool {
-		return slices.ContainsFunc(spans, func(s [2]int) bool { return s[0] < offset && offset < s[1] })
-	}
-}
-
-// Quote is s as one shell word.
-func Quote(s string) string {
-	if q, err := syntax.Quote(s, syntax.LangBash); err == nil {
-		return q
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

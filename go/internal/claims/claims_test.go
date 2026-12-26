@@ -3,6 +3,7 @@ package claims
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -171,8 +172,8 @@ func TestVerifyOff(t *testing.T) {
 		cfg.Claims = claims
 		var calls string
 		cfg.Claims.Command, calls = stub(t, `{"structured_output":{"ok":true}}`)
-		if _, err := Verify(cfg, "", t.TempDir(), t.TempDir(), "text", ""); err == nil {
-			t.Errorf("%+v: no error from a verifier that is off", claims)
+		if _, err := Verify(cfg, "", t.TempDir(), t.TempDir(), "The build fails.", ""); !errors.Is(err, ErrOff) {
+			t.Errorf("%+v: got %v from a verifier that is off", claims, err)
 		}
 		if got := testutil.Calls(t, filepath.Join(calls, "calls")); got != nil {
 			t.Errorf("%+v: the verifier ran: %q", claims, got)
@@ -249,7 +250,7 @@ func TestEvidenceCutsOldestFirst(t *testing.T) {
 	t.Parallel()
 	var entries []transcript.Entry
 	for i := range 40 {
-		entries = append(entries, result(t, strings.Repeat("x", 10000)+"result-"+string(rune('A'+i%26))))
+		entries = append(entries, result(t, strings.Repeat("x", 10000)+fmt.Sprintf("result-%d.", i)))
 	}
 	got := evidence(entries, "claim", false)
 	if len(got) > evidenceCap+1000 {
@@ -258,7 +259,7 @@ func TestEvidenceCutsOldestFirst(t *testing.T) {
 	if !strings.Contains(got, "older items cut") || !strings.HasSuffix(got, "## Text to verify\n\nclaim\n") {
 		t.Errorf("evidence lacks the cut note or the text:\n%s", got[:200])
 	}
-	if !strings.Contains(got, "result-N") { // the 40th entry, newest
+	if !strings.Contains(got, "result-39.") {
 		t.Error("the newest entry was cut")
 	}
 }
@@ -330,11 +331,38 @@ func TestEvidenceCapsNamedResults(t *testing.T) {
 	}
 }
 
-func TestEvidenceClipsTheText(t *testing.T) {
+// A text past textCap goes to the verifier up to its last whole statement
+// that fits, and the verdict says what the verifier read.
+func TestVerifySendsWholeStatementsUpToTheCap(t *testing.T) {
 	t.Parallel()
-	got := evidence(nil, strings.Repeat("The page says hello. ", 200000), false)
-	if len(got) > textCap+200 || !strings.Contains(got, "bytes cut]") {
-		t.Errorf("evidence is %d bytes, want the text clipped to %d with a note", len(got), textCap)
+	var long strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&long, "The page number %d says hello to its reader.\n\n", i)
+	}
+	for name, tc := range map[string]struct {
+		text   string
+		unread bool
+	}{"short": {"The page says hello.", false}, "long": {long.String(), true}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := baseConfig()
+			argv, dir := stub(t, envelope(map[string]any{"ok": true, "unsupported": []any{}}))
+			cfg.Claims.Command = argv
+			v, err := Verify(cfg, "", t.TempDir(), t.TempDir(), tc.text, "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, sent, _ := strings.Cut(testutil.Read(t, filepath.Join(dir, "stdin")), "## Text to verify\n\n")
+			if sent != v.Read+"\n" || len(sent) > textCap+1 {
+				t.Errorf("sent %d bytes, and the verdict says %d were read", len(sent), len(v.Read))
+			}
+			if got := v.Unread > 0; got != tc.unread {
+				t.Errorf("%d statements unread, want some: %v", v.Unread, tc.unread)
+			}
+			if tc.unread && (len(v.Read) < textCap-200 || !strings.HasSuffix(v.Read, "reader.")) {
+				t.Errorf("read %d bytes, ending %q", len(v.Read), v.Read[len(v.Read)-40:])
+			}
+		})
 	}
 }
 

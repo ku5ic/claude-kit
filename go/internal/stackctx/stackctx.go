@@ -20,7 +20,6 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/gapfill"
 	"github.com/ku5ic/claude-kit/go/internal/git"
-	"github.com/ku5ic/claude-kit/go/internal/guard"
 	"github.com/ku5ic/claude-kit/go/internal/project"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 )
@@ -98,7 +97,14 @@ func Build(paths config.Paths, cfg *config.Config, name, root, session string) C
 	report, _ := os.ReadFile(file)
 	c := Context{Report: string(report), Required: suggested(nil, cfg.GlobalSkills)}
 	c.Suggested = suggested(c.Required, FileSkills(paths, cfg, root, session), cachedDependencySkills(cfg, root, file, fresh))
+	c.Suggested = slices.DeleteFunc(c.Suggested, func(skill string) bool { return Unhinted(cfg, skill) })
 	return c
+}
+
+// Unhinted is whether no hint names skill, because rule notes bring its rules.
+// With guard-skills on, the gate asks for the skill anyway, so hints name it.
+func Unhinted(cfg *config.Config, skill string) bool {
+	return cfg.Noted(skill) && !SkillsEnforced(cfg)
 }
 
 // cachedDependencySkills is dependencySkills, cached beside the stack
@@ -260,17 +266,20 @@ func listFiles(cfg *config.Config, root string) []string {
 const ReadReferences = `Loading a skill isn't enough. Its SKILL.md mostly points at reference files, and the rules are in those files, so read each one its "Before | Read" table names before the work it covers.`
 
 // RequiredBlock is the <required-skills> block, "" when there are none.
-func (c Context) RequiredBlock(gated bool) string {
+func (c Context) RequiredBlock(gated bool, references string) string {
 	if len(c.Required) == 0 {
 		return ""
 	}
-	return RequiredText("This session's rules are in these skills: " + ToLoad(c.Required, gated))
+	return RequiredText("This session's rules are in these skills: "+ToLoad(c.Required, gated), references)
 }
 
-// RequiredText is a <required-skills> block saying text, then that every
-// reference of the skills it names is read at load.
-func RequiredText(text string) string {
-	return "\n<required-skills>\n" + text + "\n" + ReadReferences + " For each skill named here, read every one of them as soon as the skill loads, whatever the task.\n</required-skills>\n"
+// RequiredText is a <required-skills> block saying text, then references,
+// which is ReadReferences, or "" for a reader told elsewhere what to read.
+func RequiredText(text, references string) string {
+	if references != "" {
+		references += "\n"
+	}
+	return "\n<required-skills>\n" + text + "\n" + references + "</required-skills>\n"
 }
 
 // ToLoad names skills and how they load. It names the rules gate's denial
@@ -312,23 +321,11 @@ func SkillsEnforced(cfg *config.Config) bool {
 }
 
 // FileMapSkills is every skill a skill_file_map rule matching path gives,
-// deduped: an "on: basename" rule tests the base name, "on: path" the full
-// path.
+// deduped.
 func FileMapSkills(rules []config.SkillFileRule, path string) []string {
 	var out []string
 	for _, rule := range rules {
-		var target string
-		switch rule.On {
-		case "basename":
-			target = filepath.Base(path)
-		case "path":
-			target = path
-		default:
-			continue
-		}
-		// An extension's case varies (Main.GO on a case-insensitive disk); a name's doesn't.
-		ext := filepath.Ext(target)
-		if !guard.GlobAny(rule.Globs, target) && !guard.GlobAny(rule.Globs, strings.TrimSuffix(target, ext)+strings.ToLower(ext)) {
+		if !rule.Matches(path) {
 			continue
 		}
 		for _, skill := range rule.Skills {

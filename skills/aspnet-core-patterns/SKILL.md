@@ -1,6 +1,6 @@
 ---
 name: aspnet-core-patterns
-description: ASP.NET Core patterns for middleware order, DI lifetimes, HttpContext, CORS, CSRF, uploads, and 9 to 11 changes. Load before any edit in an ASP.NET Core app, however small, and for ASP.NET questions.
+description: ASP.NET Core endpoints and middleware. Load before any edit or answer about an ASP.NET Core app, however small, with csharp-patterns.
 ---
 
 # ASP.NET Core patterns

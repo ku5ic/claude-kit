@@ -1,6 +1,6 @@
 ---
 name: graphql-patterns
-description: GraphQL client patterns for operations, fragments, the codegen client preset, and Apollo Client 4. Load before any edit to a .graphql or .gql file, however small, or for GraphQL questions.
+description: GraphQL client patterns. Load before any edit to a .graphql or .gql file.
 ---
 
 # GraphQL patterns

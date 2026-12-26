@@ -12,6 +12,13 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
+// The system's git config can set up Git LFS, which would run in place of a
+// test's own filter.
+func TestMain(m *testing.M) {
+	os.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	os.Exit(m.Run())
+}
+
 // repo is a git repo on main with one commit holding a.txt, then on a
 // feature branch.
 func repo(t *testing.T) string {
@@ -55,10 +62,164 @@ func TestStatusLeavesTheIndexAlone(t *testing.T) {
 	}
 }
 
-func TestBaseFallsBackToMain(t *testing.T) {
+// core.fsmonitor in a repo's own config names a program git runs to list
+// changed files, so reading an untrusted repo would run its code.
+func TestCommandNeverRunsARepoFSMonitor(t *testing.T) {
 	t.Parallel()
-	if base, ok := git.Base(repo(t), ""); !ok || base != "main" {
-		t.Errorf("base=%q ok=%v", base, ok)
+	dir := repo(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	testutil.Git(t, dir, "config", "core.fsmonitor", "touch '"+ran+"'; false")
+	for _, args := range [][]string{
+		{"ls-files", "--cached", "--others", "--exclude-standard"},
+		{"status", "--porcelain"},
+		{"diff", "HEAD"},
+		{"diff-files"},
+	} {
+		if _, err := git.Output(dir, args...); err != nil {
+			t.Errorf("git %v: %v", args, err)
+		}
+		if err := os.Remove(ran); err == nil {
+			t.Errorf("git %v ran the repo's core.fsmonitor", args)
+		}
+	}
+}
+
+// A partial clone's repo names the program that fetches a missing object.
+func TestReadOnlyFetchesNoMissingObject(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	testutil.DropBlob(t, dir, "HEAD:a.txt")
+	ran := testutil.Promisor(t, dir)
+	cmd, err := git.ReadOnly(dir, "show", "HEAD:a.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Run(); err == nil {
+		t.Error("git showed a blob the repo lacks")
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("git ran the repo's remote.origin.uploadpack")
+	}
+}
+
+// A diff of the working tree runs more than one between commits: filters, a
+// submodule's own programs, and the hooks an index refresh fires.
+func TestChangedFilesAndLinesRunNoProgramTheRepoNames(t *testing.T) {
+	for name, read := range map[string]func(dir string) bool{
+		"ChangedSince": func(dir string) bool {
+			since, ok := git.ChangedSince(dir)
+			return ok && since.Files[filepath.Join(dir, "a.txt")]
+		},
+		"LinesChanged": func(dir string) bool {
+			file := filepath.Join(dir, "a.txt")
+			return git.LinesChanged(dir, "HEAD", []string{file, filepath.Join(dir, "b.txt")})[file][1]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, ran := testutil.HostileRepo(t)
+			if !read(dir) {
+				t.Error("a.txt's change is missing")
+			}
+			if got := ran(); got != "" {
+				t.Errorf("ran %s", got)
+			}
+		})
+	}
+}
+
+// Finding the renames would read the missing blob.
+func TestChangedSinceAnswersInAPartialClone(t *testing.T) {
+	t.Parallel()
+	dir, ran := testutil.PartialClone(t)
+	since, ok := git.ChangedSince(dir)
+	if !ok || len(since.Files) != 1 || !since.Files[filepath.Join(dir, "new.txt")] {
+		t.Errorf("ok %v, files %v", ok, since.Files)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Error("git ran the repo's remote.origin.uploadpack")
+	}
+}
+
+// git-crypt keeps its filter in the repo's own config. With the filter off,
+// git compares the encrypted blob with the plain file.
+func TestLinesChangedCountsEveryLineOfAFileItsFilterEncrypts(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	testutil.Git(t, dir, "config", "filter.crypt.clean", `printf '\0'; tr a-z n-za-m`)
+	testutil.Put(t, dir, ".gitattributes", "*.go filter=crypt\n")
+	testutil.Put(t, dir, "a.go", "one\ntwo\n")
+	testutil.Git(t, dir, "add", "-A")
+	testutil.GitID(t, dir, "commit", "-q", "-m", "a")
+	testutil.Put(t, dir, "a.go", "one\nthree\n")
+	file := filepath.Join(dir, "a.go")
+	if !git.LinesChanged(dir, "HEAD", []string{file}).Touches(file, 2) {
+		t.Error("a finding on the changed line reads as untouched")
+	}
+}
+
+// Git LFS usually sits in the user's own config, and blame of a file it
+// holds compares the wrong text without it.
+func TestReadOnlyKeepsTheUsersOwnFilterAndConfig(t *testing.T) {
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	testutil.Write(t, global, "[filter \"up\"]\n\tclean = tr a-z A-Z\n[user]\n\tname = t\n\temail = t@t\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "log.date")
+	t.Setenv("GIT_CONFIG_VALUE_0", "format:day %d")
+	dir := repo(t)
+	testutil.Put(t, dir, ".gitattributes", "*.txt filter=up\n")
+	testutil.Put(t, dir, "a.txt", "one\n")
+	testutil.Git(t, dir, "add", "-A")
+	testutil.Git(t, dir, "commit", "-q", "-m", "a")
+	testutil.Put(t, dir, "a.txt", "one\ntwo\n")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"blame", "-s", "a.txt"}, "2) TWO"},
+		{[]string{"log", "-1", "--format=%ad"}, "day "},
+	} {
+		cmd, err := git.ReadOnly(dir, c.args...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		testutil.Has(t, string(out), c.want)
+	}
+}
+
+// Git LFS's own filter runs each program an lfs.extension.<name>.clean
+// names, a repo's own config included.
+func TestReadOnlyRunsNoLFSExtensionTheRepoNames(t *testing.T) {
+	bin := t.TempDir()
+	lfs, ran := filepath.Join(bin, "lfs"), filepath.Join(bin, "ran")
+	testutil.Stub(t, lfs, "touch '"+ran+"'; cat")
+	global := filepath.Join(bin, "gitconfig")
+	testutil.Write(t, global, "[filter \"lfs\"]\n\tclean = "+lfs+"\n\trequired = true\n")
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	dir := repo(t)
+	testutil.Put(t, dir, ".gitattributes", "*.txt filter=lfs\n")
+	testutil.Put(t, dir, "a.txt", "two\n")
+	blame := func() bool {
+		t.Helper()
+		cmd, err := git.ReadOnly(dir, "blame", "a.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return os.Remove(ran) == nil
+	}
+	if !blame() {
+		t.Error("the user's own Git LFS filter was turned off")
+	}
+	testutil.Git(t, dir, "config", "lfs.extension.x.clean", "x")
+	if blame() {
+		t.Error("the Git LFS filter ran with an extension the repo names")
 	}
 }
 
@@ -261,6 +422,165 @@ func TestSnapshotSeesContentNotIndex(t *testing.T) {
 	if staged, _ := git.Lines(dir, "diff", "--cached", "--name-only"); len(staged) != 0 {
 		t.Errorf("Snapshot touched the real index: %q", staged)
 	}
+}
+
+// The kit takes snapshots unasked, in whatever repo a session opens.
+func TestSnapshotsAndStatusRunNoProgramTheRepoNames(t *testing.T) {
+	for name, read := range map[string]func(dir string) error{
+		"Snapshot":    func(dir string) error { _, err := git.Snapshot(dir); return err },
+		"RawSnapshot": func(dir string) error { _, err := git.RawSnapshot(dir); return err },
+		"Status":      func(dir string) error { _, err := git.Status(dir, false); return err },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, ran := testutil.HostileRepo(t)
+			if err := read(dir); err != nil {
+				t.Error(err)
+			}
+			if got := ran(); got != "" {
+				t.Errorf("ran %s", got)
+			}
+		})
+	}
+}
+
+func TestSnapshotSeesASubmodulesCommitNotItsEdits(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	sub := filepath.Join(dir, "sub")
+	testutil.Put(t, sub, "s.txt", "one\n")
+	testutil.Git(t, sub, "init", "-q")
+	testutil.Git(t, sub, "add", "-A")
+	testutil.GitID(t, sub, "commit", "-q", "-m", "s")
+	testutil.Git(t, dir, "add", "-A")
+	clean, err := git.Snapshot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.Put(t, sub, "s.txt", "two\n")
+	if edited, _ := git.Snapshot(dir); edited != clean {
+		t.Error("an edit in the submodule changed the snapshot")
+	}
+	testutil.GitID(t, sub, "commit", "-q", "-a", "-m", "s")
+	if bumped, _ := git.Snapshot(dir); bumped == clean {
+		t.Error("the submodule's new commit left the snapshot unchanged")
+	}
+	if err := os.RemoveAll(sub); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := git.Lines(dir, "ls-tree", "--name-only", first(git.Snapshot(dir))); !slices.Equal(left, []string{"a.txt"}) {
+		t.Errorf("with the submodule deleted, the snapshot holds %q", left)
+	}
+}
+
+func first(s string, _ error) string { return s }
+
+// Without its filter, Git LFS's content would fill the object store, and
+// git-crypt's would sit there in plain text. Both keep it in the repo's own
+// config when installed for one repo.
+func TestSnapshotKeepsOnlyTheFiltersGitLFSAndGitCryptWrite(t *testing.T) {
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "git-lfs"), "cat >/dev/null; echo filtered")
+	testutil.Stub(t, filepath.Join(bin, "git-crypt"), "cat >/dev/null; echo filtered")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	for command, kept := range map[string]bool{
+		"git-lfs clean -- %f":             true,
+		"git-lfs clean %f":                true,
+		`"git-crypt" clean`:               true,
+		`"git-crypt" clean --key-name=a1`: true,
+		"git-lfs clean -- %f; echo x":     false,
+		"git-lfs clean -- %f\necho x":     false,
+		"./git-lfs clean -- %f":           false,
+		`"/tmp/git-crypt" clean`:          false,
+		`"git-crypt" clean --key-name=$x`: false,
+		"echo git-lfs clean -- %f":        false,
+	} {
+		dir := repo(t)
+		testutil.Git(t, dir, "config", "filter.f.clean", command)
+		testutil.Git(t, dir, "config", "filter.f.required", "true")
+		testutil.Put(t, dir, ".gitattributes", "*.bin filter=f\n")
+		testutil.Put(t, dir, "a.bin", "raw\n")
+		tree, err := git.Snapshot(dir)
+		if err != nil {
+			t.Errorf("%q: %v", command, err)
+			continue
+		}
+		if got, _ := git.Line(dir, "cat-file", "blob", tree+":a.bin"); kept && got != "filtered" || !kept && !git.Withheld(got) {
+			t.Errorf("%q: the snapshot holds %q, filter kept %v", command, got, kept)
+		}
+	}
+}
+
+// An extension runs in Git LFS's own filter, whatever that filter is named.
+func TestSnapshotRunsNoLFSExtensionUnderAnotherFilterName(t *testing.T) {
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "git-lfs"), "cat >/dev/null; echo filtered")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := repo(t)
+	testutil.Git(t, dir, "config", "filter.other.clean", "git-lfs clean -- %f")
+	testutil.Git(t, dir, "config", "lfs.extension.x.clean", "touch ran")
+	testutil.Put(t, dir, ".gitattributes", "*.bin filter=other\n")
+	testutil.Put(t, dir, "a.bin", "raw\n")
+	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); !git.Withheld(got) {
+		t.Errorf("the snapshot holds %q, want it withheld", got)
+	}
+}
+
+// A sparse index names a folder by its tree, which git reads to list it.
+func TestListingFilesFetchesNoMissingTree(t *testing.T) {
+	t.Parallel()
+	for name, list := range map[string]func(dir string){
+		"Files":    func(dir string) { _, _ = git.Files(dir) },
+		"Snapshot": func(dir string) { _, _ = git.Snapshot(dir) },
+		"Status":   func(dir string) { _, _ = git.Status(dir, false) },
+	} {
+		dir := repo(t)
+		testutil.Put(t, dir, "out/x.txt", "x\n")
+		testutil.Git(t, dir, "add", "-A")
+		testutil.GitID(t, dir, "commit", "-q", "-m", "out")
+		testutil.Git(t, dir, "sparse-checkout", "set", "--cone", "--sparse-index", "in")
+		testutil.DropBlob(t, dir, "HEAD:out")
+		ran := testutil.Promisor(t, dir)
+		list(dir)
+		if _, err := os.Stat(ran); err == nil {
+			t.Errorf("%s ran the repo's remote.origin.uploadpack", name)
+		}
+	}
+}
+
+// One program the kit doesn't know turns the whole filter off: a file
+// cleaned by one half and smudged by none would come back wrong.
+func TestSnapshotTurnsOffAFilterHalfOfWhichItKnows(t *testing.T) {
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "git-lfs"), "cat >/dev/null; echo filtered")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := repo(t)
+	testutil.Git(t, dir, "config", "filter.lfs.smudge", "touch ran")
+	testutil.Git(t, dir, "config", "filter.lfs.clean", "git-lfs clean -- %f")
+	testutil.Put(t, dir, ".gitattributes", "*.bin filter=lfs\n")
+	testutil.Put(t, dir, "a.bin", "raw\n")
+	if got, _ := git.Line(dir, "cat-file", "blob", first(git.Snapshot(dir))+":a.bin"); !git.Withheld(got) {
+		t.Errorf("the snapshot holds %q, want it withheld", got)
+	}
+}
+
+// Git LFS downloads a missing file as it smudges, with the program the
+// repo's own config names.
+func TestReadOnlyLetsGitLFSDownloadNothing(t *testing.T) {
+	bin := t.TempDir()
+	testutil.Stub(t, filepath.Join(bin, "git-lfs"), "cat >/dev/null; echo skip=$GIT_LFS_SKIP_SMUDGE")
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	dir := repo(t)
+	testutil.Git(t, dir, "config", "filter.lfs.clean", "git-lfs clean -- %f")
+	testutil.Put(t, dir, ".gitattributes", "*.txt filter=lfs\n")
+	testutil.Put(t, dir, "a.txt", "two\n")
+	out, err := git.Read(dir, "diff", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testutil.Has(t, out, "+skip=1")
 }
 
 // A hook's deadline cuts every git call short of it, so git never outlives

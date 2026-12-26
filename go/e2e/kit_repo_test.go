@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -13,7 +14,11 @@ import (
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/codegraph"
+	"github.com/ku5ic/claude-kit/go/internal/compress"
 	"github.com/ku5ic/claude-kit/go/internal/config"
+	"github.com/ku5ic/claude-kit/go/internal/hooks"
+	"github.com/ku5ic/claude-kit/go/internal/kitcmd"
+	"github.com/ku5ic/claude-kit/go/internal/md"
 	"github.com/ku5ic/claude-kit/go/internal/slop"
 	"github.com/ku5ic/claude-kit/go/internal/sources"
 	"github.com/ku5ic/claude-kit/go/internal/stackctx"
@@ -32,12 +37,16 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("every /config choice in plugin.json is a value the kit accepts, and every row is titled Kit:", func(t *testing.T) {
+	t.Run("every /config choice in plugin.json is a value the kit accepts, and every row is titled Kit: and short", func(t *testing.T) {
+		// A longer description is a wall of text in /config; its details go in
+		// docs/configuration.md.
+		const maxWords = 35
 		var manifest struct {
 			UserConfig map[string]struct {
-				Title   string   `json:"title"`
-				Options []string `json:"options"`
-				Default any      `json:"default"`
+				Title       string   `json:"title"`
+				Description string   `json:"description"`
+				Options     []string `json:"options"`
+				Default     any      `json:"default"`
 			} `json:"userConfig"`
 		}
 		data, err := os.ReadFile(filepath.Join(kitRoot, ".claude-plugin", "plugin.json"))
@@ -55,16 +64,14 @@ func TestKitRepo(t *testing.T) {
 		for _, path := range presets {
 			presetNames = append(presetNames, strings.TrimSuffix(filepath.Base(path), ".yml"))
 		}
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
 		pickers := map[string][]string{
-			"preset":       presetNames,
-			"step_pause":   config.StepPauses,
-			"receipt":      config.Receipts,
-			"reply_length": slices.Collect(maps.Keys(cfg.ReplyLimits.Modes)),
-			"reply_slack":  slices.Collect(maps.Keys(config.ReplySlacks)),
+			"preset":     presetNames,
+			"step_pause": config.StepPauses,
+			"receipt":    config.Receipts,
+			"easy_read":  config.EasyReads,
+		}
+		for key, choices := range config.Rows {
+			pickers[key] = slices.Collect(maps.Keys(choices))
 		}
 		for key, accepted := range pickers {
 			option, ok := manifest.UserConfig[key]
@@ -80,31 +87,27 @@ func TestKitRepo(t *testing.T) {
 					t.Errorf("%s offers %q, which the kit doesn't accept (%v)", key, choice, accepted)
 				}
 			}
+			for _, choice := range accepted {
+				if !slices.Contains(option.Options, choice) {
+					t.Errorf("%s doesn't offer %q, which the kit accepts", key, choice)
+				}
+			}
 		}
 		for key, option := range manifest.UserConfig {
+			if _, isMod := option.Default.(bool); !isMod && pickers[key] == nil {
+				t.Errorf("%s: no code reads this row", key)
+			}
 			if !strings.HasPrefix(option.Title, "Kit: ") {
 				t.Errorf("%s: title %q doesn't start with \"Kit: \"", key, option.Title)
 			}
-		}
-	})
-
-	t.Run("Java test-file globs name tests, not production files that start with Test", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, test := range map[string]bool{
-			"src/test/java/com/acme/TestStrings.java":   true,
-			"src/main/java/com/acme/Testimonial.java":   false,
-			"src/main/java/com/acme/Testing/Util.java":  false,
-			"src/test/java/com/acme/StringsTest.java":   true,
-			"src/main/java/com/acme/TestimonialBo.java": false,
-		} {
-			if weaken.IsCode(cfg.WeakenedChecks, path) == test {
-				t.Errorf("weakened_checks: %s is a test file = %v, want %v", path, !test, test)
+			words := len(strings.Fields(option.Description))
+			if words == 0 || words > maxWords {
+				t.Errorf("%s: description has %d words, want 1 to %d", key, words, maxWords)
 			}
-			if slices.Contains(stackctx.FileMapSkills(cfg.SkillFileMap, path), "test-patterns") != test {
-				t.Errorf("skill_file_map: %s loads test-patterns = %v, want %v", path, !test, test)
+			for _, choice := range option.Options {
+				if !strings.Contains(option.Description, choice+":") {
+					t.Errorf("%s: description doesn't say what %q does", key, choice)
+				}
 			}
 		}
 	})
@@ -121,6 +124,13 @@ func TestKitRepo(t *testing.T) {
 			isTest func(string) bool
 			paths  map[string]bool
 		}{
+			{"Java: test classes, not production files that start with Test", notCode, map[string]bool{
+				"src/test/java/com/acme/TestStrings.java":   true,
+				"src/test/java/com/acme/StringsTest.java":   true,
+				"src/main/java/com/acme/Testimonial.java":   false,
+				"src/main/java/com/acme/Testing/Util.java":  false,
+				"src/main/java/com/acme/TestimonialBo.java": false,
+			}},
 			{"Kotlin: Surefire's test classes, not production files that start with Test", notCode, map[string]bool{
 				"src/test/kotlin/com/acme/TestStrings.kt":      true,
 				"src/test/kotlin/com/acme/StringsTest.kt":      true,
@@ -171,44 +181,31 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("a .svelte component loads svelte-patterns", func(t *testing.T) {
+	t.Run("a file loads its language's packs, and no neighbor's", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := stackctx.FileMapSkills(cfg.SkillFileMap, "src/lib/Counter.svelte"); !slices.Contains(got, "svelte-patterns") {
-			t.Errorf("Counter.svelte loads %v, want svelte-patterns among them", got)
-		}
-	})
-
-	t.Run("a .h header loads both the C and the C++ pack", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		for path, want := range map[string][]string{
-			"include/app.h": {"c-patterns", "cpp-patterns"},
-			"src/app.c":     {"c-patterns"},
-			"src/app.cpp":   {"cpp-patterns"},
+		for _, tc := range []struct {
+			path       string
+			has, lacks []string
+		}{
+			{"src/lib/Counter.svelte", []string{"svelte-patterns"}, nil},
+			{"include/app.h", []string{"c-patterns", "cpp-patterns"}, nil},
+			{"src/app.c", []string{"c-patterns"}, []string{"cpp-patterns"}},
+			{"src/app.cpp", []string{"cpp-patterns"}, []string{"c-patterns"}},
+			{"db/migrate/001_init.sql", []string{"engineering-fundamentals", "sql-patterns"}, nil},
 		} {
-			got := stackctx.FileMapSkills(cfg.SkillFileMap, path)
-			for _, pack := range []string{"c-patterns", "cpp-patterns"} {
-				if slices.Contains(got, pack) != slices.Contains(want, pack) {
-					t.Errorf("%s loads %v, want %v among them", path, got, want)
+			got := stackctx.FileMapSkills(cfg.SkillFileMap, tc.path)
+			for _, pack := range tc.has {
+				if !slices.Contains(got, pack) {
+					t.Errorf("%s loads %v, which lacks %s", tc.path, got, pack)
 				}
 			}
-		}
-	})
-
-	t.Run("a .sql file loads engineering-fundamentals and sql-patterns", func(t *testing.T) {
-		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := stackctx.FileMapSkills(cfg.SkillFileMap, "db/migrate/001_init.sql")
-		for _, want := range []string{"engineering-fundamentals", "sql-patterns"} {
-			if !slices.Contains(got, want) {
-				t.Errorf("skill_file_map: a .sql file loads %v, missing %s", got, want)
+			for _, pack := range tc.lacks {
+				if slices.Contains(got, pack) {
+					t.Errorf("%s loads %v, which has %s", tc.path, got, pack)
+				}
 			}
 		}
 	})
@@ -349,10 +346,10 @@ func TestKitRepo(t *testing.T) {
 			// pattern skills, wcag-audit, slop-patterns, code-host-patterns,
 			// engineering-fundamentals' thresholds, or meta-skill's and
 			// meta-prompt's criteria.
-			"audit-a11y", "audit-debt", "audit-infra", "audit-skills", "audit-slop", "audit-tests", "pr-publish", "unslop",
+			"audit-a11y", "audit-debt", "audit-skills", "audit-slop", "audit-tests", "meta-command", "pr-publish", "unslop",
 			// Procedure skills that run only the kit's own steps, with no
 			// outside practice to cite.
-			"audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
+			"audit-all", "audit-doc-drift", "audit-verify", "code-impact", "code-tour", "meta-refresh",
 			"write-devnote", "write-explainer",
 		}
 		url := regexp.MustCompile(`https?://`)
@@ -370,6 +367,8 @@ func TestKitRepo(t *testing.T) {
 			// /meta-refresh reads it for every skill outside exempt.
 			if _, err := os.Stat(filepath.Join(dir, "sources.md")); err != nil && !slices.Contains(unversioned, filepath.Base(dir)) {
 				t.Errorf("%s: no sources.md; add it, or the skill to exempt if it's not a reference skill", rel)
+			} else if err == nil && slices.Contains(unversioned, filepath.Base(dir)) {
+				t.Errorf("%s: has a sources.md, so /meta-refresh must take it; drop it from unversioned", rel)
 			}
 			if n := len(front["description"]); !procedure && (n == 0 || n > maxDescription) {
 				t.Errorf("%s: description is %d characters, want 1 to %d", rel, n, maxDescription)
@@ -389,6 +388,20 @@ func TestKitRepo(t *testing.T) {
 					}
 				}
 			}
+		}
+	})
+
+	// Every session and agent pays for all of them, whatever its stack.
+	t.Run("the pattern skills' descriptions fit one budget together", func(t *testing.T) {
+		const maxTogether = 5000
+		together := 0
+		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*-patterns", "SKILL.md"))
+		for _, skill := range dirs {
+			front, _ := frontmatter(Read(t, skill))
+			together += len(front["description"])
+		}
+		if together == 0 || together > maxTogether {
+			t.Errorf("%d descriptions hold %d characters, want 1 to %d: say what the skill is and when to load it, and no topics", len(dirs), together, maxTogether)
 		}
 	})
 
@@ -455,17 +468,29 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	// The guard blocks these, so the text every session loads lists them;
-	// the lexicon stays their owner.
-	t.Run("slop-patterns' SKILL.md lists every rule a block tier holds", func(t *testing.T) {
+	// SKILL.md names only the rules Claude breaks most, so a block's message is
+	// the only place the others say what to write instead.
+	t.Run("a blocking slop rule carries its fix, and SKILL.md names no rule that's gone", func(t *testing.T) {
 		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
 		if err != nil {
 			t.Fatal(err)
 		}
-		skill := Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md"))
+		ids := []string{"vocabulary"} // the word list's, which no rule entry holds
 		for _, rule := range cfg.Slop.Rules {
-			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && !strings.Contains(skill, "| `"+rule.ID+"`") {
-				t.Errorf("skills/slop-patterns/SKILL.md has no row for blocking rule %s (kit.d/slop.yml)", rule.ID)
+			ids = append(ids, rule.ID)
+			if slices.Contains(cfg.Slop.BlockTiers, rule.Tier) && rule.Fix == "" {
+				t.Errorf("kit.d/slop.yml: blocking rule %s has no fix", rule.ID)
+			}
+		}
+		_, table, _ := strings.Cut(Read(t, filepath.Join(kitRoot, "skills", "slop-patterns", "SKILL.md")), "| Habit |")
+		table, _, _ = strings.Cut(table, "\n\n")
+		rows := regexp.MustCompile("`([a-z-]+)`").FindAllStringSubmatch(table, -1)
+		if len(rows) == 0 {
+			t.Error("skills/slop-patterns/SKILL.md: no rule in its table")
+		}
+		for _, row := range rows {
+			if !slices.Contains(ids, row[1]) {
+				t.Errorf("skills/slop-patterns/SKILL.md names %s, no rule in kit.d/slop.yml", row[1])
 			}
 		}
 	})
@@ -631,15 +656,17 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
-	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes", func(t *testing.T) {
+	t.Run("section 4's table gives each kind of task a model and effort the Agent call takes, and each agent its row's", func(t *testing.T) {
 		const rule = "skills/kit-rules/reference/subagents.md"
 		text := Read(t, filepath.Join(kitRoot, rule))
 		tasks := tableColumn(text, "## 4. Fan-out", "Task")
 		models := tableColumn(text, "## 4. Fan-out", "Model")
 		efforts := tableColumn(text, "## 4. Fan-out", "Effort")
-		if !slices.Equal(tasks, []string{"Collect", "Check", "Judge"}) || len(models) != 3 || len(efforts) != 3 {
-			t.Fatalf("%s section 4: tasks %v, models %v, efforts %v", rule, tasks, models, efforts)
+		usual := tableColumn(text, "## 4. Fan-out", "Usual agent")
+		if !slices.Equal(tasks, []string{"Collect", "Research", "Check", "Build", "Judge"}) || len(models) != len(tasks) || len(efforts) != len(tasks) || len(usual) != len(tasks) {
+			t.Fatalf("%s section 4: tasks %v, models %v, efforts %v, usual agents %v", rule, tasks, models, efforts, usual)
 		}
+		rowOf := map[string]int{}
 		for i, task := range tasks {
 			// The aliases the Agent tool's model parameter takes.
 			if !slices.Contains([]string{"haiku", "sonnet", "opus", "fable"}, models[i]) {
@@ -648,6 +675,79 @@ func TestKitRepo(t *testing.T) {
 			unset := efforts[i] == "unset" && models[i] == "haiku"
 			if !unset && !slices.Contains([]string{"low", "medium", "high", "xhigh", "max"}, efforts[i]) {
 				t.Errorf("%s: effort %q isn't a level, or unset with haiku", task, efforts[i])
+			}
+			for _, name := range regexp.MustCompile(`kit:([a-z-]+)`).FindAllStringSubmatch(usual[i], -1) {
+				rowOf[name[1]] = i
+			}
+		}
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		if len(agents) == 0 {
+			t.Fatal("no agents found")
+		}
+		for _, file := range agents {
+			name := strings.TrimSuffix(filepath.Base(file), ".md")
+			front, _ := frontmatter(Read(t, file))
+			i, ok := rowOf[name]
+			if !ok {
+				t.Errorf("kit:%s is in no row", name)
+				continue
+			}
+			if effort := cmp.Or(front["effort"], "unset"); front["model"] != models[i] || effort != efforts[i] {
+				t.Errorf("kit:%s: model %q and effort %q, but its row, %s, says %q and %q", name, front["model"], effort, tasks[i], models[i], efforts[i])
+			}
+		}
+	})
+
+	t.Run("the session start's table names real commands, none that posts or that only the user starts", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "hooks", "commands.md"))
+		if n := len(regexp.MustCompile(`[A-Za-z]\S*`).FindAllString(text, -1)); n >= 200 {
+			t.Errorf("hooks/commands.md: %d words, want under 200", n)
+		}
+		commands := tableColumn("\n## Table\n"+text, "## Table", "Command")
+		if len(commands) == 0 {
+			t.Fatal("hooks/commands.md has no Command column")
+		}
+		// Each posts, merges, or files something after a yes, or waits for the user.
+		left := []string{"audit-readiness", "brainstorm", "code-challenge", "deps", "pr-publish", "write-retro", "write-tickets"}
+		for _, command := range commands {
+			name, ok := strings.CutPrefix(command, "kit:")
+			if _, err := os.Stat(filepath.Join(kitRoot, "skills", name, "SKILL.md")); !ok || err != nil || !isProcedure(name) || slices.Contains(left, name) {
+				t.Errorf("hooks/commands.md starts %q", command)
+			}
+		}
+	})
+
+	t.Run("the session start's questions name a kit subcommand or a tool kit.yml lists", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "hooks", "commands.md"))
+		_, questions, _ := strings.Cut(text, "\n| Question")
+		runs := tableColumn("\n## Table\n| Question"+questions, "## Table", "Run")
+		if len(runs) == 0 {
+			t.Fatal("hooks/commands.md has no Run column")
+		}
+		cfg, _, err := config.Load(config.Paths{Base: filepath.Join(kitRoot, "kit.yml"), Overlay: filepath.Join(t.TempDir(), "none.yml")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, run := range runs {
+			words := strings.Fields(run)
+			isSubcommand := len(words) > 1 && words[0] == "kit" && slices.ContainsFunc(kitcmd.Commands, func(c kitcmd.Command) bool { return c.Name == words[1] })
+			if !isSubcommand && !slices.Contains(cfg.Tools, words[0]) {
+				t.Errorf("hooks/commands.md runs %q", run)
+			}
+		}
+	})
+
+	// An audit audit-all doesn't name is one its question never offers.
+	t.Run("audit-all names every audit", func(t *testing.T) {
+		text := Read(t, filepath.Join(kitRoot, "skills", "audit-all", "SKILL.md"))
+		offered := tableColumn(text, "## Pick the audits", "Audit")
+		_, onlyNamed, _ := strings.Cut(text, "\nReadiness")
+		onlyNamed, _, _ = strings.Cut("readiness"+onlyNamed, " take their own input")
+		dirs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "audit-*"))
+		for _, dir := range dirs {
+			name := strings.TrimPrefix(filepath.Base(dir), "audit-")
+			if name != "all" && !slices.Contains(offered, name) && !slices.Contains(regexp.MustCompile(`[a-z-]+`).FindAllString(onlyNamed, -1), name) {
+				t.Errorf("skills/audit-all/SKILL.md doesn't name audit-%s", name)
 			}
 		}
 	})
@@ -726,6 +826,63 @@ func TestKitRepo(t *testing.T) {
 		}
 	})
 
+	t.Run("every report template opens with a short top", func(t *testing.T) {
+		skills, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
+		refs, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "reference", "*.md"))
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		templates := 0
+		for _, path := range slices.Concat(skills, refs, agents) {
+			text, template := Read(t, path), ""
+			// A top's parts go by their labels, so a skill names one, never its place.
+			if m := regexp.MustCompile(`(?i)first TL;DR bullet|TL;DR's first bullet`).FindString(text); m != "" {
+				t.Errorf("%s says %q; name the label, such as the TL;DR's Result", path, m)
+			}
+			for l := range md.Lines(text) {
+				switch l.Kind {
+				case md.Code:
+					template += l.Text
+				case md.FenceClose:
+					if strings.Contains(template, "\n## TL;DR\n") {
+						templates++
+						for _, f := range compress.CheckTop(template) {
+							t.Errorf("%s: its report template: %s", path, f)
+						}
+					}
+					template = ""
+				}
+			}
+		}
+		if templates == 0 {
+			t.Error("no file holds a report template with a ## TL;DR")
+		}
+	})
+
+	t.Run("check-compress reads each report a skill opens with a short top, and no other", func(t *testing.T) {
+		scratchKind := regexp.MustCompile("kit scratch-dir ([a-z][a-z0-9-]*)")
+		skills, _ := filepath.Glob(filepath.Join(kitRoot, "skills", "*", "SKILL.md"))
+		agents, _ := filepath.Glob(filepath.Join(kitRoot, "agents", "*.md"))
+		read := 0
+		for _, path := range slices.Concat(skills, agents) {
+			text := Read(t, path)
+			refs, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "reference", "*.md"))
+			topped := strings.Contains(text, "Load the report-format skill") || slices.ContainsFunc(append(refs, path), func(file string) bool {
+				return strings.Contains(Read(t, file), "TL;DR")
+			})
+			for _, m := range scratchKind.FindAllStringSubmatch(text, -1) {
+				kind := m[1]
+				// An incident's file is a timeline, not a report.
+				want := topped && kind != "incident"
+				if got := hooks.ToppedReport(kind + "-x.md"); got != want {
+					t.Errorf("%s writes a %s report with a short top: %v, and toppedReports in go/internal/hooks/scratchreport.go says %v", path, kind, want, got)
+				}
+				read++
+			}
+		}
+		if read == 0 {
+			t.Error("no skill names a scratch report")
+		}
+	})
+
 	// Each file names a finding's parts in one sentence: report-format's
 	// "A finding's parts:" line, and verify's step 3 "Extract every
 	// finding's" line. The two group the parts differently, so each line
@@ -766,7 +923,7 @@ func isProcedure(name string) bool {
 			return true
 		}
 	}
-	return name == "deps" || name == "unslop"
+	return name == "brainstorm" || name == "deps" || name == "unslop"
 }
 
 // tableColumn is the cells under column in the first table of the section

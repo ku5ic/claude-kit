@@ -115,6 +115,24 @@ echo "$GOPROXY|$GOFLAGS" >`+envFile+`
 	}
 }
 
+func TestAGoModToolIsFoundOncePerModule(t *testing.T) {
+	e := setup(t)
+	testutil.Put(t, e.repo, "go.mod", "module x\n\ntool golang.org/x/tools/cmd/deadcode\n")
+	testutil.Mkdir(t, filepath.Join(e.repo, "sub"))
+	built, calls := e.exe(filepath.Join(e.repo, "cache/deadcode")), filepath.Join(e.repo, "calls")
+	testutil.Put(t, e.path, "go", "#!/bin/sh\necho \"$*\" >>"+calls+"\necho "+built+"\n")
+	if err := os.Chmod(filepath.Join(e.path, "go"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r := New(e.repo, e.home, nil, nil)
+	for _, dir := range []string{e.repo, filepath.Join(e.repo, "sub"), e.repo} {
+		e.wantRuns(r.Bin(dir, "deadcode"), built, GoModTool)
+	}
+	if got := testutil.Read(t, calls); got != "tool -n deadcode\n" {
+		t.Errorf("go ran:\n%s", got)
+	}
+}
+
 func TestGoModToolNotInTheCacheIsDeclaredNotInstalled(t *testing.T) {
 	e := setup(t)
 	testutil.Put(t, e.repo, "go.mod", "module x\n\ntool github.com/golangci/golangci-lint/v2/cmd/golangci-lint\n")

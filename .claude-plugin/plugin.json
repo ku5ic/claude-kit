@@ -4,7 +4,7 @@
   "author": {
     "name": "Sinisa Kusic"
   },
-  "version": "0.14.3",
+  "version": "0.15.0",
   "repository": "https://github.com/ku5ic/claude-kit",
   "license": "MIT",
   "engines": {
@@ -12,57 +12,177 @@
   },
   "types": "./mods/types.d.ts",
   "userConfig": {
-    "preset": {
-      "type": "string",
-      "title": "Kit: preset",
-      "description": "A set of kit settings under one name. standard: the kit as shipped. light: fewer stops, one review per plan, no plan-critic pass, no skill nudges. strict: pattern skills required before the first edit of a file type, ASCII typography, and the claims in plans, reports, and posts checked before they go out. default: your overlay's preset, else none.",
-      "options": ["default", "standard", "light", "strict"],
-      "default": "default"
-    },
     "step_pause": {
       "type": "string",
-      "title": "Kit: step pause",
-      "description": "When Claude stops a plan for your review. step: after each step. plan: once the whole plan is done. off: never. default: your overlay, preset, or kit.yml decides.",
+      "title": "Kit: plan pauses",
+      "description": "When Claude stops a plan for your review. step: after each step. plan: once, at its end. off: never. default: your overlay, preset, or kit.yml decides.",
       "options": ["default", "step", "plan", "off"],
+      "default": "default"
+    },
+    "plan_critic": {
+      "type": "string",
+      "title": "Kit: plan critic",
+      "description": "on: a plan goes back once when kit:plan-critic hasn't read it against the repo. off: it goes through. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "plan_done": {
+      "type": "string",
+      "title": "Kit: plan code review",
+      "description": "on: a finished plan waits for a /code-review of its last code edit. off: Claude may stop without one. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "plan_changes": {
+      "type": "string",
+      "title": "Kit: plan changes",
+      "description": "on: a changed plan waits until Claude has told you what changed and you answered. off: it goes straight to approval. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "citations": {
+      "type": "string",
+      "title": "Kit: plan citations",
+      "description": "on: a plan or a gatherer's report that cites a file or line that isn't there goes back. off: it goes through. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "review_pick": {
+      "type": "string",
+      "title": "Kit: review picks",
+      "description": "on: after a /code-review, code edits wait until you pick what to fix. off: Claude may fix findings right away. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "claims_plan": {
+      "type": "string",
+      "title": "Kit: claims in plans",
+      "description": "on: a model run checks a plan's claims, and one it can't confirm sends the plan back. off: no check. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "claims_report": {
+      "type": "string",
+      "title": "Kit: claims in reports",
+      "description": "on: a model run checks the claims in subagent and scratch reports, and sends back what it can't confirm. off: no check. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "claims_post": {
+      "type": "string",
+      "title": "Kit: claims in posts",
+      "description": "on: a model run checks the claims in a message, PR, or ticket before it's sent. off: no check. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "claims_chat": {
+      "type": "string",
+      "title": "Kit: claims in chat",
+      "description": "on: a file, line, or commit in a reply that doesn't exist is corrected next turn, with no model run. off: no check. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "easy_read": {
+      "type": "string",
+      "title": "Kit: text easy reading",
+      "description": "Send back plans, reports, and posts that are hard to read. light: fewer go back. standard: as shipped. strict: more go back. off: none do. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "light", "standard", "strict", "off"],
+      "default": "default"
+    },
+    "ai_tells": {
+      "type": "string",
+      "title": "Kit: text AI tells",
+      "description": "on: AI phrases in a file, commit, PR, post, or report are blocked. off: nothing is blocked, and Claude still gets hints. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "ai_attribution": {
+      "type": "string",
+      "title": "Kit: text AI attribution",
+      "description": "on: an AI co-author line or footer in git or GitHub text is blocked. off: it goes through. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "sanitize_typography": {
+      "type": "string",
+      "title": "Kit: text typography",
+      "description": "on: em dashes, smart quotes, and Unicode arrows in edited files become ASCII. off: they stay. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "chat_ai_tells": {
+      "type": "string",
+      "title": "Kit: chat AI tells",
+      "description": "on: Claude is told next turn which AI phrases its last reply held. off: no note, and no reminder on each prompt. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "guard_skills": {
+      "type": "string",
+      "title": "Kit: code skills required",
+      "description": "on: the first edit of a file type waits until its pattern skill is loaded. off: the edit goes through. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "skills_nudge": {
+      "type": "string",
+      "title": "Kit: code skill hints",
+      "description": "on: Claude is told which pattern skill covers a file it opens. off: no hint. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "check_weakening": {
+      "type": "string",
+      "title": "Kit: code weakened checks",
+      "description": "For a skipped test, a silenced linter, or a lost assertion. ask: you confirm it. block: a skip or silence needs a written reason. off: no check. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "ask", "block", "off"],
+      "default": "default"
+    },
+    "ui_undefined_token": {
+      "type": "string",
+      "title": "Kit: code design tokens",
+      "description": "on: a UI edit that uses a design token the project never defines is blocked. off: it goes through. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
+      "default": "default"
+    },
+    "adr_nudge": {
+      "type": "string",
+      "title": "Kit: code ADR reminders",
+      "description": "on: Claude sees the accepted decision that covers a file it opens. off: no reminder. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
       "default": "default"
     },
     "receipt": {
       "type": "string",
-      "title": "Kit: gate receipt",
-      "description": "When Stop and the full gate print every gate's verdict. all: on every run that checked something. failures: only when a gate failed or skipped, or the claim verifier failed. Hiding it never turns a check off, and kit explain stop shows the last one. default: your overlay, preset, or kit.yml decides.",
+      "title": "Kit: code gate receipt",
+      "description": "When the kit shows each check's verdict. The checks run either way. all: every time. failures: only when one failed or was skipped. default: your overlay, preset, or kit.yml decides.",
       "options": ["default", "all", "failures"],
       "default": "default"
     },
-    "reply_length": {
+    "preset": {
       "type": "string",
-      "title": "Kit: reply length",
-      "description": "Word targets for Claude's chat replies, fenced code excluded, as a plain turn and an explain one (a why, review, or opinion question). terse: 40 and 150. moderate: 100 and 300. explanatory: no target for either. A detail request (in depth, walk me through) has none. default: your overlay, preset, or kit.yml decides.",
-      "options": ["default", "terse", "moderate", "explanatory"],
+      "title": "Kit: preset",
+      "description": "A set of kit settings under one name. The other rows win over it. standard: the kit as shipped. light: fewer stops. strict: the opt-in checks on. default: your overlay's preset, else none.",
+      "options": ["default", "standard", "light", "strict"],
       "default": "default"
     },
-    "reply_slack": {
+    "scratch_rotate": {
       "type": "string",
-      "title": "Kit: reply slack",
-      "description": "How far past its word target a text may run when the extra words make it clearer or a fact correct, before the kit flags or sends it back: a chat reply, a write-* draft such as /write-commit, a plan, a subagent or scratch report, and a connector post. none: not at all. 25%, 50%, 100%: that share of the target more. default: your overlay, preset, or kit.yml decides.",
-      "options": ["default", "none", "25%", "50%", "100%"],
+      "title": "Kit: scratch cleanup",
+      "description": "on: old scratch files and finished plans are deleted once a day, after 14 days as shipped. off: they stay. default: your overlay, preset, or kit.yml decides.",
+      "options": ["default", "on", "off"],
       "default": "default"
-    },
-    "precedence": {
-      "type": "boolean",
-      "title": "Kit: rules take precedence",
-      "description": "Add a system-prompt section, and a reminder on every prompt, saying the kit's rules and kit: hook context outrank default, mode, and built-in skill instructions where they conflict.",
-      "default": true
-    },
-    "kit_stats": {
-      "type": "boolean",
-      "title": "Kit: /kit-stats command",
-      "description": "Add a /kit-stats command that prints kit stats: blocks, shadow blocks, and skips per rule, and the claims each checker flagged.",
-      "default": true
     },
     "subagent_rows": {
       "type": "boolean",
       "title": "Kit: subagent rows",
-      "description": "Draw each subagent row as its name with a (+N) count of agents below it, status, model, effort, context, elapsed time, and the tool it is running or its latest progress note.",
+      "description": "Show each subagent's status, model, context, time, and current tool in its row. While on, a subagent's tool calls can't move to the background or show live output.",
+      "default": true
+    },
+    "precedence": {
+      "type": "boolean",
+      "title": "Kit: rules first",
+      "description": "Tell Claude, in the system prompt and on every prompt, that the kit's rules win over default, mode, and built-in skill instructions.",
       "default": true
     }
   }

@@ -2,8 +2,10 @@ package pkgcheck
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -47,16 +49,143 @@ func TestUndeclaredGo(t *testing.T) {
 	t.Run("a go.work module", func(t *testing.T) {
 		t.Parallel()
 		ws := t.TempDir()
-		testutil.Write(t, filepath.Join(ws, "go.work"), "go 1.26\n\nuse (\n\t./app\n\t./shared\n)\n")
+		testutil.Write(t, filepath.Join(ws, "go.work"), "go 1.26\n\nuse (\n\t./app\n\t./shared\n\t\"./with space\"\n)\n")
 		testutil.Write(t, filepath.Join(ws, "app", "go.mod"), "module example.com/app\n")
 		testutil.Write(t, filepath.Join(ws, "shared", "go.mod"), "module example.com/shared\n")
-		if got := Undeclared(nil, filepath.Join(ws, "app", "main.go"), src(), src("example.com/shared/x")); got != nil {
+		testutil.Write(t, filepath.Join(ws, "with space", "go.mod"), "module example.com/spaced\n")
+		if got := Undeclared(nil, filepath.Join(ws, "app", "main.go"), src(), src("example.com/shared/x", "example.com/spaced/x")); got != nil {
 			t.Errorf("Undeclared = %q, want none", got)
 		}
 	})
 	t.Run("no go.mod: nothing to check against", func(t *testing.T) {
 		t.Parallel()
 		if got := Undeclared(nil, filepath.Join(t.TempDir(), "main.go"), src(), src("github.com/made/up/pkg")); got != nil {
+			t.Errorf("Undeclared = %q, want none", got)
+		}
+	})
+}
+
+func TestUndeclaredRust(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testutil.Write(t, filepath.Join(root, "Cargo.toml"), "[workspace]\nmembers = [\"app\"]\n\n[workspace.dependencies]\nserde = \"1\"\nunused-here = \"1\"\n")
+	app := filepath.Join(root, "app")
+	testutil.Write(t, filepath.Join(app, "Cargo.toml"), `[package]
+name = "my-app"
+edition = "2024"
+
+[lib]
+name = "app_core"
+
+[dependencies]
+serde = { workspace = true }
+serde-json = "1"
+shared = { path = "../shared" }
+redox-syscall = "0.5"
+md-5 = "0.10"
+rng = { package = "rand", version = "0.9" }
+
+[dev-dependencies]
+proptest = "1"
+
+[target.'cfg(unix)'.dependencies]
+nix = "0.29"
+`)
+	testutil.Write(t, filepath.Join(app, "src", "config.rs"), "")
+	testutil.Write(t, filepath.Join(app, "src", "net", "mod.rs"), "")
+	path := filepath.Join(app, "src", "main.rs")
+	for _, tc := range []struct {
+		name, before, after string
+		want                []string
+	}{
+		{"undeclared crates", "", "use made_up::Thing;\npub use another_one as x;\nextern crate third_one;\nuse ::fourth_one::{a, b};\nuse {fifth_one::a, std::fmt};\nuse made_up::Other;",
+			[]string{"made_up", "another_one", "third_one", "fourth_one", "fifth_one"}},
+		{"a workspace dependency this crate doesn't take", "", "use unused_here::X;", []string{"unused_here"}},
+		{"declared, a dash as an underscore, path, renamed, dev, and target", "", "use serde::Serialize;\nuse serde_json::{json, Value};\nuse shared::x;\nuse rng::Rng;\nuse proptest::prelude::*;\nuse nix::unistd;", nil},
+		{"the language's own and this crate's", "", "use std::fs;\nuse core::mem;\nuse alloc::vec;\nextern crate proc_macro;\nuse crate::a;\nuse self::b;\nuse super::c;\nuse my_app::d;\nuse app_core::e;", nil},
+		{"modules of this crate", "", "mod inline { pub fn f() {} }\nuse inline::f;\nuse config::Config;\nuse net::Conn;\nuse std::collections::hash_map;\nuse hash_map::Entry;\nuse std::{io::{self, prelude}, fmt as f2};\nuse prelude::*;\nuse f2::Debug;", nil},
+		{"a library its package names otherwise", "", "use syscall::flag;\nuse md5::Digest;", nil},
+		{"the compiler's own crates, and a raw identifier", "", "extern crate rustc_ast;\nuse r#serde::A;", nil},
+		{"beside a glob from the crate", "", "use super::*;\nuse made_up::A;", []string{"made_up"}},
+		{"an enum's variants", "", "enum Color { Red }\nuse Color::*;", nil},
+		{"in a comment, a doc example, or a string", "", "/// use made_up::A;\n// use made_up::B;\n/*\nuse made_up::C;\n*/\nconst S: &str = r#\"\nuse made_up::D;\n\"#;", nil},
+		{"already there", "use made_up::A;", "use made_up::A;\nuse std::fs;", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := Undeclared(nil, path, tc.before, tc.after); !slices.Equal(got, tc.want) {
+				t.Errorf("Undeclared = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("a proc-macro crate, and the 2015 edition", func(t *testing.T) {
+		t.Parallel()
+		for manifest, src := range map[string]string{
+			"[package]\nname = \"d\"\nedition = \"2024\"\n[lib]\nproc-macro = true\n": "use made_up::A;",
+			"[package]\nname = \"o\"\n": "use made_up::A;",
+		} {
+			dir := t.TempDir()
+			testutil.Write(t, filepath.Join(dir, "Cargo.toml"), manifest)
+			if got := Undeclared(nil, filepath.Join(dir, "src", "a.rs"), "", src); got != nil {
+				t.Errorf("%q: Undeclared = %q, want none", manifest, got)
+			}
+		}
+	})
+	t.Run("a parent module's name", func(t *testing.T) {
+		t.Parallel()
+		if got := Undeclared(nil, filepath.Join(app, "src", "net", "x86", "sse.rs"), "", "use x86::a;"); len(got) != 0 {
+			t.Errorf("Undeclared = %q, want none", got)
+		}
+	})
+	t.Run("no Cargo.toml, or one that doesn't parse", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		if got := Undeclared(nil, filepath.Join(dir, "a.rs"), "", "use made_up::A;"); got != nil {
+			t.Errorf("Undeclared = %q, want none", got)
+		}
+		testutil.Write(t, filepath.Join(dir, "Cargo.toml"), "[package\n")
+		if got := Undeclared(nil, filepath.Join(dir, "a.rs"), "", "use made_up::A;"); got != nil {
+			t.Errorf("Undeclared = %q, want none", got)
+		}
+	})
+}
+
+func TestUndeclaredDart(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	testutil.Write(t, filepath.Join(root, "pubspec.yaml"), "name: my_app\ndependencies:\n  flutter:\n    sdk: flutter\n  http: ^1.0.0\n  shared:\n    path: ../shared\ndev_dependencies:\n  test: any\ndependency_overrides:\n  meta: 1.0.0\n")
+	path := filepath.Join(root, "lib", "main.dart")
+	for _, tc := range []struct {
+		name, after string
+		want        []string
+	}{
+		{"undeclared packages", "import 'package:made_up/made_up.dart';\nexport \"package:another_one/a.dart\" show A;\nimport 'package:made_up/b.dart' as b;", []string{"made_up", "another_one"}},
+		{"declared, own, dart:, and relative", "import 'package:flutter/material.dart';\nimport 'package:http/http.dart' as http;\nimport 'package:shared/s.dart';\nimport 'package:test/test.dart';\nimport 'package:meta/meta.dart';\nimport 'package:my_app/a.dart';\nimport 'dart:io';\nimport 'src/a.dart';", nil},
+		{"in a comment or a multi-line string", "// import 'package:made_up/a.dart';\nconst s = '''\nimport 'package:made_up/a.dart';\n''';", nil},
+		{"in a block comment", "/*\nimport 'package:made_up/a.dart';\n*/\n/**\nimport 'package:made_up/b.dart';\n*/", nil},
+		{"in a nested block comment", "/* a /* b */\nimport 'package:made_up/a.dart';\n*/", nil},
+		{"in a comment that never closes", "/*\nimport 'package:made_up/a.dart';", nil},
+		{"after a comment", "/* a /* b */ c */\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a quote in a comment", "// it's\n/* don't */\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a string that holds a comment's start", "import 'a/*b.dart';\nimport \"c//d.dart\";\nconst s = 'it\\'s /*', r = r'\\';\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+		{"after a string that holds three quotes", "const s = \"'''\";\nimport 'package:made_up/a.dart';", []string{"made_up"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := Undeclared(nil, path, "", tc.after); !slices.Equal(got, tc.want) {
+				t.Errorf("Undeclared = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	t.Run("a template", func(t *testing.T) {
+		t.Parallel()
+		if got := Undeclared(nil, filepath.Join(root, "{{name}}", "a.dart"), "", "import 'package:made_up/a.dart';"); got != nil {
+			t.Errorf("Undeclared = %q, want none", got)
+		}
+	})
+	t.Run("no pubspec.yaml", func(t *testing.T) {
+		t.Parallel()
+		if got := Undeclared(nil, filepath.Join(t.TempDir(), "a.dart"), "", "import 'package:made_up/a.dart';"); got != nil {
 			t.Errorf("Undeclared = %q, want none", got)
 		}
 	})
@@ -232,12 +361,17 @@ func TestLookupsMissing(t *testing.T) {
 			root := t.TempDir()
 			dir := filepath.Join(root, "apps", "web")
 			testutil.Mkdir(t, dir)
-			for i, at := range []string{root, dir} {
-				testutil.Write(t, filepath.Join(at, tc.file), tc.body)
+			for _, at := range []string{root, dir} {
+				file := filepath.Join(at, tc.file)
+				testutil.Write(t, file, tc.body)
 				for operand, want := range tc.missing {
 					if got := NewLookups(c, dir, root).Missing("pnpm", operand); got != want {
-						t.Errorf("file in %d: Missing(%s) = %v, want %v", i, operand, got, want)
+						t.Errorf("%s: Missing(%s) = %v, want %v", file, operand, got, want)
 					}
+				}
+				// Left in place, the root's file would answer for the next one.
+				if err := os.Remove(file); err != nil {
+					t.Fatal(err)
 				}
 			}
 		})
@@ -293,14 +427,29 @@ esac`)
 			t.Errorf("Missing(bundle, %s) = %v, want %v", operand, got, want)
 		}
 	}
-	t.Run("a gem a Gemfile source block sends elsewhere is never looked up", func(t *testing.T) {
-		t.Parallel()
-		root := t.TempDir()
-		testutil.Write(t, filepath.Join(root, "Gemfile"), "source \"https://rubygems.org\"\n\nsource \"https://gems.acme.dev\" do\n  gem \"acme-ui\"\nend\n")
-		if NewLookups(c, root, root).Missing("bundle", "made_up_gem") {
-			t.Error("a gem was looked up on rubygems.org with a private source in the Gemfile")
-		}
-	})
+	for name, tc := range map[string]struct {
+		gemfile string
+		missing bool
+	}{
+		"rubygems.org alone":         {"source \"https://rubygems.org\"\ngem \"rails\"\n", true},
+		"rubygems.org with a slash":  {"source 'https://rubygems.org/'\n", true},
+		"a source block":             {"source \"https://rubygems.org\"\n\nsource \"https://gems.acme.dev\" do\n  gem \"acme-ui\"\nend\n", false},
+		"another host":               {"source \"https://gems.acme.dev\"\n", false},
+		"GitHub Packages":            {"source \"https://rubygems.pkg.github.com/acme\"\n", false},
+		"a host rubygems starts":     {"source \"https://rubygems.acme.dev\"\n", false},
+		"a host rubygems.org starts": {"source \"https://rubygems.org.acme.dev\"\n", false},
+		"a computed source":          {"source ENV[\"GEM_SOURCE\"]\n", false},
+		"a gem's own source":         {"source \"https://rubygems.org\"\ngem \"acme-ui\", source: \"https://gems.acme.dev\"\n", false},
+	} {
+		t.Run("Gemfile with "+name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			testutil.Write(t, filepath.Join(root, "Gemfile"), tc.gemfile)
+			if got := NewLookups(c, root, root).Missing("bundle", "made_up_gem"); got != tc.missing {
+				t.Errorf("Missing = %v, want %v", got, tc.missing)
+			}
+		})
+	}
 }
 
 // The shipped Packagist lookup, its command swapped for a stub that prints
@@ -421,6 +570,30 @@ func TestFirstMissingNamesTheFirstInOrder(t *testing.T) {
 	}
 	if got := l.FirstMissing("pnpm", []string{"react", "vue"}); got != "" {
 		t.Errorf("FirstMissing = %q, want none", got)
+	}
+}
+
+// Many names look up a few at a time, never one request per name at once.
+func TestFirstMissingBoundsItsLookups(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	running, peaks := filepath.Join(dir, "running"), filepath.Join(dir, "peaks")
+	testutil.Mkdir(t, running)
+	stub := filepath.Join(dir, "lookup")
+	testutil.FakeTool(t, stub, filepath.Join(dir, "calls"), fmt.Sprintf(
+		"mkdir %[1]s/$$; sleep 0.3; ls %[1]s | wc -l >> %[2]s; rmdir %[1]s/$$; echo found", running, peaks))
+	c := config.PackageLookups{Timeout: 5, Ecosystems: map[string]config.PackageLookup{
+		"npm": {Managers: []string{"pnpm"}, Name: `^[a-z0-9][\w.-]*$`, Cmd: []string{stub, "{pkg}"}, Missing: `\bE404\b`},
+	}}
+	names := make([]string, 24)
+	for i := range names {
+		names[i] = fmt.Sprintf("pkg-%d", i)
+	}
+	NewLookups(c, t.TempDir(), t.TempDir()).FirstMissing("pnpm", names)
+	for field := range strings.FieldsSeq(testutil.Read(t, peaks)) {
+		if n, _ := strconv.Atoi(field); n > maxLookups {
+			t.Fatalf("%d lookups ran at once, want at most %d", n, maxLookups)
+		}
 	}
 }
 

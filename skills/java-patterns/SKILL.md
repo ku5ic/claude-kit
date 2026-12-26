@@ -1,6 +1,6 @@
 ---
 name: java-patterns
-description: Java patterns for equality, virtual threads, unsafe input, collections, and JDK 18 to 27 changes. Load before any edit to a .java file or Maven or Gradle build, however small, and for Java questions.
+description: Java patterns. Load before any edit to a .java file or Maven or Gradle build, or for Java questions.
 ---
 
 # Java patterns

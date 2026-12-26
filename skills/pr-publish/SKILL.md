@@ -70,4 +70,8 @@ Kind: <description|review|reply> PR: <repo>#<n> Head: <full head SHA the draft w
 
 `<repo>` is the host's repository path (`skills/code-host-patterns`). A description for a branch with no PR yet writes `Branch: <name>` in place of the `PR:` line.
 
+## Draft check
+
+The skill that writes a `pr-*` draft runs `kit draft post <draft path>` before it gives the user the path, and again after each edit. A reply draft goes in as `kit draft post -`, one section at a time without its leading quote, because the reviewer's words aren't posted. It rewrites what the hooks would send back until the draft passes, because they read the same text when it's posted, and by then the user has approved it.
+
 Arguments: `$ARGUMENTS`

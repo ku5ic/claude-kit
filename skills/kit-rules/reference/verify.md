@@ -2,14 +2,17 @@
 
 What must happen before a change is called done. This file is the one definition of "done" and "verify".
 
-- After an edit, run nothing, because a second run only repeats what the hook shows. The Stop hook checks the edited files and shows its receipt.
-- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/SKILL.md`, Adding behavior or fixing a bug), because first green is never done. Then name in one line what it changed.
+- Check each change once, when it's done, because a run after every edit repeats the same work. A plan step is one change, checked at its end. A change outside a plan gets the same one check.
+- Leave the linter and the edited files' tests to the Stop hook, because a run of your own only repeats it. It runs when the turn ends and shows its receipt. Run them yourself only before a commit made during the turn, once.
+- While building, run only the one test the edit is for, by name, because the rest runs once at the end.
+- Before calling an ordinary change done, do the refactor pass (`skills/engineering-fundamentals/reference/writing-code.md`, Adding behavior or fixing a bug), because first green is never done. Then name in one line what it changed.
+- Before calling a change done that guards something, parses a command, or handles auth, secrets, or outside input, attack it yourself, because a fix for one reported form leaves the other forms open. A fix for a review finding counts too. List every other form that reaches the same result and every ordinary use the change could break, run them as one table, then fix the cause they share in one pass. A form the code can't tell apart asks or blocks, because a silent pass leaves the next form open.
 - At the end of a plan, or when the user asks, run `/code-review --max-findings all` (section 1), because its hook runs the full gate.
+- At the end of a plan, also run `/audit-security branch`, because the security checklist and scanners run only in that audit.
 - At the end of a plan, rerun each step's proof on the final tree, unless the gate runs it, because a later step can break an earlier proof. One that fails is a `failure` in the report.
 - At the same moment, give a change with observable behavior (a response, output, an exit code, data written, a side effect) the runtime pass (section 2), because tests don't show the change works for its users.
 - When the user asks for the full gate on its own, run `kit run-checks`, because a run that can take minutes waits for the ask.
 - Never repeat a gate verdict in a reply, because the user already saw it. Act on a FAIL.
-- A targeted test while developing is fine, because it skips the minutes a full run can take.
 - A pure refactor that doesn't touch UI is covered by the existing tests, because tests assert the behavior but not a screen's look.
 
 ## 1. Self-review (`/code-review`)
@@ -18,7 +21,7 @@ What must happen before a change is called done. This file is the one definition
 - Review a PR or another branch checked out, per `skills/kit-rules/reference/workflow.md` section 1, because a diff hides the code around it. In a worktree, its gate is the PR's CI (`gh pr checks`, `glab ci status`). This applies to `/verify` too.
 - Never list the checks or their counts in the report, because the hook already showed the user every line. A worktree review opens with the PR's CI state, below only the branch-left line.
 - Make a FAIL a finding once its cause is verified in the code at 90% or more, and only once, because false positives train the reader to skip findings. A FAIL left out gets one line, pre-existing, flaky, or unrelated.
-- Before the report is written, the main session proves each finding, because an unproved finding can't be told from a filled quota. Wrong behavior gets a command, a scratch caller, or a test in scratch that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
+- Before the report is written, the main session proves each finding, because an unproved finding can't be told from a filled quota. Wrong behavior gets a command, a throwaway caller, or a test in the scratchpad that fails because of it, and Evidence is that command and what it printed. A broken rule gets the rule and the line, both quoted.
 - Change nothing in the repo with the proof, and run it in the foreground, because a stop before the report is blocked.
 - Drop a finding its proof clears, in one line. One this setup can't run goes under Needs a runtime check. Any other stays, as `info`, and says what was tried, because the user can still judge what nothing proved.
 - Name the range and the head SHA reviewed in the report's Scope line, because a later review starts from that SHA.
@@ -36,7 +39,7 @@ Exercise the change through the interface its consumers use:
 | UI | driving the affected flow in the running app |
 | API | real HTTP calls against a running server |
 | CLI | invoking the built binary or script, checking output and exit code |
-| Library | a scratch caller importing the public API |
+| Library | a throwaway caller importing the public API |
 | Migration | running it on a copy of realistic data |
 | Infra | `plan` or a dry run against the real target |
 

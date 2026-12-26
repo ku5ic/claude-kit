@@ -50,6 +50,8 @@ Not caught by defaults, so kept: an unawaited `expect(...).resolves`, `findBy*`,
 
 - A test with no assertion ("Unknown Test"), one whose assertion is always true or always false ("Redundant Assertion"), and one asserting the same condition more than once ("Duplicate Assert"): https://testsmells.org/pages/testsmells.html
 - Copy-pasted tests become one table-driven test, each row a complete case with inputs and expected results: https://go.dev/wiki/TableDrivenTests
+- An expected value the code under test computes ("Mirror assertion"), a test only an intentional decision can fail ("change detector"), and a test that a script contains a line ("Behavior, not text"), checked 2026-12-24 at superpowers v7.1.0: https://github.com/obra/superpowers/blob/522986da/skills/test-driven-development/writing-good-tests.md
+- A check that two files agree is a valid test: kit choice, since it fails when only one of them changes.
 
 ## reference/playwright.md
 

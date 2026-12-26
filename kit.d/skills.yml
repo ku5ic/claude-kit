@@ -1,7 +1,8 @@
 # Part of kit.yml, merged in by go/internal/config: kit.yml's header says how.
 
-# File-to-skills map consumed by guard-dispatch's skills gate or skills
-# nudge, and by <suggested-skills> for every file in the repo.
+# File-to-skills map consumed by the skills nudge, by guard-dispatch's skills
+# gate, which takes over edits when guard_skills is on (off by default), and
+# by <suggested-skills> for every file in the repo.
 # The gate checks every Edit/Write/MultiEdit target, the nudge every Read,
 # Grep, and Bash read target in the project too; matching is
 # cumulative (a single file can satisfy multiple entries). Order matters:
@@ -10,7 +11,7 @@
 #
 # on: basename  -> match against basename only
 # on: path      -> match against the full file path
-# globs: [...]  -> shell-style globs (go/internal/guard Glob)
+# globs: [...]  -> shell-style globs (go/internal/bashglob)
 skill_file_map:
   - on: basename
     globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.py", "*.rb", "*.go", "*.rs", "*.java", "*.sh", "*.vue", "*.svelte", "*.astro", "*.kt", "*.kts", "*.scala", "*.sc", "*.swift", "*.cs", "*.php", "*.dart", "*.lua", "*.ex", "*.exs",
@@ -22,7 +23,9 @@ skill_file_map:
       "*_test.cc", "*_unittest.cc", "*.tests.cpp", "test_*.c"]
     skills: [test-patterns]
   - on: path
-    globs: ["*.Tests/*.cs", "tests/*.rs", "*/tests/*.rs"]
+    globs: ["*Tests/*.cs", "*.Test/*.cs", "*Tests/*.swift", "tests/*.rs", "*/tests/*.rs", "tests/*.php", "*/tests/*.php", "test/*.exs", "*/test/*.exs",
+      "src/test/*.java", "*/src/test/*.java", "src/test/*.kt", "*/src/test/*.kt", "src/androidTest/*.kt", "*/src/androidTest/*.kt", "src/test/*.scala", "*/src/test/*.scala",
+      "__tests__/*.[jt]s", "*/__tests__/*.[jt]s", "__tests__/*.[jt]sx", "*/__tests__/*.[jt]sx", "__tests__/*.[cm][jt]s", "*/__tests__/*.[cm][jt]s"]
     skills: [test-patterns]
   - on: basename
     globs: ["*.tsx"]
@@ -108,6 +111,26 @@ skill_file_map:
   - on: path
     globs: ["*/hooks/hooks.json", "*/hooks/register.ts", "*/hooks/register.tsx", "*/mods/*.ts", "*/mods/*.tsx"]
     skills: [claude-code-mods-patterns]
+
+# Rule files whose whole text Claude gets at a moment, once per session and
+# per agent, and again after a compaction. A moment's files hold at most 3,000
+# characters together. Paths start at the kit's root.
+#
+# planning  Claude enters plan mode, or the first message in plan mode
+# source    the first file skill_file_map gives engineering-fundamentals
+# markdown  the first Markdown file
+# ui        the first component, page, or stylesheet
+# commit    a command that stages files or reads a diff
+# report    a command that asks kit scratch-dir for a path
+#
+# A plan or a scratch file starts none of the file moments.
+rule_notes:
+  planning: [skills/engineering-fundamentals/reference/requirements-clarity.md, skills/engineering-fundamentals/reference/design-integrity.md]
+  source: [skills/engineering-fundamentals/reference/writing-code.md, skills/engineering-fundamentals/reference/metric-thresholds.md, skills/engineering-fundamentals/reference/boundaries.md]
+  markdown: [skills/slop-patterns/reference/docs-and-readme.md]
+  ui: [skills/slop-patterns/reference/design.md]
+  commit: [skills/slop-patterns/reference/commits-and-prs.md]
+  report: [skills/slop-patterns/reference/rewrite.md, skills/slop-patterns/reference/content-and-grammar.md]
 
 # Declared-dependency-to-skills map for <suggested-skills>: a rule any of
 # whose deps a subproject's package.json, Python manifests, Gemfile.lock,

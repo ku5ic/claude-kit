@@ -7,15 +7,15 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"os"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/git"
+	"github.com/ku5ic/claude-kit/go/internal/layout"
+	"github.com/ku5ic/claude-kit/go/internal/lazyre"
 )
 
 // JSExtensions and TSExtensions are each language's file extensions.
@@ -58,8 +58,8 @@ func Scans(file string) bool { return scanned[path.Ext(file)] }
 func Extensions() []string { return slices.Sorted(maps.Keys(scanned)) }
 
 // Importer is a file that uses the file asked about, the line where it
-// does, and how it was matched when that isn't a resolved import:
-// alias-match, workspace-match, or same-package.
+// does, and how it was matched when that isn't by its own path:
+// alias-match, workspace-match, package-match, or same-package.
 type Importer struct {
 	File  string
 	Line  int
@@ -75,71 +75,213 @@ type Uses struct {
 }
 
 // jsDynamic is an import() or require() whose argument isn't a string literal.
-var jsDynamic = regexp.MustCompilePOSIX(`(^|[^A-Za-z0-9_$.])(import|require)[[:space:]]*\([[:space:]]*[^"'[:space:])]`)
+var jsDynamic = lazyre.New(`(^|[^A-Za-z0-9_$.])(import|require)[[:space:]]*\([[:space:]]*[^"'[:space:])]`)
+
+// importsByValue is whether line matches jsDynamic, which is slow, so only a
+// line with one of its words is tried.
+func importsByValue(line []byte) bool {
+	return (bytes.Contains(line, []byte("import")) || bytes.Contains(line, []byte("require"))) && jsDynamic().Match(line)
+}
 
 // Importers is who uses file (relative to root), by the resolution Deps
 // uses: each import that names a Go file's package or any other file's
 // module. Also matched, as Deps can't:
-//   - an "@/" or "~/" alias whose path ends in the file's module
-//     (alias-match);
+//   - an alias no config resolves, such as "@/" or "$lib/", whose path ends in
+//     the file's module (alias-match, as for one a config resolves);
 //   - a workspace package's name, or name/subpath, for every file in that
 //     package (workspace-match);
+//   - an import of a whole package or namespace, for every file that declares
+//     it (package-match);
 //   - a Go file's package's other files, which use it without an import
-//     (same-package), at their package clause.
+//     (same-package), at their package clause;
+//   - in a language of clauses, the package's other files that name something
+//     the file defines (same-package), at the line that does.
 //
 // Untracked files that git doesn't ignore count, as they would in a blast
 // radius.
 func Importers(root, file string, skipDirs []string, stderr io.Writer) (Uses, error) {
-	imports, err := scanImports(root, skipDirs, stderr)
+	x, err := newUseIndex(root, skipDirs, stderr)
 	if err != nil {
 		return Uses{}, err
 	}
+	return x.uses(file), nil
+}
+
+// Reach is Importers, and the tests that reach file through any number of
+// importers, nearest first. isTest tells a test by its path; the walk stops
+// at one.
+func Reach(root, file string, skipDirs []string, isTest func(string) bool, stderr io.Writer) (Uses, []string, error) {
+	x, err := newUseIndex(root, skipDirs, stderr)
+	if err != nil {
+		return Uses{}, nil, err
+	}
+	return x.uses(file), x.testsOf(file, isTest), nil
+}
+
+// useIndex is a repo's imports, looked up by what they name.
+type useIndex struct {
+	root  string
+	files []string
+	graph *graph
+	// byTarget is each import that resolves.
+	byTarget map[targetKey][]fileSpec
+	// byPath are the npm imports that may name a file by a path no resolver
+	// follows: an alias, or a path inside a workspace package.
+	byPath []fileSpec
+}
+
+func newUseIndex(root string, skipDirs []string, stderr io.Writer) (*useIndex, error) {
 	files, err := git.Files(root)
 	if err != nil {
-		return Uses{}, fmt.Errorf("git ls-files: %w", err)
+		return nil, fmt.Errorf("git ls-files: %w", err)
+	}
+	imports, err := scanImports(root, files, skipDirs, stderr)
+	if err != nil {
+		return nil, err
 	}
 	files = slices.DeleteFunc(files, func(f string) bool { return skipped(f, skipDirs) })
-	tracked := map[string]bool{}
-	for _, f := range files {
-		tracked[f] = true
-	}
 	g := newGraph(root, files)
 	specs := g.specsOf(imports)
 	g.rankRoots(specs)
-	// By line, so a file importing the target twice is listed at its first.
-	slices.SortStableFunc(specs, func(a, b fileSpec) int {
-		return cmp.Or(strings.Compare(a.file, b.file), cmp.Compare(a.line, b.line))
-	})
-	t := newTarget(g, file)
-	var uses Uses
+	for _, skipped := range g.skippedConfigs() {
+		fmt.Fprintln(stderr, "skipped manifest:", layout.PrintableLine(skipped))
+	}
+	x := &useIndex{root: root, files: files, graph: g, byTarget: map[targetKey][]fileSpec{}}
 	for _, fs := range specs {
-		n := len(uses.Importers)
-		if fs.file == file || n > 0 && uses.Importers[n-1].File == fs.file {
-			continue
+		if ecosystems[path.Ext(fs.file)] == "npm" {
+			_, alias := cutAlias(fs.path)
+			if alias || fs.kind == rooted {
+				x.byPath = append(x.byPath, fs)
+			}
+			if alias {
+				continue
+			}
 		}
-		if label, ok := t.match(g, fs, tracked, skipDirs); ok {
-			uses.Importers = append(uses.Importers, Importer{fs.file, fs.line, label})
+		x.add(fs, skipDirs)
+	}
+	return x, nil
+}
+
+// targetKey is what an import names, as targetID has it, and the family of
+// the file importing it, so a TS import of "lib" never reaches lib/f.go.
+type targetKey struct{ family, id string }
+
+// add files fs under what it resolves to.
+func (x *useIndex) add(fs fileSpec, skipDirs []string) {
+	targets, ok := x.graph.targets(fs.file, fs.spec)
+	if !ok {
+		return
+	}
+	for _, target := range targets {
+		x.addTarget(fs, target, skipDirs)
+	}
+}
+
+// addTarget files fs under resolved, one target of its import.
+func (x *useIndex) addTarget(fs fileSpec, resolved string, skipDirs []string) {
+	tracked := x.graph.tracked
+	fam := family(fs.file)
+	// A tracked file of another family (./a.css beside a.ts) shares the
+	// target's stem but isn't it.
+	if resolved == "" || skipped(resolved, skipDirs) || tracked[resolved] && family(resolved) != fam {
+		return
+	}
+	key := targetKey{fam, targetID(fs.file, resolved, tracked)}
+	x.byTarget[key] = append(x.byTarget[key], fs)
+	if fam != "python" {
+		return
+	}
+	// Importing app.models.user runs app/models/__init__.py first.
+	for key.id = dirOf(key.id); key.id != ""; key.id = dirOf(key.id) {
+		x.byTarget[key] = append(x.byTarget[key], fs)
+	}
+}
+
+// uses is who uses file.
+func (x *useIndex) uses(file string) Uses {
+	uses := Uses{Importers: x.importers(file)}
+	for _, n := range x.graph.packages.neighbors(file) {
+		if !slices.ContainsFunc(uses.Importers, func(i Importer) bool { return i.File == n.File }) {
+			uses.Importers = append(uses.Importers, n)
 		}
 	}
 	if path.Ext(file) == ".go" {
-		uses.Importers = append(uses.Importers, samePackage(root, file, files)...)
+		uses.Importers = append(uses.Importers, samePackage(x.root, file, x.files)...)
 	}
 	if ecosystems[path.Ext(file)] == "npm" {
-		uses.Unresolvable = anyLine(root, files, jsDynamic, func(f string) bool { return ecosystems[path.Ext(f)] == "npm" })
+		uses.Unresolvable = slices.ContainsFunc(x.files, func(f string) bool {
+			return ecosystems[path.Ext(f)] == "npm" && firstLine(filepath.Join(x.root, f), importsByValue) > 0
+		})
 	}
-	return uses, nil
+	return uses
 }
 
-// target is the file asked about, as each kind of import names it.
+// importers is each file that imports file, once, at the first line that
+// does.
+func (x *useIndex) importers(file string) []Importer {
+	var users []Importer
+	if ecosystems[path.Ext(file)] == "npm" {
+		t := newTarget(x.graph, file)
+		for _, fs := range x.byPath {
+			if label := t.pathMatch(fs); label != "" {
+				users = append(users, Importer{fs.file, fs.line, label})
+			}
+		}
+	}
+	for _, fs := range x.byTarget[targetKey{family(file), importTarget(file)}] {
+		users = append(users, Importer{fs.file, fs.line, fs.label()})
+	}
+	users = slices.DeleteFunc(users, func(i Importer) bool { return i.File == file })
+	slices.SortStableFunc(users, func(a, b Importer) int {
+		return cmp.Or(strings.Compare(a.File, b.File), cmp.Compare(a.Line, b.Line))
+	})
+	return slices.CompactFunc(users, func(a, b Importer) bool { return a.File == b.File })
+}
+
+// testsOf is the tests that reach file, nearest first.
+func (x *useIndex) testsOf(file string, isTest func(string) bool) []string {
+	packages := map[string][]string{} // each Go package's files, by folder
+	for _, f := range x.files {
+		if path.Ext(f) == ".go" {
+			packages[dirOf(f)] = append(packages[dirOf(f)], f)
+		}
+	}
+	var tests []string
+	seen := map[string]bool{file: true}
+	for queue := []string{file}; len(queue) > 0; queue = queue[1:] {
+		at := queue[0]
+		var users []string
+		if path.Ext(at) == ".go" {
+			users = slices.Clone(packages[dirOf(at)])
+		}
+		for _, i := range append(x.graph.packages.neighbors(at), x.importers(at)...) {
+			users = append(users, i.File)
+		}
+		for _, f := range users {
+			switch {
+			case seen[f]:
+				continue
+			case isTest(f):
+				tests = append(tests, f)
+			default:
+				queue = append(queue, f)
+			}
+			seen[f] = true
+		}
+	}
+	return tests
+}
+
+// target is an npm file asked about, as an alias or a workspace path names
+// it.
 type target struct {
-	file      string
 	id        string   // as importTarget names it
 	stem      string   // the path without its extension
 	workspace []string // the workspace package dirs holding it
 }
 
 func newTarget(g *graph, file string) target {
-	t := target{file: file, id: importTarget(file), stem: strings.TrimSuffix(file, path.Ext(file))}
+	t := target{id: importTarget(file), stem: strings.TrimSuffix(file, path.Ext(file))}
 	for _, mod := range g.npmNames {
 		if mod.b != "" && strings.HasPrefix(file, mod.b+"/") {
 			t.workspace = append(t.workspace, mod.b)
@@ -148,52 +290,30 @@ func newTarget(g *graph, file string) target {
 	return t
 }
 
-// match is whether fs reaches t, and the label saying how. Only a file
-// of t's import family can, so a TS import of "lib" never reaches lib/f.go.
-func (t target) match(g *graph, fs fileSpec, tracked map[string]bool, skipDirs []string) (label string, ok bool) {
-	if family(fs.file) != family(t.file) {
-		return "", false
-	}
-	if ecosystems[path.Ext(fs.file)] == "npm" {
-		if label, ok, decided := t.npmMatch(fs); decided {
-			return label, ok
-		}
-	}
-	resolved, ok := g.resolve(fs.file, fs.spec)
-	// A tracked file of another family (./a.css beside a.ts) shares the
-	// target's stem but isn't it.
-	if !ok || resolved == "" || skipped(resolved, skipDirs) || tracked[resolved] && family(resolved) != family(t.file) {
-		return "", false
-	}
-	id := targetID(fs.file, resolved, tracked)
-	// Importing app.models.user runs app/models/__init__.py first.
-	if family(fs.file) == "python" && strings.HasPrefix(id, t.id+"/") {
-		return "", true
-	}
-	return "", id == t.id
-}
-
-// npmMatch is match for a JS or TS import by an alias (@/, ~/) or a
-// workspace package's path; decided is false for any other import.
-func (t target) npmMatch(fs fileSpec) (label string, ok, decided bool) {
+// pathMatch is how fs names t: by an alias, or by a path in its
+// workspace package; "" when it doesn't.
+func (t target) pathMatch(fs fileSpec) string {
 	if rest, alias := cutAlias(fs.path); alias {
 		if jsEmitted[path.Ext(rest)] || slices.Contains(TSExtensions, strings.TrimPrefix(path.Ext(rest), ".")) {
 			rest = strings.TrimSuffix(rest, path.Ext(rest))
 		}
-		return "alias-match", endsInPath(t.id, rest) || endsInPath(t.stem, rest), true
+		if endsInPath(t.id, rest) || endsInPath(t.stem, rest) {
+			return "alias-match"
+		}
+		return ""
 	}
-	if fs.kind == rooted && slices.ContainsFunc(t.workspace, func(dir string) bool { return fsx.Within(dir, fs.path) }) {
-		return "workspace-match", true, true
+	if slices.ContainsFunc(t.workspace, func(dir string) bool { return fsx.Within(dir, fs.path) }) {
+		return "workspace-match"
 	}
-	return "", false, false
+	return ""
 }
 
-// cutAlias is p without an "@/" or "~/" prefix, and whether it had one.
+// cutAlias is p without a first segment no npm package can be named by, @ or
+// one that starts with ~, #, or $, and whether it had one.
 func cutAlias(p string) (string, bool) {
-	for _, prefix := range []string{"@/", "~/"} {
-		if rest, ok := strings.CutPrefix(p, prefix); ok {
-			return rest, true
-		}
+	first, rest, ok := strings.Cut(p, "/")
+	if ok && (first == "@" || first != "" && strings.ContainsAny(first[:1], "~#$")) {
+		return rest, true
 	}
 	return p, false
 }
@@ -216,7 +336,7 @@ func targetID(importer, target string, tracked map[string]bool) string {
 	return target
 }
 
-var goPackageClause = regexp.MustCompile(`^package[[:space:]]`)
+var goPackageClause = lazyre.New(`^package[[:space:]]`)
 
 // samePackage is the other .go files in file's directory, each at its
 // package clause.
@@ -226,30 +346,24 @@ func samePackage(root, file string, files []string) []Importer {
 		if f == file || path.Ext(f) != ".go" || dirOf(f) != dirOf(file) {
 			continue
 		}
-		if n := firstLine(filepath.Join(root, f), goPackageClause); n > 0 {
+		if n := firstLine(filepath.Join(root, f), goPackageClause().Match); n > 0 {
 			out = append(out, Importer{f, n, "same-package"})
 		}
 	}
 	return out
 }
 
-// anyLine reports whether a line of any of files that keep holds re.
-func anyLine(root string, files []string, re *regexp.Regexp, keep func(string) bool) bool {
-	return slices.ContainsFunc(files, func(f string) bool {
-		return keep(f) && firstLine(filepath.Join(root, f), re) > 0
-	})
-}
-
-// firstLine is the 1-based number of file's first line matching re, 0 for none.
-func firstLine(file string, re *regexp.Regexp) int {
-	data, err := os.ReadFile(file)
+// firstLine is the 1-based number of file's first line that matches, 0 for
+// none.
+func firstLine(file string, matches func(line []byte) bool) int {
+	data, err := fsx.ReadRegular(file)
 	if err != nil || git.IsBinary(data) {
 		return 0
 	}
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	sc.Buffer(make([]byte, 1024*1024), 16*1024*1024)
 	for n := 1; sc.Scan(); n++ {
-		if re.MatchString(sc.Text()) {
+		if matches(sc.Bytes()) {
 			return n
 		}
 	}

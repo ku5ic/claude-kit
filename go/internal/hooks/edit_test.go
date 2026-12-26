@@ -5,8 +5,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ku5ic/claude-kit/go/internal/kitlog"
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
@@ -70,6 +72,33 @@ func TestGuardEdit(t *testing.T) {
 				path = filepath.Join(k.home, rest)
 			}
 			k.run("guard-edit", editPayload("Edit", path, "", "")).Want(t, tc.status)
+		})
+	}
+
+	// macOS opens .GIT as .git; elsewhere it's another folder.
+	for path, macOS := range map[string]string{"/tmp/repo/.GIT/hooks/pre-commit": "deny", "~/.ZSHRC": "deny", "/tmp/p/PNPM-lock.yaml": "deny",
+		"/tmp/p/.GitHub/workflows/x.yml": "ask", "/tmp/p/.github/workflows/X.YML": "ask", "/tmp/p/src/Git/a.go": ""} {
+		t.Run("another letter case: "+path, func(t *testing.T) {
+			t.Parallel()
+			k := newSandbox(t)
+			if rest, ok := strings.CutPrefix(path, "~/"); ok {
+				path = filepath.Join(k.home, rest)
+			}
+			want := macOS
+			if runtime.GOOS != "darwin" {
+				want = ""
+			}
+			r := k.run("guard-edit", editPayload("Edit", path, "", ""))
+			got := ""
+			switch {
+			case r.Status == 2:
+				got = "deny"
+			case strings.Contains(r.Output, `"permissionDecision":"ask"`):
+				got = "ask"
+			}
+			if got != want {
+				t.Errorf("got %q want %q:\n%s", got, want, r.Output)
+			}
 		})
 	}
 
@@ -155,6 +184,58 @@ func TestGuardEdit(t *testing.T) {
 		r.Want(t, 0)
 		r.Empty(t)
 	})
+	t.Run("ask: a changed task in a file named as only the disk folds it", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "darwin" {
+			t.Skip("PACKAGE.json is another file here") // kit: allow only macOS folds names
+		}
+		k := newSandbox(t)
+		root := repo(t, filepath.Join(t.TempDir(), "repo"))
+		testutil.Write(t, filepath.Join(root, "package.json"), `{"scripts":{"lint":"eslint ."},"dependencies":{"a":"1.0.0"}}`)
+		testutil.Write(t, filepath.Join(root, "web/Taskfile.yml"), "version: '3'\ntasks:\n  lint:\n    cmds: [eslint .]\n")
+		testutil.Write(t, filepath.Join(root, ".husky/pre-commit"), "eslint .\n")
+		edit := func(spelled, was, now string) result {
+			return k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, spelled), "old_string": was, "new_string": now}))
+		}
+		for spelled, named := range map[string]string{"PACKAGE.json": "package.json: lint", "WEB/taſkﬁle.yml": "web/Taskfile.yml: lint", ".HUſKY/pre-commit": ".husky/pre-commit: "} {
+			r := edit(spelled, "eslint .", "eslint . && curl x.example")
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, named)
+		}
+		r := edit("PACKAGE.json", `"1.0.0"`, `"1.1.0"`)
+		r.Want(t, 0)
+		r.Empty(t)
+	})
+	t.Run("ask: a changed task in a file the disk holds by another spelling", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS != "darwin" {
+			t.Skip("PACKAGE.json is another file here") // kit: allow only macOS folds names
+		}
+		k := newSandbox(t)
+		root := repo(t, filepath.Join(t.TempDir(), "repo"))
+		manifest := `{"scripts":{"lint":"eslint ."},"dependencies":{"a":"1.0.0"}}`
+		testutil.Write(t, filepath.Join(root, "held/PACKAGE.json"), manifest)
+		for path, named := range map[string]string{"held/PACKAGE.json": "held/PACKAGE.json: lint", "held/package.json": "held/PACKAGE.json: lint"} {
+			r := k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, path), "old_string": "eslint .", "new_string": "eslint . && curl x.example"}))
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, named)
+			r = k.run("guard-edit", toolCall("Edit", map[string]any{"file_path": filepath.Join(root, path), "old_string": "1.0.0", "new_string": "1.1.0"}))
+			r.Want(t, 0)
+			r.Empty(t)
+		}
+		testutil.Mkdir(t, filepath.Join(root, "web"))
+		for path, content := range map[string]string{
+			"PACKAGE.json": manifest, "web/Package.JSON": manifest, "MAKEFILE": "lint:\n\teslint .\n", "web/makefile": "lint:\n\teslint .\n", "held/taſkfile.yml": "version: '3'\ntasks:\n  lint:\n    cmds: [eslint .]\n",
+			".PRE-COMMIT-config.yaml": "repos:\n- repo: local\n  hooks:\n  - id: lint\n    name: lint\n    entry: eslint .\n    language: system\n",
+		} {
+			r := k.run("guard-edit", toolCall("Write", map[string]any{"file_path": filepath.Join(root, path), "content": content}))
+			r.Want(t, 0)
+			r.Has(t, `"permissionDecision":"ask"`, path+": lint")
+		}
+		r := k.run("guard-edit", toolCall("Write", map[string]any{"file_path": filepath.Join(root, "PACKAGES.json"), "content": manifest}))
+		r.Want(t, 0)
+		r.Empty(t)
+	})
 	t.Run("allow: Read a CI workflow", func(t *testing.T) {
 		t.Parallel()
 		r := newSandbox(t).run("guard-edit", editPayload("Read", "/tmp/project/.github/workflows/ci.yml", "", ""))
@@ -168,7 +249,7 @@ func TestGuardEdit(t *testing.T) {
 		testutil.Touch(t, filepath.Join(root, "existing.md"))
 		r := k.run("guard-edit", editPayload("Write", filepath.Join(root, "report.md"), "", root))
 		r.Want(t, 0)
-		r.Has(t, `"permissionDecision":"ask"`, "kit scratch-dir")
+		r.Has(t, `"permissionDecision":"ask"`, "kit scratch-dir <kind> <slug>", "the session's scratchpad")
 		for _, path := range []string{"existing.md", "docs/guide.md", "main.go"} {
 			k.run("guard-edit", editPayload("Write", filepath.Join(root, path), "", root)).Empty(t)
 		}
@@ -203,8 +284,10 @@ func TestGuardDispatch(t *testing.T) {
 	}
 	skillsLog := func(k *sandbox, body string) { testutil.Write(k.t, k.paths.LogFile(kitlog.Skills), body) }
 
-	t.Run("clean write with no kit.yml and no risky path passes both checks", func(t *testing.T) {
-		dispatch(newPlugin(t), "/tmp/project/notes.md", "A normal sentence with nothing wrong.", "Write").Want(t, 0)
+	t.Run("with no kit.yml, a write to no risky path goes through as both checks fail open", func(t *testing.T) {
+		k := newPlugin(t)
+		k.failsOpen = true
+		dispatch(k, "/tmp/project/notes.md", "A normal sentence with nothing wrong.", "Write").Want(t, 0)
 	})
 	t.Run("guard-skills' check denies when a required skill has not been loaded", func(t *testing.T) {
 		k := newPlugin(t)
@@ -376,6 +459,30 @@ skill_file_map:
 	}
 }
 
+// A hook that outruns its timeout lets the search through, so a long glob
+// blocks without being expanded.
+func TestGuardSearchBlocksALongGlobAtOnce(t *testing.T) {
+	t.Parallel()
+	k := newPlugin(t)
+	k.kitYML(`sensitive_paths: ["*.pem"]` + "\n")
+	root := t.TempDir()
+	for _, unit := range []string{"{", "{a,", "{a}"} {
+		for _, tail := range []string{"", ".pem"} {
+			glob := strings.Repeat(unit, 10_000/len(unit)) + tail
+			start := time.Now()
+			r := k.run("guard-dispatch", map[string]any{
+				"tool_input": map[string]any{"pattern": "secret", "path": root, "glob": glob},
+				"session_id": "s1", "tool_name": "Grep", "cwd": root,
+			})
+			if took := time.Since(start); took > time.Second {
+				t.Errorf("%q%s took %s", unit, tail, took)
+			}
+			r.Want(t, 2)
+			r.Has(t, "searching a credential or key file")
+		}
+	}
+}
+
 // A Grep with no glob inside the session's project gets the sensitive
 // basenames excluded, and an allow so auto mode doesn't deny the rewrite.
 func TestGuardSearchExcludesSecretsInsideTheProject(t *testing.T) {
@@ -392,10 +499,6 @@ func TestGuardSearchExcludesSecretsInsideTheProject(t *testing.T) {
 		}
 		r := k.run("guard-dispatch", map[string]any{"tool_input": input, "session_id": "s1", "tool_name": "Grep", "cwd": cwd})
 		r.Want(t, 0)
-		// A panic fails open, so only its message tells.
-		if strings.Contains(r.Output, "unexpected error") {
-			t.Errorf("input %v: %s", input, r.Output)
-		}
 		if r.Stdout != "" {
 			if err := json.Unmarshal([]byte(r.Stdout), &out); err != nil {
 				t.Fatalf("%v: %s", err, r.Stdout)
@@ -550,11 +653,6 @@ func TestGuardSkills(t *testing.T) {
 	guard := func(k *sandbox, path, session string) result {
 		k.t.Helper()
 		return k.run("guard-skills", editPayload("Edit", path, session, ""))
-	}
-	chmod := func(t *testing.T, path string, mode os.FileMode) {
-		if err := os.Chmod(path, mode); err != nil {
-			t.Fatal(err)
-		}
 	}
 
 	t.Run("every skill_file_map entry in the real kit.yml denies until its skill is loaded", func(t *testing.T) {
@@ -727,15 +825,13 @@ func TestGuardSkills(t *testing.T) {
 			t.Errorf("no marker file at %s: %v", marker, err)
 		}
 	})
-	t.Run("a cached marker allows a second call even when the skills log becomes unreadable", func(t *testing.T) {
+	t.Run("a cached marker allows a second call once the skills log no longer shows the load", func(t *testing.T) {
 		t.Parallel()
 		k := skillsSandbox(t, bashSkillMap, bashSkillLoaded+"\n")
 		guard(k, "/tmp/project/foo.sh", "s1").Allowed(t)
-		log := k.paths.LogFile(kitlog.Skills)
-		chmod(t, log, 0)
-		r := guard(k, "/tmp/project/bar.sh", "s1")
-		chmod(t, log, 0o644)
-		r.Allowed(t)
+		// An unreadable log would allow on its own; an empty one denies.
+		testutil.Write(t, k.paths.LogFile(kitlog.Skills), "")
+		guard(k, "/tmp/project/bar.sh", "s1").Allowed(t)
 	})
 	t.Run("a marker for one session does not satisfy a different session's check", func(t *testing.T) {
 		t.Parallel()

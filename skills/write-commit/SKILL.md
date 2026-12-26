@@ -16,10 +16,6 @@ Generate a commit message from the staged or pasted diff, matching project style
 
 Tone and shape: `skills/kit-rules/reference/output.md` section 4, which wins over this file; the sections this file defines stay.
 
-<!-- chat: only
-In claude.ai chat, the arguments are the user's message and the material is what they pasted. Nothing can be run: if the diff, log, or text this needs isn't in the conversation, ask for it.
--->
-
 Loading this skill isn't enough. Before the step a row names, read its file.
 
 | Before | Read |
@@ -53,12 +49,6 @@ The branch name for a ticket prefix comes from `git branch --show-current`.
 
 - Subject and body: [reference/message-practice.md](reference/message-practice.md), unless the project's history shows another shape.
 - Body explains why, not what. The diff shows what.
-
-<!-- chat: skip -->
-
-- Signatures, footers, and co-author tags: `skills/kit-rules/reference/workflow.md` section 1.
-
-<!-- chat: end -->
 
 - If arguments are provided, use them as the intent hint and shape the subject around them.
 - With no staged diff and none pasted, say so and stop. A pasted diff stands in for the staged one.

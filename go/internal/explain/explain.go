@@ -4,12 +4,12 @@
 package explain
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/ku5ic/claude-kit/go/internal/bashguard"
@@ -25,7 +25,8 @@ import (
 
 const usage = `usage: kit explain <what> ...
 
-  bash '<command>'          how guard-bash parses the command, and its decision
+  bash '<command>'          how guard-bash parses the command, and each guard's
+                            decision on it and on the files it writes
   edit <path> [tool [glob]] guard-edit's (and the skills gate's) decision on a
                             Read/Grep/Edit/Write of path; tool defaults to
                             Write, and a Grep may filter by glob
@@ -65,14 +66,6 @@ func Run(paths config.Paths, cfg *config.Config, cwd, home, shell string, args [
 	}
 	fmt.Fprint(stderr, usage)
 	return 2
-}
-
-// dryHook is a hook invocation that logs nothing and prints nothing.
-func dryHook(paths config.Paths, cfg *config.Config, home, name string, payload map[string]any) *hook.Hook {
-	raw, _ := json.Marshal(payload)
-	h := &hook.Hook{Name: name, Payload: hook.ParsePayload(raw), Paths: paths, Stdout: io.Discard, Stderr: io.Discard, Home: home, DryRun: true}
-	h.SetConfig(cfg)
-	return h
 }
 
 // verdict prints a check's outcome: block with its rule, ask or allow with
@@ -116,8 +109,11 @@ func bash(paths config.Paths, cfg *config.Config, cwd, home, shell, command stri
 		}
 		fmt.Fprintf(w, "  %d  %s\n", i+1, strings.Join(calls, "  |  "))
 	}
-	for _, s := range bashguard.Steps {
-		h := dryHook(paths, cfg, home, s.Name, map[string]any{
+	writes := bashguard.Step{Name: "guard-bash-writes", Check: func(h *hook.Hook) error {
+		return hooks.GuardWrites(h, bashguard.WriteTargets(command, home, cwd, shell))
+	}}
+	for _, s := range append(slices.Clip(bashguard.Steps), writes) {
+		h := hook.Dry(paths, cfg, home, s.Name, map[string]any{
 			"tool_name": "Bash", "cwd": cwd, "tool_input": map[string]any{"command": command},
 		})
 		h.Shell = shell
@@ -135,15 +131,15 @@ func edit(paths config.Paths, cfg *config.Config, cwd, home, path, tool, glob st
 		input = map[string]any{"path": path, "glob": glob}
 	}
 	payload := map[string]any{"tool_name": tool, "session_id": "explain", "cwd": cwd, "tool_input": input}
-	h := dryHook(paths, cfg, home, "guard-edit", payload)
+	h := hook.Dry(paths, cfg, home, "guard-edit", payload)
 	verdict(w, "guard-edit", hooks.GuardEdit(h), h)
 	if tool != "Read" && tool != "Grep" {
 		// Rewriting the file as it is adds no line; kit slop <path> lists
 		// what a new copy would hit. This shows a skip or a pass.
-		h = dryHook(paths, cfg, home, "guard-slop", payload)
+		h = hook.Dry(paths, cfg, home, "guard-slop", payload)
 		verdict(w, "guard-slop (rule slop; per tell: slop-<id>)", hooks.GuardSlop(h), h)
 	}
-	h = dryHook(paths, cfg, home, "guard-skills", payload)
+	h = hook.Dry(paths, cfg, home, "guard-skills", payload)
 	name := "skills gate"
 	if !stackctx.SkillsEnforced(cfg) {
 		name += " (off: guard_skills is off and CLAUDE_GUARD_SKILLS isn't 1)"

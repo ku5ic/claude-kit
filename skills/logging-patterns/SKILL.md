@@ -1,6 +1,6 @@
 ---
 name: logging-patterns
-description: Logging for any language: what never to log, log injection, structured output, trace IDs, OpenTelemetry attributes. Load before any edit to logging code or config, however small.
+description: Logging in any language, and what never to log. Load before any edit to logging code or config, however small.
 ---
 
 # Logging patterns

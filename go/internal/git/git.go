@@ -6,31 +6,39 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/proc"
 )
 
-// Timeout bounds every git call: a lock or a hung remote must not hang a
-// hook. A hook's own deadline, SetDeadline, cuts it shorter.
+// Timeout bounds every git call but ReadOnlyFor's: a lock or a hung remote
+// must not hang a hook. A hook's own deadline, SetDeadline, cuts it shorter.
 const Timeout = 30 * time.Second
 
 // Command is git with args, run in dir ("" is the working directory).
 // Optional locks are off: a status refreshing the index would hold
 // index.lock against the user's own git add or commit. A worktree git diff
-// refreshes it anyway; read that diff with diff-files.
-func Command(dir string, args ...string) *proc.Cmd {
+// refreshes it anyway; read that diff with diff-files. core.fsmonitor is
+// off: a repo's own config can set it to a program, which git would run. It
+// also names the program that fetches what a partial clone lacks, so a
+// missing object fails the call.
+func Command(dir string, args ...string) *proc.Cmd { return command(Timeout, dir, args) }
+
+// command is Command, killed after limit.
+func command(limit time.Duration, dir string, args []string) *proc.Cmd {
+	args = append([]string{"-c", "core.fsmonitor=false"}, args...)
 	if dir != "" {
 		args = append([]string{"-C", dir}, args...)
 	}
-	cmd := proc.Command(budget(), "git", args...)
-	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd := proc.Command(budget(limit), "git", args...)
+	cmd.Env = append(cmd.Environ(), "GIT_OPTIONAL_LOCKS=0", NoLazyFetch)
 	return cmd
 }
 
@@ -49,31 +57,49 @@ func Line(dir string, args ...string) (string, error) {
 // Lines is git's stdout split into lines, empty ones dropped.
 func Lines(dir string, args ...string) ([]string, error) {
 	out, err := Output(dir, args...)
-	var lines []string
+	return lines(out), err
+}
+
+// lines is out split into lines, empty ones dropped.
+func lines(out string) []string {
+	var split []string
 	for line := range strings.Lines(out) {
 		if line = strings.TrimRight(line, "\r\n"); line != "" {
-			lines = append(lines, line)
+			split = append(split, line)
 		}
 	}
-	return lines, err
+	return split
 }
 
 // Paths is git's NUL-separated stdout (a -z listing), empty ones dropped.
-func Paths(dir string, args ...string) ([]string, error) {
-	out, err := Output(dir, args...)
-	var paths []string
-	for path := range strings.SplitSeq(out, "\x00") {
+func Paths(dir string, args ...string) ([]string, error) { return paths(Command(dir, args...)) }
+
+// paths is cmd's NUL-separated stdout, empty ones dropped.
+func paths(cmd *proc.Cmd) ([]string, error) {
+	out, err := cmd.Output()
+	var split []string
+	for path := range strings.SplitSeq(string(out), "\x00") {
 		if path != "" {
-			paths = append(paths, path)
+			split = append(split, path)
 		}
 	}
-	return paths, err
+	return split, err
 }
 
 // Files is dir's tracked and untracked-but-not-ignored files matching
 // pathspecs (all when none), relative to dir.
 func Files(dir string, pathspecs ...string) ([]string, error) {
 	return Paths(dir, append([]string{"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--"}, pathspecs...)...)
+}
+
+// Untracked is the files under dir its repo doesn't track, ignored ones too,
+// relative to dir. It fails when no repo holds dir, and when the environment,
+// as a git hook's does, names a repo or index that may be another's.
+func Untracked(dir string) ([]string, error) {
+	if envSets(discoveryVars...) || envSets("GIT_INDEX_FILE") {
+		return nil, errors.New("the environment names the repo or index git reads")
+	}
+	return Paths(dir, "ls-files", "-z", "--others")
 }
 
 // Ignored is which of paths (absolute, inside dir's repo) git ignores; a
@@ -169,18 +195,55 @@ func readBatched(r *bufio.Reader, spec string, blobs map[string]string) bool {
 var toplevels sync.Map // dir -> its work tree's root, "" outside one
 
 // Toplevel is the root of the git work tree holding dir, "" outside one;
-// git resolves symlinks, so it's the physical path. Asked once per dir per
-// process: a hook asks it from several places.
+// git resolves symlinks, so it's the physical path. git itself is asked only
+// where walkTop isn't sure. Found once per dir per process: a hook asks it
+// from several places.
 func Toplevel(dir string) string {
 	if top, ok := toplevels.Load(dir); ok {
 		return top.(string)
 	}
-	top, err := Line(dir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		top = ""
+	top, sure := walkTop(dir)
+	if !sure {
+		var err error
+		if top, err = Line(dir, "rev-parse", "--show-toplevel"); err != nil {
+			top = ""
+		}
 	}
 	toplevels.Store(dir, top)
 	return top
+}
+
+// Locate is the repo root holding file, a path from the current folder, and
+// file's path from that root. A link in its folder is followed, one at file
+// isn't.
+func Locate(file string) (root, rel string, err error) {
+	if !fsx.IsFile(file) {
+		return "", "", fmt.Errorf("no such file: %s", file)
+	}
+	// Absolute before physical: a relative dir stays relative to cwd, not
+	// the repo root the rel path below is cut from.
+	dir, err := filepath.Abs(filepath.Dir(file))
+	if err != nil {
+		return "", "", err
+	}
+	dir = fsx.PhysicalPath(dir)
+	if root = Toplevel(dir); root == "" {
+		return "", "", errors.New("not inside a git repository")
+	}
+	return root, fsx.Rel(root, filepath.Join(dir, filepath.Base(file))), nil
+}
+
+// Worktrees is the physical path of each work tree of dir's repo, as the repo
+// lists them: a folder whose .git file only points at the repo isn't one.
+func Worktrees(dir string) []string {
+	lines, _ := Lines(dir, "worktree", "list", "--porcelain")
+	var trees []string
+	for _, line := range lines {
+		if path, ok := strings.CutPrefix(line, "worktree "); ok {
+			trees = append(trees, fsx.PhysicalPath(path))
+		}
+	}
+	return trees
 }
 
 // Branch is the branch checked out in dir's repo, "" on a detached HEAD; it
@@ -200,13 +263,13 @@ type Change struct{ XY, Path string }
 
 // Status is the working tree's changes in dir's repo, as git status
 // --porcelain lists them: an untracked directory is one entry unless
-// allUntracked lists its files.
+// allUntracked lists its files, and an edit inside a submodule is none.
 func Status(dir string, allUntracked bool) ([]Change, error) {
 	mode := "--untracked-files=normal"
 	if allUntracked {
 		mode = "--untracked-files=all"
 	}
-	out, err := Output(dir, "status", "--porcelain", "-z", mode)
+	out, err := Read(dir, "status", "--porcelain", "-z", mode)
 	if err != nil {
 		return nil, err
 	}
@@ -226,62 +289,12 @@ func Status(dir string, allUntracked bool) ([]Change, error) {
 }
 
 // GitDir is the absolute git dir of the repo holding dir, as git finds it.
+// Like Toplevel, it asks git only where walkTop isn't sure.
 func GitDir(dir string) (string, error) {
+	if top, sure := walkTop(dir); sure && top != "" {
+		return filepath.Join(top, ".git"), nil
+	}
 	return Line(dir, "rev-parse", "--absolute-git-dir")
-}
-
-// Snapshot is a tree object holding dir's working tree as it is now,
-// tracked and untracked files alike, ignored ones left out: two snapshots
-// are equal only when no such file's content changed. It stages into a temp
-// index seeded from the real one, so only changed files are rehashed, and
-// the real index is never touched.
-func Snapshot(dir string) (string, error) {
-	gitDir, err := GitDir(dir)
-	if err != nil {
-		return "", err
-	}
-	tmpDir, err := os.MkdirTemp("", "kit-index-*")
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = os.RemoveAll(tmpDir) }()
-	// No index yet (a repo with nothing staged) leaves none to seed: git
-	// reads a missing index as empty, and an empty file as corrupt.
-	tmp := filepath.Join(tmpDir, "index")
-	resolved := filepath.Join(gitDir, "index")
-	switch index, err := os.ReadFile(resolved); {
-	case err == nil:
-		if err := os.WriteFile(tmp, index, 0o600); err != nil {
-			return "", err
-		}
-		// Git rehashes an entry no older than the index file (a racy one);
-		// a copy dated now would make it trust a same-size rewrite's stat.
-		info, err := os.Stat(resolved)
-		if err == nil {
-			err = os.Chtimes(tmp, info.ModTime(), info.ModTime())
-		}
-		if err != nil {
-			return "", err
-		}
-	case !errors.Is(err, os.ErrNotExist):
-		return "", err
-	}
-	withIndex := func(args ...string) (string, error) {
-		cmd := Command(dir, args...)
-		cmd.Env = append(cmd.Environ(), "GIT_INDEX_FILE="+tmp)
-		out, err := cmd.Output()
-		return strings.TrimSpace(string(out)), err
-	}
-	if _, err := withIndex("add", "-A", "--", ":/"); err != nil {
-		return "", err
-	}
-	return withIndex("write-tree")
-}
-
-// TreeDiff is the paths, from the repo root, whose content differs between
-// trees from and to.
-func TreeDiff(dir, from, to string) ([]string, error) {
-	return Paths(dir, "diff-tree", "-r", "-z", "--name-only", "--no-renames", from, to)
 }
 
 // Verify reports whether ref names a commit in dir's repo.
@@ -407,14 +420,17 @@ func ForkPoint(dir string) (string, bool) {
 // process runs one hook, which sets it once, before any git call.
 var deadline time.Time
 
-// SetDeadline makes every later git call end by t, sooner than Timeout when
+// SetDeadline makes every later git call end by t, sooner than its limit when
 // t comes first: Claude Code kills a hook at its timeout without a word.
 func SetDeadline(t time.Time) { deadline = t }
 
-// budget is how long the next git call may take.
-func budget() time.Duration {
+// Deadline is the time SetDeadline set; zero is none.
+func Deadline() time.Time { return deadline }
+
+// budget is limit, cut to what's left before the deadline.
+func budget(limit time.Duration) time.Duration {
 	if deadline.IsZero() {
-		return Timeout
+		return limit
 	}
-	return min(Timeout, time.Until(deadline))
+	return min(limit, time.Until(deadline))
 }

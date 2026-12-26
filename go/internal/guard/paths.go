@@ -1,11 +1,9 @@
 // Package guard holds the path predicates the edit and bash guards share:
-// credential files, shell rc files, lockfiles, the overlay, and bash glob
-// matching.
+// credential files, shell rc files, lockfiles, and the overlay.
 package guard
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"path/filepath"
 	"regexp"
@@ -15,6 +13,7 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/ku5ic/claude-kit/go/internal/bashglob"
 	"github.com/ku5ic/claude-kit/go/internal/config"
 	"github.com/ku5ic/claude-kit/go/internal/fsx"
 	"github.com/ku5ic/claude-kit/go/internal/layout"
@@ -45,10 +44,10 @@ func IsSensitive(cfg *config.Config, home, path string) bool {
 	return matchSensitive(cfg, home, ExpandHome(home, path), false)
 }
 
-// foldHome is whether a "~/" entry matches whatever its case, as on
-// macOS, whose home filesystem folds case. A basename entry always does: a
+// foldsCase is whether two paths that differ only in case name one file, as
+// on macOS by default. A basename entry of sensitive_paths always folds: a
 // key copied in from such a system keeps its PROD.PEM anywhere.
-var foldHome = runtime.GOOS == "darwin"
+var foldsCase = runtime.GOOS == "darwin"
 
 // SensitiveExclusion is an rg glob excluding every basename entry of
 // sensitive_paths in any case ("!{.[eE][nN][vV],*.[pP][eE][mM]}"), "" when
@@ -108,15 +107,93 @@ func HoldsCredential(cfg *config.Config, home, path string) bool {
 			return false
 		}
 		file := filepath.Join(home, rest)
-		return homeCase(fsx.PhysicalPath(filepath.Dir(file))) == homeCase(path) && fsx.IsFile(file)
+		return FoldCase(fsx.PhysicalPath(filepath.Dir(file))) == FoldCase(path) && fsx.IsFile(file)
 	})
+}
+
+// below is file's path from the first of folders it's in.
+func below(folders []string, file string) (rest string, ok bool) {
+	for _, folder := range folders {
+		// By its slashes: a name's spellings differ in length.
+		past := strings.Count(strings.TrimSuffix(folder, "/"), "/") + 1
+		if parts := strings.SplitN(file, "/", past+1); fsx.Within(FoldCase(folder), FoldCase(file)) && len(parts) > past {
+			return parts[past], true
+		}
+	}
+	return "", false
+}
+
+// Listed is each file under root, an absolute folder, that cfg protects by its
+// path, a startup file or a credential, as its path from root. whole is false
+// when root is in a folder of credentials with more than listedLimit files, so
+// some are missing.
+func Listed(cfg *config.Config, home, root string) (files []string, whole bool) {
+	roots := []string{filepath.Clean(root), fsx.PhysicalPath(filepath.Clean(root))}
+	add := func(file string) {
+		for _, name := range []string{file, targetParent(file)} {
+			if rest, ok := below(roots, name); ok {
+				files = append(files, rest)
+			}
+		}
+	}
+	whole = true
+	for _, entry := range slices.Concat(cfg.RCFiles, cfg.SensitivePaths) {
+		file := filepath.Clean(entry)
+		if rest, ok := strings.CutPrefix(entry, "~/"); ok {
+			file = filepath.Join(home, rest)
+		} else if !filepath.IsAbs(entry) {
+			continue
+		}
+		if !strings.HasSuffix(entry, "/") {
+			add(file)
+			if compiled := file + ".zwc"; fsx.IsFile(compiled) {
+				add(compiled)
+			}
+			continue
+		}
+		from := physicalTarget(file)
+		_, inside := below([]string{file, from}, roots[1])
+		_, holds := below(roots, file)
+		_, leads := below(roots, from)
+		switch {
+		case inside:
+			file, from = roots[0], roots[1]
+		case !holds && !leads:
+			continue // root is elsewhere, so nothing there is under it
+		}
+		held, all := filesIn(from)
+		whole = whole && (all || !inside)
+		for _, name := range held {
+			add(filepath.Join(file, name))
+		}
+	}
+	return files, whole
+}
+
+// listedLimit caps the entries Listed reads in one folder.
+const listedLimit = 5000
+
+// filesIn is each file in folder and the folders in it, by its path from
+// there, and whether that's all of them.
+func filesIn(folder string) (files []string, all bool) {
+	seen := 0
+	err := filepath.WalkDir(folder, func(path string, d fs.DirEntry, err error) error {
+		if seen++; seen > listedLimit {
+			return errWalkLimit
+		}
+		if err == nil && !d.IsDir() {
+			files = append(files, strings.TrimPrefix(path[len(folder):], "/"))
+		}
+		return nil
+	})
+	return files, err == nil
 }
 
 // SearchFindsSensitive is SearchesSensitive, but a glob that names a
 // credential file counts only when a file under root it picks out is one:
 // a Grep for *12* over docs/ reads no *.p12 when docs/ holds none. A glob
-// holding a "/", which rg matches against the whole path, or a walk past
-// walkLimit entries keeps the name test. A file under scratch counts as
+// holding a "/", which rg matches against the whole path, one past maxGlob,
+// or a walk past walkLimit entries keeps the name test. A file under scratch counts as
 // SensitiveOutsideScratch says.
 func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, glob string, holds bool) bool {
 	if root != "" && matchSensitive(cfg, home, root, holds) {
@@ -125,8 +202,11 @@ func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, gl
 	if !namesSensitive(cfg, glob) {
 		return false
 	}
-	alts, ok := Braces(glob)
-	if !ok || root == "" || strings.Contains(glob, "/") {
+	if len(glob) > maxGlob || root == "" || strings.Contains(glob, "/") {
+		return true
+	}
+	alts, ok := bashglob.Braces(glob)
+	if !ok {
 		return true
 	}
 	found, seen := false, 0
@@ -134,7 +214,7 @@ func SearchFindsSensitive(cfg *config.Config, paths config.Paths, home, root, gl
 		if seen++; err != nil || seen > walkLimit {
 			return errWalkLimit
 		}
-		if !d.IsDir() && slices.ContainsFunc(alts, func(alt string) bool { return Glob(alt, d.Name()) }) && SensitiveOutsideScratch(cfg, paths, home, path) {
+		if !d.IsDir() && slices.ContainsFunc(alts, func(alt string) bool { return bashglob.Match(alt, d.Name()) }) && SensitiveOutsideScratch(cfg, paths, home, path) {
 			found = true
 			return fs.SkipAll
 		}
@@ -154,18 +234,18 @@ var errWalkLimit = errors.New("walk limit")
 // credential. Its symlinks resolve first, so a scratch link to
 // ~/.ssh/id_rsa stays sensitive.
 func SensitiveOutsideScratch(cfg *config.Config, paths config.Paths, home, path string) bool {
-	return IsSensitive(cfg, home, path) && !paths.IsScratch(fsx.PhysicalPath(ExpandHome(home, path)))
+	return IsSensitive(cfg, home, path) && !paths.IsScratch(fsx.Final(ExpandHome(home, path)))
 }
 
 // matchSensitive is IsSensitive past the quotes and ~, and with holds, also
 // true when a "~/" entry sits under path. A "!entry" is an exception: the
 // last entry path matches decides, and an exception matches only path
-// itself, never a directory holding it. Each form is judged on its own, so
+// itself, never a directory holding it. Each name is judged on its own, so
 // a .env.example linked to .env is sensitive through its target.
 func matchSensitive(cfg *config.Config, home, path string, holds bool) bool {
 	forms := []string{path}
 	if filepath.IsAbs(path) {
-		forms = []string{filepath.Clean(path), fsx.PhysicalPath(filepath.Clean(path))}
+		forms = fsx.Names(path)
 	}
 	return slices.ContainsFunc(forms, func(form string) bool {
 		sensitive := false
@@ -184,14 +264,14 @@ func matchSensitive(cfg *config.Config, home, path string, holds bool) bool {
 func entryMatches(entry, home string, forms []string, holds bool) bool {
 	rest, ok := strings.CutPrefix(entry, "~/")
 	if !ok {
-		return slices.ContainsFunc(forms, func(f string) bool { return Glob(strings.ToLower(entry), strings.ToLower(filepath.Base(f))) })
+		return slices.ContainsFunc(forms, func(f string) bool { return bashglob.Match(foldName(entry), foldName(filepath.Base(f))) })
 	}
 	target := filepath.Join(home, rest)
 	isDir := strings.HasSuffix(rest, "/")
 	for _, t := range []string{target, physicalTarget(target)} {
-		t := homeCase(t)
+		t := FoldCase(t)
 		if slices.ContainsFunc(forms, func(f string) bool {
-			f = homeCase(f)
+			f = FoldCase(f)
 			return f == t || isDir && strings.HasPrefix(f, t+"/") || holds && (f == "/" || strings.HasPrefix(t, f+"/"))
 		}) {
 			return true
@@ -200,96 +280,134 @@ func entryMatches(entry, home string, forms []string, holds bool) bool {
 	return false
 }
 
-// homeCase is path lowercased where foldHome, as a "~/" entry compares it.
-func homeCase(path string) string {
-	if foldHome {
-		return strings.ToLower(path)
+// FoldCase is path, or a glob for one, as foldName folds it where foldsCase, to
+// compare with another.
+func FoldCase(path string) string {
+	if foldsCase {
+		return foldName(path)
 	}
 	return path
 }
+
+// foldName is name in lower case, each character of plainLetters by the letters
+// it stands for.
+func foldName(name string) string { return plainLetters.Replace(strings.ToLower(name)) }
+
+// plainLetters are the lower-case characters APFS reads as plain ones, found by
+// trying each: TestFoldCaseKnowsEachCharacterTheDiskFolds.
+var plainLetters = strings.NewReplacer("ß", "ss", "ſ", "s", "ﬀ", "ff", "ﬁ", "fi", "ﬂ", "fl", "ﬃ", "ffi", "ﬄ", "ffl", "ﬅ", "st", "ﬆ", "st")
 
 // namesSensitive is true when glob picks out a credential file by name,
 // whatever its case: a
 // basename entry matches its last element taken literally (*.pem), or that
 // element, unless it's only wildcards, matches an entry (*.env -> .env).
-// Each {a,b} alternative is checked on its own; a glob with more than
-// MaxBraces of them counts as naming one, since expanding them all would
-// outrun the hook's timeout, which fails open.
+// Each {a,b} alternative is checked on its own. A glob past maxGlob, or with
+// more of them than bashglob.Braces expands, counts as naming one, since
+// reading it all could outrun the hook's timeout, which fails open.
 func namesSensitive(cfg *config.Config, glob string) bool {
 	if glob == "" {
 		return false
 	}
-	alts, ok := Braces(glob)
+	if len(glob) > maxGlob {
+		return true
+	}
+	alts, ok := bashglob.Braces(glob)
 	if !ok {
 		return true
 	}
 	return slices.ContainsFunc(alts, func(alt string) bool {
 		base := alt[strings.LastIndex(alt, "/")+1:]
 		generic := strings.Trim(base, "*?") == ""
-		base = strings.ToLower(base)
+		base = foldName(base)
 		return slices.ContainsFunc(cfg.SensitivePaths, func(entry string) bool {
-			entry = strings.ToLower(entry)
-			return !strings.HasPrefix(entry, "~/") && !strings.HasPrefix(entry, "!") && (Glob(entry, base) || !generic && Glob(base, entry))
+			entry = foldName(entry)
+			return !strings.HasPrefix(entry, "~/") && !strings.HasPrefix(entry, "!") && (bashglob.Match(entry, base) || !generic && bashglob.Match(base, entry))
 		})
 	})
 }
 
-// MaxBraces caps how many {a,b} alternatives Braces expands: each group
-// doubles them or more.
-const MaxBraces = 1024
+// maxGlob is the longest glob, in bytes, namesSensitive reads.
+const maxGlob = 4096
 
-// Braces expands a glob's {a,b} alternatives, innermost first. Past
-// MaxBraces it stops, with ok false and the alternatives so far.
-func Braces(glob string) (alts []string, ok bool) {
-	alts = expandBraces(glob, nil)
-	if len(alts) > MaxBraces {
-		return alts[:MaxBraces], false
-	}
-	return alts, true
-}
-
-func expandBraces(glob string, out []string) []string {
-	end := strings.Index(glob, "}")
-	start := strings.LastIndex(glob[:max(end, 0)], "{")
-	if end < 0 || start < 0 {
-		return append(out, glob)
-	}
-	for alt := range strings.SplitSeq(glob[start+1:end], ",") {
-		if out = expandBraces(glob[:start]+alt+glob[end+1:], out); len(out) > MaxBraces {
-			break
+// oncePer is find, run once per process for each path: every operand of every
+// command is checked against all the protected ones.
+func oncePer[T any](find func(string) T) func(string) T {
+	var found sync.Map
+	return func(path string) T {
+		if v, ok := found.Load(path); ok {
+			return v.(T)
 		}
+		v := find(path)
+		found.Store(path, v)
+		return v
 	}
-	return out
 }
 
-var physicalTargets sync.Map // sensitive_paths target -> its physical path
+// physicalTarget, targetNames, and targetParent are fsx.PhysicalPath, Names, and
+// ResolvedParent of a path the config protects.
+var (
+	physicalTarget = oncePer(fsx.PhysicalPath)
+	targetNames    = oncePer(fsx.Names)
+	targetParent   = oncePer(fsx.ResolvedParent)
+)
 
-// physicalTarget is fsx.PhysicalPath of a sensitive_paths target, resolved
-// once per process: every operand of every command is checked against all
-// of them.
-func physicalTarget(target string) string {
-	if p, ok := physicalTargets.Load(target); ok {
-		return p.(string)
-	}
-	p := fsx.PhysicalPath(target)
-	physicalTargets.Store(target, p)
-	return p
+// OutsideHome is whether entry, one of rc_files, isn't a path from home: it's
+// absolute, or starts with a "$NAME" as config's AddStartupPlaces writes it.
+func OutsideHome(entry string) bool {
+	return strings.HasPrefix(entry, "/") || strings.HasPrefix(entry, "$")
 }
 
-// IsRCFile is true when path is a shell rc file under home per rc_files.
+// rcPlaces is entry, one of rc_files, by each path that names it.
+func rcPlaces(homes []string, entry string) []string {
+	if OutsideHome(entry) {
+		entry = filepath.Clean(entry)
+		return []string{entry, targetParent(entry)}
+	}
+	places := make([]string, len(homes))
+	for i, home := range homes {
+		places[i] = filepath.Join(home, strings.TrimPrefix(entry, "~/"))
+	}
+	return places
+}
+
+// bracedVar is a ${NAME} that opens a path.
+var bracedVar = regexp.MustCompile(`^\$\{(\w+)\}`)
+
+// IsRCFile is true when path, by any of its names, is a shell startup file
+// per rc_files, or in a folder entry of it, or the .zwc zsh runs in place of
+// one. The file one links to, in a dotfiles repo, is none: that's where the
+// edit belongs.
 func IsRCFile(cfg *config.Config, home, path string) bool {
-	path = ExpandHome(home, path)
-	for _, entry := range cfg.RCFiles {
-		if path == home+"/"+strings.TrimPrefix(entry, "~/") {
-			return true
-		}
+	names, homes := fsx.Names(bracedVar.ReplaceAllString(ExpandHome(home, path), "$$$1")), targetNames(home)
+	for i, name := range names {
+		names[i] = strings.TrimSuffix(FoldCase(name), ".zwc")
 	}
-	return false
+	return slices.ContainsFunc(cfg.RCFiles, func(entry string) bool {
+		return slices.ContainsFunc(rcPlaces(homes, entry), func(place string) bool {
+			rc := FoldCase(place)
+			return slices.ContainsFunc(names, func(name string) bool {
+				return name == rc || strings.HasSuffix(entry, "/") && fsx.Within(rc, name)
+			})
+		})
+	})
+}
+
+// gitDir is a path inside a .git folder.
+var gitDir = regexp.MustCompile(`/\.git/`)
+
+// InGitDir is whether any of a file's names is inside a .git folder.
+func InGitDir(names []string) bool { return AnyMatches(gitDir, names) }
+
+// AnyMatches is whether re, which spells its letters small, matches any of
+// names, in any case where paths fold it.
+func AnyMatches(re *regexp.Regexp, names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool { return re.MatchString(FoldCase(name)) })
 }
 
 // IsGuardedLockfile is true when path's basename matches lockfile_globs.
 func IsGuardedLockfile(cfg *config.Config, path string) bool {
-	return GlobAny(cfg.LockfileGlobs, path[strings.LastIndex(path, "/")+1:])
+	base := FoldCase(path[strings.LastIndex(path, "/")+1:])
+	return slices.ContainsFunc(cfg.LockfileGlobs, func(glob string) bool { return bashglob.Match(FoldCase(glob), base) })
 }
 
 // KitSwitch names what path is when a write to it can turn the kit off or
@@ -299,28 +417,32 @@ func IsGuardedLockfile(cfg *config.Config, path string) bool {
 // isn't an install for a session whose cwd is inside it; from anywhere
 // else a write there could turn the running kit's guards off.
 //
-// path is judged twice, with symlinks resolved and as written, each against
-// the guarded paths in the same form, so a link in either direction is
+// path is judged by each of its names against the guarded paths resolved,
+// and as written against them as written, so a link in either direction is
 // caught: one into a guarded place, and a guarded name linked out to a
 // dotfiles tree.
 func KitSwitch(paths config.Paths, cwd, path string) string {
-	written := filepath.Clean(path)
-	if what := kitSwitch(paths, cwd, fsx.PhysicalPath(written), fsx.PhysicalPath); what != "" {
-		return what
+	names := fsx.Names(path)
+	for _, name := range slices.Backward(names) {
+		if what := kitSwitch(paths, cwd, name, physicalTarget); what != "" {
+			return what
+		}
 	}
-	return kitSwitch(paths, cwd, written, filepath.Clean)
+	return kitSwitch(paths, cwd, names[0], filepath.Clean)
 }
 
-// kitSwitch is KitSwitch for one form of p, with norm putting a guarded
+// kitSwitch is KitSwitch for one form of path, with inForm putting a guarded
 // path in that form.
-func kitSwitch(paths config.Paths, cwd, p string, norm func(string) string) string {
+func kitSwitch(paths config.Paths, cwd, path string, inForm func(string) string) string {
+	norm := func(guarded string) string { return FoldCase(inForm(guarded)) }
+	p := FoldCase(path)
 	dir, base := filepath.Dir(p), filepath.Base(p)
 	in := func(d string) bool { return fsx.Within(norm(d), p) }
 	switch {
 	case paths.Overlay != "" && p == norm(paths.Overlay):
 		return "the claude-kit overlay"
 	case (base == "settings.json" || base == "settings.local.json") && (filepath.Base(dir) == ".claude" || dir == norm(paths.ClaudeDir)) &&
-		!paths.IsScratch(p):
+		!paths.IsScratch(path):
 		// One under scratch is a test fixture no session reads.
 		return "a Claude Code settings file"
 	case in(paths.LogDir()):
@@ -346,6 +468,9 @@ func checkout(paths config.Paths) bool {
 // ReadBlock blocks a read of a credential file, by a tool or a command.
 const ReadBlock = "reading a credential or key file is not permitted"
 
+// GitDirBlock blocks a write inside a .git folder.
+const GitDirBlock = "edit inside .git/"
+
 // RCWriteBlock blocks a write to a shell rc file, by a tool or a command.
 var RCWriteBlock = "direct write to a shell rc file\n" + layout.KV("do", "use the dotfiles repo")
 
@@ -358,87 +483,4 @@ func ExcludedAllow(search string) string {
 // KitSwitchAsk is the prompt for a write to what, as KitSwitch names it.
 func KitSwitchAsk(what string) string {
 	return "this writes " + what + ", which can turn the kit's checks off or rewrite its record; confirm the change"
-}
-
-// GlobAny is true when s matches any of patterns.
-func GlobAny(patterns []string, s string) bool {
-	return slices.ContainsFunc(patterns, func(p string) bool { return Glob(p, s) })
-}
-
-// Glob matches s against a bash pattern as [[ s == pattern ]] does: * and ?
-// cross "/", [...] is a bracket expression ([!...] or [^...] negates), and
-// a backslash escapes the next character.
-func Glob(pattern, s string) bool {
-	// A literal pattern needs no regexp.
-	if !strings.ContainsAny(pattern, `*?[\`) {
-		return pattern == s
-	}
-	re, err := globRegexp(pattern)
-	if err != nil {
-		return false
-	}
-	return re.MatchString(s)
-}
-
-var globCache sync.Map // pattern -> *regexp.Regexp
-
-func globRegexp(pattern string) (*regexp.Regexp, error) {
-	if re, ok := globCache.Load(pattern); ok {
-		return re.(*regexp.Regexp), nil
-	}
-	var b strings.Builder
-	b.WriteString(`\A(?s:`)
-	for i := 0; i < len(pattern); i++ {
-		switch c := pattern[i]; c {
-		case '*':
-			b.WriteString(".*")
-		case '?':
-			b.WriteString(".")
-		case '\\':
-			if i+1 < len(pattern) {
-				i++
-				b.WriteString(regexp.QuoteMeta(pattern[i : i+1]))
-			} else {
-				b.WriteString(`\\`)
-			}
-		case '[':
-			class, end := globClass(pattern[i:])
-			if end < 0 {
-				b.WriteString(`\[`)
-				continue
-			}
-			fmt.Fprintf(&b, "[%s]", class)
-			i += end
-		default:
-			b.WriteString(regexp.QuoteMeta(string(c)))
-		}
-	}
-	b.WriteString(`)\z`)
-	re, err := regexp.Compile(b.String())
-	if err == nil {
-		globCache.Store(pattern, re)
-	}
-	return re, err
-}
-
-// globClass is the regexp class body of the bracket expression s starts
-// with, and the index of its closing ]; -1 when s has no closing ].
-func globClass(s string) (string, int) {
-	end := strings.IndexByte(s[1:], ']')
-	if end < 0 {
-		return "", -1
-	}
-	// A ] right after [ or [! is a literal member, not the close.
-	if end == 0 || (end == 1 && (s[1] == '!' || s[1] == '^')) {
-		next := strings.IndexByte(s[end+2:], ']')
-		if next < 0 {
-			return "", -1
-		}
-		end += next + 1
-	}
-	class := s[1 : 1+end]
-	if class[0] == '!' {
-		class = "^" + class[1:]
-	}
-	return strings.ReplaceAll(class, `\`, `\\`), end + 1
 }

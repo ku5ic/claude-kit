@@ -24,20 +24,26 @@ import (
 // more of the claim's words of three letters or more. A flag the writer cut,
 // or rewrote around what the check found, reads as dropped.
 func Kept(claim string, statements []string) bool {
-	want := words(claim)
-	if len(want) == 0 {
-		return false
-	}
 	return slices.ContainsFunc(statements, func(s string) bool {
-		have := words(s)
-		n := 0
-		for _, w := range want {
-			if slices.Contains(have, w) {
-				n++
-			}
-		}
-		return n*10 >= len(want)*7
+		n, all := Shared(claim, s)
+		return all > 0 && n*10 >= all*7
 	})
+}
+
+// Shared is how many of text's distinct words of three letters or more other
+// has, and how many text has at all.
+func Shared(text, other string) (n, all int) {
+	have := map[string]bool{}
+	for _, w := range words(other) {
+		have[w] = true
+	}
+	want := words(text)
+	for _, w := range want {
+		if have[w] {
+			n++
+		}
+	}
+	return n, len(want)
 }
 
 // words is s's distinct lowercased words of three letters or more.
@@ -118,18 +124,22 @@ func Report(guards, claims string, o Options, w io.Writer) error {
 		}
 		fmt.Fprintf(tw, "\nhook runs\t%d\t$%.2f\n", g.hookRuns, g.hookCost)
 	}
+	if g.resent > 0 {
+		fmt.Fprintf(tw, "\ntexts resent unchanged\t%d\n", g.resent)
+	}
 	if o.Rule == "" {
 		fmt.Fprintf(tw, "\nauto-mode denials\t%d\n", g.denials)
 	}
 	return tw.Flush()
 }
 
-// guardTally is the guards log's counts: per rule, auto-mode denials, and
-// the claims hook's runs and cost.
+// guardTally is the guards log's counts: per rule, auto-mode denials, texts a
+// rule sent back that came again unchanged, and the claims hook's runs and
+// cost.
 type guardTally struct {
-	rules             map[string]*ruleRow
-	hookRuns, denials int
-	hookCost          float64
+	rules                     map[string]*ruleRow
+	hookRuns, denials, resent int
+	hookCost                  float64
 }
 
 // add counts l, a rule's event only when only is "" or names its rule.
@@ -143,6 +153,10 @@ func (g *guardTally) add(l line, only string) {
 		g.rule(l.Rule).count(l)
 	case kitlog.EventAutoDenied:
 		g.denials++
+	case kitlog.EventResent:
+		if only == "" || l.Rule == only {
+			g.resent++
+		}
 	case "claims", "claims-error":
 		var cost float64
 		if _, err := fmt.Sscan(l.Cost, &cost); err == nil {

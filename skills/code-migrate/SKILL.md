@@ -45,14 +45,14 @@ With `org:<name>`, the inventory runs across the org's repos through the host's 
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir migrate <target-slug>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the size in place of the health word: `<N> uses in <M> files[ across <R> repos], <B> batches, <C> covered by codemods`.
+- The TL;DR's Result says in one sentence how hard the migration is, in place of the health word. Its Numbers are the size: `<N> uses in <M> files[ across <R> repos], <B> batches, <C> covered by codemods`.
 - A Batches table with the batch, files, uses, codemod or `by hand`, and the proving check.
 - Org mode adds a Repos table with the repo, uses, batch, and Progress on a rerun.
 - Caveats list the uses a pattern can't see (strings, config, generated code), the APIs with no known removal version, and the code-search limits.
 
 ## Reply
 
-The report path and the TL;DR's first bullet.
+The report path and the TL;DR's Numbers.
 
 ## Stop
 

@@ -36,14 +36,14 @@ Loading this skill isn't enough. Before the step a row names, read its file.
 
 Load the report-format skill and use its format, written to the path `kit scratch-dir session <session-id-prefix, or the window like 14d>` prints, with these narrowings:
 
-- The TL;DR's first bullet is the verdict on the problem statement, with its confidence (high, medium, low) and what would raise it.
+- The TL;DR's Result is the verdict on the problem statement, with its confidence (high, medium, low) and what would raise it.
 - A Timeline table, one row per prompt the user typed, with its line, time, a one-line request, and the events in that turn (skills, subagents, compactions, guard blocks, errors). Over a window, a Sessions table instead, one row per session with its date, first prompt, rank, and whether it was read in depth.
 - Over a window, a Patterns section first: each finding that recurs across sessions, with its count and the sessions it came from.
 - One section per dimension, each finding as a sentence, its `path:line` and a quote of at most 200 characters, its turns, its confidence, and its kit owner. A dimension with nothing found says what it checked.
 
 ## Reply
 
-The report path and the verdict line.
+The report path and the TL;DR's Result.
 
 ## Stop
 

@@ -1,6 +1,6 @@
 ---
 name: test-patterns
-description: Testing patterns for test design, fixtures, mocking, async, and coverage. Load before any edit to a test, test helper, fixture, or test config, however small, in any stack, and for testing questions.
+description: Testing patterns, any stack. Load before any edit to a test, test helper, fixture, or test config, however small.
 ---
 
 # Test patterns

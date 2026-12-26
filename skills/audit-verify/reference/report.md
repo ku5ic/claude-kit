@@ -7,8 +7,10 @@ Generated: <ISO timestamp> Original report: <absolute path>
 
 ## TL;DR
 
-- <counts per classification, e.g. "3 resolved, 1 unresolved, 1 moved, 0 regressed, 1 unverifiable">
-- <the first unresolved or regressed failure, with its location>
+- **Result:** <whether the original findings are fixed, in one sentence>
+- **Decide:** <the first unresolved or regressed failure, with its location, or `none`>
+- **Risks:** <what an unverifiable finding could still hide, or `none`>
+- **Numbers:** <counts per classification, e.g. "3 resolved, 1 unresolved, 1 moved, 0 regressed, 1 unverifiable">
 
 ---
 

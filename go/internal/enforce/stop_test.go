@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +148,60 @@ func TestStopRunsTheLeastFilteredFileFormOncePerFileAndKind(t *testing.T) {
 	}
 }
 
+// The race detector slows go test several times over, so Stop leaves it to the
+// full gate. The plain run left covers one that names tests in the folder.
+func TestStopRunsGoTestWithoutTheRaceDetector(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		forms []string
+		want  []string
+	}{
+		{"a race run", []string{"go test -race {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"its flag with a value, and a count", []string{"go test -v -race=true -count=2 {dirs}"}, []string{"go test -v -count=2 ./a"}},
+		{"after a variable", []string{"CGO_ENABLED=1 go test -race {dirs}"}, []string{"CGO_ENABLED=1 go test -count=1 ./a"}},
+		{"a race run and one that names tests", []string{"go test -race {dirs}", "go test -run 'Fast$' {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"a race run and a plain one", []string{"go test -race {dirs}", "go test {dirs}"}, []string{"go test -count=1 ./a"}},
+		{"only one that names tests", []string{"go test -run 'Fast$' {dirs}"}, []string{"go test -count=1 -run 'Fast$' ./a"}},
+		{"two that name different tests", []string{"go test -race -run A {dirs}", "go test -run B {dirs}"}, []string{"go test -count=1 -run A ./a", "go test -count=1 -run B ./a"}},
+		{"a test named for the flag", []string{"go test -run X-race {dirs}"}, []string{"go test -count=1 -run X-race ./a"}},
+		{"another tool's flag", []string{"gotestsum -race {dirs}"}, []string{"gotestsum -race ./a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t)
+			e.tool("bin/go")
+			e.tool("bin/gotestsum")
+			steps := strings.ReplaceAll(strings.Join(tc.forms, "\n      - run: "), "{dirs}", "./...")
+			e.write(".github/workflows/ci.yml", "jobs:\n  test:\n    steps:\n      - run: "+steps+"\n")
+			e.write("a/a.go", "")
+			for i, form := range tc.forms {
+				e.check(fmt.Sprintf("test/%d", i+1), map[string]any{"role": "check", "kind": "test", "file_form": form, "globs": []string{"**/*.go"}})
+			}
+			var got []string
+			for _, g := range e.stop("a/a.go").Gates {
+				got = append(got, g.Command())
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Stop runs %q, want %q", got, tc.want)
+			}
+			for _, form := range tc.forms {
+				has(t, e.plan(), "cmd: "+strings.ReplaceAll(form, "{dirs}", "./...")+"\n") // the full gate runs it as stated
+			}
+		})
+	}
+}
+
+func TestStopRunsAHooksGoTestWithoutTheRaceDetector(t *testing.T) {
+	e := setup(t)
+	e.write("lefthook.yml", "pre-commit:\n  commands:\n    unit:\n      glob: \"*.go\"\n      run: go test -race ./...\n")
+	e.tool("bin/go")
+	e.write("a.go", "")
+	e.check("unit", check("test"))
+	if got, want := commands(e.stop("a.go")), "test (lefthook.yml: unit): go test -count=1 ./..."; got != want {
+		t.Errorf("plan:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // Two file forms of one kind both run when neither covers the other.
 func TestStopRunsBothFileFormsWhenNeitherCoversTheOther(t *testing.T) {
 	for _, tc := range []struct {
@@ -281,6 +336,82 @@ func TestCommandPutsEachFileInItsWord(t *testing.T) {
 	g = Gate{Dir: root, Body: "prettier --check {files}", Files: []string{root + "/--write.ts"}}
 	if got, want := g.Command(), "prettier --check ./--write.ts"; got != want {
 		t.Errorf("a dash-led file: %s, want %s", got, want)
+	}
+}
+
+// bash runs the command, so a file name in a longer quoted string, in an
+// eval, or in backticks can end the quoting and run as code.
+func TestCommandNeverRunsAFileName(t *testing.T) {
+	t.Parallel()
+	const root, evil = "/r", "a$(id).js"
+	for _, tt := range []struct {
+		body, name, want string // want "" is a skip naming name
+	}{
+		{"sh -c 'eslint {files}'", evil, ""},
+		{`sh -c "eslint {files}"`, evil, ""},
+		{`sh -c 'eslint "{files}"'`, evil, ""},
+		{"sh -c $'eslint {files}'", evil, ""},
+		{`lint "src/{files}"`, evil, ""},
+		{"eval lint {files}", evil, ""},
+		{"bash -ec {files}", evil, ""},
+		{"sh -c 'eslint \"$@\"' _ {files}", evil, "sh -c 'eslint \"$@\"' _ '" + evil + "' b.js"},
+		{"cat <<X\n{files}\nX", evil, ""},
+		{"lint ${X:-{files}}", evil, ""},
+		{"lint `ls {files}`", "a`id`.js", ""},
+		{"sh -c 'eslint {dirs}'", "$(id)/a.js", ""},
+		// The quotes beside it belong to its neighbors.
+		{`lint "--out="{files}".txt"`, evil, `lint "--out="'` + evil + `'".txt" "--out="b.js".txt"`},
+		{`lint '"'{files}'"'`, evil, `lint '"''` + evil + `''"' '"'b.js'"'`},
+		{"lint {files}", evil, "lint '" + evil + "' b.js"},
+		{`lint "{files}"`, evil, "lint '" + evil + "' b.js"},
+		{`test -z "$(gofmt -l {files})"`, evil, `test -z "$(gofmt -l '` + evil + `' b.js)"`},
+		{"(cd x && lint {files})", evil, "(cd x && lint '" + evil + "' b.js)"},
+		// A plain name is the same word in any quotes.
+		{"sh -c 'eslint {files}'", "src/a.js", "sh -c 'eslint src/a.js b.js'"},
+		{`sh -c "eslint {files} && echo ok"`, "src/a.js", `sh -c "eslint src/a.js b.js && echo ok"`},
+		{`lint "src/{files}"`, "a.js", `lint "src/a.js" "src/b.js"`},
+		// What follows the placeholder's word isn't part of it.
+		{"lint {files}; echo ok", "a.js", "lint a.js b.js; echo ok"},
+		{"(lint {files})", "a.js", "(lint a.js b.js)"},
+		{"A={files} lint", "a.js", "A=a.js A=b.js lint"},
+		{`A="$(ls {files})" lint`, "a.js", `A="$(ls a.js b.js)" lint`},
+	} {
+		g := Gate{Dir: root, Body: tt.body, Files: []string{root + "/" + tt.name, root + "/b.js"}}
+		_, why := g.fill()
+		if tt.want == "" {
+			if !strings.Contains(why, strings.TrimSuffix(tt.name, "/a.js")) || g.Command() != tt.body {
+				t.Errorf("%q takes %q: %s", tt.body, tt.name, g.Command())
+			}
+			continue
+		}
+		if got := g.Command(); why != "" || got != tt.want {
+			t.Errorf("%q: %s (%q), want %s", tt.body, got, why, tt.want)
+		}
+	}
+}
+
+// A second placeholder in a word may sit in other quotes than the first.
+func TestCommandRefusesTwoPlaceholdersInAWord(t *testing.T) {
+	t.Parallel()
+	for _, body := range []string{`lint {files}"-{files}"`, `lint "{files}"'-{files}'`, "lint {files}:{dirs}"} {
+		g := Gate{Dir: "/r", Body: body, Files: []string{"/r/a$(id).js"}}
+		if _, why := g.fill(); why == "" {
+			t.Errorf("%q: %s", body, g.Command())
+		}
+	}
+}
+
+func TestStopSkipsACheckThatQuotesAnUnsafeName(t *testing.T) {
+	e := setup(t)
+	e.write("lefthook.yml", "pre-commit:\n  commands:\n    lint:\n      glob: \"*.js\"\n      run: sh -c 'true {staged_files}'\n")
+	e.write("a$(id).js", "")
+	e.write("b.js", "")
+	e.check("lint", check("lint"))
+	if got := commands(e.stop("a$(id).js", "b.js")); !strings.Contains(got, "SKIP") || !strings.Contains(got, "a$(id).js") {
+		t.Errorf("plan:\n%s", got)
+	}
+	if got := commands(e.stop("b.js")); !strings.Contains(got, "sh -c 'true b.js'") {
+		t.Errorf("a plain name's plan:\n%s", got)
 	}
 }
 

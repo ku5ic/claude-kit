@@ -157,14 +157,27 @@ func ActiveEnv(root, name string) string {
 	return ""
 }
 
-// GoTool is the binary `go tool -n` builds for a tool go.mod declares, ""
-// when go.mod doesn't declare name or it can't be built. GOPROXY=off keeps
-// it from downloading; a module not in the cache counts as not installed.
-func GoTool(dir, root, name string) string {
-	mod := fsx.FindUp(dir, root, "go.mod")
+// goTool is the binary `go tool -n` builds for a tool the go.mod nearest dir
+// declares, "" when it doesn't declare name or it can't be built. Each is
+// built once: two gates often run one tool.
+func (r *Resolver) goTool(dir, name string) string {
+	mod := fsx.FindUp(dir, r.root, "go.mod")
 	if mod == "" || !sources.GoModDeclares(mod, name) {
 		return ""
 	}
+	key := goTool{mod, name}
+	path, asked := r.goTools[key]
+	if !asked {
+		path = buildGoTool(mod, name)
+		r.goTools[key] = path
+	}
+	return path
+}
+
+// buildGoTool is the binary `go tool -n` builds for name, which mod declares,
+// "" when it can't. GOPROXY=off keeps it from downloading; a module not in
+// the cache counts as not installed.
+func buildGoTool(mod, name string) string {
 	if _, err := exec.LookPath("go"); err != nil {
 		return ""
 	}

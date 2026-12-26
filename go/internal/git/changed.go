@@ -28,17 +28,18 @@ func ChangedSince(root string) (Since, bool) {
 	// A git error fails the whole answer: an empty list would read as
 	// nothing changed, and scoped gates would pass unrun.
 	failed := false
-	run := func(args ...string) []string {
-		lines, err := Lines(root, append([]string{"-c", "core.quotePath=false"}, args...)...)
+	run := func(git func(string, ...string) ([]string, error), args ...string) []string {
+		lines, err := git(root, append([]string{"-c", "core.quotePath=false"}, args...)...)
 		failed = failed || err != nil
 		return lines
 	}
-	mb := run("merge-base", base, "HEAD")
+	mb := run(Lines, "merge-base", base, "HEAD")
 	if failed || len(mb) != 1 {
 		return Since{}, false
 	}
 	s := Since{Base: base, MergeBase: mb[0], Files: map[string]bool{}}
-	for _, f := range append(run("diff", "--name-only", "--diff-filter=d", mb[0]), run("ls-files", "--others", "--exclude-standard")...) {
+	// --no-renames: finding them reads blobs a partial clone may lack.
+	for _, f := range append(run(ReadLines, "diff", "--name-only", "--no-renames", "--diff-filter=d", mb[0]), run(Lines, "ls-files", "--others", "--exclude-standard")...) {
 		s.Files[filepath.Join(root, f)] = true
 	}
 	return s, !failed
@@ -64,15 +65,17 @@ func LinesChanged(root, rev string, files []string) ChangedLines {
 	for _, f := range files {
 		rel = append(rel, fsx.Rel(root, f))
 	}
-	run := func(args ...string) (string, error) {
-		return Output(root, append([]string{"-c", "core.quotePath=false"}, args...)...)
+	run := func(git func(string, ...string) (string, error), args ...string) (string, error) {
+		return git(root, append([]string{"-c", "core.quotePath=false"}, args...)...)
 	}
-	tracked, err := run(append([]string{"ls-tree", "-r", "--name-only", rev, "--"}, rel...)...)
+	tracked, err := run(Output, append([]string{"ls-tree", "-r", "--name-only", rev, "--"}, rel...)...)
 	if err != nil {
 		return nil
 	}
 	// Fixed prefixes: diff.noprefix or diff.mnemonicPrefix would change them.
-	diff, err := run(append([]string{"diff", "-U0", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", rev, "--"}, rel...)...)
+	// --text: a blob the repo's filter encrypted would diff as binary, which
+	// has no lines, and hide the file's findings.
+	diff, err := run(Read, append([]string{"diff", "-U0", "--no-color", "--text", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", rev, "--"}, rel...)...)
 	if err != nil {
 		return nil
 	}

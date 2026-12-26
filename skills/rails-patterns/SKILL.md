@@ -1,6 +1,6 @@
 ---
 name: rails-patterns
-description: Rails patterns for params.expect, Active Record queries and callbacks, migrations, Zeitwerk, and security. Load before any edit in a Rails app, however small, and for Rails questions.
+description: Rails models, controllers, views, and migrations. Load before any edit or answer about a Rails app, however small, with ruby-patterns.
 ---
 
 # Rails patterns

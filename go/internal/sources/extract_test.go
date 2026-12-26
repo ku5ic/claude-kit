@@ -1,7 +1,9 @@
 package sources
 
 import (
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -104,4 +106,27 @@ func TestJustRecipes(t *testing.T) {
 func TestRegexLinesLastCaptureGroup(t *testing.T) {
 	f := fixture(t, "Rakefile", "task :build do\nend\n  task \"db:migrate\" do\nputs 1\n")
 	expect(t, RegexLines(f, `^[[:space:]]*task[[:space:]]+:?"?([A-Za-z0-9_:]+)`), "build", "db:migrate")
+}
+
+// A command reads one manifest for its tasks, their bodies, its members, and
+// its dependencies.
+func TestATOMLFileIsDecodedOnceUntilItChanges(t *testing.T) {
+	file := fixture(t, "pyproject.toml", "[tool.x]\na = 1\n")
+	first, err := ReadTOML(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := ReadTOML(file); reflect.ValueOf(again).Pointer() != reflect.ValueOf(first).Pointer() {
+		t.Error("an unchanged file was decoded again")
+	}
+	if err := os.WriteFile(file, []byte("[tool.x]\nb = 1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, TOMLKeys(file, ".tool.x"), "b")
+	if err := os.WriteFile(file, []byte("[tool.x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if doc, err := ReadTOML(file); err == nil || doc != nil {
+		t.Errorf("a broken file read as %v", doc)
+	}
 }
