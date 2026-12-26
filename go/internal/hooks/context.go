@@ -126,6 +126,7 @@ func commandMoments(h *hook.Hook) string {
 // restore points in the cwd's repo. Scratch stays while kit.yml, the overlay,
 // or a /config choice can't be read, since one of them may say to keep it.
 func housekeeping(h *hook.Hook, cfg *config.Config, now time.Time) {
+	enforce.AdoptOldMarks(h.Paths.CacheDir())
 	cache.Prune(h.Paths.CacheDir(), now)
 	if cfg != nil && !cfg.OverlayIgnored && !cfg.OptionsIgnored && !h.RuleDisabled("scratch-rotate") {
 		rotate.Daily(h.Paths, h.Home, cfg.ScratchDays, now)

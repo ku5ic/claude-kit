@@ -17,6 +17,20 @@ import (
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
 )
 
+// A kit before 0.15 kept its marks where a session start deletes what's past
+// 30 days.
+func TestASessionStartKeepsAnOlderKitsMark(t *testing.T) {
+	t.Parallel()
+	e := contextSetup(t)
+	old := filepath.Join(e.paths.CacheDir(), cache.Enforce, cache.RootKey(e.root)+".mutated.json")
+	testutil.Write(t, old, `{"k": {"label": "fmt"}}`)
+	testutil.Age(t, 40*24*time.Hour, old)
+	e.inject("s1", "")
+	if got := enforce.Marks(e.paths.CacheDir(), e.root); got["k"].Label != "fmt" {
+		t.Errorf("marks = %v, want the old one", got)
+	}
+}
+
 func TestToolingBlock(t *testing.T) {
 	t.Parallel()
 	const pointer = "`kit run-checks --plan` lists them, with where each comes from, without running them\n"
