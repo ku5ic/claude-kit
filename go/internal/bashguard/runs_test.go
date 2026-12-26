@@ -87,6 +87,9 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			`ls | HUSKY=0 xargs -n1 git commit -m`,
 			`ls | GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/x xargs git commit -m`,
 			`git branch | xargs -n1 git push origin main`,
+			// Claude can always run the commit by itself.
+			`ls | xargs git commit -m x`,
+			`find . -name x -exec git commit -m x {} \;`,
 			// The same words as before, however the flags read.
 			`ls | xargs rm -rf`,
 			`ls | xargs --replace rm -rf {}`,
@@ -107,8 +110,6 @@ func TestRunCommandsAreChecked(t *testing.T) {
 			// Each of these asks when typed alone.
 			`git branch | xargs -n1 git branch -D`,
 			`ls | xargs git push`,
-			`ls | xargs git commit -m x`,
-			`find . -name x -exec git commit -m x {} \;`,
 			`ls | xargs $EDITOR`,
 			`ls | xargs -I{} sh -c 'git push origin {}'`,
 			`ls | xargs -I{} xargs git push`,

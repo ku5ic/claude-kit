@@ -369,7 +369,7 @@ func (c *command) gitCommit(args []string, _ string) error {
 		return c.block("git commit -n bypasses pre-commit hooks, same as --no-verify", "git-no-verify")
 	}
 	if c.st.outer != nil {
-		c.st.ask("another command runs this git commit, so guard-commit can't read its message or what it commits; confirm it", "commit-approval")
+		return c.block("another command runs this git commit, so guard-commit can't read its message or what it commits\n"+layout.KV("do", "run git commit by itself"), "unapproved-commit")
 	}
 	return nil
 }

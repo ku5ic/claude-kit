@@ -34,8 +34,8 @@ var (
 // (gitleaks), an unchunked wall of text in the body
 // (skills/kit-rules/reference/output.md section 1), or a message that holds
 // AI tells (kit.d/slop.yml slop), can't be read, or fails the project's
-// commit-msg checks. Then it asks when no prompt asked for the commit. AI
-// attribution is guard-attribution's.
+// commit-msg checks. Then it blocks one the user didn't approve, so Claude
+// asks and the user gets no prompt. AI attribution is guard-attribution's.
 func CheckCommit(h *hook.Hook) error {
 	if h.Payload.Err != nil {
 		return h.Payload.Err
@@ -59,10 +59,16 @@ func CheckCommit(h *hook.Hook) error {
 	if unread && slices.ContainsFunc(pin.calls, func(c commit) bool { return c.sub == "push" && c.start > commits[0].start }) {
 		h.Ask("guard-commit can't read all this commit takes beforehand, so the secret scan runs only after the command, when the commit is already on the remote", "git-push")
 	}
-	if !<-ok {
-		h.Ask("skills/kit-rules/reference/workflow.md section 1: the current prompt doesn't ask for a commit, and no earlier reply showed this message; confirm only if the user asked for it", "commit-approval")
+	if <-ok {
+		return nil
 	}
-	return nil
+	if !fsx.IsFile(h.Payload.String(hook.KeyTranscriptPath)) {
+		h.Ask("skills/kit-rules/reference/workflow.md section 1: with no transcript to read, guard-commit can't tell whether you asked for this commit; confirm only if you did", "commit-approval")
+		return nil
+	}
+	return h.Block("the user hasn't approved this commit (skills/kit-rules/reference/workflow.md section 1)\n"+
+		layout.KV("do", "show its message in a reply whose last line asks to commit it, then stop; commit after the user's answer")+"\n"+
+		layout.KV("or", `for a test repo in scratch, run this and nothing else: git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`), "unapproved-commit")
 }
 
 // commitText is one commit's repo and message, as CheckCommit reads them:

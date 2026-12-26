@@ -9,7 +9,7 @@ Git, side effects, plans, and when to ask.
 - Never force push or rewrite history on a shared branch, because everyone who based work on it has to repair theirs.
 - Before writing a commit message, read `git log --oneline -20` and match its style, because a change that ignores the project's way gets reworked. Draft it by `skills/write-commit/SKILL.md`.
 - Commit with `git commit -q -m "<subject>" -m "<body>"` every time, because a new form each time is harder to review.
-- Write a test repo's files by full path. Commit there with `git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`, `init` only the first time, and nothing else in the call, because the guards ask about any other form.
+- Write a test repo's files by full path. Commit there with `git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`, `init` only the first time, and nothing else in the call, because the guard sends any other form back.
 - Take a commit request as the go, because asking again costs a second approval. Commit, then show the message and the staged diff summary.
 - Leave an unrelated or incidental change unstaged and propose a separate commit, because mixed changes hide each other in the diff.
 

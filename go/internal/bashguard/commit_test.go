@@ -310,10 +310,21 @@ func TestTheCommitMsgCheckIsTheRepoGitDashCNames(t *testing.T) {
 // prose is n consecutive prose lines.
 func prose(n int) string { return strings.Repeat("a line of plain prose\n", n) }
 
+// sentBack is whether the guard sent a commit nobody approved back to Claude.
+func sentBack(r result) bool {
+	return r.Status == 2 && strings.Contains(r.Output, "rule  unapproved-commit")
+}
+
+// asked is whether the guard asked the user about a commit.
+func asked(r result) bool {
+	return r.Status == 0 && strings.Contains(r.Output, `"permissionDecision":"ask"`)
+}
+
 // skills/kit-rules/reference/workflow.md section 1: a commit request is the
-// go, so a commit gets a prompt unless the current prompt asks for it or an
-// earlier turn showed its subject.
-func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
+// go, so a commit goes back to Claude, with no prompt for the user, unless the
+// current prompt asks for it or an earlier turn showed its subject. With no
+// transcript to tell by, the user is asked.
+func TestGuardCommitSendsBackAnUnshownMessage(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	commit := func(transcript ...any) result {
@@ -325,8 +336,14 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		}
 		return k.commit("", `git commit -m "fix: add sums"`)
 	}
+	if r := commit(); !asked(r) {
+		t.Errorf("no transcript: no ask; output:\n%s", r.Output)
+	}
+	k.transcript = filepath.Join(t.TempDir(), "gone.jsonl")
+	if r := k.commit("", `git commit -m "fix: add sums"`); !asked(r) {
+		t.Errorf("a transcript that isn't there: no ask; output:\n%s", r.Output)
+	}
 	for name, transcript := range map[string][]any{
-		"no transcript":                {nil},
 		"never shown, never asked":     {testutil.UserPrompt("fix it")},
 		"shown only in this turn":      {testutil.UserPrompt("fix it"), testutil.AssistantText("Committing `fix: add sums`.")},
 		"asked not to commit":          {testutil.UserPrompt("fix it, but don't commit yet")},
@@ -365,15 +382,11 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		"a peer session's message":     {testutil.UserPrompt("fix it"), map[string]any{"type": "user", "origin": map[string]any{"kind": "peer"}, "message": map[string]any{"content": "commit it"}}},
 		"a compaction summary":         {testutil.UserPrompt("fix it"), map[string]any{"type": "user", "isCompactSummary": true, "message": map[string]any{"content": "The user asked to commit it."}}},
 	} {
-		if transcript[0] == nil {
-			transcript = nil
-		}
-		r := commit(transcript...)
-		r.Want(t, 0)
-		if !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s: no ask; output:\n%s", name, r.Output)
+		if r := commit(transcript...); !sentBack(r) {
+			t.Errorf("%s: not sent back; output:\n%s", name, r.Output)
 		}
 	}
+	commit(testutil.UserPrompt("fix it")).Has(t, "whose last line asks to commit it", `git -C <dir> commit -q -m "<subject>"`)
 	commit(testutil.UserPrompt("fix it"), testutil.AssistantText("Commit as `fix: add sums`?"), testutil.UserPrompt("go")).Empty(t)
 	// The proposal sits further back than the transcript's last 4 MB.
 	filler := testutil.AssistantText(strings.Repeat("x", 1<<20))
@@ -384,14 +397,14 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"), testutil.AssistantText("Commit as `fix: say \"hi\"`?"), testutil.UserPrompt("go"))
 	k.commit("", `git commit -m 'fix: say "hi"'`).Empty(t)
 	// A commit with no message of its own goes through on a request, and
-	// asks without one.
+	// goes back without one.
 	k.transcript = filepath.Join(t.TempDir(), "noedit.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix then commit."))
 	k.commit("", `git commit --amend --no-edit`).Empty(t)
 	k.transcript = filepath.Join(t.TempDir(), "noedit-unasked.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
-	if r := k.commit("", `git commit --amend --no-edit`); !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-		t.Errorf("an unasked --no-edit commit didn't ask:\n%s", r.Output)
+	if r := k.commit("", `git commit --amend --no-edit`); !sentBack(r) {
+		t.Errorf("an unasked --no-edit commit wasn't sent back:\n%s", r.Output)
 	}
 	commit(testutil.UserPrompt("fix it"), testutil.AssistantText("The message:\n\n```text\nfix: add sums\n```\n\nCommit it?"), testutil.UserPrompt("go")).Empty(t)
 	for _, item := range []string{"1. fix: add sums", "2) fix: add sums", "+ fix: add sums", "> 1. **fix: add sums**"} {
@@ -404,8 +417,8 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		"a task notification":  {"type": "user", "origin": map[string]any{"kind": "task-notification"}, "message": map[string]any{"content": "Background task finished."}},
 		"a compaction summary": {"type": "user", "isCompactSummary": true, "message": map[string]any{"content": "This session is being continued."}},
 	} {
-		if r := commit(testutil.UserPrompt("commit it"), testutil.AssistantText("Running the gate first."), after); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("a request, then %s: the guard asked again:\n%s", name, r.Output)
+		if r := commit(testutil.UserPrompt("commit it"), testutil.AssistantText("Running the gate first."), after); asked(r) || sentBack(r) {
+			t.Errorf("a request, then %s: the guard held it:\n%s", name, r.Output)
 		}
 	}
 	// A condition, a later time, a standing rule, or a remark the user wrote
@@ -419,13 +432,13 @@ func TestGuardCommitAsksForAnUnshownMessage(t *testing.T) {
 		"the bug is that I said commit and it ran", "commit notes.txt, but only after I review it", "commit main.go and push tomorrow", "commit README.MD",
 		"If the tests in Main.Go pass, commit it", "commit them here", "ship it", "commit them as five commits", "Commit it with that message",
 		"commit as we go", "make a commit", "do a commit", "create the commit", "git commit", "Yes - commit.", "commit with message fix: x"} {
-		if r := commit(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"}, "message": map[string]any{"content": prompt}}); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%q is the user's word for the commit, yet the guard asked:\n%s", prompt, r.Output)
+		if r := commit(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"}, "message": map[string]any{"content": prompt}}); asked(r) || sentBack(r) {
+			t.Errorf("%q is the user's word for the commit, yet the guard held it:\n%s", prompt, r.Output)
 		}
 	}
 	for _, prompt := range []string{"Commit and continue.", "Yes, commit.", "fix it and commit", "Commit, then start step 13", "Yes, commit 21, apply both fixes", "can you commit this?", "could you commit it", "please commit", "commit both and continue", "Commit it.", "commit the docs fix", "commit it, then review the next step", "nothing else to fix so commit it", "commit it, but don't push", "commit and push", "commit it, I'll check the diff afterwards", "commit it now, push it tomorrow", "commit it, you can push tomorrow", "I said commit and continue.", "I already said commit it", "Yes, I said commit.", "Fine. I just said commit it", "But first, commit any changes.", "commit every fix", "commit each step", "Ugh, I said commit it", "Yeah, I said commit", "no; I said commit it", "commit it, do not push now", "commit it, not the lockfile, and push now", "commit the time zone fix", "commit the time parsing fix", "Commit notes.txt and .env.", "commit README.md", "commit go/internal/git/git.go and push", "fix it and commit `notes.txt`", "Commit this.Then push", "commit this, but I noticed something, and please tell me if this will be solved within this plan.", "commit it, and let me know if CI fails", "Tests in Main.Go pass, commit it", "commit everything - and push", "commit step 4-5"} {
-		if r := commit(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"}, "message": map[string]any{"content": prompt}}); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%q asks for the commit, yet the guard asked again:\n%s", prompt, r.Output)
+		if r := commit(map[string]any{"type": "user", "origin": map[string]any{"kind": "human"}, "message": map[string]any{"content": prompt}}); asked(r) || sentBack(r) {
+			t.Errorf("%q asks for the commit, yet the guard held it:\n%s", prompt, r.Output)
 		}
 	}
 }
@@ -438,9 +451,9 @@ func TestGuardCommitChecksEveryCommit(t *testing.T) {
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"), testutil.AssistantText("Commit as `fix: add sums`?"), testutil.UserPrompt("go"))
 	k.commit("", `git commit -m "fix: add sums"`).Empty(t)
-	r := k.commit("", `git commit -m "fix: add sums" && git commit --allow-empty -m "fix: other"`)
-	r.Want(t, 0)
-	r.Has(t, `"permissionDecision":"ask"`)
+	if r := k.commit("", `git commit -m "fix: add sums" && git commit --allow-empty -m "fix: other"`); !sentBack(r) {
+		t.Errorf("a second commit nobody saw wasn't sent back:\n%s", r.Output)
+	}
 	k.commit("", `git commit -m "fix: add sums"; git commit -m "fix: x" -m "I hope this helps."`).Want(t, 2)
 	k.commit("", `git commit -m "fix: add sums" && git commit -m "$MSG"`).Has(t, "rule  unread-text")
 }
@@ -1027,8 +1040,8 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 		// A subshell after && still runs only once the init worked.
 		`git -C ~/.claude/scratch/new init -q && (git -C ~/.claude/scratch/new commit --allow-empty -m "fix: add sums")`,
 	} {
-		if r := k.commit("", cmd); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s: asked for approval:\n%s", cmd, r.Output)
+		if r := k.commit("", cmd); asked(r) || sentBack(r) {
+			t.Errorf("%s: held for approval:\n%s", cmd, r.Output)
 		}
 	}
 	for _, cmd := range []string{
@@ -1091,8 +1104,8 @@ func TestGuardCommitInAThrowawayRepoNeedsNoApproval(t *testing.T) {
 		`git -C ~/.claude/scratch/linked init -q && git -C ~/.claude/scratch/linked commit -m "fix: add sums"`,
 		`cd ~/.claude/scratch/linked && git init -q && git commit -m "fix: add sums"`,
 	} {
-		if r := k.commit("", cmd); !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s: no ask:\n%s", cmd, r.Output)
+		if r := k.commit("", cmd); !sentBack(r) {
+			t.Errorf("%s: not sent back:\n%s", cmd, r.Output)
 		}
 	}
 }
@@ -1116,7 +1129,7 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 	if err := os.Symlink(filepath.Join(scratch, "r", ".git"), filepath.Join(scratch, "link")); err != nil {
 		t.Fatal(err)
 	}
-	for cmd, wantAsk := range map[string]bool{
+	for cmd, back := range map[string]bool{
 		// Only a fresh mktemp -d HOME holds no git config the guard hasn't seen.
 		`V=SCR; export HOME="$V/home2"; cd "$V/r" && git add . && git commit -qm "fix: sub" && echo ok`: true,
 		`export HOME=SCR/home3; git -C ~/.claude/scratch/r commit -qm "fix: sub"`:                       true,
@@ -1141,7 +1154,7 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 		`export "GIT_DIR=/x/.git"; git -C SCR/r commit -qm "fix: sub"`:                      true,
 		`printf -vX x; git -C SCR/r commit -qm "fix: sub"`:                                  true,
 		`V=SCR/r; V=/; git -C "$V" commit -qm "fix: sub"`:                                   true,
-		// rm, cp, and > in scratch pass; any of them on a .git dir asks.
+		// rm, cp, and > in scratch pass; none of them does on a .git dir.
 		`rm -rf SCR/r/x && git -C SCR/r commit -qm "fix: sub"`:                                   false,
 		`cp SCR/a SCR/r/b && git -C SCR/r add . && git -C SCR/r commit -qm "fix: sub"`:           false,
 		`echo x > SCR/r/a.txt && git -C SCR/r add . && git -C SCR/r commit -qm "fix: sub"`:       false,
@@ -1163,24 +1176,23 @@ func TestGuardCommitInAThrowawayRepoBesideSetup(t *testing.T) {
 		`> SCR/r/.git/hooks/pre-commit; git -C SCR/r commit -qm "fix: sub"`:                      true,
 	} {
 		cmd = strings.ReplaceAll(strings.ReplaceAll(cmd, "SCR", scratch), "OTHER", other)
-		if r := k.commit("", cmd); strings.Contains(r.Output, `"permissionDecision":"ask"`) != wantAsk {
-			t.Errorf("ask %v, want %v: %s\n%s", !wantAsk, wantAsk, cmd, r.Output)
+		if r := k.commit("", cmd); sentBack(r) != back || asked(r) {
+			t.Errorf("want sent back %v: %s\n%s", back, cmd, r.Output)
 		}
 	}
 }
 
 // CDPATH sends cd r to another folder's r, though r is here.
-func TestGuardCommitAsksWhereCDPATHMovesTheCD(t *testing.T) {
+func TestGuardCommitIsSentBackWhereCDPATHMovesTheCD(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 	testutil.AppendJSONL(t, k.transcript, testutil.UserPrompt("fix it"))
 	scratch := filepath.Join(k.claude, "scratch")
 	gitRepo(t, filepath.Join(scratch, "r"), "main")
-	for prefix, wantAsk := range map[string]bool{"": false, "CDPATH=" + t.TempDir() + "; ": true} {
-		r := k.commit(scratch, prefix+`cd r && git commit -qm "fix: sub"`)
-		if got := strings.Contains(r.Output, `"permissionDecision":"ask"`); got != wantAsk {
-			t.Errorf("after %q: ask %v, want %v\n%s", prefix, got, wantAsk, r.Output)
+	for prefix, back := range map[string]bool{"": false, "CDPATH=" + t.TempDir() + "; ": true} {
+		if r := k.commit(scratch, prefix+`cd r && git commit -qm "fix: sub"`); sentBack(r) != back || asked(r) {
+			t.Errorf("after %q: want sent back %v\n%s", prefix, back, r.Output)
 		}
 	}
 }
@@ -1210,8 +1222,8 @@ func TestScratchRuleNamesWhatPasses(t *testing.T) {
 			}
 		}
 		cmd := `set -e; t=$(mktemp -d); git -C "$t" init -q; ` + use + `; git -C "$t" commit -q --allow-empty -m "fix: add sums"`
-		if r := k.commit("", cmd); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s: the rule says it passes, but it asked:\n%s", cmd, r.Output)
+		if r := k.commit("", cmd); asked(r) || sentBack(r) {
+			t.Errorf("%s: the rule says it passes, but it was held:\n%s", cmd, r.Output)
 		}
 	}
 }
@@ -1258,8 +1270,8 @@ func TestGuardCommitTakesABareYesToACommitQuestion(t *testing.T) {
 		// Longer than the 4 MB tail, so only the whole transcript holds it.
 		{strings.Repeat("x", 5<<20) + "\n\nCommit step 3?", "yes"},
 	} {
-		if r := commit(tc.reply, tc.prompt); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%q to %q asked:\n%s", tc.prompt, tc.reply, r.Output)
+		if r := commit(tc.reply, tc.prompt); asked(r) || sentBack(r) {
+			t.Errorf("%q to %q was held:\n%s", tc.prompt, tc.reply, r.Output)
 		}
 	}
 	for _, tc := range []struct{ reply, prompt string }{
@@ -1273,8 +1285,8 @@ func TestGuardCommitTakesABareYesToACommitQuestion(t *testing.T) {
 		{"Should I commit step 1, or run the gate first?", "yes"},
 		{"Should I push, then commit?", "yes"},
 	} {
-		if r := commit(tc.reply, tc.prompt); !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%q to %q didn't ask", tc.prompt, tc.reply)
+		if r := commit(tc.reply, tc.prompt); !sentBack(r) {
+			t.Errorf("%q to %q wasn't sent back", tc.prompt, tc.reply)
 		}
 	}
 }
@@ -1336,8 +1348,8 @@ func TestGuardCommitTakesAPickedCommitOption(t *testing.T) {
 		"its own call in the transcript": then(bash("b1", one)),
 		"a label that defers":            {ask(question), answered("q1", question, "Commit after I review the diff")},
 	} {
-		if r := commitWith(one, entries...); strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s asked:\n%s", name, r.Output)
+		if r := commitWith(one, entries...); asked(r) || sentBack(r) {
+			t.Errorf("%s was held:\n%s", name, r.Output)
 		}
 	}
 	forged := `Fix the docs? "="Commit`
@@ -1357,8 +1369,8 @@ func TestGuardCommitTakesAPickedCommitOption(t *testing.T) {
 		"a sibling commit with no result yet": {one, then(bash("b1", `git -C sub commit -m "fix: other"`), bash("b2", one))},
 		"a refusal typed into a multi-select": {one, []map[string]any{askAs("q1", question, true), answered("q1", question, "Don't, under any circumstances, commit this")}},
 	} {
-		if r := commitWith(c.cmd, c.entries...); !strings.Contains(r.Output, `"permissionDecision":"ask"`) {
-			t.Errorf("%s didn't ask", name)
+		if r := commitWith(c.cmd, c.entries...); !sentBack(r) {
+			t.Errorf("%s wasn't sent back", name)
 		}
 	}
 }

@@ -139,7 +139,7 @@ var Rules = []string{
 	"pm-mismatch", "psql-destructive", "rc-edit", "rc-inplace-edit", "rc-redirect", "redis-destructive",
 	"review-checks", "review-pick", "review-report", "rm-recursive", "rules-gate", "scratch-rotate", "sensitive-read", "sensitive-write",
 	"skills-gate", "skills-nudge", "slop", "slop-vocabulary", "staged-secret", "terraform-auto-approve", "terraform-destroy",
-	"ui-undefined-token", "unread-text", "weaken", "xargs-rm",
+	"ui-undefined-token", "unapproved-commit", "unread-text", "weaken", "xargs-rm",
 }
 
 // AskRules are the slugs only an ask logs, for `kit stats --unused`. An ask

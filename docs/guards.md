@@ -13,7 +13,7 @@
 | [**guard-imports**](#guard-imports)                                                           | Blocks an import of a package that may not exist                                                                                                                                                                                                                                                                                                                |
 | **guard-tokens**                                                                              | Blocks a UI edit that uses a design token the project doesn't define: a `var()` with no fallback, or a Tailwind color shade outside the palette and your theme                                                                                                                                                                                                  |
 | **guard-attribution**                                                                         | Blocks an AI tool's attribution (a co-author or session trailer, a "Generated with" footer, a chat or session link) in a commit, merge, tag, or note message, as a commit's `--author`, in what a `gh` or `glab` command posts, and in a GitHub MCP tool's input                                                                                                |
-| [**guard-commit**](#guard-commit)                                                             | Blocks a commit that holds a secret, or whose message reads as AI or can't be read. Asks for a commit you didn't ask for                                                                                                                                                                                                                                        |
+| [**guard-commit**](#guard-commit)                                                             | Blocks a commit that holds a secret, or whose message reads as AI or can't be read, or that you didn't approve                                                                                                                                                                                                                                                  |
 | [**guard-slop**, **guard-pr**, **guard-connector**](#guard-slop-guard-pr-and-guard-connector) | Block AI tells in edits, in PR and issue text, and in what an MCP tool posts                                                                                                                                                                                                                                                                                    |
 | **subagent-slop**, **guard-handback**                                                         | Send a subagent's report back once when it holds AI tells                                                                                                                                                                                                                                                                                                       |
 | **chat-slop**                                                                                 | Points out AI tells in a chat reply on the next turn. A reply already on screen can't be stopped                                                                                                                                                                                                                                                                |
@@ -178,19 +178,22 @@ A line carrying `kit: allow <reason>` passes, and is logged.
 - AI-tell phrasing in the message, wherever the command gives it: `-m`, a file, or a heredoc
 - a message it can't read: an expansion, in a heredoc with an unquoted delimiter too, a pipe on stdin, a device, or a file the command writes first
 - a message your commit-msg checks reject (pre-commit, husky, lefthook, commitlint)
+- a commit another command runs, such as `xargs git commit`, because its message can't be read
 
-**Asks for a commit** unless one of these holds:
+**Sends a commit you didn't approve back to Claude,** with no prompt for you. Claude is told to show the message, ask, and stop. A commit counts as approved when one of these holds:
 
 - your latest turn uses a commit verb not negated in its clause
 - an earlier reply showed the commit's subject, and you haven't turned a commit down since
 - your prompt is a bare yes to a commit question
 - an AskUserQuestion pick asked for that one commit
 
+It asks you only when it has no transcript to tell by. `disabled_rules: [unapproved-commit]` lets Claude commit without your word.
+
 **How it sees what gets staged.** It runs the command's `git add` on a temporary index before you approve the command. That writes blobs to the object store and runs any clean filter the repo configures. The kit's own diffs, scans, and snapshots run no program a repo's config names, apart from Git LFS's and git-crypt's own filters. A snapshot holds only a keyed hash of a changed file that any other such filter covers, so its text never lands in `.git`.
 
 **After each command, and as the turn ends,** every commit this turn made or brought in, such as by `git pull`, is scanned as git recorded it. One holding a secret goes back to Claude, to undo if this turn made it, and to tell you about either way. That covers a command the guard ran out of time on. When the first scan can't read all a commit takes and the command also pushes, the push prompt says this scan comes too late.
 
-**A commit in a throwaway repo under scratch asks nothing** when all of these hold:
+**A commit in a throwaway repo under scratch needs no approval** when all of these hold:
 
 - every git call names the repo with `git -C`
 - the command runs only git, `cd`, `mkdir`, `mktemp`, `set`, `true`, `:`, `echo`, and `printf`, plus `rm`, a plain `cp`, and `>` that write only in scratch and outside any `.git`

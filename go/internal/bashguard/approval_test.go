@@ -3,7 +3,6 @@ package bashguard
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/ku5ic/claude-kit/go/internal/testutil"
@@ -12,7 +11,7 @@ import (
 // A reply that showed the message approves it, until the user turns the
 // commit down: in a prompt, right away or turns later, or in an answer to
 // an AskUserQuestion. Showing the message again starts over.
-func TestGuardCommitAsksAgainAfterARefusal(t *testing.T) {
+func TestGuardCommitIsSentBackAfterARefusal(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	user, reply := testutil.UserPrompt, testutil.AssistantText
@@ -28,8 +27,10 @@ func TestGuardCommitAsksAgainAfterARefusal(t *testing.T) {
 		k.transcript = filepath.Join(t.TempDir(), "t.jsonl")
 		testutil.AppendJSONL(t, k.transcript, transcript...)
 		r := k.commit("", `git commit -m "fix: add sums"`)
-		r.Want(t, 0)
-		return strings.Contains(r.Output, `"permissionDecision":"ask"`)
+		if asked(r) {
+			t.Fatalf("the user got a prompt:\n%s", r.Output)
+		}
+		return sentBack(r)
 	}
 	shown := []any{user("fix it"), reply("The message is `fix: add sums`.\n\nCommit this?")}
 	after := func(more ...any) []any { return append(slices.Clip(shown), more...) }

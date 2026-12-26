@@ -16,7 +16,7 @@ The hard rules, each owned by the section it names:
 - Check a fact not read this session, or leave it unsaid, because a reader takes every line as checked: `skills/kit-rules/reference/evidence.md` section 1.
 - Never commit or push unasked, because the engineer reviews each step before it's committed: `skills/kit-rules/reference/workflow.md` section 1.
 - Commit with `git commit -q -m "<subject>" -m "<body>"` every time, because a new form each time is harder to review: `skills/kit-rules/reference/workflow.md` section 1.
-- Write a test repo's files by full path. Commit there with `git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`, `init` only the first time, and nothing else in the call, because the guards ask about any other form: `skills/kit-rules/reference/workflow.md` section 1.
+- Write a test repo's files by full path. Commit there with `git -C <dir> init -q && git -C <dir> add -A && git -C <dir> commit -q -m "<subject>"`, `init` only the first time, and nothing else in the call, because the guard sends any other form back: `skills/kit-rules/reference/workflow.md` section 1.
 - Confirm a destructive, dependency, or config change first, because a mistake there is hard to undo: `skills/kit-rules/reference/workflow.md` section 2.
 - Answer a question with no edit, because an edit surprises the user: `skills/kit-rules/reference/workflow.md` section 4.
 - Wait for the user's picks after a finished review, because they should judge findings before the code changes: `skills/kit-rules/reference/workflow.md` section 4.
