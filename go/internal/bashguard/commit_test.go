@@ -256,7 +256,7 @@ func TestHeredocBodyReadsAnUnclosedHeredocOnce(t *testing.T) {
 	} {
 		start := time.Now()
 		heredocBody(cmd)
-		if took := time.Since(start); took > 2*time.Second {
+		if took := time.Since(start); took > 2*time.Second && !raceOn {
 			t.Errorf("%.40s: took %v", cmd, took)
 		}
 	}

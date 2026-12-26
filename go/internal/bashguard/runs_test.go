@@ -9,9 +9,19 @@ import (
 	"time"
 )
 
+// realSpeed skips a test that bounds the guard's own time under the race
+// detector, which takes 7 to 33 times as long. CI runs this package without
+// it too, so the bound is checked at the speed of the program that ships.
+func realSpeed(t *testing.T) {
+	t.Helper()
+	if raceOn {
+		t.Skip("the race detector is on") // kit: allow a CI step runs these tests without it
+	}
+}
+
 // cpuTime is the CPU time this process has used. A test that bounds its own
-// runs alone, so nothing beside it counts: under -race and a busy machine,
-// the clock ran past a bound the work kept well within.
+// runs alone, so nothing beside it counts: on a busy machine, the clock ran
+// past a bound the work kept well within.
 func cpuTime(t *testing.T) time.Duration {
 	t.Helper()
 	var use syscall.Rusage
@@ -211,6 +221,7 @@ func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 // level, the time doubles with each: 14 took seconds, and a few more outran
 // the hook's timeout, which fails open.
 func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	for _, form := range []string{"ls | xargs echo $(%s)", "ls | xargs cat <(%s)"} {
 		cmd := "ls"
@@ -240,6 +251,7 @@ func aThousand(format string) string {
 // build on each other and however many words name them, so a block behind it
 // still lands before the hook's timeout.
 func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	words := strings.Repeat("w ", 256)
 	grows := "a=x; b=" + strings.Repeat("$a", 200) + "; c=" + strings.Repeat("$b", 200) + "; d=" + strings.Repeat("$c", 200)
@@ -264,6 +276,7 @@ func TestVariablesBuiltOnVariablesStayFast(t *testing.T) {
 // A find's pattern costs a bounded amount of work too, whatever wildcards it
 // repeats.
 func TestLongFindPatternsStayFast(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	for _, part := range []string{"*", "*?", "*a", "[a]"} {
 		start := cpuTime(t)
@@ -279,6 +292,7 @@ func TestLongFindPatternsStayFast(t *testing.T) {
 // So does a command that sets a thousand variables: the guard counts each
 // name's uses once, not once per variable.
 func TestAThousandVariablesStayFast(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	for _, line := range []string{"V%[1]d=/tmp/%[1]d; echo \"$V%[1]d\"\n", "V%[1]d=/tmp/%[1]d; rm \"$V%[1]d/x\"\n", "V%[1]d=/tmp/%[1]d && cat \"$V%[1]d\" &&\n"} {
 		start := cpuTime(t)
@@ -294,6 +308,7 @@ func TestAThousandVariablesStayFast(t *testing.T) {
 // A long run of parentheses, quoted or not, is scanned once, not once for
 // each one that opens.
 func TestLongRunsOfParenthesesStayFast(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	for name, parens := range map[string]string{"open": strings.Repeat("(", 40<<10), "nested": strings.Repeat("(", 20<<10) + strings.Repeat(")", 20<<10)} {
 		start := cpuTime(t)

@@ -275,7 +275,7 @@ func TestMarkLateFindsTheReposACommandNames(t *testing.T) {
 			cmd = strings.ReplaceAll(cmd, "OTHER", `"`+other+`"`)
 			start := time.Now()
 			k.run(lateMark, "s1", here, cmd).Want(t, 0)
-			if took := time.Since(start); took > 5*time.Second {
+			if took := time.Since(start); took > 5*time.Second && !raceOn {
 				t.Errorf("the mark took %v", took)
 			}
 			testutil.Put(t, lands, "config.js", leakToken)
@@ -296,7 +296,7 @@ func TestMarkLateCoversARepoTheCommandMakes(t *testing.T) {
 	cmd := "git init " + made + strings.Repeat(" && git -C "+made+" add a", 5000)
 	start := time.Now()
 	k.run(lateMark, "s1", here, cmd).Want(t, 0)
-	if took := time.Since(start); took > 5*time.Second {
+	if took := time.Since(start); took > 5*time.Second && !raceOn {
 		t.Errorf("the mark took %v", took)
 	}
 	gitRepo(t, made, "main")

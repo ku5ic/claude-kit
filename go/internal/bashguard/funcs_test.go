@@ -206,6 +206,7 @@ func TestFunctionsAreCheckedWithTheirArguments(t *testing.T) {
 // Functions that call each other cost a bounded amount of work, so a block
 // behind them still lands before the hook's timeout.
 func TestFunctionsThatMultiplyStayFast(t *testing.T) {
+	realSpeed(t)
 	k := newSandbox(t)
 	var cmd strings.Builder
 	for i := range 12 {
@@ -226,6 +227,7 @@ func TestFunctionsThatMultiplyStayFast(t *testing.T) {
 // folder that several lead to counts once, and folders below each other, which
 // double at each call, ask.
 func TestFiftyCallsThatMoveTheShellStayFast(t *testing.T) {
+	realSpeed(t)
 	for _, c := range []struct{ want, body, call string }{
 		{"pass", `cd /srv/$1 && cp a b`, "f a%d"},
 		{"pass", `local d=$1; d=/srv/$d; cd $d && cp a b`, "f a%d"},
@@ -255,6 +257,7 @@ func TestFiftyCallsThatMoveTheShellStayFast(t *testing.T) {
 
 // Functions that hand on twice what they're given double it at each call.
 func TestFunctionsThatDoubleWhatTheyAreGivenAsk(t *testing.T) {
+	realSpeed(t)
 	chain := func(body, last string) string {
 		var cmd strings.Builder
 		for i := range 24 {

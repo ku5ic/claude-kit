@@ -62,6 +62,11 @@ jobs:
       - name: test
         run: go test -race ./...
 
+      # The race detector slows the guard 7 to 33 times, so its tests that
+      # bound that time skip above and run here.
+      - name: test timing
+        run: go test ./internal/bashguard
+
       # Not a Go test: go test caches past edits outside the module, and
       # skills/ is outside it.
       - name: chat bundle

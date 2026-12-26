@@ -22,7 +22,7 @@ bin/kit help
 
 ## Test
 
-- **Everything CI runs:** `KIT_DEV=1 bin/kit run-checks --all`, or without `--all` for what changed since `main`. It reads the steps from `.github/workflows/ci.yml`, which are golangci-lint, `go vet`, deadcode, `go test -race`, the chat bundle check, the plugin version check, shellcheck, Prettier on `mods/`, `claude plugin validate`, and `claude plugin test`.
+- **Everything CI runs:** `KIT_DEV=1 bin/kit run-checks --all`, or without `--all` for what changed since `main`. It reads the steps from `.github/workflows/ci.yml`, which are golangci-lint, `go vet`, deadcode, `go test -race`, the guard's timing tests without `-race`, the chat bundle check, the plugin version check, shellcheck, Prettier on `mods/`, `claude plugin validate`, and `claude plugin test`.
 - **Go tests:** `go test ./...` in `go/`. End-to-end tests live in `go/e2e`, and `go/e2e/kit_repo_test.go` checks that the kit's own files agree.
 
 ## Mods
