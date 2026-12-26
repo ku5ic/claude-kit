@@ -291,6 +291,9 @@ func (p PackageLookups) Flags(manager string) (value, registry []string) {
 			registry = append(registry, e.RegistryFlags...)
 		}
 	}
+	if manager == "pnpm" { // its -w is --workspace-root, and npm's names a workspace
+		value = slices.DeleteFunc(value, func(flag string) bool { return flag == "-w" })
+	}
 	return value, registry
 }
 
