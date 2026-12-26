@@ -9,12 +9,21 @@ import (
 	"time"
 )
 
-// realSpeed skips a test that bounds the guard's own time under the race
-// detector, which takes 7 to 33 times as long. CI runs this package without
-// it too, so the bound is checked at the speed of the program that ships.
+// raced is whether the race detector is on, which takes the guard 7 to 33 times
+// as long. A test that bounds the guard's own time asks, and its name ends in
+// Fast: a CI step runs those without the detector, at the speed that ships.
+func raced(t *testing.T) bool {
+	t.Helper()
+	if name, _, _ := strings.Cut(t.Name(), "/"); !strings.HasSuffix(name, "Fast") {
+		t.Fatalf("%s bounds the guard's time, so its name has to end in Fast for CI's timing step to run it", name)
+	}
+	return raceOn
+}
+
+// realSpeed skips a test that only bounds the guard's time when it's raced.
 func realSpeed(t *testing.T) {
 	t.Helper()
-	if raceOn {
+	if raced(t) {
 		t.Skip("the race detector is on") // kit: allow a CI step runs these tests without it
 	}
 }
@@ -220,7 +229,7 @@ func TestRunPushOnMainLeavesTheMissingBranchAlone(t *testing.T) {
 // Each command is checked once however deep it sits. Checked again at every
 // level, the time doubles with each: 14 took seconds, and a few more outran
 // the hook's timeout, which fails open.
-func TestNestedRunCommandsAreCheckedOnce(t *testing.T) {
+func TestNestedRunCommandsStayFast(t *testing.T) {
 	realSpeed(t)
 	k := newSandbox(t)
 	for _, form := range []string{"ls | xargs echo $(%s)", "ls | xargs cat <(%s)"} {

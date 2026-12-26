@@ -247,7 +247,7 @@ func TestGuardCommitBlocksAHeredocAnotherCommandChanges(t *testing.T) {
 
 // Heredocs that never close each run to the end of the command, so reading
 // every one of them would take minutes.
-func TestHeredocBodyReadsAnUnclosedHeredocOnce(t *testing.T) {
+func TestUnclosedHeredocsAreReadFast(t *testing.T) {
 	t.Parallel()
 	lines := strings.Repeat("fix: a line of text\n", 20_000)
 	for _, cmd := range []string{
@@ -256,7 +256,7 @@ func TestHeredocBodyReadsAnUnclosedHeredocOnce(t *testing.T) {
 	} {
 		start := time.Now()
 		heredocBody(cmd)
-		if took := time.Since(start); took > 2*time.Second && !raceOn {
+		if took := time.Since(start); !raced(t) && took > 2*time.Second {
 			t.Errorf("%.40s: took %v", cmd, took)
 		}
 	}

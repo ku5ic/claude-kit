@@ -234,7 +234,7 @@ func runLanded(t *testing.T, k *sandbox, repo, cmd string) result {
 
 // A mark made from the command's text alone covers the repo it runs in and
 // each folder a git -C names, so what lands there is scanned.
-func TestMarkLateFindsTheReposACommandNames(t *testing.T) {
+func TestMarkLateFindsTheReposACommandNamesFast(t *testing.T) {
 	t.Parallel()
 	const flood = 200 << 10
 	for name, cmd := range map[string]string{
@@ -275,7 +275,7 @@ func TestMarkLateFindsTheReposACommandNames(t *testing.T) {
 			cmd = strings.ReplaceAll(cmd, "OTHER", `"`+other+`"`)
 			start := time.Now()
 			k.run(lateMark, "s1", here, cmd).Want(t, 0)
-			if took := time.Since(start); took > 5*time.Second && !raceOn {
+			if took := time.Since(start); !raced(t) && took > 5*time.Second {
 				t.Errorf("the mark took %v", took)
 			}
 			testutil.Put(t, lands, "config.js", leakToken)
@@ -289,14 +289,14 @@ func TestMarkLateFindsTheReposACommandNames(t *testing.T) {
 }
 
 // A repo the command makes has nothing to mark yet, however often it's named.
-func TestMarkLateCoversARepoTheCommandMakes(t *testing.T) {
+func TestMarkLateCoversARepoTheCommandMakesFast(t *testing.T) {
 	t.Parallel()
 	k := newSandbox(t)
 	here, made := gitRepo(t, filepath.Join(k.home, "here"), "main"), filepath.Join(k.home, "made")
 	cmd := "git init " + made + strings.Repeat(" && git -C "+made+" add a", 5000)
 	start := time.Now()
 	k.run(lateMark, "s1", here, cmd).Want(t, 0)
-	if took := time.Since(start); took > 5*time.Second && !raceOn {
+	if took := time.Since(start); !raced(t) && took > 5*time.Second {
 		t.Errorf("the mark took %v", took)
 	}
 	gitRepo(t, made, "main")

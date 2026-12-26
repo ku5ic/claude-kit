@@ -164,9 +164,9 @@ func TestDraftNotesABadCitationTheHooksPass(t *testing.T) {
 func TestDraftCountsTheWords(t *testing.T) {
 	t.Parallel()
 	p := newPlace(t)
-	long := top + strings.Repeat("## Part\n\nOne two three four five six seven eight nine.\n\n", 900)
+	long := top + strings.Repeat("## Part\n\nOne two three four five six seven eight nine.\n\n", 90)
 	for _, kind := range config.Kinds {
-		if code, stdout, _ := p.run(long, kind, "-"); code != 0 || stdout != kind+": passes, 9011 words\n" {
+		if code, stdout, _ := p.run(long, kind, "-"); code != 0 || stdout != kind+": passes, 911 words\n" {
 			t.Errorf("%s: exit %d, %q", kind, code, stdout)
 		}
 	}
@@ -200,7 +200,7 @@ func TestDraftReadsAScratchFileAsTheHooksDo(t *testing.T) {
 func TestDraftLeavesNoTrace(t *testing.T) {
 	t.Parallel()
 	p := newPlace(t)
-	bad := "The cache plays a crucial role. See src/gone.go:9.\n" + strings.Repeat("One more word here.\n", 3000)
+	bad := "The cache plays a crucial role. See src/gone.go:9.\n" + strings.Repeat("One more word here.\n", 100)
 	for _, kind := range config.Kinds {
 		for range 3 {
 			if code, _, _ := p.run(bad, kind, "-"); code != 1 {

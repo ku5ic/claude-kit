@@ -256,7 +256,7 @@ func TestFiftyCallsThatMoveTheShellStayFast(t *testing.T) {
 }
 
 // Functions that hand on twice what they're given double it at each call.
-func TestFunctionsThatDoubleWhatTheyAreGivenAsk(t *testing.T) {
+func TestFunctionsThatDoubleWhatTheyAreGivenAskFast(t *testing.T) {
 	realSpeed(t)
 	chain := func(body, last string) string {
 		var cmd strings.Builder
